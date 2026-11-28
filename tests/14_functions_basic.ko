@@ -8,7 +8,8 @@ function sq(x): return x * x
 function noret(): x = 1
 function bare(): return
 foo(1, 2)
-print bar(21), " ", baz(), " ", sq(9), " ", noret(), " ", bare()  -- => 42 5 81 0 0
+noret(); bare()       -- void: no result, called as statements
+print bar(21), " ", baz(), " ", sq(9)  -- => 42 5 81
 print later(5)         -- => 1005  (used before its definition)
 function later(x): return x + 1000
 function sub3(a, b, c): return a - b * c
@@ -17,7 +18,7 @@ print 1 + bar(2) * 3   -- => 13
 
 -- the whole output:
 --   foo 1 2
---   42 5 81 0 0
+--   42 5 81
 --   1005
 --   58
 --   13

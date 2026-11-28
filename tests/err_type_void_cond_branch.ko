@@ -1,0 +1,2 @@
+function f(): print 1
+1 ? f() ! 2  -- ERROR: in '?!' (both branches must have the same type, or both be numbers): expected void, found int

@@ -137,7 +137,7 @@ Floored division and modulo (version 6.2, user: "let's do it mathematically"): `
   Alternative: per-call polymorphism. More work, little gain (all values are one machine word anyway).
 - Recursive function types are allowed (`a(a)`): no occurs check; unification skips pairs it is already comparing; messages cut cycles with `...`.
   The restriction was a limit of my first checker, not a safety rule: no int is ever called.
-- Return types: all `return` expressions must agree; bare `return` and falling off the end are not checked (user: "don't deal with it for now").
+- Return types: all `return` expressions must agree; a function without any `return expr` is void (section 16). That every path of a function with a result returns a value is not checked (user: "don't deal with it for now").
   Hole: a function that returns a function on one path and falls off the end gives a null function; calling it is the runtime error "call of an unset function".
 - Int and float mix only inside operators (user: "ops with int and float - convert both to float"): `+ - * % ^` give float if either side is float, `/` always float,
   `\` always int, comparisons compare as floats, `?:` promotes its branches.
@@ -339,13 +339,30 @@ User's design: a unary operator `?x` on numbers; the algorithm is the user's C c
 - A source file that cannot be read (missing, a directory, no permission) gives `NAME: error: cannot read the source file: REASON` and exit code 1 (version 7.5; it was a Python traceback).
 
 
-16. Known issues and limitations
+16. Void; floor, ceiling and reverse (version 7.6)
+---------------------------------------------------
+- void (user): a function that returns no value (no `return expr`; bare `return` allowed) has the result type `void`; it is called as a statement and cannot be used as a value. The parser records per function
+  (`Scope.ret_value_line`, `Scope.ret_naked_line`) where the first `return expr` and the first bare `return` are, so the checker knows the result type when the function type is made (`fn_ty`: VOID, else a fresh variable)
+  and a call before the definition (hoisting) already sees `void`. `return 5` together with a bare `return` is a parse error naming the other line (user: error). Before 7.6 such a function gave the int 0 and `print f()` worked.
+- Where a value is needed (assignment, argument, `return`) `Checker.need_value` rejects void; operators and conditions reject it through `need_num` and the constraints (`arith`, `order`, `eq`, `abs`). A call through a parameter
+  has an unknown result type while the body is checked (`y = g(x)` in `function apply(g, x)`), so `need_value` records a constraint (`value`) that is settled when a call gives `g` its type: `apply(show, 1)` with a void `show` is then an error at the line of `y = g(x)`.
+- `c ? f() ! g()` with two void branches is a void expression (a statement); void and a value in the branches are the mismatch of `?!`. Void functions are first-class: variables, parameters, literals, closures, `==` (same signature `fn(T)->void`).
+- Not checked, as the user asked: that a function with a result returns on all paths. A `return` in a loop may always be taken, so a fake `return` at the end would be noise; maybe later an analysis. The result of the missing path is whatever is in rax (the code generator puts 0 at the end of every body).
+- Code generation did not change: every call leaves rax, a statement ignores it, a bare `return` and the end of the body do `xor eax,eax`.
+- Floor and ceiling `<x`, `>x` (user): unary operators of the level of `-`; floats only (int, strings, functions are `in operand of '<'`: expected float; the user: other types "probably not yet"). The code is `roundsd xmm0,xmm0,9` (floor) or `10` (ceiling),
+  SSE4.1, available since 2008 (Penryn); it keeps NaN, inf and -0.0, so `>-0.5` is `-0.0` (IEEE). No call, no runtime routine. After an operand `<` and `>` are the comparisons; `<*` is the token of the rotate, so `<` followed by the prime `*` would need a blank (and is a type error anyway).
+- Reverse `-s` (user): `-` on a `str` reverses the bytes, on a `text` the code points (`rt_strrev`, `rt_textrev` in `runtime()`, the same shape as the upper-case wrappers; the loops are `rt_reverse_str`, `rt_reverse_text` in tools/int_rt.asm). A `str` with UTF-8 is not kept valid
+  (`-'é'` is the bytes A9 C3): bytes are bytes. The empty string stays 0. A literal `-5` is folded in the parser; `-'abc'` is the unary operator. The type of `-x` is the type of `x`; a function is `in operand of '-'`: expected a number or a string.
+- Tests: `83_floor_ceil`, `84_reverse`, `85_void`, `err_type_void_*`, `err_return_*`, `err_type_floor_*`, `err_type_ceil_text`, `err_type_reverse_function`. Three older tests printed the 0 of a void function (`14_functions_basic`, `30_return_shortcut`, `34_unused_value_no_warning`): they call it as a statement now.
+
+
+17. Known issues and limitations
 --------------------------------
 - I can only check with an emulator (Unicorn): the x87/SSE float routines, the Windows calls and the UTF-8 console output are verified on real Windows by the user's runs of the test suite (the latest report is in RELEASE_NOTES.md).
 - The 15th digit of printed floats can be off by one in about 1 case in 10 000. Fractional float powers are only checked against an emulator that is less accurate than the FPU.
 - Float `\` with a quotient outside the int range gives the smallest int silently. `-9223372036854775808 \ -1` raises a hardware exception (not handled).
 - The compiler stops at the first error. The unused-expression warning exists but is off by default (version 6.4, section 15; the user: "keep in mind that there can be such a warning, but do not issue it now"); it is simple: any non-call expression statement.
-- Falling off the end of a function is not type-checked (see 5). Deep recursion (about 10 000+ levels) overflows the 1 MB stack and crashes.
+- Falling off the end of a function with a result is not checked (see 5 and 16). Deep recursion (about 10 000+ levels) overflows the 1 MB stack and crashes.
 - A function definition cannot follow a complete statement on the same line without `;` (version 6, see 4).
 - Memory is never freed (closures, strings).
 - Strings can only be made by literals, `+` and `?'...'`; there are no conversions between `str` and `text`, no indexing, no input (section 6).

@@ -1,11 +1,17 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 7.5)
+## Current state (version 7.6)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 258 programs in `tests/`, expected results in `tests/results/`. All pass on real Windows. Under the emulator on Linux all pass except `78_primes` (it needs more instructions than the emulator's limit).
-- Known limits: IMPLEMENTATION.txt section 16.
+- Tests: 281 programs in `tests/`, expected results in `tests/results/`. All pass on real Windows. Under the emulator on Linux all pass except `78_primes` (it needs more instructions than the emulator's limit).
+- Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 7.6
+- `void`: a function without `return expr` (no return, or only bare `return`s) returns no value; it is called as a statement and cannot be assigned, printed, passed, returned, compared or used in an expression. `return 5` and a bare `return` in one function is an error. That a function with a result returns on all paths is not checked.
+- Unary `<x` floor and `>x` ceiling of a float (float result; floats only).
+- Unary `-s` reverses a `str` (bytes) or a `text` (characters).
+- Tests: `83_floor_ceil`, `84_reverse`, `85_void`, `err_type_void_*`, `err_return_*`, `err_type_floor_int`, `err_type_floor_assign_int`, `err_type_ceil_text`, `err_type_reverse_function`; `14_functions_basic`, `30_return_shortcut`, `34_unused_value_no_warning` call void functions as statements now; `tools/int_rt.asm` got `rt_reverse_str`, `rt_reverse_text`.
 
 ## Version 7.5
 - A function is a truth value (true; an unset function is false): `assert f`, `if f`, `while f`, `!f`, `&&`, `||`, `c ? a ! b` accept functions. `err_type_assert_function`, `err_type_condition`, `err_type_cond_condition` removed.

@@ -17,7 +17,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "7.5"                   # see RELEASE_NOTES.md
+VERSION = "7.6"                   # see RELEASE_NOTES.md
 
 CHECK_INIT = True                 # runtime checks of variables that are not provably assigned (see InitCheck)
 WARN_UNUSED_VALUE = False         # warning for an expression statement that is not a call; off by default
@@ -301,7 +301,7 @@ def tokenize(src):
 #     ("fn", Scope)  ("block", stmts)  ("skip",)  ("break",)  ("continue",)
 #   expressions:
 #     ("num", n) ("flt", x) ("var", name, line, mode) ("fnlit", Scope) ("call", callee, args, line)
-#     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime", e)
+#     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime"/"floor"/"ceil", e)
 #   mode: None = plain name, "^" = global (^x), "@" = variable of an enclosing function (@x)
 # ----------------------------------------------------------------------------
 INT_MAX = 2 ** 63 - 1
@@ -353,6 +353,8 @@ class Scope:
     self.queued = False
     self.consts = {}                    # constants defined in this scope: name -> line
     self.ty, self.checked = None, False  # used by the type checker
+    self.ret_value_line = None          # line of the first `return expr` of this function (None: no value is returned: the function is void)
+    self.ret_naked_line = None          # line of the first `return` without a value
 
 
 def render_tokens(toks):
@@ -753,7 +755,7 @@ class Parser:
         self.i += 2
         return self.assign(t1[1], v)
       return self.expr_stmt()
-    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "!", "~", "?", "|", "*")):
+    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "!", "~", "?", "|", "*", "<", ">")):
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
 
@@ -767,6 +769,15 @@ class Parser:
     else:
       e = self.expr()
     self.end_stmt()
+    sc = self.scope
+    if e is None:                                           # a function returns a value on all its `return`s or on none (then it is void)
+      if sc.ret_value_line is not None:
+        raise CompileError(f"line {line}: 'return' without a value, but the function returns a value (line {sc.ret_value_line})")
+      sc.ret_naked_line = sc.ret_naked_line or line
+    else:
+      if sc.ret_naked_line is not None:
+        raise CompileError(f"line {line}: 'return' with a value, but the function has a 'return' without a value (line {sc.ret_naked_line})")
+      sc.ret_value_line = sc.ret_value_line or line
     return ("return", e, line)
 
   def string_item(self):
@@ -943,6 +954,10 @@ class Parser:
       return ("abs", self.unary())
     if self.accept("*"):                            # *n: 1 if the int n is prime, else 0 (after an operand `*` is multiplication)
       return ("prime", self.unary())
+    if self.accept("<"):                            # <x: floor of a float (after an operand `<` is the comparison)
+      return ("floor", self.unary())
+    if self.accept(">"):                            # >x: ceiling of a float (after an operand `>` is the comparison)
+      return ("ceil", self.unary())
     return self.postfix()
 
   def postfix(self):                                  # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
@@ -1069,6 +1084,7 @@ INT = Ty("int")
 FLOAT = Ty("float")
 STR = Ty("str")
 TEXT = Ty("text")
+VOID = Ty("void")                       # the result of a function that returns no value: only a call statement may use it
 ARITH_OPS = ("+", "-", "*", "%", "^")      # float if either side is float (`/` is always float, `\\` always int)
 
 
@@ -1080,7 +1096,7 @@ def prune(t):
 
 def show(t, seen=()):
   t = prune(t)
-  if t.kind in ("int", "float", "str", "text"):
+  if t.kind in ("int", "float", "str", "text", "void"):
     return t.kind
   if t.kind == "var":
     return "?"
@@ -1089,7 +1105,7 @@ def show(t, seen=()):
   seen = seen + (id(t),)
   s = "fn(" + ",".join(show(p, seen) for p in t.params) + ")"
   r = prune(t.ret)
-  return s if r.kind == "var" else s + "->" + show(r, seen)
+  return s if r.kind == "var" else s + "->" + show(r, seen)     # fn(int)->void for a function without a result
 
 
 class Mismatch(Exception):
@@ -1142,7 +1158,7 @@ class Checker(Resolver):
   def fn_ty(self, f):
     if f.ty is None:
       ps = [Ty("var") for _ in f.params]
-      f.ty = Ty("fn", ps, Ty("var"))
+      f.ty = Ty("fn", ps, VOID if f.ret_value_line is None else Ty("var"))   # no `return expr` at all: void
       for p, t in zip(f.params, ps):
         self.env[(f, p)] = t
     return f.ty
@@ -1165,10 +1181,18 @@ class Checker(Resolver):
     """t must be a number (int or float); with strings=True also a str or a text (printing, `?`); with strings="truth" also a function (a truth value:
     a function is true, only an unset function is false)"""
     t = prune(t)
-    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings):
+    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind == "void":
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
       self.pending.append(("num", t, line, what, strings))
+
+  def need_value(self, t, line, what):
+    """t is used as a value (assigned, passed, returned): a call of a function without a result (void) is not allowed there"""
+    t = prune(t)
+    if t.kind == "void":
+      self.err(line, f"type mismatch {what}: expected a value, found void")
+    if t.kind == "var":
+      self.pending.append(("value", t, line, what))
 
   def string_kind(self, a, b):
     """'str' or 'text' if one of two types is a string type, else None"""
@@ -1204,12 +1228,18 @@ class Checker(Resolver):
         return False
       self.need_num(t, c[2], c[3], len(c) > 4 and c[4])
       return True
+    if kind == "value":
+      t = prune(c[1])
+      if t.kind == "var":
+        return False
+      self.need_value(t, c[2], c[3])
+      return True
     if kind == "abs":
       _, res, t, line = c
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind == "fn":
+      if t.kind in ("fn", "void"):
         self.err(line, f"type mismatch in operand of '|': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
       return True
@@ -1220,7 +1250,7 @@ class Checker(Resolver):
         self.same_string(a, b, line, lambda k, t: f"type mismatch in '{op}': cannot compare {k} and {show(t)}")
         return True
       for side, t in (("left", a), ("right", b)):
-        if t.kind == "fn":
+        if t.kind in ("fn", "void"):
           self.err(line, f"type mismatch in {side} operand of '{op}': expected a number, found {show(t)}")
       if a.kind == "var" and b.kind == "var":
         return False
@@ -1236,9 +1266,9 @@ class Checker(Resolver):
                  (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
         self.result(res, self.same_string(a, b, line, bad), line, op)
         return True
-      if a.kind in ("fn", "str", "text"):
+      if a.kind in ("fn", "str", "text", "void"):
         self.err(line, f"type mismatch in left operand of '{op}': expected a number, found {show(a)}")
-      if b.kind in ("fn", "str", "text"):
+      if b.kind in ("fn", "str", "text", "void"):
         self.err(line, f"type mismatch in right operand of '{op}': expected a number, found {show(b)}")
       if a.kind == "float" or b.kind == "float":
         self.result(res, FLOAT, line, op)
@@ -1256,6 +1286,9 @@ class Checker(Resolver):
       if self.string_kind(a, b):
         self.same_string(a, b, line, lambda k, t: f"type mismatch {what}: cannot compare {k} and {show(t)}")
         return True
+      for side, t in (("left", a), ("right", b)):
+        if t.kind == "void":
+          self.err(line, f"type mismatch {what}: expected a value, found void")
       if a.kind == "fn" or b.kind == "fn":
         self.unify(a, b, line, what)
         return True
@@ -1268,7 +1301,7 @@ class Checker(Resolver):
     if kind == "cond":                  # c ? a ! b : numbers mix like in an operator, functions must agree
       _, res, a, b, line, what = c
       a, b = prune(a), prune(b)
-      if a.kind in ("fn", "str", "text") or b.kind in ("fn", "str", "text"):
+      if a.kind in ("fn", "str", "text", "void") or b.kind in ("fn", "str", "text", "void"):     # (void branches: `c ? f() ! g()` as a statement)
         self.unify(a, b, line, what)
         self.unify(res, a, line, what)
         return True
@@ -1302,7 +1335,7 @@ class Checker(Resolver):
       if not self.pending:
         return
       for c in self.pending:
-        ops = c[1:2] if c[0] == "num" else c[1:4] if c[0] in ("arith", "cond") else c[1:3]
+        ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[1:3]
         for t in ops:
           t = prune(t)
           if t.kind == "var":
@@ -1317,6 +1350,7 @@ class Checker(Resolver):
     k = s[0]
     if k == "assign":
       t = self.expr(s[2], sc, s[3])
+      self.need_value(t, s[3], f"in assignment to '{s[1]}'")
       r = self.lookup(s[1], sc, s[3], s[4])
       if any(f.name == s[1] for f in (self.g if r[0] == "g" else r[1]).named_fns):
         self.err(s[3], f"'{s[1]}' is a function (defined with 'function') and cannot be assigned")
@@ -1341,6 +1375,7 @@ class Checker(Resolver):
     elif k == "return":
       if s[1] is not None:
         t = self.expr(s[1], sc, s[2])
+        self.need_value(t, s[2], "in 'return'")
         self.unify(self.fn_ty(self.fns[-1]).ret, t, s[2], "in 'return' (all returns of a function must agree)")
     elif k == "fn":
       f = s[1]
@@ -1375,8 +1410,10 @@ class Checker(Resolver):
       _, callee, args, cl = e
       ct = prune(self.expr(callee, sc, cl))
       ats = [self.expr(a, sc, cl) for a in args]
-      if ct.kind in ("int", "float"):
-        self.err(cl, f"type mismatch in call: {'an' if ct.kind == 'int' else 'a'} {ct.kind} is not a function")
+      for i, t in enumerate(ats, 1):
+        self.need_value(t, cl, f"in argument {i} of the call")
+      if ct.kind in ("int", "float", "void"):
+        self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'a float'} is not a function")
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -1431,10 +1468,13 @@ class Checker(Resolver):
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '+'", True)
       return t
-    if k == "neg":
+    if k == "neg":                      # -x: int, float; a str or a text is reversed (bytes / characters)
       t = self.expr(e[1], sc, line)
-      self.need_num(t, line, "in operand of '-'")
+      self.need_num(t, line, "in operand of '-'", True)
       return t
+    if k in ("floor", "ceil"):          # <x, >x: floor / ceiling of a float, the result is a float
+      self.unify(FLOAT, self.expr(e[1], sc, line), line, f"in operand of '{'<' if k == 'floor' else '>'}'")
+      return FLOAT
     if k == "rand":                     # ?x has the type of x: int -> int, float -> float, str -> str, text -> text
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '?'", True)
@@ -1857,6 +1897,12 @@ INT_RT = {
     "ffff02000000cf040000cf040000f1ffffff01000000d10400002f050000ffffffff02000000000000000000000000000000"
     "00000000"
   ),
+  "rt_reverse_str": bytes.fromhex(
+    "4885c90f84190000004801ce48ffce8a06880748ffce48ffc748ffc90f85edffffffc3"
+  ),
+  "rt_reverse_text": bytes.fromhex(
+    "4885c90f841a000000488d748efc8b0689074883ee044883c70448ffc90f85ebffffffc3"
+  ),
 }
 # ---- END INT_RT
 
@@ -1935,7 +1981,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "floor", "ceil"):
       self.a_expr(e[1], sc)
     elif k == "fnlit":
       self.analyze(e[1].body, e[1])
@@ -2176,9 +2222,17 @@ class CodeGen(Resolver):
       tx = self.tk(e[1])
       if tx in ("str", "text"):
         a.call("rt_strupper" if tx == "str" else "rt_textupper")
+    elif k in ("floor", "ceil"):                         # <x, >x: roundsd (SSE4.1) rounds down / up; keeps nan, inf, -0.0
+      self.expr(e[1])
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+      a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09 if k == "floor" else 0x0A)   # roundsd xmm0,xmm0,9 (floor) / 10 (ceil)
+      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
     elif k == "neg":
       self.expr(e[1])
-      if self.tk(e[1]) == "float":
+      tx = self.tk(e[1])
+      if tx in ("str", "text"):                          # -s: the string reversed (a new string)
+        a.call("rt_strrev" if tx == "str" else "rt_textrev")
+      elif tx == "float":
         a.emit(0x48, 0x0F, 0xBA, 0xF8, 0x3F)           # btc rax,63   (flip the sign bit)
       else:
         a.emit(0x48, 0xF7, 0xD8)                       # neg rax
@@ -3107,9 +3161,11 @@ class CodeGen(Resolver):
       a.label(name)
       a.emit(blob)
 
-    # rt_strupper / rt_textupper: rax = str / text object (0 = empty) -> rax = a new object in upper case (0 for 0). The conversion itself is machine code
-    # from tools/int_rt.asm (rt_upper_str, rt_upper_text: rsi = source contents, rdi = destination contents, rcx = count).
-    for label, elem_shift, conv in (("rt_strupper", 0, "rt_upper_str"), ("rt_textupper", 2, "rt_upper_text")):
+    # rt_strupper / rt_textupper / rt_strrev / rt_textrev: rax = str / text object (0 = empty) -> rax = a new object in upper case / reversed (0 for 0).
+    # The conversion itself is machine code from tools/int_rt.asm (rt_upper_str, rt_upper_text, rt_reverse_str, rt_reverse_text:
+    # rsi = source contents, rdi = destination contents, rcx = count).
+    for label, elem_shift, conv in (("rt_strupper", 0, "rt_upper_str"), ("rt_textupper", 2, "rt_upper_text"),
+                                    ("rt_strrev", 0, "rt_reverse_str"), ("rt_textrev", 2, "rt_reverse_text")):
       up_done = a.new_label("up_done")
       a.label(label)
       a.emit(prologue)
@@ -3133,7 +3189,7 @@ class CodeGen(Resolver):
       a.label(up_done)
       a.emit(epilogue)
 
-    for name, blob in INT_RT.items():                    # rt_isprime, rt_upper_str, rt_upper_text: machine code from tools/int_rt.asm
+    for name, blob in INT_RT.items():                    # rt_isprime, rt_upper_*, rt_reverse_*: machine code from tools/int_rt.asm
       a.label(name)
       a.emit(blob)
 

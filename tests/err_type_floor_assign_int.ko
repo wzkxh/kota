@@ -1,0 +1,2 @@
+n = 1
+n = <2.5  -- ERROR: in assignment to 'n': expected int, found float

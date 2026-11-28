@@ -1,0 +1,2 @@
+function f(): print 1
+print !f()  -- ERROR: expected a number or a string, found void

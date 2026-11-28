@@ -369,6 +369,28 @@ void rt_upper_text(const uint32_t *src, uint32_t *dst, uint64_t n)    // rsi, rd
 // Greek U+03AC..03CE; Cyrillic U+0430..045F, pairs U+0461..052F, U+04CF.
 
 
+9b. Reverse (rt_strrev, rt_textrev in kota.py; rt_reverse_str, rt_reverse_text in tools/int_rt.asm; the unary operator -s, version 7.6)
+-------------------------------------------------------------------------------------------------------------------------------------------
+void *rt_strrev(void *s)                             // rax = str object (0 = empty) -> rax = a new object, 0 for 0
+{
+  if (!s) return 0;
+  uint64_t n = *(uint64_t *)s;
+  uint64_t *r = rt_alloc(8 + n);  *r = n;
+  rt_reverse_str((char *)s + 8, (char *)r + 8, n);
+  return r;
+}
+void rt_reverse_str(const uint8_t *src, uint8_t *dst, uint64_t n)     // rsi, rdi, rcx
+{
+  for (src += n; n; n--) *dst++ = *--src;
+}
+void *rt_textrev(void *s)                            // the same for a text: 4 bytes per code point (rt_alloc(8 + 4 * n))
+void rt_reverse_text(const uint32_t *src, uint32_t *dst, uint64_t n)  // rsi, rdi, rcx
+{
+  for (src += n; n; n--) *dst++ = *--src;
+}
+// Floor and ceiling (<x, >x) have no routine: `movq xmm0,rax; roundsd xmm0,xmm0,9 (floor) / 10 (ceiling); movq rax,xmm0`.
+
+
 10. Operations that the code generator writes in place
 ------------------------------------------------------
 These are not routines (no call), but they behave like library functions and are easy to get wrong.

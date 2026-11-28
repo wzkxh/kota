@@ -1,0 +1,2 @@
+function f(): print 1
+y = 1 + f()  -- ERROR: in right operand of '+': expected a number, found void

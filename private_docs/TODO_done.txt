@@ -385,4 +385,67 @@ yes. return 5 and naked return in the same function is an error.
 c ? f() ! g() where f and g both void fns, i think it's ok and it can be as a statement.
 yes you can't print void and you can't assign void
 
+Version 7.6 is in kota-76.zip (folder kota/). Under the emulator 280 of 281 tests pass; the one failure is 78_primes, which exceeds the emulator's instruction limit, same as before. I haven't run it on Windows.
+
+New operators
+
+<x and >x: these are floor and ceiling for floats, with a float result. <2.7 is 2.0, <-2.5 is -3.0, >-0.5 is -0.0 (IEEE, so the sign is kept). Other types give in operand of '<': expected float, found int. They need SSE4.1 (any x64 CPU since about 2008).
+-s: this reverses a str by bytes and a text by characters, and the empty string stays empty. Reversing a str that holds UTF-8 gives invalid UTF-8 (-'é' is the bytes A9 C3), as you asked for bytes.
+
+void
+
+Rule: a function with no return expr is void. It is called as a statement, including c ? f() ! g(), through variables, parameters, literals and closures.
+Where it is an error: assigning, printing, passing, returning, comparing or using a void call in an expression, a condition or f()() is a compile error (expected a value, found void).
+Mixed returns: return 5 together with a bare return is an error that names the other line.
+Through a parameter: if a function calls a parameter and uses the result, the error appears when a void function is passed to it. Example: y = g(x) with apply(show, 1).
+Not checked: that a function with a result returns on all paths. This is stated in LANGUAGE.md and IMPLEMENTATION.txt section 16.
+
+Existing tests changed: three older tests printed the 0 that a void function used to return. I changed them to call the function as a statement and adjusted their expected output: 14_functions_basic, 30_return_shortcut and 34_unused_value_no_warning.
+
+Added
+
+Tests: 83_floor_ceil, 84_reverse, 85_void, and 20 err_* tests.
+Docs: LANGUAGE.md, IMPLEMENTATION.txt (new section 16, so "Known issues" is now 17), LIBRARY.txt, NOTES.md and RELEASE_NOTES.md.
+Runtime: rt_reverse_str and rt_reverse_text in tools/int_rt.asm.
+
+Limitation: < followed directly by the prime operator * is lexed as the rotate token <*. That combination is a type error anyway.
+
+---
+
+8.0 arrays + refcounting
+
+implement ref. counting and arrays. I discussed GC ↔ ref.counting with another AI (kota_gc_vs_refcounting.md) and we think ref.counting is better. If you have what to say or ask, please do, we'll discuss the topic. Currently this is for strings and closures, will be for arrays too. Array - like lists in Python. one dimension array of values of the same type. any type but void indeed. length 0 or more. dynamically allocated according to some policies... you know. when growing etc. for now only this: literals, pass as parameter, assignment, print (yeah just print items one after another separated by a blank). literals: like in J i.e. 1 2 _5 999 #FF -- array of 5 ints, underscore before digits - minus sign. can be used also in any other contexts, note that if -3 is unary op minus, then 3, but _3 is monolithic literal '-3'. the same for floats 3.0 5.0 6 - three floats. if any float in array, all are floats. x = 1 2 3; \f(a):=a; print f(x) -- should work. array is represented by address, like strings e.g., this address points to structure (maybe ref.counter); allocated length - in items or in bytes? yet to decide, maybe you decide better; current length; items. nothing revolutionary. you can take implementation from other sources if it fits. The version will be 8.0.
+
+Q:
+I've read all the docs and the code generator, and I agree with ref. counting. I haven't changed anything yet, because there are a few unclear points to settle first.
+
+Ref. counting vs GC. Ref. counting fits because all values are untyped 64-bit words. A GC would need to know which words are pointers and would need root scanning, and neither exists here. With ref. counting, codegen knows statically which slots hold a pointer, so nothing like that is needed.
+
+Proposed design:
+
+Refcount location: the count lives in the 8 bytes before the object address. Strings, closures and arrays then keep their current layouts, and the existing runtime routines (including the machine-code blocks) don't change.
+Ownership rule: every expression that produces a str, text, fn or array gives the caller one owned reference.
+A variable read does an incref.
+A store releases the old value.
+A temporary that isn't stored is released after use.
+Function parameters are owned by the callee and released at its exit, and the result is returned owned.
+Static objects: static strings, the static closures and the empty string 0 are marked immortal or null, so decref skips them.
+Cycles: these leak. Examples are a recursive closure held in a captured variable, or a nested function g that calls itself. They leak today too, so I'd only document it.
+Array object, 32-byte header: [length][capacity][data ptr][kind flag], then the items inline. A separate buffer will be allocated only on growth, so the array address stays stable for sharing.
+Capacity unit: in items, because every item is 8 bytes.
+Element release: the kind flag says whether the items are pointers, so freeing an array can release its elements. For now this only matters for int and float arrays.
+Captured-variable boxes: these become refcounted too, so closures can really be freed.
+
+Questions:
+
+_5 conflicts with identifiers. Today _5 and _2x are valid names, because ids may start with _. I propose that _ followed by a digit always starts a number, and _N, _x and __ stay names. Is that OK? In an array literal, 1 _2 is an array and 1 -2 stays a subtraction.
+Array literals are flat runs of numeric literals (#ff and 2#101 included) on one line, with no newline continuation. A run of 2 or more is an array, and a single number stays a number, so there is no way to write a 1-item array yet. Is that fine for now?
+Fresh array per evaluation. Each time a literal is evaluated, a new array is allocated, as in Python. A literal inside a loop allocates every time, and the old array is freed on overwrite. The alternative is one static array per literal, which breaks as soon as arrays become mutable.
+Types. The type is "array of T", so [int] can't be passed where [float] is expected, and f(1 2 3) followed by f(1.5 2.5) is an error, like int and float today. Printing uses the element format, 1 2 3 or 1.5 2.5, then a newline. Nothing else works on arrays yet (no +, no ==, no truth value), and these are compile errors. Should an array be a truth value, say true when its length is not 0? I'd skip that for now.
+Empty array. There is no literal for it yet, since J writes it i.0. Skip it for this version?
+Version 8.0 scope. This is a big change, so I'd do it in one go, with tests covering leaks, loops, recursion and closures. The emulator can check that heap use stays flat. I'd add a debug counter of allocations and frees that tests can inspect. It's a compile-time switch and off in normal builds. Is that OK?
+
+A:
+for now on, _5 is integer, _2x is unclear case. ok, i'll agree - it'll be simpler: _+digits starts a number. not sure about _#ffff - probably it should be this way b/c _0xffff is ok - negative 65535. yes. no way to write 1-element array. later it'll be 1$999 or 999$1, like in APL/J. in comparisons etc, not empty array is true. even [0] in python's terms. ops with arrays - we'll do later. empty array will be 0$0 or so. we'll do it later. yes please add debug counters. and please be careful in all that alloc/count/free stuff. but probably you know better :) i had some experience with GC but for refcounting - just read Python's src. so the answer is close to "yes to all" but see details that i wrote. and as always thank you so much! ask any questions any time.
+
 

@@ -141,3 +141,34 @@ upper_table:
   db 0xCF, 0x04, 0x00, 0x00, 0xCF, 0x04, 0x00, 0x00, 0xF1, 0xFF, 0xFF, 0xFF, 0x01, 0x00, 0x00, 0x00    ; 0x4cf-0x4cf -15 step 1: Cyrillic palochka
   db 0xD1, 0x04, 0x00, 0x00, 0x2F, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x02, 0x00, 0x00, 0x00    ; 0x4d1-0x52f -1 step 2: Cyrillic
   db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0    ; end of the table
+;;; rt_reverse_str
+;;; (version 7.6) the unary operator -s for a str: the bytes in reverse order (a byte string is reversed byte by byte, also if it holds UTF-8).
+;;;   in: rsi = source bytes, rdi = destination bytes, rcx = number of bytes (may be 0)   out: nothing (the callers allocate the destination)
+  test rcx, rcx
+  jz rev_str_done
+  add rsi, rcx
+  dec rsi
+rev_str_next:
+  mov al, byte ptr [rsi]
+  mov byte ptr [rdi], al
+  dec rsi
+  inc rdi
+  dec rcx
+  jnz rev_str_next
+rev_str_done:
+  ret
+;;; rt_reverse_text
+;;; (version 7.6) the unary operator -t for a text: the code points in reverse order.
+;;;   in: rsi = source code points (u32), rdi = destination (u32), rcx = number of code points (may be 0)   out: nothing
+  test rcx, rcx
+  jz rev_text_done
+  lea rsi, [rsi + rcx*4 - 4]
+rev_text_next:
+  mov eax, dword ptr [rsi]
+  mov dword ptr [rdi], eax
+  sub rsi, 4
+  add rdi, 4
+  dec rcx
+  jnz rev_text_next
+rev_text_done:
+  ret

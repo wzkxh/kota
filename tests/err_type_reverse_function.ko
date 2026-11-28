@@ -1,0 +1,2 @@
+f = \x: x
+g = -f  -- ERROR: in operand of '-': expected a number or a string, found fn(

@@ -1,0 +1,1 @@
+x = >"a"  -- ERROR: in operand of '>': expected float, found text

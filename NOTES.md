@@ -57,7 +57,7 @@ Reasons behind decisions: IMPLEMENTATION.txt. History and state: RELEASE_NOTES.m
 - `assert c[, r]` is rewritten in `Parser.stmt` to `("if", ("not", c, "in 'assert'"), [print, exit 1], [], line)`: nothing after the parser knows it (the third item of `"not"` is the text of the checker's message).
   `render_tokens()` rebuilds the condition text for the report from the tokens; `print_item()` parses one item of `print` and the report. `CHECK_ASSERTS = False` makes the parser return `("skip",)`.
 - Expression levels low to high: `cond` `or_` `and_` `eq` `cmp` `bor` `bxor` `band` `shift` `add` `mul` (`* / % \`) `power` `unary` `postfix`. `chain()` builds `("cmp", ops, operands)` for 2+
-  comparisons of one level. `power()` = `unary ['^' power]`; `-5`/`-1.5` are folded into literals. `unary()` takes the prefix operators `+ - ~ ! ? | *`; `+x` becomes `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`); `?x`, `|x` and `*x` become `("rand", e)`, `("abs", e)`, `("prime", e)`
+  comparisons of one level. `power()` = `unary ['^' power]`; `-5`/`-1.5` are folded into literals. `unary()` takes the prefix operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`; `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`); `?x`, `|x` and `*x` become `("rand", e)`, `("abs", e)`, `("prime", e)`
   (after an operand `?`, `|` and `*` are the conditional, bitwise or and multiplication; `+`, `|` and `*` also start an expression statement).
 - Chained assignment: `assign()` collects `a = b = c = e` (`chain_target()`), builds `c = e; b = c; a = b` as a `("block", [...])`; `assign_node()` makes one assignment (constants, declare).
 - Print items: `string_item()` collects adjacent literals or a parenthesised group of them; if more follows (`'a' + 'b'`) the parser goes back and parses an expression. A string literal elsewhere is a value:
@@ -66,6 +66,7 @@ Reasons behind decisions: IMPLEMENTATION.txt. History and state: RELEASE_NOTES.m
   ("exprstmt",e,line) ("return",e|None,line) ("fn",Scope) ("block",stmts) ("skip",) ("break",) ("continue",)`; expressions `("num",n) ("flt",x) ("var",name,line,mode) ("call",callee,args,line)
   ("fnlit",Scope) ("bin",op,l,r) ("cmp",ops,xs) ("cond",c,a,b) ("and"|"or",l,r) ("pos"|"neg"|"not"|"bnot"|"rand"|"abs"|"prime",e) ("bstr"|"btext",i)`;
   `("not",e,text)` may carry the text of the type error message (`assert`). `mode`: None, `^` (global), `@` (enclosing function).
+- **void:** `Parser.return_stmt` records `Scope.ret_value_line` / `ret_naked_line` (mixing them is an error); `Checker.fn_ty` gives `VOID` as the result type when there is no `return expr`. `Checker.need_value` (assignment, arguments, `return`; a pending `value` constraint while the type is unknown) and `need_num` reject void; an expression statement accepts it. Not checked: that a function with a result returns on all paths (IMPLEMENTATION.txt section 16).
 - Scopes: `Scope` per function plus the global scope (`parent is None`). `declare(name, mode, line)` registers assigned names; `globals_decl` / `nonlocal_decl` record names used as `^x` / `@x`
   (a name cannot be both local and marked). `^x` in a function also creates the global slot and adds it to `fn_globals`.
 - **Constants:** `is_const_name` (capitals/digits/`_`, one capital). `assign()` calls `define_const()`: allowed when `self.nblock == 0` at program level or `== 1` in a function body (the body is one block),
@@ -83,7 +84,7 @@ plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing 
 - Operators whose result type depends on operand types that may be unknown yet (`+ - * % ^`, `== !=`, `?:`) are constraints (`arith`, `eq`, `order`, `cond`, `num` in `Checker.pending`), settled by `step()` /
   `solve()`; `finish()` makes what is still unknown int. `abs` (`|x`: int -> int, float -> float, str/text -> int; the result is a fresh variable until the operand type is known) is a constraint too; `prime` (`*n`) just needs an int (`operand()`).
   `/` (float result) and `\` (int result) only need numeric operands (`need_num`; `need_num(..., True)` also accepts `str`/`text`: `print`, `?`; `need_num(..., "truth")` also accepts functions: conditions, `&&` `||` `!`, `assert`). `+` on strings is in `arith`, string comparisons in `eq`/`order` (both sides the same string type, `same_string`). Assignments, arguments, returns use plain `unify` (strict).
-- `Checker.types` maps `id(expression node)` to its `Ty` (the AST must stay alive; `compile_source` keeps it). Bare `return` / falling off the end are not unified.
+- `Checker.types` maps `id(expression node)` to its `Ty` (the AST must stay alive; `compile_source` keeps it). Bare `return` / falling off the end are not unified; a function without `return expr` has the result type `VOID`.
 
 ### Assignment before use (`InitCheck`) and function names
 - `InitCheck` (after the Checker, before the code generator) is the definite-assignment analysis described in IMPLEMENTATION.txt section 10: phase 1 collects the scopes and `ext` (keys assigned from another scope),
@@ -122,7 +123,7 @@ plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing 
   - Float: `rt_fmt_float` (rax = bits, rdx = buffer -> rax = length), `rt_fpow` (xmm0, xmm1 -> xmm0, edx = error code), `rt_fmod` (exact integer algorithm); they set the x87 control word themselves.
     `rt_print_float` (in `runtime()`) calls `rt_fmt_float` and `rt_print_str`.
   - Time: `rt_utf8_to_text`, `rt_text_to_utf8`, `rt_time_format` (registers in the header of the .asm); `rt_time_us`, `rt_time_text`, `rt_time_str` are in `runtime()`.
-  - Int: `rt_isprime` (rax = n -> rax = 0/1); `rt_upper_str`, `rt_upper_text` (rsi = source contents, rdi = destination contents, rcx = count; the wrappers `rt_strupper`/`rt_textupper` in `runtime()` allocate; `upper_table` is at the end of the `.asm`).
+  - Int: `rt_isprime` (rax = n -> rax = 0/1); `rt_upper_str`, `rt_upper_text`, `rt_reverse_str`, `rt_reverse_text` (rsi = source contents, rdi = destination contents, rcx = count; the wrappers `rt_strupper`/`rt_textupper`/`rt_strrev`/`rt_textrev` in `runtime()` allocate; `upper_table` is the data at the end of `rt_upper_text`: it stays inside that routine).
 
 ### PE writer (`build_pe`)
 - Sections `.text` (RX) at 0x1000, `.idata` (RW), `.data` (RW). ImageBase 0x140000000, no relocs, console subsystem, 1 MB stack. kernel32 imports (`IMPORTS`): GetStdHandle, WriteFile, SetConsoleOutputCP,
@@ -140,7 +141,7 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
   `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `test_cli.py` (`-e -k -c` with the emulator).
-- Test numbers: the numbered tests run 01..78 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- Test numbers: the numbered tests run 01..85 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu` (`78_primes` needs more than the emulator's instruction limit; it passes on Windows).

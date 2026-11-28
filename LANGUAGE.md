@@ -41,25 +41,27 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   and the assignment forms `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>=`.
 
 ## 2. Values and types
-Five types:
+Five types, and `void` for a function without a result:
 - **int** - 64-bit signed integer (two's complement, arithmetic wraps);
 - **float** - 64-bit IEEE 754 number;
 - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts bytes;
 - **text** - immutable Unicode string (a sequence of characters, code points); its length counts characters;
 - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
+- **void** - the result of a function that returns no value (see 7). Only a call statement may use it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an expression.
 
 Types are checked at compile time, never written, and inferred:
 - A variable has the type of the first value assigned to it; later values must have the same type.
 - A parameter gets its type from its use in the body and from the calls; a function has one signature.
   `function f(a): print "x"` called as `f(1)` is `f(int)`; `f(f)` is then an error.
-- A function's result type is the type of its `return` expressions, which must agree.
-  `return` without a value and falling off the end give the int 0 (not checked).
+- A function's result type is the type of its `return` expressions, which must agree. A function with no `return expr` at all is void: `fn(int)->void`.
+  A function has either a value on all its `return`s or on none: `return 5` and a bare `return` in one function is an error.
+  That a function with a result returns it on every path (also at the end of the body) is not checked: the result of a path without `return` is not defined.
 - Calls check the number and types of the arguments. Calling a number is an error.
 - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`, `function q(x): return x`).
 - **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `?` `|`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
-  **Ints only** are accepted by `& | ~ << >> +> <* *>`, unary `~` `*` and `exit`.
+  **Floats only** are accepted by unary `<` and `>`. **Ints only** are accepted by `& | ~ << >> +> <* *>`, unary `~` `*` and `exit`.
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
-- **Strings** (`str`, `text`) are accepted by unary `+` (upper case), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
+- **Strings** (`str`, `text`) are accepted by unary `+` (upper case), unary `-` (reverse), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
   Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. The memory of strings is not freed.
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the other side is converted), else an int.
@@ -102,7 +104,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | level | operators |
 |---|---|
 | 14 | call `f(args)`; primary: number, variable, `(expr)`, function literal |
-| 13 | unary `+` `-` `~` `!` `?` `\|` `*` |
+| 13 | unary `+` `-` `~` `!` `?` `\|` `*` `<` `>` |
 | 12 | `^` power (right-associative) |
 | 11 | `*` `/` `\` `%` |
 | 10 | `+` `-` |
@@ -135,7 +137,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   A negative count shifts the other way: `x >> -n` is `x << n`, `x << -n` is `x >> n`, `x +> -n` is `x << n`.
   A rotate takes the count modulo 64: `x <* -n` is `x *> n`, `x *> -n` is `x <* n`.
 - **Unary plus**, `+x`: a number as it is (`+x` is `x`, also `+-0.0` is `-0.0`); a `str` or a `text` in upper case, as a new string: `+'abc'` is `'ABC'`. A `str` changes the ASCII letters only (other bytes stay);
-  a `text` also changes the letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character upper case (the sharp s `ß` stays). Not for functions.
+  a `text` also changes the letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character upper case (the sharp s `ß` stays). `+x + 1` is `(+x) + 1`; after an operand `+` is the sum. Not for functions.
+- **Negative and reverse**, unary `-x`: the negative of an int or a float; a `str` or a `text` in reverse order as a new string: `-'abc'` is `'cba'`. A `str` is reversed by bytes (UTF-8 text in a `str` is not kept), a `text` by characters.
+  `-` before a number literal is part of the literal. The empty string stays empty. `- -s` or `-(-s)` is `s` (`--` starts a comment).
+- **Floor and ceiling**, unary `<x` and `>x` (after an operand `<` and `>` are comparisons): for a float the largest whole number not above `x` / the smallest not below `x`, as a float: `<2.7` is `2.0`, `<-2.5` is `-3.0`, `>2.1` is `3.0`.
+  `inf`, `-inf` and NaN stay as they are, `>-0.5` is `-0.0`. Floats only (an int or a string is an error). `<x + 1` is `(<x) + 1`.
 - **Absolute value and length**, unary `|x` (after an operand `|` is bitwise or): for an int or a float the absolute value, of the same type (the smallest int stays as it is, `|-0.0` is `0.0`, the sign of NaN is cleared);
   for a `str` the number of bytes, for a `text` the number of characters, an int (0 for the empty string). `|x + 1` is `(|x) + 1`, `|(a - b)` needs the parentheses. Not for functions.
 - **Prime test**, unary `*n` (after an operand `*` is multiplication): for an int `n` the int 1 if `n` is a prime number, else 0 (`*-3`, `*0`, `*1` are 0, `*2` is 1). Ints only.
@@ -201,7 +207,10 @@ bar = \():=10
 xyz = \n: m = 2*n; return m         -- one-line block, one parameter without ()
 print (\(a,b):=a*b)(6,7)
 ```
-- A function returns only through `return` / `=`; there are no expression bodies and no implicit result. `return` or the end of the body gives 0.
+- A function returns only through `return` / `=`; there are no expression bodies and no implicit result.
+- **void:** a function that has no `return expr` (no `return` at all, or only bare `return`s and the end of the body) returns no value: it is void. Call it as a statement: `f(x)`, `c ? f() ! g()`, `h = f; h(x)`. Such a call gives no warning.
+  It is an error to use a void call where a value is needed: `x = f()`, `print f()`, `g(f())`, `return f()`, `1 + f()`, `if f()`, `f()()`.
+  A function that returns a value must do it on all paths; this is not checked (a `return` in a loop may always be taken, and then a `return` after the loop would be fake), so a path without `return` gives an undefined result.
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to right, then the callee. At most 20 parameters or arguments.
 - `function name` definitions of a scope are created when the scope is entered (hoisting), so they can be used before the definition. A definition inside an
   `if` or loop still belongs to the enclosing scope and is not conditional. A name defined with `function` is a constant: it is defined once in its scope
@@ -265,6 +274,8 @@ Very deep recursion overflows the 1 MB stack and crashes.
 - *constants:* `constant 'X' can only be defined directly at the top level of the program or of a function (not inside an 'if', a loop or another block)`,
   `constant 'X' cannot be written as ^X (a constant belongs to the scope where it is defined)`, `constant 'X' is already defined (line N)`,
   `constant 'X' cannot be changed`, `'@X': a constant cannot be an enclosing function's variable`, `parameter 'N' looks like a constant`,
+- *void and return:* `'return' with a value, but the function has a 'return' without a value (line N)`, `'return' without a value, but the function returns a value (line N)`, `expected a value, found void` (`in assignment to 'x'`, `in argument 1 of the call`, `in 'return'`),
+  `expected a number, found void`, `a void value is not a function`.
 - *types:* `type mismatch <where>: expected T, found U` (`in assignment to 'x'`, `in argument 2 of the call`, `in left operand of '+'`,
   `in the condition of 'if'`, `in 'print' (only numbers, str and text can be printed)`, `in 'return' (all returns of a function must agree)`, ...),
   `the result is float, expected int`, `wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or `a float ...`),
@@ -287,9 +298,9 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | ~ | unary bitwise not, xor; `~=` |
 | * | unary prime test, multiply; `\*=` ; `<*` `*>` rotate |
 | + | unary identity/upper-case; plus; `+=` ; `+>` arithmetic shift right |
-| - | negative, minus; `-=` |
-| < | unary - nothing, less; `<=` - le; `<<` shift left, `<*` rotate left |
-| > | unary - nothing, greater; `>=` - ge; `>>` shift right, `+>` `*>` |
+| - | negative, reverse of a string, minus; `-=` |
+| < | unary floor of a float, less; `<=` - le; `<<` shift left, `<*` rotate left |
+| > | unary ceiling of a float, greater; `>=` - ge; `>>` shift right, `+>` `*>` |
 | = | return, assignment, `==` - equal |
 | , | separate parameters, arguments |
 | : | start block, unary - nothing |

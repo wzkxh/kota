@@ -9,10 +9,12 @@
 | & |                  | bitwise and, contains | &=  && logical and &&=      |
 | ~ | bitwise not      | bitwise xor, match    | ~=                          |
 | * | prime, scatter?  | multiply, repeat      | *=     *> <* rotate *>= <*= |
-| + | identity, upper  | plus, concat          | +=     +> arithm.shift +>=  |
+| + | identity         | plus, concat          | +=     +> arithm.shift +>=  |
 | - | negate, reverse  | minus                 | -=                          |
-| < | floor            | less                  | <=  << shift left  <<=      |
-| > | ceil             | greater               | >=  >> shift right >>=      |
+| < | floor,lower      | less                  | <=                          |
+| > | ceil, upper      | greater               | >=                          |
+| <<| floor-int        | shift left            | <<=                         |
+| >>| ceil-int         | shift right           | >>=                         |
 | = | return           | assignment            |     == equal                |
 | @ | upper-level var  | char-at               |                             |
 | ^ | global var       | power                 | starts with                 |
@@ -40,11 +42,11 @@ maybe
 '/a/bb/ccc'%'/'    better for such case         s ~ '/ab/cde/opts' replace
 
 (,,,)
-[,,,]   array
+[,,,]   array               0$0 1$11 2$_1 3$1 2  0$0.0 1$11.1  0$''  0$""
 #()     tuple
 #[]     dict
 #{}     set
 #<>
 
-.[e] .[e:e] substring
+.[e] .[e:e] substring if array. [e] substring if atomic
 

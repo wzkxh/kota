@@ -1,0 +1,92 @@
+-- a function without `return expr` is void: it has no result, it is called as a statement and cannot be used as a value
+function say(s) { print s }
+function greet(name):
+  print 'hello, ', name
+  return                              -- a naked return: still void
+function count_to(n):
+  i = 1
+  while i <= n:
+    print i
+    if i == 3: return                 -- leave early
+    i += 1
+say('a')
+greet('b')
+count_to(5)
+count_to(2)
+-- recursion
+function countdown(n):
+  if n == 0:
+    print 'liftoff'
+    return
+  print n
+  countdown(n - 1)
+countdown(2)
+-- a void call as a conditional statement
+function pick(n):
+  n > 0 ? say('positive') ! say('not positive')
+pick(1)
+pick(-1)
+1 ? say('x') ! say('y')
+-- void functions are values: variables, parameters, literals, closures
+f = say
+f('via variable')
+function apply(g, x):
+  g(x)
+apply(say, 'via parameter')
+apply(f, 'again')
+h = \x: print x * 2
+h(21)
+(\(): print 'literal called at once')()
+function repeat(n, act):
+  i = 0
+  while i < n:
+    act(i)
+    i += 1
+repeat(3, \i: print 'step ', i)
+function make_counter():
+  n = 0
+  return \(): @n += 1; print n
+bump = make_counter()
+bump()
+bump()
+k = \s: print s
+print say == f, ' ', say == k                 -- => 1 0
+-- a nested void function inside a function that returns a value, and the other way round
+function twice(x):
+  function show(v): print 'v=', v
+  show(x)
+  return x * 2
+print twice(4)                                 -- => 8
+function outer():
+  function inner(x): return x + 1
+  print inner(1)
+outer()
+
+-- the whole output:
+--   a
+--   hello, b
+--   1
+--   2
+--   3
+--   1
+--   2
+--   2
+--   1
+--   liftoff
+--   positive
+--   not positive
+--   x
+--   via variable
+--   via parameter
+--   again
+--   42
+--   literal called at once
+--   step 0
+--   step 1
+--   step 2
+--   1
+--   2
+--   1 0
+--   v=4
+--   8
+--   2

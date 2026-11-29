@@ -1,0 +1,1 @@
+print 'd'(1, 2)  -- ERROR: line 1: wrong number of arguments: a format takes one value, called with 2

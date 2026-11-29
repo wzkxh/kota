@@ -1,0 +1,1 @@
+print '0,d'(5)  -- ERROR: line 1: bad format '0,d' for an int: the zero flag and the comma cannot be used together

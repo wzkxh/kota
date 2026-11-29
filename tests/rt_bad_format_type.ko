@@ -1,0 +1,4 @@
+f = "d"
+x = 2.5
+print "before"
+print f(x)

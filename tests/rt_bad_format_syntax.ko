@@ -1,0 +1,3 @@
+f = "q"
+print "before"
+print f(1)

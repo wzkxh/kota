@@ -140,10 +140,17 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - The emulator fakes kernel32 and asserts 16-byte stack alignment at every API call. It starts with a 64-bit x87 precision (real Windows: 53); QEMU's x87 transcendental functions are only ~4e-15 accurate.
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
-  `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `test_cli.py` (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..94 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+  `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py` (`-e -k -c` with the emulator).
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..96 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.
 2. Implement the requested changes; run all tests; add/adjust tests (with comments) and docs (see 0); bump `VERSION`.
 3. Re-zip, present it, summarise what to check on Windows and any open question.
+
+## 4. Things to ask the owner later (he said: remember to ask)
+- Formats (8.5): inlining the code of a literal format at compile time; leaving out runtime routines that a program does not use (executable size); the `f x` call form (formats become callable that way: the hazard of `print 'value: ' n`);
+  templates for several values; fill / align / sign / `#`; letters for the str <-> text conversions; exact digits beyond 17.
+- Multi-line strings like Python's `'''...'''` ("only better") were mentioned; no design yet.
+- Principle (owner): a `str` is raw bytes (maybe decoded to a `text` with UTF-8 or another code) or plain ASCII for messages and commands; when a choice comes up (width, reverse, upper / lower case, length) prefer that view. Note the places where it shows
+  (`-'ы'` reverses bytes, `>>` changes ASCII letters only, widths count bytes) and ask when something is not clear.

@@ -1,11 +1,20 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 8.3)
-- Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`.
+## Current state (version 8.5)
+- Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals only so far), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 333 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux; all pass there. All passed on Windows 10.
+- Tests: 384 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux and real Windows 10; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.5
+- Formatting: a `str` or a `text` applied to ONE value formats it, `'08.2f'(x)`, `',d'(n)`, `'10s'(s)`; format `[0][width][,][.precision][type]` with the types `d x X o b f e g s`; the result has the type of the format; a 5 rounds up (`'.2f'(2.675)` is `2.68`).
+  A bad format is a compile error for a literal, else the runtime error `bad format`. Details: IMPLEMENTATION.txt 23.
+- Tests: `96_format`, `heap_9_format`, `rt_bad_format_*`, `err_format_*`; tool `tools/fuzz_format.py`.
+
+## Version 8.4
+- `+s` is the int and `/s` is the float in a `str` or a `text` (blanks, sign `+ - _`, digits with `_` between them; a float also `.digits` and an exponent). A bad string is the runtime error `bad number in a string`. `#hhh`, `0xhhh`, `2#bbb` are not accepted yet. Details: IMPLEMENTATION.txt 22.
+- Tests: `95_string_to_number`, `heap_8_parse`, `rt_bad_number_*`, `err_type_plus_*`, `err_type_sqrt_*`; `err_type_plus_text` and `err_type_sqrt_text` are removed (the forms are legal now).
 
 ## Version 8.3
 - Several return values: `return a, b, c` (or `= a, b, c`) and `x, y, z = f(...)`; up to 20 values of any types; a call that returns several values can only be unpacked or used as a statement. Details: IMPLEMENTATION.txt 21.

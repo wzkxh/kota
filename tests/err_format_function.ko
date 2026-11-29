@@ -1,0 +1,2 @@
+f = \x:=x
+print 'd'(f)  -- ERROR: line 2: type mismatch in the argument of a format: expected a number or a string, found fn(?)

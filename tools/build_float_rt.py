@@ -33,6 +33,13 @@ def assemble(body):
       items.append(("raw", b)); pos += len(b)
     elif re.fullmatch(r"lea rax,\s*\[rip\s*\+\s*(\w+)\]", line):   # lea rax,[rip + label]: the address of a label of this routine
       items.append(("lea", b"\x48\x8D\x05", re.fullmatch(r"lea rax,\s*\[rip\s*\+\s*(\w+)\]", line).group(1))); pos += 7
+    elif re.fullmatch(r"lea (\w+),\s*\[rip\s*\+\s*([A-Za-z_]\w*)\]", line):   # lea reg,[rip + label] (any register)
+      m = re.fullmatch(r"lea (\w+),\s*\[rip\s*\+\s*([A-Za-z_]\w*)\]", line)
+      code = one(f"lea {m.group(1)}, [rip + 0x12345678]")
+      assert code[-4:] == bytes.fromhex("78563412"), line
+      items.append(("lea", code[:-4], m.group(2))); pos += len(code)
+    elif op == "call":                              # call label: a call inside the routine
+      items.append(("jump", b"\xE8", rest.strip())); pos += 5
     elif op == "jmp":
       items.append(("jump", b"\xE9", rest.strip())); pos += 5
     elif op in JCC:

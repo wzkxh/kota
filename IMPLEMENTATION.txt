@@ -431,7 +431,7 @@ the parser has `%` (prime test), `/` (square root), `<<` and `>>` (by type), and
   that is not a literal). Only the int literal 1 (not `1.0`, not a constant `ONE`).
 - **Tests:** 77 and 78 use `%`, 79 only numbers, 83 `<<`/`>>`, 84 `>>`; new 89 (upper / lower), 90 (round, sqrt), 91 (prime neighbours), 92 (`\1`, `/1`), `rt_sqrt_negative*`, `err_type_*` for the new operators.
   Removed: `err_type_ceil_text`, `err_type_floor_int`, `err_type_float_bnot` (those forms are legal now).
-- Planned (the owner): `+s` = str to int and `/s` = str to float (parsers); not yet.
+- Planned (the owner): `+s` = str to int and `/s` = str to float (parsers): done in 8.4, section 22.
 
 20. Version 8.2: multiple assignment
 ------------------------------------
@@ -465,3 +465,45 @@ reference counting need no new code. The right-hand side is parsed like the argu
   on two returns of a function, more than 20 values.
 - **Limits:** the buffer is one set of cells: the values of one call at a time (this is why a call must be unpacked at once). Threads would need a buffer per thread.
 - Tests: `94_multi_return`, `heap_7_multi_return`, `err_ret_*`. The message "expected a value, found void" now shows the real type (`found (int,int)`).
+
+22. Version 8.4: strings to numbers, `+s` and `/s`
+---------------------------------------------------
+The owner's rules: optional sign `[+-_]`, digits with an optional `_` between them, blanks skipped; a float also `[.digits]` and `[eE][+-_]digits`; a bad string is a runtime error ("we'd better report it to the
+user, but there is no way yet"); `str` and `text` both, ASCII digits only; `#hhh`, `0xhhh`, `2#bbb` "not a priority: mark it in the doc".
+- **Checker:** `+x` uses the constraint of `|x` (`abs`: int -> int, float -> float, str or text -> int; the constraint now knows the operator for its message); `/x` accepts a str or a text and is always a float.
+- **Code generator** (`parse_string`): the owned string is pushed, rcx = length, rsi = characters, r8d = size of a character (1 for `str`, 4 for `text`; the same routine reads both), `call rt_parse_int` / `rt_parse_float`
+  (tools/int_rt.asm), the status in rdx (0 ok), the string is released, `jnz rt_badnum` (string 9). An empty string is 0 in the program: the call gets no characters and answers "bad".
+- **`rt_parse_int`:** blanks = space and 9..13. The unsigned value is built in rdi with a check of the limit 2^63 at each digit (`> 922337203685477580` is bad, `= ...580` allows the digit 0..8); at the end a negative
+  value is `neg`ated (2^63 gives the smallest int), a positive one must be below 2^63. A small state (r11: 0 start, 1 after a digit, 2 after `_`) says where an `_`, `.` or `e` may be and that the string ends with a digit.
+- **`rt_parse_float`:** the digits go into a mantissa (u64) while it is below 10^17 (about 18 digits); further digits of the integer part only raise the decimal exponent, further digits of the fraction are dropped.
+  The exponent digits are capped (a huge exponent is just huge). Then `value = mantissa * 10^e`: for |e| <= 22 the power is built by exact multiplications (10^k is exact up to 22) and there is ONE multiplication or division,
+  which is correctly rounded when the mantissa is below 2^53 (the classic fast path; 1000 random strings of this kind agree with Python's `float`); for a larger |e| the mantissa is multiplied / divided by 10 e times
+  (may be 1 ulp off; |e| above 400 is an error (positive) or 0.0 (negative)); a result that is inf is bad; a zero mantissa is +-0.0 (`/'-0'` is `-0.0`). `rt_parse_float` saves rbx, r12-r14.
+  A better conversion (exact for every input) needs big-number arithmetic; not done ("keep it simple").
+- **Not done:** `#hhh`, `0xhhh`, `2#bbb` (easy to add in the digit loop later).
+- A duplicated label in a block of tools/int_rt.asm is not an error in tools/build_float_rt.py (the later one wins): `pf_sign` was defined twice at first. Check the labels of a new routine.
+- Tests: `95_string_to_number`, `heap_8_parse`, `rt_bad_number_*` (18 bad strings), `err_type_plus_*`, `err_type_sqrt_*`.
+
+23. Version 8.5: formatting, `fmt(x)`
+-------------------------------------
+The owner's design (discussion before 8.5): one item per call, format = `[0][width][,][.precision][type]` without `%`, a `str` or `text` is callable, the result has the type of the format, a 5 always rounds up (2.675 gives 2.68),
+at most 17 digits, `'d'(3.4)` is a compile error when it can be seen, else a runtime error, `s`/`t` style conversions between str and text (letters undecided: for now the conversion follows from the types), later `'{...} {...}'` for several items,
+"do the simplest". Fill/align and sign were left out ("can be added later"); `#` (prefix) is not done.
+- **Syntax / checker:** `'08d'(5)` is the ordinary call syntax with a string callee. The checker (`Checker`, call case) accepts a callee of type str / text with exactly one argument of type int, float, str or text; the type of the call is the type of the callee.
+  A literal callee is parsed at compile time by `format_error(spec, kind)` (the same rules as the runtime) and a misfit is a compile error with the reason. The parser's `string_item` (print) leaves a string literal that is followed by `(` to the expression parser.
+  A statement cannot begin with a string literal (it is not an expression statement), so `'5d'(x)` alone is not a statement.
+- **Code generator:** the value is evaluated and pushed, then the format; a string value of the other string type is converted (`rt_text_to_str` / `rt_str_to_text`: new objects, UTF-8 with surrogate escape, so every byte string survives) and the old one released;
+  `rt_format_value` (rcx = format, rdx = value, r8d = 0 int / 1 float / 2 string, r9d = 0 str / 1 text) returns the new result object (0 if empty); the format and the value are released after it.
+- **Runtime** (`rt_format_value` in kota.py, three routines in tools/int_rt.asm): `rt_fmt_spec` parses the format into a 40-byte record (zero, width, comma, precision, type) and works on bytes or u32 characters (r8 = size); `rt_fmt_num` makes the ASCII text of an int or a float into a static buffer
+  (`fmtbuf`, 2048 bytes, at most 2000 bytes: the width limit) and checks that the type fits the value; `rt_fmt_str` writes the string result straight into the new object (the wrapper computes its size: max(width, min(length, precision))).
+  A number is widened to u32 for a `text` result. Errors: `rt_badfmt` (string 10).
+- **Digits of a float:** the method of `rt_fmt_float` (x87 in extended precision: N = round(x * 10^(14 - e10)) with 15 digits; the decimal exponent e10 is guessed from the binary one and corrected). The 15 digits are rounded HALF UP to the digits that are needed
+  (`f`: e10 + 1 + precision, `e`: precision + 1, `g` / none: precision, at most 17), so 2.675, which is 2.67499999999999982 as a double, gives 2.68 (the owner's rule; Python and C give 2.67). 16 and 17 digits are made directly by the x87 unit (scale 10^(P-1-e10), round to nearest):
+  there the last digit is wrong in about 1 case in 250 (the product has a 64-bit mantissa); more than 17 digits are zeros (`'.20f'(0.1)` gives 0.10000000000000001000). For `f`, a value that is smaller than half of the last place gives zeros, and one that is at least half of it gives one unit
+  (`'.0f'(0.5)` is 1). `g` follows C (`e` form if the exponent is below -4 or not below the precision, no trailing zeros) with the default precision 15; with no type the text is exactly print's (`3.0`, `1e+15`). The exponent has at least two digits.
+- **Ints:** magnitude in base 10, 16, 8 or 2 (the smallest int works: its magnitude is 2^63), `-` in front, `,` every three digits (`d` only). **Zero flag:** the zeros go between the sign and the digits (no commas with it). `inf` and `nan` ignore the zero flag.
+- **Strings:** the unit is the character of the format's type: a `str` format counts bytes (the owner prefers `str` as raw bytes or ASCII: width of a UTF-8 text in a `str` is in bytes), a `text` format counts code points.
+- **Tests:** `96_format`, `heap_9_format`, `rt_bad_format_*` (formats that are not literals), `err_format_*` (literals). `tools/fuzz_format.py [count] [seed]` compares the three assembly routines with a Python reference on random formats and values (it found two bugs: the digit
+  buffer overlapped the output buffer; the 17-digit effect above). The build tool `tools/build_float_rt.py` now also assembles `call label` and `lea reg,[rip + label]` inside a routine.
+- **Not done (the owner may ask later):** a warning for a literal that does not look like a format is not needed (a literal format is checked); inlining of the code for a literal format (everything is known at compile time); leaving out the runtime routines a program does not use (every executable contains all of them: `print 1` is 16.5 KB now);
+  the call form `f x` (a forgotten comma in `print 'value: ' n` would then become a call: a literal that is not a format is a compile error, a variable a runtime error); templates `'{:08d} and {:.2f}'(a, b)`; fill and align characters, sign flags (`+`, space), `#`; the letters for the conversions; multi-line strings; exact digits beyond 17.

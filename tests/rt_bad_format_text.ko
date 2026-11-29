@@ -1,0 +1,3 @@
+f = "5d"
+print "before"
+print f("ab")

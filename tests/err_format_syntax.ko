@@ -1,0 +1,1 @@
+print 'q'(5)  -- ERROR: line 1: bad format 'q' for an int: the format is [0][width][,][.precision][type] with a type d x X o b f e g s

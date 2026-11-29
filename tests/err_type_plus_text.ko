@@ -1,1 +1,0 @@
-x = +"a"  -- ERROR: type mismatch in operand of '+': expected a number, found text

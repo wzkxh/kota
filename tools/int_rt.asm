@@ -255,3 +255,1138 @@ lower_table:
   db 0xC1, 0x04, 0x00, 0x00, 0xCD, 0x04, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00    ; 0x4c1-0x4cd +1 step 2
   db 0xD0, 0x04, 0x00, 0x00, 0x2E, 0x05, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00    ; 0x4d0-0x52e +1 step 2
   db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; end
+;;; rt_parse_int
+;;; (version 8.4) the unary operator +s for a str or a text: the int in the string. Accepted: blanks, an optional sign (+ - _), decimal digits
+;;;   with a single _ between two digits, blanks. in: rsi = characters (bytes or u32 code points), rcx = how many (may be 0), r8 = size of a character (1 or 4)
+;;;   out: rax = the value, rdx = 0 ok / 1 bad (not a number, or it does not fit into an int)
+  xor r9d, r9d
+  xor r10d, r10d
+  xor r11d, r11d
+  xor edi, edi
+pi_skip1:
+  test rcx, rcx
+  jz pi_bad
+  cmp r8d, 1
+  jne aw
+  movzx eax, byte ptr [rsi]
+  jmp ag
+aw:
+  mov eax, dword ptr [rsi]
+ag:
+  cmp eax, 32
+  je pi_b1
+  cmp eax, 9
+  jb pi_sign
+  cmp eax, 13
+  ja pi_sign
+pi_b1:
+  add rsi, r8
+  dec rcx
+  jmp pi_skip1
+pi_sign:
+  cmp eax, 43
+  je pi_adv0
+  cmp eax, 45
+  je pi_neg
+  cmp eax, 95
+  je pi_neg
+  jmp pi_digits
+pi_neg:
+  mov r9d, 1
+pi_adv0:
+  add rsi, r8
+  dec rcx
+pi_digits:
+  test rcx, rcx
+  jz pi_end
+  cmp r8d, 1
+  jne bw
+  movzx eax, byte ptr [rsi]
+  jmp bg
+bw:
+  mov eax, dword ptr [rsi]
+bg:
+  lea edx, [rax - 48]
+  cmp edx, 9
+  ja pi_notdigit
+  mov rax, 0x0CCCCCCCCCCCCCCC
+  cmp rdi, rax
+  ja pi_bad
+  jb pi_mul
+  cmp edx, 8
+  ja pi_bad
+pi_mul:
+  lea rdi, [rdi + rdi*4]
+  add rdi, rdi
+  add rdi, rdx
+  mov r11d, 1
+  inc r10
+  jmp pi_adv
+pi_notdigit:
+  cmp eax, 95
+  jne pi_end
+  cmp r11d, 1
+  jne pi_bad
+  mov r11d, 2
+pi_adv:
+  add rsi, r8
+  dec rcx
+  jmp pi_digits
+pi_end:
+  cmp r11d, 1
+  jne pi_bad
+pi_skip2:
+  test rcx, rcx
+  jz pi_done
+  cmp r8d, 1
+  jne cw
+  movzx eax, byte ptr [rsi]
+  jmp cg
+cw:
+  mov eax, dword ptr [rsi]
+cg:
+  cmp eax, 32
+  je pi_b2
+  cmp eax, 9
+  jb pi_bad
+  cmp eax, 13
+  ja pi_bad
+pi_b2:
+  add rsi, r8
+  dec rcx
+  jmp pi_skip2
+pi_done:
+  mov rax, rdi
+  test r9, r9
+  jz pi_pos
+  neg rax
+  jmp pi_ok
+pi_pos:
+  test rax, rax
+  js pi_bad
+pi_ok:
+  xor edx, edx
+  ret
+pi_bad:
+  xor eax, eax
+  mov edx, 1
+  ret
+;;; rt_parse_float
+;;; (version 8.4) the unary operator /s for a str or a text: the float in the string. Accepted: blanks, an optional sign (+ - _), digits (a single _ between two digits),
+;;;   an optional . and digits, an optional e or E, an optional sign and digits, blanks. Same registers as rt_parse_int; out: rax = the bits of the float, rdx = 0 ok / 1 bad
+;;;   (also a result that is inf). Up to 18 significant digits are used, the rest is dropped. The result is correctly rounded when the digits make an integer below 2^53
+;;;   and the exponent is within 22 (the usual case, like 3.14 or 1.5e10); otherwise it may differ from the literal in the last digit.
+  push rbx
+  push r12
+  push r13
+  push r14
+  xor r9d, r9d
+  xor r11d, r11d
+  xor r13d, r13d
+  xor ebx, ebx
+  xor edi, edi
+pf_skip1:
+  test rcx, rcx
+  jz pf_bad
+  cmp r8d, 1
+  jne aw
+  movzx eax, byte ptr [rsi]
+  jmp ag
+aw:
+  mov eax, dword ptr [rsi]
+ag:
+  cmp eax, 32
+  je pf_b1
+  cmp eax, 9
+  jb pf_sign
+  cmp eax, 13
+  ja pf_sign
+pf_b1:
+  add rsi, r8
+  dec rcx
+  jmp pf_skip1
+pf_sign:
+  cmp eax, 43
+  je pf_adv0
+  cmp eax, 45
+  je pf_neg
+  cmp eax, 95
+  je pf_neg
+  jmp pf_loop
+pf_neg:
+  mov r9d, 1
+pf_adv0:
+  add rsi, r8
+  dec rcx
+pf_loop:
+  test rcx, rcx
+  jz pf_end
+  cmp r8d, 1
+  jne bw
+  movzx eax, byte ptr [rsi]
+  jmp bg
+bw:
+  mov eax, dword ptr [rsi]
+bg:
+  lea edx, [rax - 48]
+  cmp edx, 9
+  ja pf_nd
+  mov rax, 100000000000000000
+  cmp rdi, rax
+  jae pf_drop
+  lea rdi, [rdi + rdi*4]
+  add rdi, rdi
+  add rdi, rdx
+  test r13d, r13d
+  jz pf_dig
+  dec rbx
+  jmp pf_dig
+pf_drop:
+  test r13d, r13d
+  jnz pf_dig
+  inc rbx
+pf_dig:
+  mov r11d, 1
+  jmp pf_adv
+pf_nd:
+  cmp eax, 95
+  jne pf_notus
+  cmp r11d, 1
+  jne pf_bad
+  mov r11d, 2
+  jmp pf_adv
+pf_notus:
+  cmp eax, 46
+  jne pf_note
+  test r13d, r13d
+  jnz pf_bad
+  cmp r11d, 1
+  jne pf_bad
+  mov r13d, 1
+  xor r11d, r11d
+  jmp pf_adv
+pf_note:
+  cmp eax, 101
+  je pf_exp
+  cmp eax, 69
+  je pf_exp
+  jmp pf_end
+pf_adv:
+  add rsi, r8
+  dec rcx
+  jmp pf_loop
+pf_exp:
+  cmp r11d, 1
+  jne pf_bad
+  add rsi, r8
+  dec rcx
+  xor r12d, r12d
+  xor r14d, r14d
+  xor r11d, r11d
+  test rcx, rcx
+  jz pf_bad
+  cmp r8d, 1
+  jne cw
+  movzx eax, byte ptr [rsi]
+  jmp cg
+cw:
+  mov eax, dword ptr [rsi]
+cg:
+  cmp eax, 43
+  je pf_eadv0
+  cmp eax, 45
+  je pf_eneg
+  cmp eax, 95
+  je pf_eneg
+  jmp pf_edig
+pf_eneg:
+  mov r14d, 1
+pf_eadv0:
+  add rsi, r8
+  dec rcx
+pf_edig:
+  test rcx, rcx
+  jz pf_eend
+  cmp r8d, 1
+  jne dw
+  movzx eax, byte ptr [rsi]
+  jmp dg
+dw:
+  mov eax, dword ptr [rsi]
+dg:
+  lea edx, [rax - 48]
+  cmp edx, 9
+  ja pf_end_nd
+  cmp r12d, 10000
+  jae pf_edg
+  imul r12d, r12d, 10
+  add r12d, edx
+pf_edg:
+  mov r11d, 1
+  jmp pf_eadv
+pf_end_nd:
+  cmp eax, 95
+  jne pf_eend
+  cmp r11d, 1
+  jne pf_bad
+  mov r11d, 2
+pf_eadv:
+  add rsi, r8
+  dec rcx
+  jmp pf_edig
+pf_eend:
+  cmp r11d, 1
+  jne pf_bad
+  test r14d, r14d
+  jz pf_epos
+  neg r12d
+pf_epos:
+  movsxd r12, r12d
+  add rbx, r12
+pf_end:
+  cmp r11d, 1
+  jne pf_bad
+pf_skip2:
+  test rcx, rcx
+  jz pf_conv
+  cmp r8d, 1
+  jne ew
+  movzx eax, byte ptr [rsi]
+  jmp eg
+ew:
+  mov eax, dword ptr [rsi]
+eg:
+  cmp eax, 32
+  je pf_b2
+  cmp eax, 9
+  jb pf_bad
+  cmp eax, 13
+  ja pf_bad
+pf_b2:
+  add rsi, r8
+  dec rcx
+  jmp pf_skip2
+pf_conv:
+  test rdi, rdi
+  jz pf_zero
+  cvtsi2sd xmm0, rdi
+  mov rax, 0x4024000000000000
+  movq xmm2, rax
+  mov rax, 0x3FF0000000000000
+  movq xmm1, rax
+  test rbx, rbx
+  jz pf_chk
+  js pf_negexp
+  cmp rbx, 400
+  jg pf_bad
+  mov rcx, rbx
+  cmp rbx, 22
+  jg pf_mulrep
+pf_p:
+  mulsd xmm1, xmm2
+  dec rcx
+  jnz pf_p
+  mulsd xmm0, xmm1
+  jmp pf_chk
+pf_mulrep:
+  mulsd xmm0, xmm2
+  dec rcx
+  jnz pf_mulrep
+  jmp pf_chk
+pf_negexp:
+  mov rcx, rbx
+  neg rcx
+  cmp rcx, 400
+  jg pf_zero
+  cmp rcx, 22
+  jg pf_divrep
+pf_q:
+  mulsd xmm1, xmm2
+  dec rcx
+  jnz pf_q
+  divsd xmm0, xmm1
+  jmp pf_chk
+pf_divrep:
+  divsd xmm0, xmm2
+  dec rcx
+  jnz pf_divrep
+pf_chk:
+  movq rax, xmm0
+  mov rcx, rax
+  shl rcx, 1
+  shr rcx, 53
+  cmp ecx, 0x7FF
+  je pf_bad
+  jmp pf_fsign
+pf_zero:
+  xor eax, eax
+pf_fsign:
+  test r9d, r9d
+  jz pf_ok
+  btc rax, 63
+pf_ok:
+  xor edx, edx
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  ret
+pf_bad:
+  xor eax, eax
+  mov edx, 1
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  ret
+;;; rt_fmt_spec
+;;; (version 8.5) parses a format of the form [0][width][,][.precision][type] (type: d x X o b f e g s). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
+;;;   r8 = size of a character (1 or 4), rdi = a 40-byte record   out: rax = 0 ok / 1 bad.   Record: +0 zero flag, +8 width (0..2000), +16 comma flag,
+;;;   +24 precision (-1 = none; 0..99), +32 type (the character, 0 = none)
+  mov qword ptr [rdi], 0
+  mov qword ptr [rdi + 8], 0
+  mov qword ptr [rdi + 16], 0
+  mov qword ptr [rdi + 24], -1
+  mov qword ptr [rdi + 32], 0
+  test rcx, rcx
+  jz fs_ok
+  cmp r8d, 1
+  jne aw
+  movzx eax, byte ptr [rsi]
+  jmp ag
+aw:
+  mov eax, dword ptr [rsi]
+ag:
+  cmp eax, 48
+  jne fs_wl
+  mov qword ptr [rdi], 1
+  add rsi, r8
+  dec rcx
+fs_wl:
+  test rcx, rcx
+  jz fs_ok
+  cmp r8d, 1
+  jne bw
+  movzx eax, byte ptr [rsi]
+  jmp bg
+bw:
+  mov eax, dword ptr [rsi]
+bg:
+  lea edx, [rax - 48]
+  cmp edx, 9
+  ja fs_comma
+  mov r9, qword ptr [rdi + 8]
+  imul r9, r9, 10
+  add r9, rdx
+  cmp r9, 2000
+  ja fs_bad
+  mov qword ptr [rdi + 8], r9
+  add rsi, r8
+  dec rcx
+  jmp fs_wl
+fs_comma:
+  cmp eax, 44
+  jne fs_dot
+  mov qword ptr [rdi + 16], 1
+  add rsi, r8
+  dec rcx
+  test rcx, rcx
+  jz fs_ok
+  cmp r8d, 1
+  jne cw
+  movzx eax, byte ptr [rsi]
+  jmp cg
+cw:
+  mov eax, dword ptr [rsi]
+cg:
+fs_dot:
+  cmp eax, 46
+  jne fs_type
+  add rsi, r8
+  dec rcx
+  mov qword ptr [rdi + 24], 0
+  xor r11d, r11d
+fs_pl:
+  test rcx, rcx
+  jz fs_pend
+  cmp r8d, 1
+  jne dw
+  movzx eax, byte ptr [rsi]
+  jmp dg
+dw:
+  mov eax, dword ptr [rsi]
+dg:
+  lea edx, [rax - 48]
+  cmp edx, 9
+  ja fs_pend
+  mov r9, qword ptr [rdi + 24]
+  imul r9, r9, 10
+  add r9, rdx
+  cmp r9, 99
+  ja fs_bad
+  mov qword ptr [rdi + 24], r9
+  mov r11d, 1
+  add rsi, r8
+  dec rcx
+  jmp fs_pl
+fs_pend:
+  test r11d, r11d
+  jz fs_bad
+  test rcx, rcx
+  jz fs_ok
+  cmp r8d, 1
+  jne ew
+  movzx eax, byte ptr [rsi]
+  jmp eg
+ew:
+  mov eax, dword ptr [rsi]
+eg:
+fs_type:
+  cmp eax, 100
+  je fs_t
+  cmp eax, 120
+  je fs_t
+  cmp eax, 88
+  je fs_t
+  cmp eax, 111
+  je fs_t
+  cmp eax, 98
+  je fs_t
+  cmp eax, 102
+  je fs_t
+  cmp eax, 101
+  je fs_t
+  cmp eax, 103
+  je fs_t
+  cmp eax, 115
+  je fs_t
+  jmp fs_bad
+fs_t:
+  mov qword ptr [rdi + 32], rax
+  add rsi, r8
+  dec rcx
+  test rcx, rcx
+  jnz fs_bad
+fs_ok:
+  xor eax, eax
+  ret
+fs_bad:
+  mov eax, 1
+  ret
+;;; rt_fmt_str
+;;; (version 8.5) a string formatted: the first `precision` characters, padded with blanks on the right to `width` characters. in: rsi = the record of rt_fmt_spec,
+;;;   rax = characters, rdx = how many, r10 = size of a character (1 or 4), rdi = destination (room for max(width, min(count, precision)) characters)
+;;;   out: rax = 0 ok / 1 bad (a zero flag, a comma, or a type other than s)
+  cmp qword ptr [rsi], 0
+  jne fm_bad
+  cmp qword ptr [rsi + 16], 0
+  jne fm_bad
+  mov rcx, qword ptr [rsi + 32]
+  test rcx, rcx
+  jz fm_t
+  cmp rcx, 115
+  jne fm_bad
+fm_t:
+  mov rcx, qword ptr [rsi + 24]
+  cmp rcx, -1
+  je fm_np
+  cmp rdx, rcx
+  jle fm_np
+  mov rdx, rcx
+fm_np:
+  mov r11, qword ptr [rsi + 8]
+  mov rsi, rax
+  mov r9, rdx
+  imul r9, r10
+  mov rcx, r9
+  rep movsb
+  sub r11, rdx
+  jle fm_ok
+fm_pad:
+  cmp r10, 1
+  jne fm_p4
+  mov byte ptr [rdi], 32
+  inc rdi
+  jmp fm_pn
+fm_p4:
+  mov dword ptr [rdi], 32
+  add rdi, 4
+fm_pn:
+  dec r11
+  jnz fm_pad
+fm_ok:
+  xor eax, eax
+  ret
+fm_bad:
+  mov eax, 1
+  ret
+;;; rt_fmt_num
+;;; (version 8.5) a number formatted by a record of rt_fmt_spec. in: rsi = the record, r9d = 0 int / 1 float, rax = the int or the bits of the float, rdi = output buffer (>= 1200 bytes); uses 1408 bytes of stack (digits at +64 and +96, the body of the number at +192)
+;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a comma with 0 or with x o b e, a zero flag with a comma)
+;;;   int: d x X o b (or f e g: converted to a float); float: f e g, or no type (like print). Digits of a float: 15 significant digits (printing's rt_fmt_float method),
+;;;   rounded half up to the digits needed; 16 and 17 digits are made directly; more digits are zeros. Alignment: right (blanks, or zeros after the sign with the zero flag).
+  sub rsp, 1408
+  mov r15, rsp
+  mov qword ptr [r15 + 56], rdi
+  mov rbx, rax
+  mov qword ptr [r15 + 32], 0
+  mov rcx, qword ptr [rsi + 32]
+  mov qword ptr [r15 + 40], rcx
+  cmp r9d, 1
+  je fn_float
+  cmp rcx, 102
+  je fn_i2f
+  cmp rcx, 101
+  je fn_i2f
+  cmp rcx, 103
+  je fn_i2f
+  cmp rcx, 115
+  je fn_bad
+  cmp qword ptr [rsi + 24], -1
+  jne fn_bad
+  mov r8d, 10
+  mov r9d, 87
+  cmp rcx, 120
+  jne fn_b1
+  mov r8d, 16
+  jmp fn_bd
+fn_b1:
+  cmp rcx, 88
+  jne fn_b2
+  mov r8d, 16
+  mov r9d, 55
+  jmp fn_bd
+fn_b2:
+  cmp rcx, 111
+  jne fn_b3
+  mov r8d, 8
+  jmp fn_bd
+fn_b3:
+  cmp rcx, 98
+  jne fn_bd
+  mov r8d, 2
+fn_bd:
+  cmp qword ptr [rsi + 16], 0
+  je fn_nc
+  cmp r8d, 10
+  jne fn_bad
+fn_nc:
+  mov rax, qword ptr [rsi + 16]
+  and rax, qword ptr [rsi]
+  jnz fn_bad
+  mov rax, rbx
+  test rax, rax
+  jns fn_ip
+  neg rax
+  mov qword ptr [r15 + 32], 1
+fn_ip:
+  lea r10, [r15 + 96]
+  xor r11d, r11d
+fn_dl:
+  xor edx, edx
+  div r8
+  cmp edx, 10
+  jb fn_dn
+  add edx, r9d
+  jmp fn_ds
+fn_dn:
+  add edx, 48
+fn_ds:
+  mov byte ptr [r10 + r11], dl
+  inc r11
+  test rax, rax
+  jnz fn_dl
+  lea r10, [r15 + 192]
+  mov rcx, r11
+  dec rcx
+fn_bl:
+  movzx eax, byte ptr [r15 + rcx + 96]
+  mov byte ptr [r10], al
+  inc r10
+  test rcx, rcx
+  jz fn_bdone
+  cmp qword ptr [rsi + 16], 0
+  je fn_bn
+  mov rax, rcx
+  xor edx, edx
+  mov r8d, 3
+  div r8
+  test rdx, rdx
+  jnz fn_bn
+  mov byte ptr [r10], 44
+  inc r10
+fn_bn:
+  dec rcx
+  jmp fn_bl
+fn_bdone:
+  jmp fn_layout
+fn_i2f:
+  cvtsi2sd xmm0, rbx
+  movq rbx, xmm0
+fn_float:
+  mov rcx, qword ptr [r15 + 40]
+  test rcx, rcx
+  jz fn_ft
+  cmp rcx, 102
+  je fn_ft
+  cmp rcx, 101
+  je fn_ft
+  cmp rcx, 103
+  je fn_ft
+  jmp fn_bad
+fn_ft:
+  mov rax, qword ptr [rsi + 16]
+  and rax, qword ptr [rsi]
+  jnz fn_bad
+  cmp rcx, 101
+  jne fn_ft2
+  cmp qword ptr [rsi + 16], 0
+  jne fn_bad
+fn_ft2:
+  mov rax, rbx
+  shr rax, 63
+  mov qword ptr [r15 + 32], rax
+  btr rbx, 63
+  mov rax, 0x7FF0000000000000
+  cmp rbx, rax
+  ja fn_nan
+  je fn_inf
+  mov rax, qword ptr [rsi + 24]
+  cmp rax, -1
+  jne fn_ps
+  mov eax, 6
+  cmp rcx, 101
+  je fn_ps
+  cmp rcx, 102
+  je fn_ps
+  mov eax, 15
+fn_ps:
+  mov qword ptr [r15 + 48], rax
+  xor r12d, r12d
+  xor r13d, r13d
+  test rbx, rbx
+  jz fn_have
+  mov r14d, 15
+  call fn_gen
+fn_have:
+  mov rcx, qword ptr [r15 + 40]
+  cmp rcx, 102
+  je fn_pf
+  cmp rcx, 101
+  je fn_pe
+  mov r14, qword ptr [r15 + 48]
+  test r14, r14
+  jnz fn_pd
+  mov r14d, 1
+  jmp fn_pd
+fn_pf:
+  mov r14, r12
+  inc r14
+  add r14, qword ptr [r15 + 48]
+  jmp fn_pd
+fn_pe:
+  mov r14, qword ptr [r15 + 48]
+  inc r14
+fn_pd:
+  call fn_digits
+  mov rcx, qword ptr [r15 + 40]
+  cmp rcx, 102
+  je fn_af
+  cmp rcx, 101
+  je fn_ae
+  jmp fn_ag
+fn_nan:
+  mov qword ptr [r15 + 32], 0
+  mov qword ptr [rsi], 0
+  lea r10, [r15 + 192]
+  mov byte ptr [r10], 110
+  mov byte ptr [r10 + 1], 97
+  mov byte ptr [r10 + 2], 110
+  add r10, 3
+  jmp fn_layout
+fn_inf:
+  mov qword ptr [rsi], 0
+  lea r10, [r15 + 192]
+  mov byte ptr [r10], 105
+  mov byte ptr [r10 + 1], 110
+  mov byte ptr [r10 + 2], 102
+  add r10, 3
+  jmp fn_layout
+fn_af:
+  lea r10, [r15 + 192]
+  mov r8, r12
+  test r8, r8
+  jns fn_fi
+  xor r8d, r8d
+fn_fi:
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  test r8, r8
+  jle fn_fx
+  cmp qword ptr [rsi + 16], 0
+  je fn_fx
+  mov rax, r8
+  xor edx, edx
+  mov ecx, 3
+  div rcx
+  test rdx, rdx
+  jnz fn_fx
+  mov byte ptr [r10], 44
+  inc r10
+fn_fx:
+  dec r8
+  jns fn_fi
+  mov r9, qword ptr [r15 + 48]
+  test r9, r9
+  jz fn_layout
+  mov byte ptr [r10], 46
+  inc r10
+  mov r8, -1
+fn_ff:
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  dec r8
+  dec r9
+  jnz fn_ff
+  jmp fn_layout
+fn_ae:
+  lea r10, [r15 + 192]
+  mov r8, r12
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  mov r9, qword ptr [r15 + 48]
+  test r9, r9
+  jz fn_exp
+  mov byte ptr [r10], 46
+  inc r10
+  mov r8, r12
+fn_ef:
+  dec r8
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  dec r9
+  jnz fn_ef
+  jmp fn_exp
+fn_ag:
+  mov r9, r14
+fn_gs:
+  cmp r9, 1
+  jle fn_gd
+  cmp byte ptr [r15 + r9 + 63], 48
+  jne fn_gd
+  dec r9
+  jmp fn_gs
+fn_gd:
+  cmp r12, -4
+  jl fn_gx
+  cmp r12, r14
+  jge fn_gx
+  lea r10, [r15 + 192]
+  mov r8, r12
+  test r8, r8
+  jns fn_gi
+  xor r8d, r8d
+fn_gi:
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  test r8, r8
+  jle fn_gn
+  cmp qword ptr [rsi + 16], 0
+  je fn_gn
+  mov rax, r8
+  xor edx, edx
+  mov ecx, 3
+  div rcx
+  test rdx, rdx
+  jnz fn_gn
+  mov byte ptr [r10], 44
+  inc r10
+fn_gn:
+  dec r8
+  jns fn_gi
+  mov r11, r12
+  sub r11, r9
+  inc r11
+  test r11, r11
+  jns fn_gnf
+  mov byte ptr [r10], 46
+  inc r10
+  mov r8, -1
+fn_gf:
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  dec r8
+  cmp r8, r11
+  jge fn_gf
+  jmp fn_layout
+fn_gnf:
+  cmp qword ptr [r15 + 40], 0
+  jne fn_layout
+  mov byte ptr [r10], 46
+  mov byte ptr [r10 + 1], 48
+  add r10, 2
+  jmp fn_layout
+fn_gx:
+  lea r10, [r15 + 192]
+  mov r8, r12
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  cmp r9, 1
+  jle fn_exp
+  mov byte ptr [r10], 46
+  inc r10
+  mov r8, r12
+  mov r11, r9
+  dec r11
+fn_gxf:
+  dec r8
+  call fn_dig
+  mov byte ptr [r10], al
+  inc r10
+  dec r11
+  jnz fn_gxf
+fn_exp:
+  mov byte ptr [r10], 101
+  inc r10
+  mov rax, r12
+  mov cl, 43
+  test rax, rax
+  jns fn_xp
+  neg rax
+  mov cl, 45
+fn_xp:
+  mov byte ptr [r10], cl
+  inc r10
+  mov r8d, 100
+  cmp rax, r8
+  jb fn_x2
+  xor edx, edx
+  div r8
+  add al, 48
+  mov byte ptr [r10], al
+  inc r10
+  mov rax, rdx
+fn_x2:
+  xor edx, edx
+  mov r8d, 10
+  div r8
+  add al, 48
+  mov byte ptr [r10], al
+  inc r10
+  add dl, 48
+  mov byte ptr [r10], dl
+  inc r10
+fn_layout:
+  lea rax, [r15 + 192]
+  sub r10, rax
+  mov r11, qword ptr [rsi + 8]
+  mov rcx, qword ptr [r15 + 32]
+  mov rax, r10
+  add rax, rcx
+  sub r11, rax
+  jns fn_lp
+  xor r11d, r11d
+fn_lp:
+  cmp qword ptr [rsi], 0
+  jne fn_lz
+  test r11, r11
+  jz fn_ls
+fn_lsp:
+  mov byte ptr [rdi], 32
+  inc rdi
+  dec r11
+  jnz fn_lsp
+fn_ls:
+  test rcx, rcx
+  jz fn_lb
+  mov byte ptr [rdi], 45
+  inc rdi
+  jmp fn_lb
+fn_lz:
+  test rcx, rcx
+  jz fn_lzp
+  mov byte ptr [rdi], 45
+  inc rdi
+fn_lzp:
+  test r11, r11
+  jz fn_lb
+fn_lzl:
+  mov byte ptr [rdi], 48
+  inc rdi
+  dec r11
+  jnz fn_lzl
+fn_lb:
+  lea rsi, [r15 + 192]
+  mov rcx, r10
+  rep movsb
+  mov rax, rdi
+  sub rax, qword ptr [r15 + 56]
+  xor edx, edx
+  add rsp, 1408
+  ret
+fn_bad:
+  xor eax, eax
+  mov edx, 1
+  add rsp, 1408
+  ret
+fn_dig:
+  mov rax, r12
+  sub rax, r8
+  js fn_dz
+  cmp rax, r14
+  jge fn_dz
+  movzx eax, byte ptr [r15 + rax + 64]
+  ret
+fn_dz:
+  mov eax, 48
+  ret
+fn_gen:
+  mov word ptr [r15 + 24], 0x37F
+  fldcw word ptr [r15 + 24]
+  mov qword ptr [r15], rbx
+  mov qword ptr [r15 + 8], 10
+  mov rax, rbx
+  shr rax, 52
+  sub rax, 1023
+  imul rax, rax, 1233
+  sar rax, 12
+  mov r12, rax
+fn_gr:
+  mov rcx, r14
+  dec rcx
+  sub rcx, r12
+  mov r8, rcx
+  test rcx, rcx
+  jns fn_ka
+  neg rcx
+fn_ka:
+  fld qword ptr [r15]
+  fld1
+  fild qword ptr [r15 + 8]
+fn_pw:
+  test rcx, rcx
+  jz fn_pwd
+  test cl, 1
+  jz fn_pws
+  fmul st(1), st
+fn_pws:
+  fmul st, st(0)
+  shr rcx, 1
+  jmp fn_pw
+fn_pwd:
+  fstp st(0)
+  test r8, r8
+  js fn_dv
+  fmulp st(1), st
+  jmp fn_sc
+fn_dv:
+  fdivp st(1), st
+fn_sc:
+  frndint
+  fistp qword ptr [r15 + 16]
+  mov r13, qword ptr [r15 + 16]
+  lea rdx, [rip + fn_pow10]
+  mov rax, qword ptr [rdx + r14*8]
+  cmp r13, rax
+  jl fn_lo
+  inc r12
+  jmp fn_gr
+fn_lo:
+  mov rax, qword ptr [rdx + r14*8 - 8]
+  cmp r13, rax
+  jge fn_gok
+  dec r12
+  jmp fn_gr
+fn_gok:
+  ret
+fn_digits:
+  cmp r14, 0
+  jg fn_mp
+  je fn_m0
+  xor r14d, r14d
+  ret
+fn_m0:
+  mov rax, r13
+  mov rcx, 100000000000000
+  xor edx, edx
+  div rcx
+  cmp rax, 5
+  jb fn_mn
+  mov byte ptr [r15 + 64], 49
+  inc r12
+  mov r14d, 1
+  ret
+fn_mn:
+  xor r14d, r14d
+  ret
+fn_mp:
+  cmp r14, 17
+  jle fn_m17
+  mov r14d, 17
+fn_m17:
+  cmp r14, 15
+  jg fn_mr
+  mov rcx, 15
+  sub rcx, r14
+  jz fn_m15
+  lea rdx, [rip + fn_pow10]
+  mov rax, qword ptr [rdx + rcx*8 - 8]
+  imul rax, rax, 5
+  add rax, r13
+  mov r8, qword ptr [rdx + rcx*8]
+  xor edx, edx
+  div r8
+  lea rdx, [rip + fn_pow10]
+  cmp rax, qword ptr [rdx + r14*8]
+  jb fn_mw
+  mov rax, qword ptr [rdx + r14*8 - 8]
+  inc r12
+  jmp fn_mw
+fn_m15:
+  mov rax, r13
+  jmp fn_mw
+fn_mr:
+  xor eax, eax
+  test rbx, rbx
+  jz fn_mw
+  call fn_gen
+  mov rax, r13
+fn_mw:
+  mov rcx, r14
+fn_ml:
+  xor edx, edx
+  mov r8d, 10
+  div r8
+  add dl, 48
+  dec rcx
+  mov byte ptr [r15 + rcx + 64], dl
+  test rcx, rcx
+  jnz fn_ml
+  ret
+fn_pow10:
+  db 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^0
+  db 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^1
+  db 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^2
+  db 0xE8, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^3
+  db 0x10, 0x27, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^4
+  db 0xA0, 0x86, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^5
+  db 0x40, 0x42, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^6
+  db 0x80, 0x96, 0x98, 0x00, 0x00, 0x00, 0x00, 0x00    ; 10^7
+  db 0x00, 0xE1, 0xF5, 0x05, 0x00, 0x00, 0x00, 0x00    ; 10^8
+  db 0x00, 0xCA, 0x9A, 0x3B, 0x00, 0x00, 0x00, 0x00    ; 10^9
+  db 0x00, 0xE4, 0x0B, 0x54, 0x02, 0x00, 0x00, 0x00    ; 10^10
+  db 0x00, 0xE8, 0x76, 0x48, 0x17, 0x00, 0x00, 0x00    ; 10^11
+  db 0x00, 0x10, 0xA5, 0xD4, 0xE8, 0x00, 0x00, 0x00    ; 10^12
+  db 0x00, 0xA0, 0x72, 0x4E, 0x18, 0x09, 0x00, 0x00    ; 10^13
+  db 0x00, 0x40, 0x7A, 0x10, 0xF3, 0x5A, 0x00, 0x00    ; 10^14
+  db 0x00, 0x80, 0xC6, 0xA4, 0x7E, 0x8D, 0x03, 0x00    ; 10^15
+  db 0x00, 0x00, 0xC1, 0x6F, 0xF2, 0x86, 0x23, 0x00    ; 10^16
+  db 0x00, 0x00, 0x8A, 0x5D, 0x78, 0x45, 0x63, 0x01    ; 10^17
+  db 0x00, 0x00, 0x64, 0xA7, 0xB3, 0xB6, 0xE0, 0x0D    ; 10^18

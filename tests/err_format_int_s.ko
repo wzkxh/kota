@@ -1,0 +1,1 @@
+print 's'(5)  -- ERROR: line 1: bad format 's' for an int: the type 's' is for strings

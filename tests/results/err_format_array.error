@@ -1,0 +1,1 @@
+line 1: type mismatch in the argument of a format: expected a number or a string, found array(int)

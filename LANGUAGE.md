@@ -69,7 +69,7 @@ Types are checked at compile time, never written, and inferred:
 - **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
   **Ints only** are accepted by the binary `& | ~ << >> +> <* *>`, unary `%` and `exit`.
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
-- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
+- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
   Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. Strings, closures, boxes and arrays are reference counted: an object is freed when nothing refers to it any more (see 7 for the cycles that are not).
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the other side is converted), else an int.
@@ -145,7 +145,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   For `<< >> +>` a count of 64 or more shifts everything out (result 0; `+>` gives 0 or -1 by the sign).
   A negative count shifts the other way: `x >> -n` is `x << n`, `x << -n` is `x >> n`, `x +> -n` is `x << n`.
   A rotate takes the count modulo 64: `x <* -n` is `x *> n`, `x *> -n` is `x <* n`.
-- **Unary plus**, `+x`: a number as it is (`+x` is `x`, also `+-0.0` is `-0.0`). `+x + 1` is `(+x) + 1`; after an operand `+` is the sum. Not for strings or functions.
+- **Unary plus**, `+x`: a number as it is (`+x` is `x`, also `+-0.0` is `-0.0`); for a `str` or a `text` the int in the string (see below). `+x + 1` is `(+x) + 1`; after an operand `+` is the sum.
 - **Negative and reverse**, unary `-x`: the negative of an int or a float; a `str` or a `text` in reverse order as a new string: `-'abc'` is `'cba'`. A `str` is reversed by bytes (UTF-8 text in a `str` is not kept), a `text` by characters.
   `-` before a number literal is part of the literal. The empty string stays empty. `- -s` or `-(-s)` is `s` (`--` starts a comment).
 - **`<<x` and `>>x`** (after an operand `<<` and `>>` are shifts) depend on the type of `x`; the result has the type of `x`:
@@ -162,6 +162,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 - **Round**, unary `~x` of a float: the nearest whole number as a float, a tie goes to the even one (`~2.5` is `2.0`, `~3.5` is `4.0`, `~-2.5` is `-2.0`, `~-0.5` is `-0.0`); `inf`, `-inf` and NaN stay as they are. Of an int `~x` is the bitwise not.
 - **Square root**, unary `/x` (after an operand `/` is the division): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN,
   a negative number is a runtime error.
+- **Number in a string:** `+s` is the int, `/s` is the float in a `str` or a `text` (`+'42'` is 42, `+" -1_000 "` is -1000, `/'2.5e-3'` is `0.0025`). Accepted: blanks (space, tab, line breaks) at both ends,
+  an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits (ASCII only) with a single `_` between two digits; for `/s` also `.` and digits (digits are required on both sides of the dot)
+  and an exponent `e` or `E`, an optional sign and digits (`/'7'` is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty string, a number that does not fit into an int
+  (`+'9223372036854775808'`) or that is too large for a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of `/s` is the nearest float when the digits make a whole number below 2^53 and
+  the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last digit (at most 18 digits are used).
 - **Random numbers**, unary `?x`: for an int `n > 1`, `?n` is an int in `0 .. n-1`; `?0` is the next raw 64 bits as an int; for an int `m < 0`, `?m` sets the state of the
   generator to `-m` and gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below). `?0.0`, a negative float and NaN are runtime errors.
   `?x` has the type of `x`; the operand may be any int, float, str or text expression.
@@ -234,6 +239,19 @@ print (\(a,b):=a*b)(6,7)
   (a tuple type is written `(int,str,float)`: `fn(int)->(int,str)`). It is an error to use such a call anywhere else: `x = f()`, `print f()`, `g(f())`, `return f()`, `1 + f()`, `if f()`.
   The values are returned in a result buffer: nothing else may run between the return and the assignment, so a call that returns several values cannot be nested in another expression.
   In the arguments of a call a `,` ends a one-line body, so write `{ return a, b }` there. At most 20 values.
+- **Format:** a `str` or a `text` applied to ONE value formats it: `'08.2f'(x)`, `"6d"(n)`, `',d'(1234567)`. The result has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty result is the empty string).
+  The format is `[0][width][,][.precision][type]`:
+  - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
+  - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left (a `str` counts bytes, a `text` counts characters).
+  - `,`: a comma between groups of three digits of the integer part (types `d`, `f`, `g` and no type; not with `0`).
+  - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the significant digits, for `s` the number of characters kept (the first ones). Not for an int with `d x X o b`.
+  - `type`: for an int `d` (decimal, the default), `x` (hexadecimal, small letters), `X` (capital letters), `o` (octal), `b` (binary); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6), `g` (default 15; `1e+20` or `0.5`, no trailing zeros)
+    or no type (as `print` shows it: 15 significant digits, `3.0`); an int may also use `f e g` (it becomes a float); for a string `s`. A negative number has `-` in front (`x`, `o`, `b` too: `'x'(-255)` is `-ff`).
+  - Rounding: a 5 is rounded up (`'.2f'(2.675)` is `2.68`, `'.0f'(2.5)` is `3`): the number is first rounded to 15 significant digits. At most 17 significant digits are made, the digits after them are zeros (`'.17e'(0.1)`);
+    the 16th and the 17th digit may differ by 1 from the exact one. `inf`, `-inf` and `nan` are written as such (blanks, never zeros).
+  - A string value of the other string type is converted to the type of the format with UTF-8 (`'8s'(t)` with a `text` `t` encodes it; `"8s"(s)` with a `str` `s` decodes it).
+  - There must be exactly one value (not a function, an array or void). A format that is a bad one, or does not fit the value (`'d'(1.5)`, `'s'(5)`, `'.2d'(5)`, `',x'(5)`, `'05s'('a')`), is a compile error when the format is a literal and the type of the value is known, else the runtime error
+    `runtime error: bad format`.
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to right, then the callee. At most 20 parameters or arguments.
 - `function name` definitions of a scope are created when the scope is entered (hoisting), so they can be used before the definition. A definition inside an
   `if` or loop still belongs to the enclosing scope and is not conditional. A name defined with `function` is a constant: it is defined once in its scope
@@ -274,7 +292,7 @@ A name of capital letters, digits and `_` with at least one letter (`MAX_SPEED`,
 Written to standard output, exit code 1:
 `runtime error: division by zero` (`/ \ %` with a zero divisor, `0.0 ^ negative`),
 `runtime error: negative exponent` (int `^`),
-`runtime error: square root of a negative number` (`/x` with `x < 0`),
+`runtime error: square root of a negative number` (`/x` with `x < 0`), `runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is bad or does not fit the value),
 `runtime error: power of a negative number with a fractional exponent`,
 `runtime error: bad argument of '?'` (`?0.0`, a float that is not above 0.0, NaN),
 `runtime error: variable 'x' is not initialized` (see 7),
@@ -316,13 +334,13 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
 | ! | unary not, conditional `c ? a ! b`, `!=` - not equal |
 | ? | unary random and time, conditional `c ? a ! b` |
-| / | unary square root, float division; `/=` |
+| / | unary square root / float in a string, float division; `/=` |
 | % | unary prime test, modulo (floored); `%=` |
 | & | unary - nothing, bitwise and, `&&` - logical and; `&=` `&&=` |
 | \| | unary absolute value/length, bitwise or, \|\| - logical or; \|= \|\|= |
 | ~ | unary bitwise not / round a float, xor; `~=` |
 | * | multiply; `\*=` ; `<*` `*>` rotate |
-| + | unary identity; plus; `+=` ; `+>` arithmetic shift right |
+| + | unary identity / int in a string; plus; `+=` ; `+>` arithmetic shift right |
 | - | negative, reverse of a string, minus; `-=` |
 | < | less; `<=` - le; `<<` shift left (unary: floor / lower case / previous prime), `<*` rotate left |
 | > | greater; `>=` - ge; `>>` shift right (unary: ceiling / upper case / next prime), `+>` `*>` |

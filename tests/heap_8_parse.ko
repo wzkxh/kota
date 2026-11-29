@@ -1,0 +1,17 @@
+-- the string that is parsed is released (the last line is printed by the program: allocs, frees, live)
+function conv(n):
+  a = +('1' + '2')             -- 1 object, freed
+  b = /('3' + '.5')            -- 1
+  s = '40' + '2'               -- 1
+  c = +s + +s                  -- s is only read
+  return a + c
+r = 0
+i = 0
+while i < 100:
+  r += conv(i)
+  i += 1
+print r  -- => 81600
+-- a text, the empty string and a string that is a variable
+t = "77"
+print +t, ' ', +t  -- => 77 77
+print +'1_0' + 5

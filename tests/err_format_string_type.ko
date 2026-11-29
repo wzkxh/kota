@@ -1,0 +1,1 @@
+print 'd'('ab')  -- ERROR: line 1: bad format 'd' for a str: the type 'd' is for numbers

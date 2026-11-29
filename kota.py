@@ -14,16 +14,18 @@ The language is described in LANGUAGE.md. Pipeline:
   strip comments -> tokenize (NEWLINE/INDENT/DEDENT) -> parse to AST (tuples)
     -> type check (static inference) -> x86-64 code -> PE image
 """
+
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.3"                   # see RELEASE_NOTES.md
+VERSION = "8.5"            # see RELEASE_NOTES.md
 
-DEBUG_HEAP = False                 # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
-CHECK_INIT = True                 # runtime checks of variables that are not provably assigned (see InitCheck)
-WARN_UNUSED_VALUE = False         # warning for an expression statement that is not a call; off by default
-CHECK_ASSERTS = True              # `assert` statements are checked at run time;
-                                  # False: they are parsed and dropped (no code, nothing evaluated)
+CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
+CHECK_ASSERTS = True       # `assert` statements are checked at run time;
+                           # False: they are parsed and dropped (no code, nothing evaluated)
+WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
+
+DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
 
 class CompileError(Exception):
@@ -421,14 +423,16 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..8 are used by the runtime
+    # strings 0..10 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
                     b"runtime error: power of a negative number with a fractional exponent\n",
                     b"runtime error: bad argument of '?'\n",
                     b"runtime error: out of memory\n", b" ",
-                    b"runtime error: square root of a negative number\n"]
+                    b"runtime error: square root of a negative number\n",
+                    b"runtime error: bad number in a string\n",
+                    b"runtime error: bad format\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -887,6 +891,11 @@ class Parser:
         possibly inside parentheses (which may span lines). None if the item is not a string."""
     k = self.peek()[0]
     if k == "str":
+      j = self.i
+      while self.t[j][0] == "str":
+        j += 1
+      if self.t[j][0] == "op" and self.t[j][1] == "(":     # '08d'(x): a format applied to a value is an expression, not a string
+        return None
       first = self.next()
       data, kind = first[1]
       while self.peek()[0] == "str":
@@ -1251,13 +1260,57 @@ def unify_raw(a, b, seen=None):
     unify_raw(a.ret, b.ret, seen)
 
 
+FORMAT_RE = re.compile(r"(0)?(\d*)(,)?(?:\.(\d+))?([dxXobfegs])?")
+
+
+def format_error(spec, kind):
+  """None if `spec` is a good format for a value of this kind ("int", "float" or "str" (a str or a text)); else the reason (compile time check of a literal format)"""
+  m = FORMAT_RE.fullmatch(spec)
+  if not m:
+    return "the format is [0][width][,][.precision][type] with a type d x X o b f e g s"
+  zero, width, comma, prec, typ = bool(m.group(1)), int(m.group(2) or 0), bool(m.group(3)), m.group(4), m.group(5)
+  if width > 2000:
+    return "the width is at most 2000"
+  if prec is not None and int(prec) > 99:
+    return "the precision is at most 99"
+  if kind == "int" and typ in ("f", "e", "g"):
+    kind = "float"
+  if kind == "str":
+    if typ not in (None, "s"):
+      return f"the type '{typ}' is for numbers"
+    if zero or comma:
+      return "a string has no zero flag and no comma"
+    return None
+  if typ == "s":
+    return "the type 's' is for strings"
+  if kind == "int" and prec is not None:
+    return "an int has no precision (use f, e or g to format it as a float)"
+  if kind == "float" and typ in ("d", "x", "X", "o", "b"):
+    return f"the type '{typ}' is for ints"
+  if comma and zero:
+    return "the zero flag and the comma cannot be used together"
+  if comma and typ in ("x", "X", "o", "b", "e"):
+    return f"the comma cannot be used with the type '{typ}'"
+  return None
+
+
 class Checker(Resolver):
   def __init__(self, gscope):
+    self.byte_strings = []              # the literals of the program (the formats that can be checked at compile time)
+    self.text_strings = []
     self.g = gscope
     self.env = {}                       # variable key -> Ty
     self.fns = []                       # functions whose body is being checked
     self.types = {}                     # id(expression node) -> Ty   (the code generator reads this)
     self.pending = []                   # constraints whose operand types are not known yet
+
+  def format_literal(self, callee):
+    """the text of a literal format ('...' or "..."), else None"""
+    if callee[0] == "bstr":
+      return self.byte_strings[callee[1]].decode("latin-1")
+    if callee[0] == "btext":
+      return "".join(chr(c) for c in self.text_strings[callee[1]])
+    return None
 
   def unify(self, expected, found, line, what):
     try:
@@ -1355,13 +1408,14 @@ class Checker(Resolver):
         return False
       self.need_value(t, c[2], c[3])
       return True
-    if kind == "abs":
-      _, res, t, line = c
+    if kind == "abs":                   # |x and +x: int -> int, float -> float, str or text -> int
+      _, res, t, line = c[:4]
+      op = c[4] if len(c) > 4 else "|"
       t = prune(t)
       if t.kind == "var":
         return False
       if t.kind in ("fn", "void", "array", "tuple"):
-        self.err(line, f"type mismatch in operand of '|': expected a number or a string, found {show(t)}")
+        self.err(line, f"type mismatch in operand of '{op}': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
       return True
     if kind == "order":                 # numbers (any mix) or two strings of the same kind
@@ -1557,6 +1611,19 @@ class Checker(Resolver):
       ats = [self.expr(a, sc, cl) for a in args]
       for i, t in enumerate(ats, 1):
         self.need_value(t, cl, f"in argument {i} of the call")
+      if ct.kind in ("str", "text"):      # fmt(x): the value x formatted by the str / text fmt; the result has the type of fmt (version 8.5)
+        if len(ats) != 1:
+          self.err(cl, f"wrong number of arguments: a format takes one value, called with {len(ats)}")
+        at = prune(ats[0])
+        if at.kind in ("fn", "array"):
+          self.err(cl, f"type mismatch in the argument of a format: expected a number or a string, found {show(at)}")
+        lit = self.format_literal(callee)
+        akind = {"int": "int", "float": "float", "str": "str", "text": "str"}.get(at.kind)
+        if lit is not None and akind is not None:
+          why = format_error(lit, akind)
+          if why:
+            self.err(cl, f"bad format '{lit}' for {'an ' + at.kind if at.kind in ('int',) else 'a ' + at.kind}: {why}")
+        return ct
       if ct.kind in ("int", "float", "void", "array", "tuple"):
         self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a tuple' if ct.kind == 'tuple' else 'a float'} is not a function")
       if ct.kind == "fn":
@@ -1609,10 +1676,10 @@ class Checker(Resolver):
       self.need_num(self.expr(e[1], sc, line), line, f"in left operand of '{sym}'", "truth")
       self.need_num(self.expr(e[2], sc, line), line, f"in right operand of '{sym}'", "truth")
       return INT
-    if k == "pos":                      # +x has the type of x: int, float
-      t = self.expr(e[1], sc, line)
-      self.need_num(t, line, "in operand of '+'")
-      return t
+    if k == "pos":                      # +x: int -> int, float -> float, str or text -> the int in the string
+      res = Ty("var")
+      self.constrain(("abs", res, self.expr(e[1], sc, line), line, "+"))
+      return res
     if k == "neg":                      # -x: int, float; a str or a text is reversed (bytes / characters)
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '-'", True)
@@ -1621,8 +1688,8 @@ class Checker(Resolver):
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, f"in operand of '{'<<' if k == 'lo' else '>>'}'", True)
       return t
-    if k == "sqrt":                     # /x: the square root of an int or a float, always a float
-      self.need_num(self.expr(e[1], sc, line), line, "in operand of '/'")
+    if k == "sqrt":                     # /x: the square root of an int or a float; for a str or a text the float in the string; always a float
+      self.need_num(self.expr(e[1], sc, line), line, "in operand of '/'", True)
       return FLOAT
     if k == "rand":                     # ?x has the type of x: int -> int, float -> float, str -> str, text -> text
       t = self.expr(e[1], sc, line)
@@ -2074,6 +2141,100 @@ INT_RT = {
     "000001000000020000008a040000be0400000100000002000000c0040000c00400000f00000001000000c1040000cd040000"
     "0100000002000000d00400002e050000010000000200000000000000000000000000000000000000"
   ),
+  "rt_parse_int": bytes.fromhex(
+    "4531c94531d24531db31ff4885c90f845a0100004183f8010f85080000000fb606e9020000008b0683f8200f841200000083"
+    "f8090f821400000083f80d0f870b0000004c01c648ffc9e9bdffffff83f82b0f841d00000083f82d0f840e00000083f85f0f"
+    "8405000000e90c00000041b9010000004c01c648ffc94885c90f847e0000004183f8010f85080000000fb606e9020000008b"
+    "068d50d083fa090f873a00000048b8cccccccccccccc0c4839c70f87b80000000f820900000083fa080f87a9000000488d3c"
+    "bf4801ff4801d741bb0100000049ffc2e91900000083f85f0f851b0000004183fb010f857e00000041bb020000004c01c648"
+    "ffc9e979ffffff4183fb010f85630000004885c90f843a0000004183f8010f85080000000fb606e9020000008b0683f8200f"
+    "841200000083f8090f823400000083f80d0f872b0000004c01c648ffc9e9bdffffff4889f84d85c90f840800000048f7d8e9"
+    "090000004885c00f880300000031d2c331c0ba01000000c3"
+  ),
+  "rt_parse_float": bytes.fromhex(
+    "534154415541564531c94531db4531ed31db31ff4885c90f846c0300004183f8010f85080000000fb606e9020000008b0683"
+    "f8200f841200000083f8090f821400000083f80d0f870b0000004c01c648ffc9e9bdffffff83f82b0f841d00000083f82d0f"
+    "840e00000083f85f0f8405000000e90c00000041b9010000004c01c648ffc94885c90f84b90100004183f8010f8508000000"
+    "0fb606e9020000008b068d50d083fa090f874500000048b800008a5d784563014839c70f831b000000488d3cbf4801ff4801"
+    "d74585ed0f841400000048ffcbe90c0000004585ed0f850300000048ffc341bb01000000e95f00000083f85f0f8515000000"
+    "4183fb010f858502000041bb02000000e94100000083f82e0f85210000004585ed0f85680200004183fb010f855e02000041"
+    "bd010000004531dbe91700000083f8650f841900000083f8450f8410000000e9f50000004c01c648ffc9e928ffffff4183fb"
+    "010f85240200004c01c648ffc94531e44531f64531db4885c90f840c0200004183f8010f85080000000fb606e9020000008b"
+    "0683f82b0f841d00000083f82d0f840e00000083f85f0f8405000000e90c00000041be010000004c01c648ffc94885c90f84"
+    "630000004183f8010f85080000000fb606e9020000008b068d50d083fa090f871f0000004181fc102700000f830700000045"
+    "6be40a4101d441bb01000000e91900000083f85f0f851b0000004183fb010f857101000041bb020000004c01c648ffc9e994"
+    "ffffff4183fb010f85560100004585f60f840300000041f7dc4d63e44c01e34183fb010f853a0100004885c90f843a000000"
+    "4183f8010f85080000000fb606e9020000008b0683f8200f841200000083f8090f820b01000083f80d0f87020100004c01c6"
+    "48ffc9e9bdffffff4885ff0f84d4000000f2480f2ac748b8000000000000244066480f6ed048b8000000000000f03f66480f"
+    "6ec84885db0f84880000000f88420000004881fb900100000f8faf0000004889d94883fb160f8f16000000f20f59ca48ffc9"
+    "0f85f3fffffff20f59c1e952000000f20f59c248ffc90f85f3ffffffe9400000004889d948f7d94881f9900100000f8f4d00"
+    "00004883f9160f8f16000000f20f59ca48ffc90f85f3fffffff20f5ec1e90d000000f20f5ec248ffc90f85f3ffffff66480f"
+    "7ec04889c148d1e148c1e93581f9ff0700000f841f000000e90200000031c04585c90f8405000000480fbaf83f31d2415e41"
+    "5d415c5bc331c0ba01000000415e415d415c5bc3"
+  ),
+  "rt_fmt_spec": bytes.fromhex(
+    "48c7070000000048c747080000000048c747100000000048c74718ffffffff48c74720000000004885c90f84aa0100004183"
+    "f8010f85080000000fb606e9020000008b0683f8300f850d00000048c707010000004c01c648ffc94885c90f847701000041"
+    "83f8010f85080000000fb606e9020000008b068d50d083fa090f87270000004c8b4f084d6bc90a4901d14981f9d00700000f"
+    "87420100004c894f084c01c648ffc9e9b0ffffff83f82c0f852b00000048c74710010000004c01c648ffc94885c90f841001"
+    "00004183f8010f85080000000fb606e9020000008b0683f82e0f858a0000004c01c648ffc948c74718000000004531db4885"
+    "c90f844a0000004183f8010f85080000000fb606e9020000008b068d50d083fa090f872a0000004c8b4f184d6bc90a4901d1"
+    "4983f9630f87a70000004c894f1841bb010000004c01c648ffc9e9adffffff4585db0f84890000004885c90f847d00000041"
+    "83f8010f85080000000fb606e9020000008b0683f8640f844d00000083f8780f844400000083f8580f843b00000083f86f0f"
+    "843200000083f8620f842900000083f8660f842000000083f8650f841700000083f8670f840e00000083f8730f8405000000"
+    "e916000000488947204c01c648ffc94885c90f850300000031c0c3b801000000c3"
+  ),
+  "rt_fmt_str": bytes.fromhex(
+    "48833e000f858300000048837e10000f8578000000488b4e204885c90f840a0000004883f9730f8561000000488b4e184883"
+    "f9ff0f840c0000004839ca0f8e030000004889ca4c8b5e084889c64989d14d0fafca4c89c9f3a44929d30f8e280000004983"
+    "fa010f850b000000c6072048ffc7e90a000000c707200000004883c70449ffcb0f85d8ffffff31c0c3b801000000c3"
+  ),
+  "rt_fmt_num": bytes.fromhex(
+    "4881ec800500004989e749897f384889c349c7472000000000488b4e2049894f284183f9010f845f0100004883f9660f844b"
+    "0100004883f9650f84410100004883f9670f84370100004883f9730f84b705000048837e18ff0f85ac05000041b80a000000"
+    "41b9570000004883f9780f850b00000041b810000000e9400000004883f9580f851100000041b81000000041b937000000e9"
+    "250000004883f96f0f850b00000041b808000000e9100000004883f9620f850600000041b80200000048837e10000f840a00"
+    "00004183f80a0f8536050000488b46104823060f85290500004889d84885c00f890b00000048f7d849c74720010000004d8d"
+    "57604531db31d249f7f083fa0a0f82080000004401cae90300000083c2304388141a49ffc34885c00f85d7ffffff4d8d97c0"
+    "0000004c89d948ffc9410fb6440f6041880249ffc24885c90f843100000048837e10000f841e0000004889c831d241b80300"
+    "000049f7f04885d20f850700000041c6022c49ffc248ffc9e9baffffffe9ec030000f2480f2ac366480f7ec3498b4f284885"
+    "c90f84230000004883f9660f84190000004883f9650f840f0000004883f9670f8405000000e950040000488b46104823060f"
+    "85430400004883f9650f850b00000048837e10000f852e0400004889d848c1e83f49894720480fbaf33f48b8000000000000"
+    "f07f4839c30f87b80000000f84df000000488b46184883f8ff0f851e000000b8060000004883f9650f840f0000004883f966"
+    "0f8405000000b80f000000498947304531e44531ed4885db0f840b00000041be0f000000e8ec030000498b4f284883f9660f"
+    "84220000004883f9650f84270000004d8b77304d85f60f852100000041be01000000e9160000004d89e649ffc64d037730e9"
+    "070000004d8b773049ffc6e862040000498b4f284883f9660f84610000004883f9650f84e9000000e92c01000049c7472000"
+    "00000048c706000000004d8d97c000000041c6026e41c642016141c642026e4983c203e98802000048c706000000004d8d97"
+    "c000000041c6026941c642016e41c64202664983c203e9630200004d8d97c00000004d89e04d85c00f89030000004531c0e8"
+    "f502000041880249ffc24d85c00f8e2800000048837e10000f841d0000004c89c031d2b90300000048f7f14885d20f850700"
+    "000041c6022c49ffc249ffc80f89bbffffff4d8b4f304d85c90f84fb01000041c6022e49ffc249c7c0ffffffffe895020000"
+    "41880249ffc249ffc849ffc90f85e9ffffffe9d10100004d8d97c00000004d89e0e86f02000041880249ffc24d8b4f304d85"
+    "c90f845401000041c6022e49ffc24d89e049ffc8e84a02000041880249ffc249ffc90f85e9ffffffe92e0100004d89f14983"
+    "f9010f8e1400000043807c0f3f300f850800000049ffc9e9e2ffffff4983fcfc0f8cbd0000004d39f40f8db40000004d8d97"
+    "c00000004d89e04d85c00f89030000004531c0e8e701000041880249ffc24d85c00f8e2800000048837e10000f841d000000"
+    "4c89c031d2b90300000048f7f14885d20f850700000041c6022c49ffc249ffc80f89bbffffff4d89e34d29cb49ffc34d85db"
+    "0f892a00000041c6022e49ffc249c7c0ffffffffe88201000041880249ffc249ffc84d39d80f8de9ffffffe9be0000004983"
+    "7f28000f85b300000041c6022e41c64201304983c202e9a10000004d8d97c00000004d89e0e83f01000041880249ffc24983"
+    "f9010f8e2700000041c6022e49ffc24d89e04d89cb49ffcb49ffc8e81701000041880249ffc249ffcb0f85e9ffffff41c602"
+    "6549ffc24c89e0b12b4885c00f890500000048f7d8b12d41880a49ffc241b8640000004c39c00f821000000031d249f7f004"
+    "3041880249ffc24889d031d241b80a00000049f7f0043041880249ffc280c23041881249ffc2498d87c00000004929c24c8b"
+    "5e08498b4f204c89d04801c84929c30f89030000004531db48833e000f852c0000004d85db0f840f000000c6072048ffc749"
+    "ffcb0f85f1ffffff4885c90f8432000000c6072d48ffc7e9270000004885c90f8406000000c6072d48ffc74d85db0f840f00"
+    "0000c6073048ffc749ffcb0f85f1ffffff498db7c00000004c89d1f3a44889f8492b473831d24881c480050000c331c0ba01"
+    "0000004881c480050000c34c89e04c29c00f88100000004c39f00f8d07000000410fb6440740c3b830000000c36641c74718"
+    "7f0341d96f1849891f49c747080a0000004889d848c1e834482dff0300004869c0d104000048c1f80c4989c44c89f148ffc9"
+    "4c29e14989c84885c90f890300000048f7d941dd07d9e841df6f084885c90f8415000000f6c1010f8402000000dcc9d8c848"
+    "d1e9e9e2ffffffddd84d85c00f8807000000dec9e902000000def9d9fc41df7f104d8b6f10488d15110100004a8b04f24939"
+    "c50f8c0800000049ffc4e987ffffff4a8b44f2f84939c50f8d0800000049ffcce971ffffffc34983fe000f8f390000000f84"
+    "040000004531f6c34c89e848b900407a10f35a000031d248f7f14883f8050f820f00000041c647403149ffc441be01000000"
+    "c34531f6c34983fe110f8e0600000041be110000004983fe0f0f8f5200000048c7c10f0000004c29f10f843a000000488d15"
+    "71000000488b44caf8486bc0054c01e84c8b04ca31d249f7f0488d15550000004a3b04f20f82280000004a8b44f2f849ffc4"
+    "e91b0000004c89e8e91300000031c04885db0f8408000000e880feffff4c89e84c89f131d241b80a00000049f7f080c23048"
+    "ffc94188540f404885c90f85e1ffffffc301000000000000000a000000000000006400000000000000e80300000000000010"
+    "27000000000000a08601000000000040420f0000000000809698000000000000e1f5050000000000ca9a3b0000000000e40b"
+    "540200000000e87648170000000010a5d4e800000000a0724e1809000000407a10f35a00000080c6a47e8d03000000c16ff2"
+    "86230000008a5d78456301000064a7b3b6e00d"
+  ),
 }
 # ---- END INT_RT
 
@@ -2369,6 +2530,26 @@ class CodeGen(Resolver):
     self.a.emit(0x48, 0x8B, 0x44, 0x24, off)               # mov rax,[rsp+off]
     self.release()
 
+  def parse_string(self, kind, routine):
+    """rax = an owned str / text: rax = the int (rt_parse_int) or the float bits (rt_parse_float) in it; a bad string is a runtime error; the string is released"""
+    a = self.a
+    a.emit(0x50)                                           # push rax   (the string)
+    a.emit(0x31, 0xC9)                                     # xor ecx,ecx   (empty string: no characters)
+    a.emit(0x48, 0x85, 0xC0)                               # test rax,rax
+    a.emit(0x74, 0x0D)                                     # jz +13   (to the call: with no characters the routine reports "bad" before it reads anything)
+    a.emit(0x48, 0x8B, 0x08)                               # mov rcx,[rax]    number of characters
+    a.emit(0x48, 0x8D, 0x70, 0x08)                         # lea rsi,[rax+8]  the characters
+    a.emit(0x41, 0xB8, struct.pack("<I", 4 if kind == "text" else 1))   # mov r8d,size of a character
+    a.call(routine)                                        # rax = value, rdx = 0 ok / 1 bad
+    a.emit(0x52)                                           # push rdx   (the status)
+    a.emit(0x50)                                           # push rax   (the value)
+    self.release_slot(16)                                  # the string
+    a.emit(0x58)                                           # pop rax
+    a.emit(0x5A)                                           # pop rdx
+    a.emit(0x48, 0x83, 0xC4, 0x08)                         # add rsp,8
+    a.emit(0x48, 0x85, 0xD2)                               # test rdx,rdx
+    a.jcc(5, "rt_badnum")                                  # jnz: runtime error
+
   def str_unary(self, label):
     """rax = an owned str / text; call a routine that makes a new object from it, release the source"""
     a = self.a
@@ -2445,6 +2626,31 @@ class CodeGen(Resolver):
         a.rip([0x48, 0x8D, 0x05], f"{k}:{e[1]}")         # lea rax,[object]
       else:
         a.emit(0x31, 0xC0)                               # xor eax,eax
+    elif k == "call" and self.tk(e[1]) in ("str", "text"):   # fmt(x): format the value x (version 8.5); the result has the type of fmt
+      fk, arg = self.tk(e[1]), e[2][0]
+      ak = self.tk(arg)
+      self.expr(arg)
+      a.emit(0x50)                                     # push rax   (the value; an owned object if it is a string)
+      self.expr(e[1])
+      a.emit(0x50)                                     # push rax   (the format, owned)
+      if ak in ("str", "text") and ak != fk:           # the string is converted to the type of the format (UTF-8 <-> code points), a new object
+        a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)           # mov rax,[rsp+8]
+        a.emit(0x50)                                   # push rax   (the old one)
+        a.call("rt_text_to_str" if ak == "text" else "rt_str_to_text")
+        a.emit(0x48, 0x89, 0x44, 0x24, 0x10)           # mov [rsp+16],rax
+        a.emit(0x58)                                   # pop rax
+        self.release()
+      a.emit(0x48, 0x8B, 0x0C, 0x24)                   # mov rcx,[rsp]       the format
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x08)             # mov rdx,[rsp+8]     the value
+      a.emit(0x41, 0xB8, struct.pack("<I", {"int": 0, "float": 1}.get(ak, 2)))   # mov r8d,kind of the value
+      a.emit(0x41, 0xB9, struct.pack("<I", 1 if fk == "text" else 0))            # mov r9d,0 str / 1 text
+      a.call("rt_format_value")                        # rax = a new object, or 0
+      a.emit(0x50)                                     # push rax   (the result)
+      self.release_slot(8)                             # the format
+      if ak in ("str", "text"):
+        self.release_slot(16)                          # the string
+      a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
     elif k == "first":                                   # a, b = f(): the call; its first value is in rax, the others in the result buffer
       self.expr(e[1])
     elif k == "rest":                                    # the value number e[1]: from the result buffer (nothing has run since the call)
@@ -2478,8 +2684,10 @@ class CodeGen(Resolver):
       a.jcc(4, "rt_notfn")
       a.emit(0x50)                                     # push rax  (hidden last argument)
       a.emit(0xFF, 0x10)                               # call [rax]
-    elif k == "pos":                                     # +x: the number as it is
+    elif k == "pos":                                     # +x: a number as it is; a str / text: the int in the string
       self.expr(e[1])
+      if self.tk(e[1]) in ("str", "text"):
+        self.parse_string(self.tk(e[1]), "rt_parse_int")
     elif k in ("lo", "hi"):                              # <<x, >>x by the type of x
       self.expr(e[1])
       tx = self.tk(e[1])
@@ -2498,6 +2706,9 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
         a.emit(0x58)                                     # pop rax   (keeps the flags)
         a.jcc(4, lp)                                     # jz: not a prime, next number
+    elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the float in the string
+      self.expr(e[1])
+      self.parse_string(self.tk(e[1]), "rt_parse_float")
     elif k == "sqrt":                                    # /x: sqrtsd; a negative argument (not -0.0, not nan) is a runtime error
       self.expr(e[1])
       if self.tk(e[1]) == "float":
@@ -3190,7 +3401,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
@@ -3462,6 +3673,213 @@ class CodeGen(Resolver):
     if DEBUG_HEAP:
       a.rip([0x48, 0xFF, 0x05], "allocs")                # inc qword [allocs]
     a.emit(epilogue)
+
+    # ---- formatting (version 8.5): the conversions between str and text (new objects), and rt_format_value for a call `fmt(x)` where fmt is a str or a text:
+    # rcx = the format (object or 0), rdx = the value (int, bits of a float, or a string object of the type of the format), r8d = 0 int / 1 float / 2 string,
+    # r9d = 0 if the format is a str, 1 if a text -> rax = a new object of that type (0 if empty). A bad format is a runtime error. The record of the format is at [rbp-0x70].
+    # ---- rt_text_to_str
+    a.label("rt_text_to_str")
+    L_tts_end = a.new_label("tts_end")
+    L_tts_zero = a.new_label("tts_zero")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)  # sub rsp, 0x80
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x4, L_tts_zero)  # jz tts_zero
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(0x4, L_tts_zero)  # jz tts_zero
+    a.emit(0x48, 0x8D, 0x0C, 0x8D, 0x08, 0x00, 0x00, 0x00)  # lea rcx, [rcx*4 + 8]
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov [rbp-16], rax
+    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, [rbp-8]
+    a.emit(0x48, 0x8B, 0x0A)  # mov rcx, [rdx]
+    a.emit(0x48, 0x8D, 0x72, 0x08)  # lea rsi, [rdx + 8]
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax + 8]
+    a.call("rt_text_to_utf8")  # call rt_text_to_utf8
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, [rbp-16]
+    a.emit(0x48, 0x89, 0x02)  # mov [rdx], rax
+    a.emit(0x48, 0x89, 0xD0)  # mov rax, rdx
+    a.jmp(L_tts_end)  # jmp tts_end
+    a.label(L_tts_zero)
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label(L_tts_end)
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # ---- rt_str_to_text
+    a.label("rt_str_to_text")
+    L_stt_end = a.new_label("stt_end")
+    L_stt_zero = a.new_label("stt_zero")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)  # sub rsp, 0x80
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x4, L_stt_zero)  # jz stt_zero
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(0x4, L_stt_zero)  # jz stt_zero
+    a.emit(0x48, 0x8D, 0x0C, 0x8D, 0x08, 0x00, 0x00, 0x00)  # lea rcx, [rcx*4 + 8]
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov [rbp-16], rax
+    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, [rbp-8]
+    a.emit(0x48, 0x8B, 0x0A)  # mov rcx, [rdx]
+    a.emit(0x48, 0x8D, 0x72, 0x08)  # lea rsi, [rdx + 8]
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax + 8]
+    a.emit(0x48, 0x89, 0xCA)  # mov rdx, rcx
+    a.call("rt_utf8_to_text")  # call rt_utf8_to_text
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, [rbp-16]
+    a.emit(0x48, 0x89, 0x02)  # mov [rdx], rax
+    a.emit(0x48, 0x89, 0xD0)  # mov rax, rdx
+    a.jmp(L_stt_end)  # jmp stt_end
+    a.label(L_stt_zero)
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label(L_stt_end)
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # ---- rt_format_value
+    a.label("rt_format_value")
+    L_fv_a1 = a.new_label("fv_a1")
+    L_fv_a2 = a.new_label("fv_a2")
+    L_fv_alloc = a.new_label("fv_alloc")
+    L_fv_bad = a.new_label("fv_bad")
+    L_fv_end = a.new_label("fv_end")
+    L_fv_n1 = a.new_label("fv_n1")
+    L_fv_np = a.new_label("fv_np")
+    L_fv_s0 = a.new_label("fv_s0")
+    L_fv_s1 = a.new_label("fv_s1")
+    L_fv_sp = a.new_label("fv_sp")
+    L_fv_str = a.new_label("fv_str")
+    L_fv_w = a.new_label("fv_w")
+    L_fv_wide = a.new_label("fv_wide")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)  # sub rsp, 0x80
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x55, 0xF8)  # mov [rbp-8], rdx
+    a.emit(0x4C, 0x89, 0x45, 0xF0)  # mov [rbp-16], r8
+    a.emit(0x4C, 0x89, 0x4D, 0xE8)  # mov [rbp-24], r9
+    a.emit(0x48, 0x89, 0xC8)  # mov rax, rcx
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x4, L_fv_sp)  # jz fv_sp
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax + 8]
+    a.label(L_fv_sp)
+    a.emit(0x41, 0xB8, 0x01, 0x00, 0x00, 0x00)  # mov r8d, 1
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x4, L_fv_s1)  # je fv_s1
+    a.emit(0x41, 0xB8, 0x04, 0x00, 0x00, 0x00)  # mov r8d, 4
+    a.label(L_fv_s1)
+    a.emit(0x48, 0x8D, 0x7D, 0x90)  # lea rdi, [rbp-0x70]
+    a.call("rt_fmt_spec")  # call rt_fmt_spec
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x5, L_fv_bad)  # jnz fv_bad
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x02)  # cmp qword ptr [rbp-16], 2
+    a.jcc(0x4, L_fv_str)  # je fv_str
+    a.emit(0x48, 0x8D, 0x75, 0x90)  # lea rsi, [rbp-0x70]
+    a.emit(0x4C, 0x8B, 0x4D, 0xF0)  # mov r9, [rbp-16]
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.rip([0x48, 0x8D, 0x3D], "fmtbuf")  # lea rdi, [rip+fmtbuf]
+    a.call("rt_fmt_num")  # call rt_fmt_num
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(0x5, L_fv_bad)  # jnz fv_bad
+    a.emit(0x48, 0x89, 0x45, 0xE0)  # mov [rbp-32], rax
+    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x4, L_fv_n1)  # je fv_n1
+    a.emit(0x48, 0xC1, 0xE1, 0x02)  # shl rcx, 2
+    a.label(L_fv_n1)
+    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)  # mov rcx, [rbp-32]
+    a.emit(0x48, 0x89, 0x08)  # mov [rax], rcx
+    a.rip([0x48, 0x8D, 0x35], "fmtbuf")  # lea rsi, [rip+fmtbuf]
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax + 8]
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x5, L_fv_wide)  # jne fv_wide
+    a.emit(0xF3, 0xA4)  # rep movsb
+    a.jmp(L_fv_end)  # jmp fv_end
+    a.label(L_fv_wide)
+    a.emit(0x0F, 0xB6, 0x16)  # movzx edx, byte ptr [rsi]
+    a.emit(0x89, 0x17)  # mov [rdi], edx
+    a.emit(0x48, 0xFF, 0xC6)  # inc rsi
+    a.emit(0x48, 0x83, 0xC7, 0x04)  # add rdi, 4
+    a.emit(0x48, 0xFF, 0xC9)  # dec rcx
+    a.jcc(0x5, L_fv_wide)  # jnz fv_wide
+    a.jmp(L_fv_end)  # jmp fv_end
+    a.label(L_fv_str)
+    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, [rbp-8]
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(0x4, L_fv_s0)  # jz fv_s0
+    a.emit(0x48, 0x8B, 0x0A)  # mov rcx, [rdx]
+    a.emit(0x48, 0x8D, 0x42, 0x08)  # lea rax, [rdx + 8]
+    a.label(L_fv_s0)
+    a.emit(0x48, 0x89, 0x4D, 0xE0)  # mov [rbp-32], rcx
+    a.emit(0x48, 0x89, 0x45, 0xD8)  # mov [rbp-40], rax
+    a.emit(0x48, 0x8B, 0x55, 0xA8)  # mov rdx, [rbp-0x70+24]
+    a.emit(0x48, 0x83, 0xFA, 0xFF)  # cmp rdx, -1
+    a.jcc(0x4, L_fv_np)  # je fv_np
+    a.emit(0x48, 0x39, 0xD1)  # cmp rcx, rdx
+    a.jcc(0xe, L_fv_np)  # jle fv_np
+    a.emit(0x48, 0x89, 0xD1)  # mov rcx, rdx
+    a.label(L_fv_np)
+    a.emit(0x48, 0x3B, 0x4D, 0x98)  # cmp rcx, [rbp-0x70+8]
+    a.jcc(0xd, L_fv_w)  # jge fv_w
+    a.emit(0x48, 0x8B, 0x4D, 0x98)  # mov rcx, [rbp-0x70+8]
+    a.label(L_fv_w)
+    a.emit(0x48, 0x89, 0x4D, 0xD0)  # mov [rbp-48], rcx
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(0x5, L_fv_alloc)  # jnz fv_alloc
+    a.emit(0x48, 0x8D, 0x75, 0x90)  # lea rsi, [rbp-0x70]
+    a.emit(0x48, 0x8B, 0x45, 0xD8)  # mov rax, [rbp-40]
+    a.emit(0x48, 0x8B, 0x55, 0xE0)  # mov rdx, [rbp-32]
+    a.emit(0x41, 0xBA, 0x01, 0x00, 0x00, 0x00)  # mov r10d, 1
+    a.rip([0x48, 0x8D, 0x3D], "fmtbuf")  # lea rdi, [rip+fmtbuf]
+    a.call("rt_fmt_str")  # call rt_fmt_str
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x5, L_fv_bad)  # jnz fv_bad
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.jmp(L_fv_end)  # jmp fv_end
+    a.label(L_fv_alloc)
+    a.emit(0x41, 0xBA, 0x01, 0x00, 0x00, 0x00)  # mov r10d, 1
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x4, L_fv_a1)  # je fv_a1
+    a.emit(0x48, 0xC1, 0xE1, 0x02)  # shl rcx, 2
+    a.emit(0x41, 0xBA, 0x04, 0x00, 0x00, 0x00)  # mov r10d, 4
+    a.label(L_fv_a1)
+    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x89, 0x45, 0xC8)  # mov [rbp-56], rax
+    a.emit(0x48, 0x8B, 0x4D, 0xD0)  # mov rcx, [rbp-48]
+    a.emit(0x48, 0x89, 0x08)  # mov [rax], rcx
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax + 8]
+    a.emit(0x48, 0x8D, 0x75, 0x90)  # lea rsi, [rbp-0x70]
+    a.emit(0x48, 0x8B, 0x45, 0xD8)  # mov rax, [rbp-40]
+    a.emit(0x48, 0x8B, 0x55, 0xE0)  # mov rdx, [rbp-32]
+    a.emit(0x41, 0xBA, 0x01, 0x00, 0x00, 0x00)  # mov r10d, 1
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x4, L_fv_a2)  # je fv_a2
+    a.emit(0x41, 0xBA, 0x04, 0x00, 0x00, 0x00)  # mov r10d, 4
+    a.label(L_fv_a2)
+    a.call("rt_fmt_str")  # call rt_fmt_str
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x5, L_fv_bad)  # jnz fv_bad
+    a.emit(0x48, 0x8B, 0x45, 0xC8)  # mov rax, [rbp-56]
+    a.jmp(L_fv_end)  # jmp fv_end
+    a.label(L_fv_bad)
+    a.jmp("rt_badfmt")  # jmp rt_badfmt
+    a.label(L_fv_end)
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
 
     # ---- reference counting (version 8.0): rt_release, rt_release_keep, rt_free_obj; arrays: rt_print_array
     # The kind (low 3 bits of the header): 0 string / text / static, 1 closure (children: the boxes, their number is at [obj+8]),
@@ -3831,6 +4249,8 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
   for name in asm.static_closures:                            # 8-byte header (never freed) + 16 bytes: [code, nparams]
     sym[name] = off + 8
     off += 24
+  sym["fmtbuf"] = off                                         # the output buffer of rt_fmt_num (a number as ASCII, at most 2000 bytes)
+  off += 2048
   for j in range(MAX_RET - 1):                                # the result buffer: the values 2, 3, ... of `return a, b, c` (the first is in rax)
     sym[f"ret:{j}"] = off
     off += 8
@@ -3939,6 +4359,7 @@ def compile_source(src, warnings=None):
   parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
   ast = parser.program()
   checker = Checker(parser.global_scope)
+  checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
   checker.run(ast)
   if warnings is not None:
     warnings.extend(parser.warnings)

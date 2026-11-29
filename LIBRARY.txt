@@ -411,6 +411,32 @@ double kota_sqrt(double x) { if (x < 0) runtime_error(8); return sqrt(x); }
 double kota_round(double x) { return nearbyint(x); }            // roundsd xmm0,xmm0,0
 // x \ 1 of a float: (int64_t)floor(x) with cvtsd2si semantics; x / 1 of an int: (double)x
 
+9d. Version 8.4: the number in a string (rt_parse_int, rt_parse_float in tools/int_rt.asm; the unary operators +s and /s)
+-----------------------------------------------------------------------------------------------------------
+// ok = 0 / 1; chars are bytes (str, size 1) or u32 code points (text, size 4); blanks: ' ' and 9..13; '_' as a sign is a minus
+int rt_parse_int(const char *p, uint64_t n, int size, int64_t *out)
+{
+  // [blanks] [+-_] digit {['_'] digit} [blanks]   -- the value must fit into an int64_t
+}
+int rt_parse_float(const char *p, uint64_t n, int size, double *out)
+{
+  // [blanks] [+-_] digits [. digits] [(e|E) [+-_] digits] [blanks]   (digits: ASCII, a single '_' between two digits)
+  // mantissa: the first 18 digits; value = mantissa * 10^e (exact for mantissa < 2^53 and |e| <= 22); inf is an error
+}
+
+9e. Version 8.5: formatting (rt_fmt_spec, rt_fmt_num, rt_fmt_str in tools/int_rt.asm; rt_format_value, rt_text_to_str, rt_str_to_text in kota.py)
+---------------------------------------------------------------------------------------------------------------------------------------------
+struct spec { int64_t zero, width, comma, precision /* -1 none */, type /* 0 none */; };
+int rt_fmt_spec(const void *chars, uint64_t n, int size, struct spec *out)     // [0][width][,][.precision][type]; width <= 2000, precision <= 99; 0 ok / 1 bad
+int rt_fmt_num(const struct spec *s, int is_float, uint64_t value, uint8_t *buf, uint64_t *len)   // ASCII; 0 ok / 1 bad (type does not fit)
+{
+  // int: d x X o b | f e g (converted to double); float: f e g | none. Digits of a float: 15 digits as in rt_fmt_float, rounded half up to the digits needed (16, 17: directly)
+  // sign, [zeros], body (with ',' every three digits of the integer part); width: pad left with blanks (or zeros after the sign)
+}
+int rt_fmt_str(const struct spec *s, const void *chars, uint64_t n, int size, void *dest)   // first `precision` characters, blanks on the right up to `width`
+// rt_format_value(fmt, value, kind, result_is_text): calls these and allocates the result object ([length][characters]); a bad format is the runtime error "bad format"
+// rt_text_to_str(t): a new str with the UTF-8 of the text (0 if empty); rt_str_to_text(s): a new text (invalid bytes become U+DC80..U+DCFF and come back as the same bytes)
+
 10. Operations that the code generator writes in place
 ------------------------------------------------------
 These are not routines (no call), but they behave like library functions and are easy to get wrong.

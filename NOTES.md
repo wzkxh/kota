@@ -141,7 +141,7 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
   `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `test_cli.py` (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..93 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..94 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.

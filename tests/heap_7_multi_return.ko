@@ -1,0 +1,26 @@
+-- several return values and reference counting (the last line is printed by the program: allocs, frees, live)
+function mk(n):
+  s = 'ab' + 'cd'                       -- 1 object
+  v = 1 2 3                             -- 1
+  return s, v, n, 'x' + 'y'             -- 1
+function use(n):
+  a, b, c, d = mk(n)                    -- 3 objects, freed when use returns
+  return |a + |d + c
+function drop(n):
+  mk(n)                                 -- the results are not used: all freed
+  mk(n + 1)
+  return 0
+r = 0
+i = 0
+while i < 100:
+  r += use(i) + drop(i)
+  i += 1
+print r  -- => 5550
+-- globals: the hidden variables of each statement keep its last values alive (the first statement keeps 2 objects: live = 2 + the 2 of g1, g2)
+function two(a, b): return b, a
+g1, g2 = two('a' + 'b', 'c' + 'd')
+i = 0
+while i < 50:
+  g1, g2 = two(g1 + 'x', g2 + 'y')
+  i += 1
+print |g1, ' ', |g2

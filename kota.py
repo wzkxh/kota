@@ -17,7 +17,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.2"                   # see RELEASE_NOTES.md
+VERSION = "8.3"                   # see RELEASE_NOTES.md
 
 DEBUG_HEAP = False                 # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 CHECK_INIT = True                 # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -329,6 +329,7 @@ def tokenize(src):
 INT_MAX = 2 ** 63 - 1
 INT_MIN = -(2 ** 63)
 MAX_PARAMS = 20
+MAX_RET = 20                            # values of a `return a, b, c` (the first in rax, the others in the result buffer: MAX_RET - 1 cells)
 MAX_MULTI = 20                          # variables in a multiple assignment `a, b = e1, e2`
 
 
@@ -378,6 +379,7 @@ class Scope:
     self.ty, self.checked = None, False  # used by the type checker
     self.ret_value_line = None          # line of the first `return expr` of this function (None: no value is returned: the function is void)
     self.ret_naked_line = None          # line of the first `return` without a value
+    self.ret_arity = None               # how many values every `return` of this function gives (None: none yet)
 
 
 def render_tokens(toks):
@@ -684,14 +686,21 @@ class Parser:
     while self.accept(","):
       exprs.append(self.expr())
     self.ctx.pop()
-    if len(exprs) != len(targets):
+    unpack = len(exprs) == 1 and len(targets) > 1              # a, b, c = f(): the values of a function that returns three values
+    if len(exprs) != len(targets) and not unpack:
       raise CompileError(f"line {line}: {len(targets)} variables but {len(exprs)} values in a multiple assignment")
     self.end_stmt()
     nodes, temps = [], []
-    for e in exprs:
+    for j in range(len(targets)):
       name = f"%{self.ntemp}"
       self.ntemp += 1
       self.declare(name, None, line)
+      if not unpack:
+        e = exprs[j]
+      elif j == 0:
+        e = ("first", exprs[0], len(targets))              # the call, its first value
+      else:
+        e = ("rest", j, id(exprs[0]))                      # the value number j, from the result buffer (right after the call)
       nodes.append(("assign", name, e, line, None))
       temps.append(name)
     for (tname, tmode, tline), temp in zip(targets, temps):
@@ -847,8 +856,22 @@ class Parser:
       raise CompileError(f"line {line}: '=' (return) needs a value")
     else:
       e = self.expr()
+      if not self.ctx or self.ctx[-1] == "{":              # return a, b, c  (inside the arguments of a call a `,` ends a one-line body)
+        items = [e]
+        while self.accept(","):
+          items.append(self.expr())
+        if len(items) > MAX_RET:
+          raise CompileError(f"line {line}: too many values in a 'return' (at most {MAX_RET})")
+        if len(items) > 1:
+          e = ("tuple", items)
     self.end_stmt()
     sc = self.scope
+    if e is not None:                                       # the same number of values on every `return`
+      n = len(e[1]) if e[0] == "tuple" else 1
+      if sc.ret_arity is not None and sc.ret_arity != n:
+        raise CompileError(f"line {line}: 'return' with {n} value{'s' if n != 1 else ''}, but the function returns {sc.ret_arity} "
+                           f"value{'s' if sc.ret_arity != 1 else ''} (line {sc.ret_value_line})")
+      sc.ret_arity = n
     if e is None:                                           # a function returns a value on all its `return`s or on none (then it is void)
       if sc.ret_value_line is not None:
         raise CompileError(f"line {line}: 'return' without a value, but the function returns a value (line {sc.ret_value_line})")
@@ -1189,6 +1212,8 @@ def show(t, seen=()):
     return "?"
   if t.kind == "array":
     return "array(" + show(t.params[0], seen) + ")"
+  if t.kind == "tuple":
+    return "(" + ",".join(show(p, seen) for p in t.params) + ")"
   if id(t) in seen:
     return "..."                        # a function type that contains itself
   seen = seen + (id(t),)
@@ -1209,10 +1234,13 @@ def unify_raw(a, b, seen=None):
   if a.kind == "var" or b.kind == "var":
     v, o = (a, b) if a.kind == "var" else (b, a)
     v.ref = o
-  elif a.kind != b.kind or (a.kind == "fn" and len(a.params) != len(b.params)):
+  elif a.kind != b.kind or (a.kind in ("fn", "tuple") and len(a.params) != len(b.params)):
     raise Mismatch()
   elif a.kind == "array":
     unify_raw(a.params[0], b.params[0], seen)
+  elif a.kind == "tuple":
+    for x, y in zip(a.params, b.params):
+      unify_raw(x, y, seen)
   elif a.kind == "fn":
     seen = set() if seen is None else seen
     if (id(a), id(b)) in seen:
@@ -1249,7 +1277,8 @@ class Checker(Resolver):
   def fn_ty(self, f):
     if f.ty is None:
       ps = [Ty("var") for _ in f.params]
-      f.ty = Ty("fn", ps, VOID if f.ret_value_line is None else Ty("var"))   # no `return expr` at all: void
+      ret = VOID if f.ret_value_line is None else Ty("tuple", [Ty("var") for _ in range(f.ret_arity)]) if f.ret_arity > 1 else Ty("var")
+      f.ty = Ty("fn", ps, ret)                           # no `return expr` at all: void; `return a, b`: a tuple of types
       for p, t in zip(f.params, ps):
         self.env[(f, p)] = t
     return f.ty
@@ -1272,7 +1301,7 @@ class Checker(Resolver):
     """t must be a number (int or float); with strings=True also a str or a text (`?`, unary + and -); with strings="print" also an array;
     with strings="truth" also a function or an array (a truth value: a function is true, only an unset function is false; an array is true if it is not empty)"""
     t = prune(t)
-    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind == "void" \
+    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple") \
        or (t.kind == "array" and strings not in ("truth", "print")):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
@@ -1281,8 +1310,8 @@ class Checker(Resolver):
   def need_value(self, t, line, what):
     """t is used as a value (assigned, passed, returned): a call of a function without a result (void) is not allowed there"""
     t = prune(t)
-    if t.kind == "void":
-      self.err(line, f"type mismatch {what}: expected a value, found void")
+    if t.kind in ("void", "tuple"):
+      self.err(line, f"type mismatch {what}: expected a value, found {show(t)}")
     if t.kind == "var":
       self.pending.append(("value", t, line, what))
 
@@ -1331,7 +1360,7 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind in ("fn", "void", "array"):
+      if t.kind in ("fn", "void", "array", "tuple"):
         self.err(line, f"type mismatch in operand of '|': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
       return True
@@ -1342,7 +1371,7 @@ class Checker(Resolver):
         self.same_string(a, b, line, lambda k, t: f"type mismatch in '{op}': cannot compare {k} and {show(t)}")
         return True
       for side, t in (("left", a), ("right", b)):
-        if t.kind in ("fn", "void", "array"):
+        if t.kind in ("fn", "void", "array", "tuple"):
           self.err(line, f"type mismatch in {side} operand of '{op}': expected a number, found {show(t)}")
       if a.kind == "var" and b.kind == "var":
         return False
@@ -1358,9 +1387,9 @@ class Checker(Resolver):
                  (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
         self.result(res, self.same_string(a, b, line, bad), line, op)
         return True
-      if a.kind in ("fn", "str", "text", "void", "array"):
+      if a.kind in ("fn", "str", "text", "void", "array", "tuple"):
         self.err(line, f"type mismatch in left operand of '{op}': expected a number, found {show(a)}")
-      if b.kind in ("fn", "str", "text", "void", "array"):
+      if b.kind in ("fn", "str", "text", "void", "array", "tuple"):
         self.err(line, f"type mismatch in right operand of '{op}': expected a number, found {show(b)}")
       if a.kind == "float" or b.kind == "float":
         self.result(res, FLOAT, line, op)
@@ -1379,8 +1408,8 @@ class Checker(Resolver):
         self.same_string(a, b, line, lambda k, t: f"type mismatch {what}: cannot compare {k} and {show(t)}")
         return True
       for side, t in (("left", a), ("right", b)):
-        if t.kind == "void":
-          self.err(line, f"type mismatch {what}: expected a value, found void")
+        if t.kind in ("void", "tuple"):
+          self.err(line, f"type mismatch {what}: expected a value, found {show(t)}")
         if t.kind == "array":
           self.err(line, f"type mismatch {what}: arrays cannot be compared yet, found {show(t)}")
       if a.kind == "fn" or b.kind == "fn":
@@ -1395,7 +1424,7 @@ class Checker(Resolver):
     if kind == "cond":                  # c ? a ! b : numbers mix like in an operator, functions must agree
       _, res, a, b, line, what = c
       a, b = prune(a), prune(b)
-      if a.kind in ("fn", "str", "text", "void", "array") or b.kind in ("fn", "str", "text", "void", "array"):     # (void branches: `c ? f() ! g()` as a statement)
+      if a.kind in ("fn", "str", "text", "void", "array", "tuple") or b.kind in ("fn", "str", "text", "void", "array", "tuple"):     # (void branches: `c ? f() ! g()` as a statement)
         self.unify(a, b, line, what)
         self.unify(res, a, line, what)
         return True
@@ -1427,6 +1456,10 @@ class Checker(Resolver):
     while True:
       self.solve()
       if not self.pending:
+        for key, t in self.env.items():
+          if prune(t).kind == "tuple":
+            raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
+                               f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
       for c in self.pending:
         ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[1:3]
@@ -1463,13 +1496,14 @@ class Checker(Resolver):
     elif k == "exit":
       self.unify(INT, self.expr(s[1], sc, s[2]), s[2], "in 'exit'")
     elif k == "exprstmt":
-      self.expr(s[1], sc, s[2])
+      self.expr(s[1], sc, s[2], True)
     elif k == "block":
       self.stmts(s[1], sc)
     elif k == "return":
       if s[1] is not None:
-        t = self.expr(s[1], sc, s[2])
-        self.need_value(t, s[2], "in 'return'")
+        t = self.expr(s[1], sc, s[2], s[1][0] == "tuple")
+        if s[1][0] != "tuple":
+          self.need_value(t, s[2], "in 'return'")
         self.unify(self.fn_ty(self.fns[-1]).ret, t, s[2], "in 'return' (all returns of a function must agree)")
     elif k == "fn":
       f = s[1]
@@ -1480,9 +1514,11 @@ class Checker(Resolver):
   def operand(self, e, sc, line, what):
     self.unify(INT, self.expr(e, sc, line), line, f"in {what}")
 
-  def expr(self, e, sc, line):
+  def expr(self, e, sc, line, tuple_ok=False):
     t = self.expr_(e, sc, line)
     self.types[id(e)] = t               # the code generator needs the type of every expression
+    if not tuple_ok and prune(t).kind == "tuple":
+      self.err(line, "a function that returns several values can only be used in `a, b = f()` or as a statement")
     return t
 
   def expr_(self, e, sc, line):
@@ -1493,6 +1529,19 @@ class Checker(Resolver):
       return FLOAT
     if k == "arr":
       return Ty("array", [FLOAT if e[1] == "float" else INT])
+    if k == "tuple":                    # return a, b, c: only as the operand of `return`
+      ts = []
+      for x in e[1]:
+        t = self.expr(x, sc, line)
+        self.need_value(t, line, "in 'return'")
+        ts.append(t)
+      return Ty("tuple", ts)
+    if k == "first":                    # a, b = f(): the call and its first value (the function returns e[2] values)
+      tup = Ty("tuple", [Ty("var") for _ in range(e[2])])
+      self.unify(tup, self.expr(e[1], sc, line, True), line, "in a multiple assignment")
+      return tup.params[0]
+    if k == "rest":                     # the value number e[1] of that call (e[2] is the id of the call node)
+      return prune(self.types[e[2]]).params[e[1]]
     if k == "bstr":
       return STR
     if k == "btext":
@@ -1508,8 +1557,8 @@ class Checker(Resolver):
       ats = [self.expr(a, sc, cl) for a in args]
       for i, t in enumerate(ats, 1):
         self.need_value(t, cl, f"in argument {i} of the call")
-      if ct.kind in ("int", "float", "void", "array"):
-        self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a float'} is not a function")
+      if ct.kind in ("int", "float", "void", "array", "tuple"):
+        self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a tuple' if ct.kind == 'tuple' else 'a float'} is not a function")
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -1870,7 +1919,12 @@ class InitCheck(Resolver):
     elif k in ("and","or"):
       self.expr(e[1],st)
       self.expr(e[2],st)
-    else:                                 # neg, not, bnot, rand
+    elif k == "tuple":                    # return a, b
+      for x in e[1]:
+        self.expr(x,st)
+    elif k == "rest":                     # a value of the call that `first` has already walked
+      return
+    else:                                 # neg, not, bnot, rand, first
       self.expr(e[1],st)
 
   def read(self,e,st):
@@ -2100,8 +2154,11 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first"):
       self.a_expr(e[1], sc)
+    elif k == "tuple":
+      for x in e[1]:
+        self.a_expr(x, sc)
     elif k == "fnlit":
       self.analyze(e[1].body, e[1])
 
@@ -2388,6 +2445,10 @@ class CodeGen(Resolver):
         a.rip([0x48, 0x8D, 0x05], f"{k}:{e[1]}")         # lea rax,[object]
       else:
         a.emit(0x31, 0xC0)                               # xor eax,eax
+    elif k == "first":                                   # a, b = f(): the call; its first value is in rax, the others in the result buffer
+      self.expr(e[1])
+    elif k == "rest":                                    # the value number e[1]: from the result buffer (nothing has run since the call)
+      a.rip([0x48, 0x8B, 0x05], f"ret:{e[1] - 1}")       # mov rax,[ret:j-1]
     elif k == "arr":                                     # 1 2 3: a new array object with the items inside (one reference)
       items, n = e[2], len(e[2])
       a.emit(0xB9, struct.pack("<I", 24 + 8 * n))      # mov ecx,24+8n
@@ -2788,12 +2849,32 @@ class CodeGen(Resolver):
     elif k == "return":
       if s[1] is None:
         a.emit(0x31, 0xC0)
+      elif s[1][0] == "tuple":                         # return a, b, c: compute all (owned), the first goes to rax, the others to the result buffer
+        items = s[1][1]
+        n = len(items)
+        for x in items:
+          self.expr(x)
+          a.emit(0x50)                                 # push rax
+        a.emit(0x48, 0x8B, 0x84, 0x24, struct.pack("<i", 8 * (n - 1)))   # mov rax,[rsp+8(n-1)]    the first value
+        for j in range(1, n):
+          a.emit(0x48, 0x8B, 0x8C, 0x24, struct.pack("<i", 8 * (n - 1 - j)))   # mov rcx,[rsp+8(n-1-j)]
+          a.rip([0x48, 0x89, 0x0D], f"ret:{j - 1}")    # mov [ret:j-1],rcx
+        a.emit(0x48, 0x81, 0xC4, struct.pack("<i", 8 * n))   # add rsp,8n
       else:
         self.expr(s[1])
       a.jmp(self.exit_label)
     elif k == "exprstmt":
       self.expr(s[1])
-      if self.tk(s[1]) in PTR_KINDS:                   # the result of a call is not used: release it
+      tt = prune(self.types.get(id(s[1]), INT))
+      if tt.kind == "tuple":                           # a call that returns several values, not used: release all of them
+        for j, pt in enumerate(tt.params):
+          if prune(pt).kind in PTR_KINDS:
+            if j:
+              a.rip([0x48, 0x8B, 0x05], f"ret:{j - 1}")   # mov rax,[ret:j-1]
+            self.release()
+          elif j == 0:
+            pass
+      elif self.tk(s[1]) in PTR_KINDS:                 # the result of a call is not used: release it
         self.release()
     elif k == "skip":
       pass
@@ -3750,6 +3831,9 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
   for name in asm.static_closures:                            # 8-byte header (never freed) + 16 bytes: [code, nparams]
     sym[name] = off + 8
     off += 24
+  for j in range(MAX_RET - 1):                                # the result buffer: the values 2, 3, ... of `return a, b, c` (the first is in rax)
+    sym[f"ret:{j}"] = off
+    off += 8
   data = bytearray(off)
   for name in asm.static_closures:
     struct.pack_into("<Q", data, sym[name] - 8, IMMORTAL)

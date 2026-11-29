@@ -1,0 +1,5 @@
+function h(f):
+  x = f(1)  -- ERROR: line 2: type mismatch in assignment to 'x': expected a value, found (int,int)
+  return 0
+function two(a): return a, a
+h(two)

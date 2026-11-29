@@ -1,11 +1,15 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 8.2)
+## Current state (version 8.3)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals only so far), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 309 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked only with the emulator on Linux; all pass there.
+- Tests: 333 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux; all pass there. All passed on Windows 10.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.3
+- Several return values: `return a, b, c` (or `= a, b, c`) and `x, y, z = f(...)`; up to 20 values of any types; a call that returns several values can only be unpacked or used as a statement. Details: IMPLEMENTATION.txt 21.
+- Tests: `94_multi_return`, `heap_7_multi_return`, `err_ret_*`.
 
 ## Version 8.2
 - Multiple assignment `a, b = e1, e2` (up to 20 variables): the values are computed first, then assigned from left to right; `a, b = b, a` swaps. Details: IMPLEMENTATION.txt 20.

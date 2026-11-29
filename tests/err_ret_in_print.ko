@@ -1,0 +1,2 @@
+function f(): return 1, 2
+print f()  -- ERROR: line 2: a function that returns several values can only be used in `a, b = f()` or as a statement

@@ -1,0 +1,1 @@
+line 3: a function that returns several values can only be used in `a, b = f()` or as a statement

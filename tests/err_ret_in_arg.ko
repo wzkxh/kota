@@ -1,0 +1,3 @@
+function f(): return 1, 2
+function id(v): return v
+print id(f())  -- ERROR: line 3: a function that returns several values can only be used in `a, b = f()` or as a statement

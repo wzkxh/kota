@@ -199,7 +199,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `break`, `continue` | only inside a `while` of the same function |
 | `exit expr` | end the program with that exit code (the end of the file exits with 0) |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
-| `return [expr]`, `= expr` | only inside a function; `=` needs a value |
+| `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
 | `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
 | `skip` | the empty statement |
 | `{ ... }` | a block as a statement (see 4) |
@@ -229,6 +229,11 @@ print (\(a,b):=a*b)(6,7)
 - **void:** a function that has no `return expr` (no `return` at all, or only bare `return`s and the end of the body) returns no value: it is void. Call it as a statement: `f(x)`, `c ? f() ! g()`, `h = f; h(x)`. Such a call gives no warning.
   It is an error to use a void call where a value is needed: `x = f()`, `print f()`, `g(f())`, `return f()`, `1 + f()`, `if f()`, `f()()`.
   A function that returns a value must do it on all paths; this is not checked (a `return` in a loop may always be taken, and then a `return` after the loop would be fake), so a path without `return` gives an undefined result.
+- **Several values:** `return a, b, c` (or `= a, b, c`) returns three values; every `return` of the function must give the same number of values (a function with one value is an ordinary function).
+  The call is used as `x, y, z = f(...)` (the number of variables is the number of values, see 6) or as a statement `f(...)` (the values are dropped). The values may have different types
+  (a tuple type is written `(int,str,float)`: `fn(int)->(int,str)`). It is an error to use such a call anywhere else: `x = f()`, `print f()`, `g(f())`, `return f()`, `1 + f()`, `if f()`.
+  The values are returned in a result buffer: nothing else may run between the return and the assignment, so a call that returns several values cannot be nested in another expression.
+  In the arguments of a call a `,` ends a one-line body, so write `{ return a, b }` there. At most 20 values.
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to right, then the callee. At most 20 parameters or arguments.
 - `function name` definitions of a scope are created when the scope is entered (hoisting), so they can be used before the definition. A definition inside an
   `if` or loop still belongs to the enclosing scope and is not conditional. A name defined with `function` is a constant: it is defined once in its scope

@@ -446,3 +446,22 @@ reference counting need no new code. The right-hand side is parsed like the argu
   an object assigned by a multiple assignment can live one round (one execution of the statement) longer than with single assignments: `heap_6_multi` shows 2 such objects. It is a few words per statement;
   freeing them earlier would need a native code path (push all the values, store from the stack), which was not worth it now.
 - Tests: `93_multi_assign`, `heap_6_multi`, `err_multi_*`.
+
+21. Version 8.3: several return values
+---------------------------------------
+`return a, b, c` and `x, y, z = f(...)` (user: "allocate space at the stack and pass it to the function, or make a tuple and split it at the call"). Chosen: a **result buffer**, no change of the calling convention.
+- **Return:** the parser makes `("tuple", [e1..en])` as the operand of `return` (only there; `MAX_RET` = 20, `Scope.ret_arity` = the number of values, the same on every `return`, checked at parse time).
+  The code generator computes all the values (each an owned reference), pushes them, loads the first into rax and stores the others in the static cells `ret:0..18` of `.data` (`sym["ret:j"]`), then jumps to the
+  usual exit label, which releases the frame (this does not touch the buffer: `rt_release` runs no user code). The values leave the callee as owned references.
+- **Call:** `a, b, c = f(x)` is parsed by `multi_assign` (one value for several variables) into `%0 = first(call, 3); %1 = rest(1); %2 = rest(2)` and then the ordinary assignments `a = %0; ...` (the hidden variables of 8.2).
+  `first` generates the call (value 0 in rax); `rest` loads the cell (`mov rax,[ret:j-1]`) and nothing runs between the statements, so the cells are still valid. `rest` holds the id of the call node (not the node,
+  so that the walkers of the compiler do not visit the call twice) and takes its type from `types[id]`.
+  A call that is a statement and returns several values releases all of them (the types say which are objects).
+- **Types:** a new type kind `tuple` (list of types) used only as the result type of a function: `fn_ty` makes `Ty("tuple", [var...])` from `ret_arity` before the body is checked, so a call knows that it gives several values.
+  `unify` works element by element; `first` unifies the call type with a tuple of fresh variables (this also works for a callee whose type is not known yet: a parameter). The tuple kind is rejected like `void`
+  in every place that wants a value (the lists of kinds in the checker), and `Checker.expr(..., tuple_ok)` rejects a tuple-valued expression unless the context allows it (the call of `first`, a statement, the operand `tuple` of `return`).
+  A variable that would get a tuple type only later (`x = f(1)` with `f` a parameter that is later a tuple function) is found in `finish()` ("the variable 'x' would hold several values").
+- **Not allowed (errors, easy to relax):** nesting (`return f()` for a tuple function, `g(f())`, `1 + f()`), `x = f()` with one variable, a different number of values and variables, a different number of values
+  on two returns of a function, more than 20 values.
+- **Limits:** the buffer is one set of cells: the values of one call at a time (this is why a call must be unpacked at once). Threads would need a buffer per thread.
+- Tests: `94_multi_return`, `heap_7_multi_return`, `err_ret_*`. The message "expected a value, found void" now shows the real type (`found (int,int)`).

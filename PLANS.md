@@ -5,9 +5,10 @@
 - array generator/reshape 0$100, 1.0$10, ""$5, 1 2 3$20 (n$data or data$n?);
 - shape $a;
 - `for` loops; {for i=1::10: skip} {for e::a: skip} for i,e::a: skip;
+- or with {}: for i=1::10{skip}; for e::a{skip} for i,e::a{skip};
+- maybe 1..10 - 1 to 10, 0::10 - 0 to 9, 0:: - endless (or 0...), ::10 - 0 to 9;
 - endless loop: `for`{body} `for`: body;
 - post-condition loop (until it becomes true): `until` cond {body} `until` cond: body;
-- or with {}: for i=1::10{skip}; for e::a{skip} for i,e::a{skip};
 - input (no way to read a value yet); get;
 - print --> put;
 - multi-value with split (a,b,\*c = x,y,p,q,r);

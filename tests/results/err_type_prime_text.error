@@ -1,1 +1,1 @@
-in operand of '*': expected int, found text
+type mismatch in operand of '%': expected int, found text

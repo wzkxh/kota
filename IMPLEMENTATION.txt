@@ -99,7 +99,7 @@ Precedence (user wanted few levels, "C programmers always use parentheses"):
     (Since 6.4 a one-line function body in the middle part ends at the `!`, see section 3.)
 `^` is power after an operand and the global-variable prefix where an operand is expected (`print a ^b` is a power). Same trick for `\`: function
   where an operand/statement starts, integer division after an operand; for `?` (conditional / random, section 13), `|` (bitwise or / absolute value, section 11) and `*` (multiplication / prime test, section 12).
-  The unary operators `- ~ ! ? | *` are one level, tighter than `^`: `|x + 1` is `(|x) + 1`, `-2^2` is 4. Consequence: a function definition can no longer follow a complete statement
+  The unary operators `- ~ ! ? | % / << >>` (version 8.1: `*`, `<` and `>` are gone) are one level, tighter than `^`: `|x + 1` is `(|x) + 1`, `-2^2` is 4. Consequence: a function definition can no longer follow a complete statement
   on the same line without `;` (it used to, as `\` was a statement start), see version 6.
 Integer power with a negative exponent is a runtime error (simplest; the real result is not an integer).
 Shifts (user's spelling and rules):
@@ -111,7 +111,7 @@ Shifts (user's spelling and rules):
     Before version 6 a negative count shifted everything out.
 Chained assignment (version 7.5, user): `a = b = c = e` is parsed as `c = e; b = c; a = b` (a `block` node; `e` is computed once, the last name is set first, like C). Every name goes through the normal assignment rules (constants, `^x`, `@x`,
   types: a mismatch is reported for the name that cannot take the value). Only plain `=` chains; `a = b += 1` is not a chain.
-Unary plus (version 7.5, user): `+x` is a unary operator of the level of `-`; for numbers it is the identity, for `str` and `text` it makes the upper-case string (a new object, the empty string stays 0). The result has the type of the operand
+(Version 8.1: the upper case moved to `>>s`, see 19; `+s` is free for a later use.) Unary plus (version 7.5, user): `+x` is a unary operator of the level of `-`; for numbers it is the identity, for `str` and `text` it makes the upper-case string (a new object, the empty string stays 0). The result has the type of the operand
   (as for `?x`). `str`: ASCII a-z only (bytes are bytes; UTF-8 in a `str` is left as it is). `text`: a table of simple one-to-one mappings (ASCII, Latin-1, Latin Extended-A, Greek, Cyrillic: tools/int_rt.asm, `upper_table`,
   checked against Python's `upper()` for these blocks); letters whose upper case has several characters (`ß`, `ŉ`) and other scripts are copied unchanged. The user: English letters are the point, the rest is a bonus.
 Compound assignment `x op= e` is sugar for `x = x op e` done in the parser (`&&=`/`||=` become and/or nodes, so they short-circuit). Targets `name`, `^name`, `@name`.
@@ -268,8 +268,9 @@ Known approximations: any call widens `may`, also one that cannot assign the var
 - Tests: `76_abs_length`, `err_type_abs_function`.
 
 
-12. Prime test: unary * (version 7.4)
+12. Prime test: unary * (version 7.4; since 8.1 unary %, see 19)
 -------------------------------------
+(Version 8.1 moved the operator to `%n`: read `*n` below as `%n`; `3 * *5` is `3 * %5`.)
 - `*n` (user): 1 if the int n is prime, else 0; ints only (a float or a string is a compile error that names `'*'`). A prefix operator on the level of the other unary operators; after an operand `*` is multiplication
   as before, so `3 * *5` is 3 and `**7` is `*(*7)` = 0 (there is no token `**`).
 - The algorithm is the user's: a 64-bit table for n < 66, then 2 and 3, then trial division by i and i + 2 for i = 5, 11, 17, ... while i * i <= n. It is machine code (`rt_isprime`, tools/int_rt.asm, LIBRARY.txt section 9).
@@ -282,7 +283,7 @@ Known approximations: any call widens `may`, also one that cannot assign the var
 - Speed: about sqrt(n) / 3 steps with two 64-bit divisions each. A prime near 2^63 needs 5 * 10^8 steps, several seconds on a real machine. A Miller-Rabin test for 64 bits would be about a thousand times faster; only
   worth doing if it is needed.
 - The user's rule: no prime test of big numbers (10^12 and larger) in my tests, in tools/fuzz_prime.py or by hand, because trial division is slow there; they stay below 10^9. The overflow guard was checked once, before that rule,
-  on 9223372036854775783: the answer 1 came after 5 * 10^8 steps (173 s in the emulator). The user's own test `78_primes` has the large numbers and runs on Windows (later shortened in tests/, full form moved to performance/).
+  on 9223372036854775783: the answer 1 came after 5 * 10^8 steps (173 s in the emulator). The user's own test `78_primes` has the large numbers and runs on Windows.
 - Tests: `77_prime` (the numbers -2..100 one by one, the primes below 100000 counted, a comparison with a trial division written in Kota), `78_primes` (user), `err_type_prime_float`, `err_type_prime_text`.
 
 
@@ -349,7 +350,7 @@ User's design: a unary operator `?x` on numbers; the algorithm is the user's C c
 - `c ? f() ! g()` with two void branches is a void expression (a statement); void and a value in the branches are the mismatch of `?!`. Void functions are first-class: variables, parameters, literals, closures, `==` (same signature `fn(T)->void`).
 - Not checked, as the user asked: that a function with a result returns on all paths. A `return` in a loop may always be taken, so a fake `return` at the end would be noise; maybe later an analysis. The result of the missing path is whatever is in rax (the code generator puts 0 at the end of every body).
 - Code generation did not change: every call leaves rax, a statement ignores it, a bare `return` and the end of the body do `xor eax,eax`.
-- Floor and ceiling `<x`, `>x` (user): unary operators of the level of `-`; floats only (int, strings, functions are `in operand of '<'`: expected float; the user: other types "probably not yet"). The code is `roundsd xmm0,xmm0,9` (floor) or `10` (ceiling),
+- (Version 8.1: now `<<x`, `>>x`, see 19.) Floor and ceiling `<x`, `>x` (user): unary operators of the level of `-`; floats only (int, strings, functions are `in operand of '<'`: expected float; the user: other types "probably not yet"). The code is `roundsd xmm0,xmm0,9` (floor) or `10` (ceiling),
   SSE4.1, available since 2008 (Penryn); it keeps NaN, inf and -0.0, so `>-0.5` is `-0.0` (IEEE). No call, no runtime routine. After an operand `<` and `>` are the comparisons; `<*` is the token of the rotate, so `<` followed by the prime `*` would need a blank (and is a type error anyway).
 - Reverse `-s` (user): `-` on a `str` reverses the bytes, on a `text` the code points (`rt_strrev`, `rt_textrev` in `runtime()`, the same shape as the upper-case wrappers; the loops are `rt_reverse_str`, `rt_reverse_text` in tools/int_rt.asm). A `str` with UTF-8 is not kept valid
   (`-'é'` is the bytes A9 C3): bytes are bytes. The empty string stays 0. A literal `-5` is folded in the parser; `-'abc'` is the unary operator. The type of `-x` is the type of `x`; a function is `in operand of '-'`: expected a number or a string.
@@ -364,12 +365,12 @@ User's design: a unary operator `?x` on numbers; the algorithm is the user's C c
 - The compiler stops at the first error. The unused-expression warning exists but is off by default (version 6.4, section 15; the user: "keep in mind that there can be such a warning, but do not issue it now"); it is simple: any non-call expression statement.
 - Falling off the end of a function with a result is not checked (see 5 and 16). Deep recursion (about 10 000+ levels) overflows the 1 MB stack and crashes.
 - A function definition cannot follow a complete statement on the same line without `;` (version 6, see 4).
-- Reference counting does not free cycles: a closure that refers to itself through a captured variable (closure -> box -> closure), for example a function defined
+- A `<<n` of 2 or less and a `>>n` of 9223372036854775783 or more never end (section 19). Reference counting does not free cycles: a closure that refers to itself through a captured variable (closure -> box -> closure), for example a function defined
   inside a function that calls itself, loses 2 objects per call of the outer function (section 18). A tracing GC or a cycle collector is a possible later step.
 - Strings can only be made by literals, `+` and `?'...'`; there are no conversions between `str` and `text`, no indexing, no input (section 6).
 - The prime test is trial division: slow for numbers above 10^12 (section 12). The time needs Windows 8 or newer (section 14).
 - With `CHECK_ASSERTS = False` the dropped asserts are not type-checked (section 3).
-- Upper case (`+s`): only the letters named in section 4 change; no full Unicode case mapping.
+- Upper and lower case (`>>s`, `<<s`): only the letters named in section 4 and 19 change; no full Unicode case mapping.
 
 18. Reference counting and arrays (version 8.0)
 -----------------------------------------------
@@ -404,3 +405,30 @@ an increment.
   the number as usual and negates the token (`_5` was a valid name before 8.0: owner's decision). Array literals are made by the parser in `primary`:
   a run of number tokens; `-3 4` is the operator minus on 3 followed by a stray 4 (an error), `_3 4` is an array.
 - Not decided yet / planned by the owner: indexing, `1$999` and `0$0` (arrays of 1 and 0 items), operators on arrays, growing, comparison.
+
+19. Version 8.1: unary operators moved and added
+-------------------------------------------------
+The owner's list (all of it "as simple as possible, with little assembly"). Unary `*n`, `<x`, `>x` are removed (the owner may use them later for box / unbox / scatter);
+the parser has `%` (prime test), `/` (square root), `<<` and `>>` (by type), and `~` and `+` stay. After an operand all of them are the binary operators as before.
+- `<<x`, `>>x` have the type of `x` (the checker uses `need_num(..., strings=True)` like the old `+x`) and the code generator chooses by `tk`: float -> `roundsd` 9 / 10 (as the old
+  floor / ceiling); str / text -> `rt_strlower`, `rt_textlower` / `rt_strupper`, `rt_textupper`; int -> the previous / next prime.
+- **Previous / next prime:** inline loop `sub|add rax,1; push rax; call rt_isprime; test rax,rax; pop rax; jz again`. No special cases (the owner): `<<2` and below, and `>>` of the
+  largest int prime 9223372036854775783 and above, wrap around and never end. `>>-5` is 2. Slow for huge numbers like `%n` (trial division).
+- **Lower case:** `rt_lower_str` (A-Z + 32) and `rt_lower_text` in tools/int_rt.asm. The text table `lower_table` (22 entries of lo, hi, delta, step, same format as `upper_table`) was
+  generated with Python's `str.lower()` over the same ranges (ASCII, Latin-1, Latin Extended-A, Greek, Cyrillic): a letter is lowered if its lower case is one code point and its upper case is
+  the letter again, so `<<` undoes `>>` where that is possible (`İ` U+0130 stays; `Σ` U+03A3 gives `σ`, never the final sigma `ς`: no context rules; `ς` gives `Σ` with `>>`).
+  The scan code is a copy of `rt_upper_text` with the cut-off 0x41 instead of 0x61 (the labels are local to a routine). Only simple one-to-one mappings (the owner: "keep it simple").
+- **Round `~x` of a float:** `roundsd xmm0,xmm0,0` (round to nearest, a tie to even: `~2.5` is 2.0, `~3.5` is 4.0), one instruction, keeps NaN, inf and -0.0 (`~-0.4` is -0.0). The owner said
+  "floor(x+0.5), the simple one". That formula is wrong for 0.49999999999999994 (the sum rounds to 1.0) and for numbers above 2^52, and half away from zero needs a sign test and
+  more code; the IEEE mode is exact and the shortest. If the owner wants ties away from zero: add the sign-copied 0.5 and `roundsd` 11 (truncate) - about eight instructions - but the 0.5 problem above returns.
+  The checker: `~x` has the type of `x` (int: bitwise not; float: round); before 8.1 a float was an error.
+- **Square root `/x`:** `cvtsi2sd` for an int, then `xorps xmm1,xmm1; ucomisd xmm1,xmm0; ja rt_badsqrt; sqrtsd xmm0,xmm0`. `ja` is true only for a negative number: `-0.0` is equal to 0 (the result
+  is `-0.0` by IEEE, no special code) and NaN is unordered (the result is NaN). A negative number: `runtime error: square root of a negative number` (string 8, `rt_badsqrt`, exit code 1).
+  The result is always a float; the checker returns float for int and float operands.
+- **`x \ 1` and `x / 1`** (the owner asked to think about it): when the right operand is the literal 1 the code generator does not divide. `x / 1` of an int is `cvtsi2sd`; of a float it is `x`.
+  `x \ 1` of an int is `x`; of a float it is `roundsd 9` and `cvtsd2si` (the result of the general code for a nan or a value out of the int range is the same: the smallest int). It saves the
+  call of `rt_fmodfloor` (x87 `fprem`, hundreds of cycles) for `\` and a `divsd` with its zero test for `/`; the results are the same as those of the general operators (test 92 compares them for many values, with a divisor
+  that is not a literal). Only the int literal 1 (not `1.0`, not a constant `ONE`).
+- **Tests:** 77 and 78 use `%`, 79 only numbers, 83 `<<`/`>>`, 84 `>>`; new 89 (upper / lower), 90 (round, sqrt), 91 (prime neighbours), 92 (`\1`, `/1`), `rt_sqrt_negative*`, `err_type_*` for the new operators.
+  Removed: `err_type_ceil_text`, `err_type_floor_int`, `err_type_float_bnot` (those forms are legal now).
+- Planned (the owner): `+s` = str to int and `/s` = str to float (parsers); not yet.

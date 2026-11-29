@@ -4,7 +4,7 @@ function work(n):
   s = 'ab' + 'cd'            -- 1 object
   t = s + s                  -- 1
   u = -t                     -- 1  (reversed)
-  v = +u                     -- 1  (upper case)
+  v = >>u                    -- 1  (upper case)
   k = |v + |t
   if s == 'abcd' && t != s: k += 1
   if 'a' < s <= 'abcd' < t: k += 1

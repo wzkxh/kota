@@ -1,29 +1,29 @@
--- unary <x: floor and >x: ceiling of a float; the result is a float
-print <2.7, ' ', >2.2                                  -- => 2.0 3.0
-print <-2.5, ' ', >-2.5                                -- => -3.0 -2.0
-print <3.0, ' ', >3.0, ' ', <0.0, ' ', >0.0            -- => 3.0 3.0 0.0 0.0
+-- unary <<x: floor and >>x: ceiling of a float; the result is a float (<<x and >>x of an int are the previous / next prime, of a str / text lower / upper case)
+print <<2.7, ' ', >>2.2                                  -- => 2.0 3.0
+print <<-2.5, ' ', >>-2.5                                -- => -3.0 -2.0
+print <<3.0, ' ', >>3.0, ' ', <<0.0, ' ', >>0.0            -- => 3.0 3.0 0.0 0.0
 x = 7.5
-print <x, ' ', >x, ' ', <x + 1, ' ', >x * 2            -- => 7.0 8.0 8.0 16.0
-print <1e300, ' ', >-1e300                             -- => 1e+300 -1e+300
-print <123456789012.75, ' ', >0.000001                 -- => 123456789012.0 1.0
+print <<x, ' ', >>x, ' ', <<x + 1, ' ', >>x * 2            -- => 7.0 8.0 8.0 16.0
+print <<1e300, ' ', >>-1e300                             -- => 1e+300 -1e+300
+print <<123456789012.75, ' ', >>0.000001                 -- => 123456789012.0 1.0
 big = 1e308 * 10
-print <big, ' ', >-big                                 -- => inf -inf
+print <<big, ' ', >>-big                                 -- => inf -inf
 nan = big - big
-print <nan, ' ', >nan                                  -- => nan nan
+print <<nan, ' ', >>nan                                  -- => nan nan
 -- a unary operator binds tighter than the binary ones
-print <2.5 == 2.0, ' ', <2.5 < 3.0, ' ', >2.5 ^ 2      -- => 1 1 9.0
-print <-x, ' ', -<x, ' ', <(x * 3), ' ', >(0.0 - x)    -- => -8.0 -7.0 22.0 -7.0
+print <<2.5 == 2.0, ' ', <<2.5 < 3.0, ' ', >>2.5 ^ 2      -- => 1 1 9.0
+print <<-x, ' ', -<<x, ' ', <<(x * 3), ' ', >>(0.0 - x)    -- => -8.0 -7.0 22.0 -7.0
 -- in functions the parameter is a float
-function round_down(v): return <v
-function round_up(v) { = >v }
+function round_down(v): return <<v
+function round_up(v) { = >>v }
 print round_down(9.99), ' ', round_up(9.01)            -- => 9.0 10.0
 -- the result is a float: it works in conditions and with other floats
-if <x == 7.0: print 'floor ok'                         -- => floor ok
-if >x != 8: print 'not reached' else: print 'ceil ok'  -- => ceil ok
-y = <x
+if <<x == 7.0: print 'floor ok'                         -- => floor ok
+if >>x != 8: print 'not reached' else: print 'ceil ok'  -- => ceil ok
+y = <<x
 y += 0.5
 print y                                                -- => 7.5
 -- at the start of a statement (the value is discarded)
-<x
->x; <y
+<<x
+>>x; <<y
 print 'end'                                            -- => end

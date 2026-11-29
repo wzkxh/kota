@@ -18,14 +18,14 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.0"            # see RELEASE_NOTES.md
+VERSION = "8.1"                   # see RELEASE_NOTES.md
 
-CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
-CHECK_ASSERTS = True       # `assert` statements are checked at run time;
-                           # False: they are parsed and dropped (no code, nothing evaluated)
-WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
+CHECK_INIT = True                 # runtime checks of variables that are not provably assigned (see InitCheck)
+CHECK_ASSERTS = True              # `assert` statements are checked at run time;
+                                  # False: they are parsed and dropped (no code, nothing evaluated)
+WARN_UNUSED_VALUE = False         # warning for an expression statement that is not a call; off by default
 
-DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
+DEBUG_HEAP = False                # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
 
 class CompileError(Exception):
@@ -325,7 +325,7 @@ def tokenize(src):
 #     ("fn", Scope)  ("block", stmts)  ("skip",)  ("break",)  ("continue",)
 #   expressions:
 #     ("num", n) ("flt", x) ("arr", "int"|"float", [items]) ("var", name, line, mode) ("fnlit", Scope) ("call", callee, args, line)
-#     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime"/"floor"/"ceil", e)
+#     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime"/"sqrt"/"lo"/"hi", e)
 #   mode: None = plain name, "^" = global (^x), "@" = variable of an enclosing function (@x)
 # ----------------------------------------------------------------------------
 INT_MAX = 2 ** 63 - 1
@@ -399,7 +399,7 @@ def render_tokens(toks):
     else:
       t = v
     operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]"))
-    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@") and not operand_before
+    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "%", "/", "<<", ">>") and not operand_before
     if out and not prefix and t not in (")", "]", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[")):
       out.append(" ")
     out.append(t)
@@ -419,13 +419,14 @@ class Parser:
     self.fn_globals = set()             # names assigned as ^x inside some function
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..7 are used by the runtime
+    # strings 0..8 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
                     b"runtime error: power of a negative number with a fractional exponent\n",
                     b"runtime error: bad argument of '?'\n",
-                    b"runtime error: out of memory\n", b" "]
+                    b"runtime error: out of memory\n", b" ",
+                    b"runtime error: square root of a negative number\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -779,7 +780,7 @@ class Parser:
         self.i += 2
         return self.assign(t1[1], v)
       return self.expr_stmt()
-    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "!", "~", "?", "|", "*", "<", ">")):
+    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "!", "~", "?", "|", "%", "/", "<<", ">>")):
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
 
@@ -957,7 +958,7 @@ class Parser:
     return e
 
   def unary(self):
-    if self.accept("+"):                            # +x: a number as it is, a str or a text in upper case (after an operand `+` is the sum)
+    if self.accept("+"):                            # +x: a number as it is (after an operand `+` is the sum)
       return ("pos", self.unary())
     if self.accept("-"):
       if self.peek()[0] == "num":                 # fold -5 (also -9223372036854775808)
@@ -976,12 +977,14 @@ class Parser:
       return ("rand", self.unary())
     if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text (after an operand `|` is bitwise or)
       return ("abs", self.unary())
-    if self.accept("*"):                            # *n: 1 if the int n is prime, else 0 (after an operand `*` is multiplication)
+    if self.accept("%"):                            # %n: 1 if the int n is prime, else 0 (after an operand `%` is the remainder)
       return ("prime", self.unary())
-    if self.accept("<"):                            # <x: floor of a float (after an operand `<` is the comparison)
-      return ("floor", self.unary())
-    if self.accept(">"):                            # >x: ceiling of a float (after an operand `>` is the comparison)
-      return ("ceil", self.unary())
+    if self.accept("/"):                            # /x: the square root of an int or a float, a float (after an operand `/` is the division)
+      return ("sqrt", self.unary())
+    if self.accept("<<"):                           # <<x: lower case of a str / text, floor of a float, the previous prime of an int (after an operand `<<` is the shift)
+      return ("lo", self.unary())
+    if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float, the next prime of an int (after an operand `>>` is the shift)
+      return ("hi", self.unary())
     return self.postfix()
 
   def postfix(self):                                  # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
@@ -1503,16 +1506,20 @@ class Checker(Resolver):
       self.need_num(self.expr(e[1], sc, line), line, f"in left operand of '{sym}'", "truth")
       self.need_num(self.expr(e[2], sc, line), line, f"in right operand of '{sym}'", "truth")
       return INT
-    if k == "pos":                      # +x has the type of x: int, float, str (upper case), text (upper case)
+    if k == "pos":                      # +x has the type of x: int, float
       t = self.expr(e[1], sc, line)
-      self.need_num(t, line, "in operand of '+'", True)
+      self.need_num(t, line, "in operand of '+'")
       return t
     if k == "neg":                      # -x: int, float; a str or a text is reversed (bytes / characters)
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '-'", True)
       return t
-    if k in ("floor", "ceil"):          # <x, >x: floor / ceiling of a float, the result is a float
-      self.unify(FLOAT, self.expr(e[1], sc, line), line, f"in operand of '{'<' if k == 'floor' else '>'}'")
+    if k in ("lo", "hi"):               # <<x, >>x have the type of x: str, text (lower / upper case), float (floor / ceiling), int (previous / next prime)
+      t = self.expr(e[1], sc, line)
+      self.need_num(t, line, f"in operand of '{'<<' if k == 'lo' else '>>'}'", True)
+      return t
+    if k == "sqrt":                     # /x: the square root of an int or a float, always a float
+      self.need_num(self.expr(e[1], sc, line), line, "in operand of '/'")
       return FLOAT
     if k == "rand":                     # ?x has the type of x: int -> int, float -> float, str -> str, text -> text
       t = self.expr(e[1], sc, line)
@@ -1521,11 +1528,12 @@ class Checker(Resolver):
     if k == "not":
       self.need_num(self.expr(e[1], sc, line), line, e[2] if len(e) > 2 else "in operand of '!'", "truth")
       return INT
-    if k == "bnot":
-      self.operand(e[1], sc, line, "operand of '~'")
-      return INT
-    if k == "prime":                    # *n: int only, the result is an int (0 or 1)
-      self.operand(e[1], sc, line, "operand of '*'")
+    if k == "bnot":                     # ~x has the type of x: int (bitwise not), float (rounded)
+      t = self.expr(e[1], sc, line)
+      self.need_num(t, line, "in operand of '~'")
+      return t
+    if k == "prime":                    # %n: int only, the result is an int (0 or 1)
+      self.operand(e[1], sc, line, "operand of '%'")
       return INT
     if k == "abs":                      # |x: int -> int, float -> float, str or text -> int (the length)
       res = Ty("var")
@@ -1943,6 +1951,21 @@ INT_RT = {
   "rt_reverse_text": bytes.fromhex(
     "4885c90f841a000000488d748efc8b0689074883ee044883c70448ffc90f85ebffffffc3"
   ),
+  "rt_lower_str": bytes.fromhex(
+    "4885c90f84230000000fb6068d50bf83fa190f870300000083c020880748ffc648ffc748ffc90f85ddffffffc3"
+  ),
+  "rt_lower_text": bytes.fromhex(
+    "488d05730000004989c04885c90f84660000008b0683f8410f82480000004d89c1418b1185d20f843a00000039d00f822900"
+    "0000413b41040f871f0000004189c24129d2458b590c41ffcb4585da0f850900000041034108e9090000004983c110e9bbff"
+    "ffff89074883c6044883c70448ffc90f859affffffc3410000005a0000002000000001000000c0000000d600000020000000"
+    "01000000d8000000de0000002000000001000000000100002e01000001000000020000003201000036010000010000000200"
+    "0000390100004701000001000000020000004a010000760100000100000002000000780100007801000087ffffff01000000"
+    "790100007d010000010000000200000086030000860300002600000001000000880300008a03000025000000010000008c03"
+    "00008c03000040000000010000008e0300008f0300003f0000000100000091030000a10300002000000001000000a3030000"
+    "ab0300002000000001000000000400000f0400005000000001000000100400002f0400002000000001000000600400008004"
+    "000001000000020000008a040000be0400000100000002000000c0040000c00400000f00000001000000c1040000cd040000"
+    "0100000002000000d00400002e050000010000000200000000000000000000000000000000000000"
+  ),
 }
 # ---- END INT_RT
 
@@ -2023,7 +2046,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "floor", "ceil"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi"):
       self.a_expr(e[1], sc)
     elif k == "fnlit":
       self.analyze(e[1].body, e[1])
@@ -2340,16 +2363,37 @@ class CodeGen(Resolver):
       a.jcc(4, "rt_notfn")
       a.emit(0x50)                                     # push rax  (hidden last argument)
       a.emit(0xFF, 0x10)                               # call [rax]
-    elif k == "pos":                                     # +x: numbers stay, strings go to upper case (a new string)
+    elif k == "pos":                                     # +x: the number as it is
+      self.expr(e[1])
+    elif k in ("lo", "hi"):                              # <<x, >>x by the type of x
       self.expr(e[1])
       tx = self.tk(e[1])
-      if tx in ("str", "text"):
-        self.str_unary("rt_strupper" if tx == "str" else "rt_textupper")
-    elif k in ("floor", "ceil"):                         # <x, >x: roundsd (SSE4.1) rounds down / up; keeps nan, inf, -0.0
+      if tx in ("str", "text"):                          # lower / upper case (a new string)
+        self.str_unary("rt_" + tx + ("lower" if k == "lo" else "upper"))
+      elif tx == "float":                                # roundsd (SSE4.1) rounds down / up; keeps nan, inf, -0.0
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09 if k == "lo" else 0x0A)   # roundsd xmm0,xmm0,9 (floor) / 10 (ceil)
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
+      else:                                              # the previous / next prime: step by 1 until rt_isprime says yes (no special cases)
+        lp = a.new_label("pr_step")
+        a.label(lp)
+        a.emit(0x48, 0x83, 0xE8, 0x01) if k == "lo" else a.emit(0x48, 0x83, 0xC0, 0x01)   # sub / add rax,1
+        a.emit(0x50)                                     # push rax
+        a.call("rt_isprime")                             # rax = 1 if prime
+        a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
+        a.emit(0x58)                                     # pop rax   (keeps the flags)
+        a.jcc(4, lp)                                     # jz: not a prime, next number
+    elif k == "sqrt":                                    # /x: sqrtsd; a negative argument (not -0.0, not nan) is a runtime error
       self.expr(e[1])
-      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
-      a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09 if k == "floor" else 0x0A)   # roundsd xmm0,xmm0,9 (floor) / 10 (ceil)
-      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
+      if self.tk(e[1]) == "float":
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+      else:
+        a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0)             # cvtsi2sd xmm0,rax
+      a.emit(0x0F, 0x57, 0xC9)                           # xorps xmm1,xmm1
+      a.emit(0x66, 0x0F, 0x2E, 0xC8)                     # ucomisd xmm1,xmm0   (0 > x ?)
+      a.jcc(7, "rt_badsqrt")                             # ja
+      a.emit(0xF2, 0x0F, 0x51, 0xC0)                     # sqrtsd xmm0,xmm0
+      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)               # movq rax,xmm0
     elif k == "neg":
       self.expr(e[1])
       tx = self.tk(e[1])
@@ -2359,10 +2403,15 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x0F, 0xBA, 0xF8, 0x3F)           # btc rax,63   (flip the sign bit)
       else:
         a.emit(0x48, 0xF7, 0xD8)                       # neg rax
-    elif k == "bnot":
+    elif k == "bnot":                                    # ~x: int: bitwise not; float: rounded (to nearest, a tie goes to the even number)
       self.expr(e[1])
-      a.emit(0x48, 0xF7, 0xD0)                         # not rax
-    elif k == "prime":                                   # *n
+      if self.tk(e[1]) == "float":
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x00)       # roundsd xmm0,xmm0,0
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
+      else:
+        a.emit(0x48, 0xF7, 0xD0)                         # not rax
+    elif k == "prime":                                   # %n
       self.expr(e[1])
       a.call("rt_isprime")                               # rax = 1 if n is prime, else 0
     elif k == "abs":                                     # |x
@@ -2497,6 +2546,16 @@ class CodeGen(Resolver):
       a.label(lt)
       a.emit(0xB8, 1, 0, 0, 0)                         # mov eax,1
       a.label(le)
+    elif k == "bin" and e[1] in ("/", "\\") and e[3] == ("num", 1) and self.tk(e[2]) in ("int", "float"):
+      self.expr(e[2])                                    # x/1: an int becomes a float; x\1: a float becomes an int (floor); otherwise nothing to do
+      if e[1] == "/" and self.tk(e[2]) == "int":
+        a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0)             # cvtsi2sd xmm0,rax
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
+      elif e[1] == "\\" and self.tk(e[2]) == "float":
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09)       # roundsd xmm0,xmm0,9   (floor)
+        a.emit(0xF2, 0x48, 0x0F, 0x2D, 0xC0)             # cvtsd2si rax,xmm0     (nan and out of range: the smallest int, as `\` always did)
+        # (a float divided by 1 and an int divided by 1 with `\` are the value itself)
     elif k == "bin" and self.tk(e[2]) in PTR_KINDS:      # str / text: + and comparisons; fn: == and !=   (both operands are owned temporaries)
       op, tl = e[1], self.tk(e[2])
       self.expr(e[2])
@@ -2996,7 +3055,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
@@ -3555,6 +3614,7 @@ class CodeGen(Resolver):
     # The conversion itself is machine code from tools/int_rt.asm (rt_upper_str, rt_upper_text, rt_reverse_str, rt_reverse_text:
     # rsi = source contents, rdi = destination contents, rcx = count).
     for label, elem_shift, conv in (("rt_strupper", 0, "rt_upper_str"), ("rt_textupper", 2, "rt_upper_text"),
+                                    ("rt_strlower", 0, "rt_lower_str"), ("rt_textlower", 2, "rt_lower_text"),
                                     ("rt_strrev", 0, "rt_reverse_str"), ("rt_textrev", 2, "rt_reverse_text")):
       up_done = a.new_label("up_done")
       a.label(label)

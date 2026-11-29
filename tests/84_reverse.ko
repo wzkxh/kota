@@ -8,7 +8,7 @@ print -s, ' ', s                                -- => olleh hello
 print -(-s)                                     -- => hello
 print -'ab' + -'cd'                             -- => badc
 print -('ab' + 'cd')                            -- => dcba
-print +-'abc', ' ', -+'abc'                     -- => CBA CBA
+print >>-'abc', ' ', -(>>'abc')                     -- => CBA CBA
 -- a text: characters, not bytes
 t = "héllo€😀"
 print -t                                        -- => 😀€olléh

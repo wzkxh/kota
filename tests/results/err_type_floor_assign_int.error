@@ -1,1 +1,1 @@
-in assignment to 'n': expected int, found float
+type mismatch in assignment to 'n': expected int, found float

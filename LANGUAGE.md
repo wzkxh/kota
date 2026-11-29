@@ -66,10 +66,10 @@ Types are checked at compile time, never written, and inferred:
   That a function with a result returns it on every path (also at the end of the body) is not checked: the result of a path without `return` is not defined.
 - Calls check the number and types of the arguments. Calling a number is an error.
 - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`, `function q(x): return x`).
-- **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `?` `|`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
-  **Floats only** are accepted by unary `<` and `>`. **Ints only** are accepted by `& | ~ << >> +> <* *>`, unary `~` `*` and `exit`.
+- **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
+  **Ints only** are accepted by the binary `& | ~ << >> +> <* *>`, unary `%` and `exit`.
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
-- **Strings** (`str`, `text`) are accepted by unary `+` (upper case), unary `-` (reverse), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
+- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
   Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. Strings, closures, boxes and arrays are reference counted: an object is freed when nothing refers to it any more (see 7 for the cycles that are not).
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the other side is converted), else an int.
@@ -113,7 +113,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | level | operators |
 |---|---|
 | 14 | call `f(args)`; primary: number, variable, `(expr)`, function literal |
-| 13 | unary `+` `-` `~` `!` `?` `\|` `*` `<` `>` |
+| 13 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` |
 | 12 | `^` power (right-associative) |
 | 11 | `*` `/` `\` `%` |
 | 10 | `+` `-` |
@@ -139,21 +139,29 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   with an integer-valued exponent any base is allowed (`10.0 ^ -2`, `(-2.0) ^ 3`); with a fractional exponent the base must be positive
   (otherwise a runtime error). `0.0 ^ negative` is division by zero; `x ^ 0` is 1.
   Unary operators bind tighter than `^`: `-2^2` is `(-2)^2` = 4.
-- **Bit operators** `& | ~` (xor) and unary `~` (not) work on the 64 bits as unsigned bits (`~0` is -1, `-1 & #ff` is 255). Comparisons treat ints as signed.
+- **Bit operators** `& | ~` (xor) and unary `~` (not; of a float it rounds, see below) work on the 64 bits as unsigned bits (`~0` is -1, `-1 & #ff` is 255). Comparisons treat ints as signed.
   They bind tighter than comparisons: `a & 1 == 0` is `(a & 1) == 0`; `1 | 1 + 1` is `1 | (1 + 1)`.
 - **Shifts and rotates:** `x << n` left, `x >> n` logical right, `x +> n` arithmetic right (sign bit copied), `x <* n` rotate left, `x *> n` rotate right.
   For `<< >> +>` a count of 64 or more shifts everything out (result 0; `+>` gives 0 or -1 by the sign).
   A negative count shifts the other way: `x >> -n` is `x << n`, `x << -n` is `x >> n`, `x +> -n` is `x << n`.
   A rotate takes the count modulo 64: `x <* -n` is `x *> n`, `x *> -n` is `x <* n`.
-- **Unary plus**, `+x`: a number as it is (`+x` is `x`, also `+-0.0` is `-0.0`); a `str` or a `text` in upper case, as a new string: `+'abc'` is `'ABC'`. A `str` changes the ASCII letters only (other bytes stay);
-  a `text` also changes the letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character upper case (the sharp s `ß` stays). `+x + 1` is `(+x) + 1`; after an operand `+` is the sum. Not for functions.
+- **Unary plus**, `+x`: a number as it is (`+x` is `x`, also `+-0.0` is `-0.0`). `+x + 1` is `(+x) + 1`; after an operand `+` is the sum. Not for strings or functions.
 - **Negative and reverse**, unary `-x`: the negative of an int or a float; a `str` or a `text` in reverse order as a new string: `-'abc'` is `'cba'`. A `str` is reversed by bytes (UTF-8 text in a `str` is not kept), a `text` by characters.
   `-` before a number literal is part of the literal. The empty string stays empty. `- -s` or `-(-s)` is `s` (`--` starts a comment).
-- **Floor and ceiling**, unary `<x` and `>x` (after an operand `<` and `>` are comparisons): for a float the largest whole number not above `x` / the smallest not below `x`, as a float: `<2.7` is `2.0`, `<-2.5` is `-3.0`, `>2.1` is `3.0`.
-  `inf`, `-inf` and NaN stay as they are, `>-0.5` is `-0.0`. Floats only (an int or a string is an error). `<x + 1` is `(<x) + 1`.
+- **`<<x` and `>>x`** (after an operand `<<` and `>>` are shifts) depend on the type of `x`; the result has the type of `x`:
+  - `float`: floor / ceiling: the largest whole number not above `x` / the smallest not below `x`, as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0`, `>>2.1` is `3.0`.
+    `inf`, `-inf` and NaN stay as they are, `>>-0.5` is `-0.0`.
+  - `int`: the previous / next prime: `<<10` is 7, `>>10` is 11, `>>-5` is 2. They step by 1 and test, without special cases: there is no result for `<<2` and below and for `>>` of 9223372036854775783
+    and above (the program does not end).
+  - `str`, `text`: lower case / upper case as a new string: `>>'abc'` is `'ABC'`, `<<"ABC"` is `"abc"`. A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the letters of Latin-1,
+    Latin Extended-A, Greek and Cyrillic that have a one-character form in the other case and whose other case gives the letter back (the sharp s `ß` and `İ` stay; `Σ` gives `σ`, `ς` gives `Σ`).
+  Not for functions.
 - **Absolute value and length**, unary `|x` (after an operand `|` is bitwise or): for an int or a float the absolute value, of the same type (the smallest int stays as it is, `|-0.0` is `0.0`, the sign of NaN is cleared);
   for a `str` the number of bytes, for a `text` the number of characters, an int (0 for the empty string). `|x + 1` is `(|x) + 1`, `|(a - b)` needs the parentheses. Not for functions.
-- **Prime test**, unary `*n` (after an operand `*` is multiplication): for an int `n` the int 1 if `n` is a prime number, else 0 (`*-3`, `*0`, `*1` are 0, `*2` is 1). Ints only.
+- **Prime test**, unary `%n` (after an operand `%` is the remainder): for an int `n` the int 1 if `n` is a prime number, else 0 (`%-3`, `%0`, `%1` are 0, `%2` is 1). Ints only.
+- **Round**, unary `~x` of a float: the nearest whole number as a float, a tie goes to the even one (`~2.5` is `2.0`, `~3.5` is `4.0`, `~-2.5` is `-2.0`, `~-0.5` is `-0.0`); `inf`, `-inf` and NaN stay as they are. Of an int `~x` is the bitwise not.
+- **Square root**, unary `/x` (after an operand `/` is the division): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN,
+  a negative number is a runtime error.
 - **Random numbers**, unary `?x`: for an int `n > 1`, `?n` is an int in `0 .. n-1`; `?0` is the next raw 64 bits as an int; for an int `m < 0`, `?m` sets the state of the
   generator to `-m` and gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below). `?0.0`, a negative float and NaN are runtime errors.
   `?x` has the type of `x`; the operand may be any int, float, str or text expression.
@@ -260,6 +268,7 @@ A name of capital letters, digits and `_` with at least one letter (`MAX_SPEED`,
 Written to standard output, exit code 1:
 `runtime error: division by zero` (`/ \ %` with a zero divisor, `0.0 ^ negative`),
 `runtime error: negative exponent` (int `^`),
+`runtime error: square root of a negative number` (`/x` with `x < 0`),
 `runtime error: power of a negative number with a fractional exponent`,
 `runtime error: bad argument of '?'` (`?0.0`, a float that is not above 0.0, NaN),
 `runtime error: variable 'x' is not initialized` (see 7),
@@ -301,16 +310,16 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
 | ! | unary not, conditional `c ? a ! b`, `!=` - not equal |
 | ? | unary random and time, conditional `c ? a ! b` |
-| / | unary - nothing, float division; `/=` |
-| % | unary - nothing, modulo (floored); `%=` |
+| / | unary square root, float division; `/=` |
+| % | unary prime test, modulo (floored); `%=` |
 | & | unary - nothing, bitwise and, `&&` - logical and; `&=` `&&=` |
 | \| | unary absolute value/length, bitwise or, \|\| - logical or; \|= \|\|= |
-| ~ | unary bitwise not, xor; `~=` |
-| * | unary prime test, multiply; `\*=` ; `<*` `*>` rotate |
-| + | unary identity/upper-case; plus; `+=` ; `+>` arithmetic shift right |
+| ~ | unary bitwise not / round a float, xor; `~=` |
+| * | multiply; `\*=` ; `<*` `*>` rotate |
+| + | unary identity; plus; `+=` ; `+>` arithmetic shift right |
 | - | negative, reverse of a string, minus; `-=` |
-| < | unary floor of a float, less; `<=` - le; `<<` shift left, `<*` rotate left |
-| > | unary ceiling of a float, greater; `>=` - ge; `>>` shift right, `+>` `*>` |
+| < | less; `<=` - le; `<<` shift left (unary: floor / lower case / previous prime), `<*` rotate left |
+| > | greater; `>=` - ge; `>>` shift right (unary: ceiling / upper case / next prime), `+>` `*>` |
 | = | return, assignment, `==` - equal |
 | , | separate parameters, arguments |
 | : | start block, unary - nothing |

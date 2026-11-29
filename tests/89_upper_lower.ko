@@ -1,0 +1,26 @@
+-- unary >>s: upper case, unary <<s: lower case of a str or a text, as a new string (a str changes the ASCII letters, a text also Latin-1, Latin Extended-A, Greek, Cyrillic)
+print >>'Hello, World 123'  -- => HELLO, WORLD 123
+print >>"Hello, World 123"  -- => HELLO, WORLD 123
+print <<'Hello, World 123'  -- => hello, world 123
+print <<"Hello, World 123"  -- => hello, world 123
+s = 'hello'
+t = "hello"
+print >>s, ' ', s, ' ', >>t, ' ', t  -- => HELLO hello HELLO hello
+print >>(s + ' you'), ' ', >>'a' + 'b'  -- => HELLO YOU Ab
+print <<'ABC' + 'D', ' ', <<('ABC' + 'D')  -- => abcD abcd
+print '[', >>'', ']', '[', <<"", ']'  -- => [][]
+print |>>'', ' ', |>>"abc", ' ', |<<'x^00Y'  -- => 0 3 3
+-- the other bytes and characters are copied
+print |<<'A^c9Z', ' ', |>>'añ'  -- => 3 3
+print >>"añé ÿ ž", ' ', >>"ß"  -- => AÑÉ Ÿ Ž ß
+print <<"AÑÉ Ÿ Ž Σ Ω ΑΒΓ ДЖЗ", ' ', <<"İ"  -- => añé ÿ ž σ ω αβγ джз İ
+print <<"ΣΑΣ ΜΜ", ' ', >>"σας µ"  -- => σασ μμ ΣΑΣ Μ
+print <<(>>'aBc'), ' ', >>(<<"AbC"), ' ', <<<<'XY'  -- => abc ABC xy
+-- in functions the type follows the argument
+function up_s(v): return >>v
+function low_t(v) { = <<v }
+print up_s('abc'), ' ', low_t("ABC")  -- => ABC abc
+-- an expression statement
+>>s
+<<t
+print 'end'  -- => end

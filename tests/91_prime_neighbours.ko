@@ -1,0 +1,19 @@
+-- unary <<n and >>n of an int: the previous and the next prime (found by stepping one by one and testing: there is no result for <<2 and below
+-- and for >>9223372036854775783 and above, the program would not end: not tested)
+print <<10, ' ', >>10, ' ', <<3, ' ', >>2, ' ', <<100, ' ', >>100, ' ', <<1000, ' ', >>1000  -- => 7 11 2 3 97 101 997 1009
+print >>-5, ' ', >>0, ' ', >>1, ' ', <<4, ' ', <<5, ' ', >>5  -- => 2 2 2 3 3 7
+print >>(>>7), ' ', <<(<<7), ' ', >>>>7, ' ', <<<<20  -- => 13 3 13 17
+print <<1000001, ' ', >>1000001
+-- the primes up to 60, in both directions
+n = 1
+while n < 60:
+  n = >>n
+  print n, ' '
+n = 62
+while n > 3:
+  n = <<n
+  print n, ' '
+-- a function of an int
+function after(v) { = >>v }
+function before(v) { = <<v }
+print before(after(50)), ' ', after(before(50))  -- => 47 53

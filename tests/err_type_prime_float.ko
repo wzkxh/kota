@@ -1,1 +1,1 @@
-x = *2.5  -- ERROR: in operand of '*'
+x = %2.5  -- ERROR: type mismatch in operand of '%': expected int, found float

@@ -1,0 +1,4 @@
+1 2 31 2 3
+7 8 9
+1100
+heap: allocs=1101 frees=1098 live=3

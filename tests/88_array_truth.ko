@@ -1,0 +1,12 @@
+-- a non-empty array is true (an empty array is false: it cannot be written yet)
+a = 1 2
+if a: print 'true'
+if !a: print 'false'
+print !a  -- => 0
+print a && 1, ' ', a || 0, ' ', 0 || a  -- => 1 1 1
+n = 0
+while a:
+  n += 1
+  if n >= 3: break
+print n  -- => 3
+print a ? 'yes' ! 'no'  -- => yes

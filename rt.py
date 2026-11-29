@@ -63,10 +63,13 @@ def run_one(path, outdir, emu):
   src = read(path)
   warnings = []
   try:
+    kota.DEBUG_HEAP = name.startswith("heap_")         # heap_*.ko: the program prints "heap: allocs=A frees=F live=L" before it ends
     exe_bytes = kota.compile_source(src, warnings)
     compile_error = None
   except kota.CompileError as e:
     exe_bytes, compile_error = None, str(e)
+  finally:
+    kota.DEBUG_HEAP = False
 
   if name.startswith("err_"):
     want = (read(base + ".error") or "").strip()

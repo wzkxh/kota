@@ -9,7 +9,7 @@ emu.py - run a Windows x64 console .exe produced by kota.py inside a CPU emulato
 
 Library use:  stdout, exit_code, error = run_pe(path, stdin=b"...")
 Faked API: GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
-GetProcessHeap, HeapAlloc (bump allocator), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
+GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
 given as run_pe(..., now=datetime, unix_us=microseconds)). Checks stack alignment at every call.
 """
 import struct
@@ -34,6 +34,7 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None):
   mu.mem_map(0x200000, 0x100000)
   mu.mem_map(0x10000000, 0x4000000)          # heap
   heap = [0x10000000]
+  blocks = {}                                   # live heap blocks: address -> size
   apis = {}
   for entry in pe.DIRECTORY_ENTRY_IMPORT:
     for imp in entry.imports:
@@ -80,6 +81,13 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None):
     elif name == "HeapAlloc":
       rax = heap[0]
       heap[0] += (r8 + 15) // 16 * 16
+      blocks[rax] = r8
+    elif name == "HeapFree":                    # checks: the block is live (no double free, no invalid pointer); its memory is poisoned
+      if r8 not in blocks:
+        problems.append(f"HeapFree of an invalid or already freed block {r8:#x}")
+        uc.emu_stop()
+        return
+      uc.mem_write(r8, b"\xDD" * blocks.pop(r8))
     elif name == "ExitProcess":
       code[0] = rcx & 0xffffffff
       uc.emu_stop()

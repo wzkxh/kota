@@ -448,4 +448,70 @@ Version 8.0 scope. This is a big change, so I'd do it in one go, with tests cove
 A:
 for now on, _5 is integer, _2x is unclear case. ok, i'll agree - it'll be simpler: _+digits starts a number. not sure about _#ffff - probably it should be this way b/c _0xffff is ok - negative 65535. yes. no way to write 1-element array. later it'll be 1$999 or 999$1, like in APL/J. in comparisons etc, not empty array is true. even [0] in python's terms. ops with arrays - we'll do later. empty array will be 0$0 or so. we'll do it later. yes please add debug counters. and please be careful in all that alloc/count/free stuff. but probably you know better :) i had some experience with GC but for refcounting - just read Python's src. so the answer is close to "yes to all" but see details that i wrote. and as always thank you so much! ask any questions any time.
 
+The implementation is done and working, but I haven't delivered it yet: there is no 8.0 zip, VERSION is not bumped, and the docs are mostly not updated. I ran out of tool calls before those steps, and say the word and I'll do them next. The work is in my sandbox, based on kota76back.zip.
 
+Test status. The emulator suite passes 300 of 301. The only failure is 78_primes, which already failed before my changes because of the emulator's instruction limit.
+
+Arrays and _ literals
+
+_5, _0xff, _#ff, _2#101, _1.5 and _1_000 are single negative literals. _2x is an error: bad number '_2x'. _N, _x and __5 stay ordinary names.
+A run of two or more number literals is an array of ints, or of floats if any item is a float (1 2 _5 999 #FF, 3.0 5.0 6). The type is array(int) or array(float).
+Arrays work in assignment, as parameters, as results, in c ? a ! b, and in print. Print puts a blank between items and none at the end, and print 'a', 1 2 3, 'b' gives a1 2 3b.
+Any array is true. Everything else on arrays (+, ==, <, -, |, calling) is a compile error.
+
+<<<<<<<<<<<<<<<<<<<<<<<<<<<< empty array is false
+
+Reference counting
+
+The count is in the 8 bytes before each object, so existing string layouts and runtime code are unchanged.
+Strings, text, closures, captured-variable boxes and arrays are all counted. Temporaries are released, function frames release their locals and parameters at exit, and static literals are never freed.
+An array object is [length][capacity in items][data pointer][items…]. The data pointer is for later growth.
+Debug counters are the module constant DEBUG_HEAP in kota.py. Tests named heap_* print heap: allocs=… frees=… live=… before exit. The emulator now checks HeapFree for double frees and poisons freed memory.
+Cycles leak: a function defined inside a function that calls itself loses 2 objects (closure and box) per call, which was already the case before. heap_4_cycles documents this.
+The free paths for arrays of objects, a separate data buffer, and closures with boxes can't be reached from Kota code yet. I tested them with hand-built objects in the emulator, and they work. That script is throwaway and not in the project.
+
+New tests (19): 86_arrays, 87_negative_literals, 88_array_truth, heap_1_strings to heap_5_control (balanced counts checked by hand), and 12 err_array_* / err_underscore_* tests.
+
+Things to know
+
+Your one-liner. x = 1 2 3; \f(a):=a; print f(x) prints nothing. The ; is taken as part of the one-line function body, even for plain ints, so this is existing behavior. On separate lines it works.
+Changed test. print 1 2 is now a valid array print, so err_two_statements became print 1 'a'.
+Changed error text. The print type-error message now ends "only numbers, str, text and arrays can be printed". I updated three .error files and LANGUAGE.md for that.
+Hex wrap. _#FFFFFFFFFFFFFFFF is 1, because hex literals wrap to 64 bits before the sign is applied.
+Deep chains. Freeing is recursive, so a very deep chain of objects could use a lot of stack. That is not reachable yet.
+
+<<<< x = 1 2 3; \f(a):=a; print f(x)
+
+Still to do for 8.0
+
+Set VERSION = 8.0 and add the top entry in RELEASE_NOTES.md.
+Update LANGUAGE.md (arrays, _ literals, array truth) and IMPLEMENTATION.txt (header layout, ownership rule, cycle limitation, DEBUG_HEAP), plus short NOTES.md additions for the new tests and tools.
+Build the zip without TODO.txt.
+
+
+1) you say "Any array is true". only non-empty array is true! if it's current length is 0, it's false.
+2) one-liner probably should be like this:  x = 1 2 3; \f(a){=a} print f(x)
+3) all the rest looks ok. i'm not a specialist in refcounting.
+4) so please finish this as 8.0. and we'll have many new language extensions :)
+
+
+Status: the docs, version (8.0) and release notes are done, and the suite is at 300/301 (only 78_primes, as before). Last steps: add your one-liner as a test, clean up, and build the zip.
+
+Version 8.0 is finished and delivered as kota80.zip. The emulator suite passes 300 of 301 tests, and the one failure is 78_primes, which already failed on the instruction limit before. tools/test_cli.py also passes. None of the 20 new tests has run on real Windows.
+
+Array truth fixed. An array is true only if its length is not 0. The empty case can't be written yet, so I checked it by forcing an empty literal in a throwaway emulator run, and it behaves correctly. The docs and the 88_array_truth test comment now say this.
+One-liner works. x = 1 2 3; \h(a){=a} print h(x) prints 1 2 3. It is added as the last line of 86_arrays.
+Docs and version.
+VERSION = "8.0".
+RELEASE_NOTES.md has a new top entry.
+LANGUAGE.md covers arrays, _ literals and array truth.
+IMPLEMENTATION.txt has a new section 18 (header layout, ownership rule, closures, array layout, debug counters, why not a GC). The old "memory is never freed" limit became "cycles are not freed".
+NOTES.md is updated too.
+Zip contents. 682 files, no TODO.txt, no __pycache__.
+
+Limitations carried over into 8.0:
+
+Cycles leak. A function defined inside a function that calls itself loses 2 objects per call. heap_4_cycles documents this.
+Unreachable free paths. Freeing an array of objects, an array with a separate data buffer, and closures with boxes can't be triggered from Kota code yet. I tested those paths by building the objects by hand in the emulator, and they free correctly.
+
+Let me know when the next extensions (indexing, 1$999, 0$0, operators on arrays) are ready, and I'll continue from this zip.

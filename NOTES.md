@@ -96,7 +96,7 @@ plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing 
 ### Code generation
 - Values are 64-bit words; a float is a double's bit pattern. Expression result in **rax**. Binary ops: eval left, `push rax`, eval right, `mov rcx,rax`, `pop rax`. Generated code uses only rax/rcx/rdx as
   scratch (xmm0-xmm2 for floats); runtime routines may clobber rcx, rdx, r8-r11, rsi, rdi, rbx, r12-r15, rax, xmm0-xmm3 and preserve rbp/rsp. No value stays in a register across a call.
-- `CodeGen.tk(e)` gives the type of a node (`int`/`float`/`str`/`text`/`fn`; unknown = int). Float arithmetic: `load_xmm` (movq for floats, cvtsi2sd for ints), `addsd` ... ; `/` and `%` and `\` check the divisor bits
+- `CodeGen.tk(e)` gives the type of a node (`int`/`float`/`str`/`text`/`fn`/`array`; unknown = int). `PTR_KINDS` are the object kinds: their expression results are OWNED references (reference counting, IMPLEMENTATION.txt 18: `incref` on variable reads, `release` / `release_keep` / `release_slot` of temporaries, `var_store(..., kind)` releases the old value, one `fn_exit` label per function releases the frame). Float arithmetic: `load_xmm` (movq for floats, cvtsi2sd for ints), `addsd` ... ; `/` and `%` and `\` check the divisor bits
   (`shl 1` ignores the sign) and jump to `rt_divzero`. `fcmp_false(op, label)` compares with `ucomisd` (nan-correct); `test_rax(kind)` is the truth test (floats: `shl rcx,1`).
   Int `\` and `%` are floored: `cqo; idiv`, then if the remainder is not 0 and its sign differs from the divisor's (`xor` of the two, `jns`), `dec rax` (for `\`) or `add rdx,rcx` (for `%`).
   Float `%`: `call rt_fmodfloor` (in `runtime()`: calls `rt_fmod`, then adds `y` if the remainder is not 0 and its sign differs from `y`'s; a zero becomes +0.0; returns the plain fmod in xmm4 and a 0/1
@@ -110,7 +110,7 @@ plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing 
 - `Asm.rip(opcode_bytes, symbol)`: instruction whose last 4 bytes are the rip-relative disp32. `call/jmp/jcc` take labels (rel32). `lea rax,[rip+label]` = `48 8D 05` + `_ref`.
 - **Calling convention (own):** caller pushes arguments left to right, evaluates the callee (closure pointer) into rax, null check (`rt_notfn`), `push rax`, `call [rax]`. Callee: `push rbp; mov rbp,rsp;
   push 0 * nlocals`, `ret 8*(nparams+1)`. Frame: `[rbp+16]` closure pointer, params above, locals below.
-- **Closure object:** `[code address, nparams (unused), box ptr 0, ...]`. Closures without free variables share one static 16-byte object in `.data`; others are `rt_alloc`ed.
+- **Closure object:** `[code address, number of boxes (static closures: nparams, unused), box ptr 0, ...]`, header word before it (kind 1). Closures without free variables share one static 16-byte object (with an immortal header) in `.data`; others are `rt_alloc`ed.
   Locals/params captured by nested functions live in 8-byte heap boxes (`analyze` finds them); free variables are reached through the closure.
 - **Scope entry:** `hoist(scope)` creates the closures of all `named_fns`. Constants and variables are assigned where their statements are. `alloc_flags()` gives every variable in `InitCheck.flagged` a hidden flag
   (a data slot for a global, a frame slot for a local, the second quadword of its 16-byte box for a captured variable); `var_store` sets it, `var_load(check=True)` tests it and jumps to a per-name stub
@@ -129,7 +129,7 @@ plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing 
 - Sections `.text` (RX) at 0x1000, `.idata` (RW), `.data` (RW). ImageBase 0x140000000, no relocs, console subsystem, 1 MB stack. kernel32 imports (`IMPORTS`): GetStdHandle, WriteFile, SetConsoleOutputCP,
   ExitProcess, GetProcessHeap, HeapAlloc, GetSystemTimePreciseAsFileTime, GetLocalTime.
 - `.data`: 0 stdout handle, 8 unused, 0x10 `written`, 0x18 heap handle, 0x20..0x40 number buffer, 0x40 random generator state (the initial value is written by `build_pe`), 0x48..0x80 unused, then globals (8 bytes each), static closures (16 each), then the print/error strings (lengths are explicit; NUL
-  inside strings is fine). String objects of the program (`bstr:i`, `btext:i`, 8-aligned, `[u64 length][bytes or u32s]`) follow them; the empty string has no object. Strings 0..6 are reserved for the runtime (newline, division by zero, unset function, negative exponent, bad power, bad `?` argument, out of memory); the "not initialized" messages are appended by the code generator.
+  inside strings is fine). String objects of the program (`bstr:i`, `btext:i`, 8-aligned, each preceded by an 8-byte immortal reference-count header, `[u64 length][bytes or u32s]`) follow them; the empty string has no object. Strings 0..7 are reserved for the runtime (newline, division by zero, unset function, negative exponent, bad power, bad `?` argument, out of memory, a blank for printing arrays); the "not initialized" messages are appended by the code generator.
 
 ### Command line (`main()`)
 `kota.py source [-o out.exe]`; `-e` compiles, runs the .exe and deletes it (the exit code is the program's); `-k` (with `-e` or `-c`) keeps it; `-c TEXT` takes the source from the command line (implies running). `run_exe()` is the one place
@@ -141,7 +141,7 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
   `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `test_cli.py` (`-e -k -c` with the emulator).
-- Test numbers: the numbered tests run 01..85 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..88 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu` (`78_primes` needs more than the emulator's instruction limit; it passes on Windows).

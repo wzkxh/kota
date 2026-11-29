@@ -1,0 +1,37 @@
+-- reference counting of closures and of the boxes of captured variables (the last line is printed by the program: allocs, frees, live)
+function make(n):
+  s = 'x' + 'y'              -- captured: a box (1) and the string (1)
+  k = 1 2 3                  -- an array (1)
+  f = function(a): return a + n + |s     -- n is captured: a box (1); the closure (1)
+  return f
+function use(n):
+  g = make(n)
+  h = g
+  return g(1) + h(2)
+function compose(f, g): return function(x): return f(g(x))    -- two boxes and a closure
+function app(f, v): return f(v)
+t = 0
+i = 0
+while i < 200:
+  t += use(i)            -- 5 objects, all freed
+  t += app(compose(function(x): return x + 1, function(x): return x * 2), i)    -- 3 objects (the two functions need no object)
+  i += 1
+print t  -- => 81200
+-- a closure that stays alive keeps its box (and what the box holds)
+function counter():
+  c = 0
+  return function():
+    @c = c + 1
+    return c
+cc = counter()           -- a box and a closure
+cc(); cc()
+print cc()  -- => 3
+-- a captured variable that holds an object, changed by the closure
+function acc():
+  s = ''
+  return function(x):
+    @s = s + x
+    return s
+add = acc()
+add('a'); add('b')
+print add('c')

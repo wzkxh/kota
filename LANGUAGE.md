@@ -22,6 +22,12 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   start or the end and not doubled.
   Hexadecimal `#ff`, `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011` (base 2 only) may use all 64 bits:
   `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones are -1.
+- **Negative literals:** an underscore directly before a number makes it negative, as one literal: `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`, `_1_000`.
+  `_` followed by a digit or by `#` and a digit or letter always starts such a number (so `_5` is not a name; `_N`, `_x`, `__5` are names); `_2x` is a bad number.
+  `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2, `5 _3` is an array. The range is as for `-`: `_9223372036854775808` is allowed.
+  For a hexadecimal or binary literal the 64 bits are negated: `_#ffffffffffffffff` is 1.
+- **Array literals:** two or more number literals one after another (separated by blanks, on one line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`.
+  If one of them is a float all items are floats (the ints are converted). There is no literal for an array of 0 or 1 items yet.
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits`; digits are 0-9 with optional `_` between digits:
   `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`, no infinity or NaN literal (yet). Too large for a double is an error, too small gives 0.0 or a denormal.
@@ -41,12 +47,14 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   and the assignment forms `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>=`.
 
 ## 2. Values and types
-Five types, and `void` for a function without a result:
+Six types, and `void` for a function without a result:
 - **int** - 64-bit signed integer (two's complement, arithmetic wraps);
 - **float** - 64-bit IEEE 754 number;
 - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts bytes;
 - **text** - immutable Unicode string (a sequence of characters, code points); its length counts characters;
 - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
+- **array** - a one-dimensional sequence of values of one type (length 0 or more); written `array(T)` in compiler messages. For now only arrays of ints and
+  of floats exist, made by array literals (see 1). An array is an object like a string: assignment, passing, returning and closures share it.
 - **void** - the result of a function that returns no value (see 7). Only a call statement may use it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an expression.
 
 Types are checked at compile time, never written, and inferred:
@@ -63,14 +71,15 @@ Types are checked at compile time, never written, and inferred:
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
 - **Strings** (`str`, `text`) are accepted by unary `+` (upper case), unary `-` (reverse), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
-  Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. The memory of strings is not freed.
+  Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. Strings, closures, boxes and arrays are reference counted: an object is freed when nothing refers to it any more (see 7 for the cycles that are not).
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the other side is converted), else an int.
   `/` always gives a float, `\` always an int. A comparison with a float operand is done on floats.
   `1 + 0.5` is 1.5, `7 / 2` is 3.5, `7 \ 2` is 3, `1 == 1.0` is 1.
 - There is no other implicit conversion: assigning, passing or returning a float where an int is expected is an error, and vice versa
   (`x = 0` then `x = 0.5` is an error; `f(1)` and `f(1.5)` cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and `text` branches must match exactly.
-- Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is false, any other string is true; a function is true (only an unset function, see 8, is false:
+- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print`, and as a truth value. Nothing else yet (no operators, no indexing, no comparison).
+- Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is false, any other string is true; an array is true if its length is not 0; a function is true (only an unset function, see 8, is false:
   `if f`, `while f`, `!f`, `f && g`, `f ? a ! b`, `assert f`). Comparisons and logical operators give the int `0` or `1`.
 
 ## 3. Statements and lines
@@ -175,7 +184,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *>`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
-| `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers or strings |
+| `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings or arrays; an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `while cond block` | loop |
 | `break`, `continue` | only inside a `while` of the same function |
@@ -225,7 +234,8 @@ print (\(a,b):=a*b)(6,7)
   Once `^name` is used in a function, the plain `name` there is the global too. A name cannot be both local (or parameter) and `^name` in one function.
 - `@name` (draft, like `nonlocal` in Python) is the variable `name` of the nearest enclosing function that has it as local or parameter: `@name = e` assigns, `@name` reads; the plain
   name then means the same. A name cannot be both local and `@name` in one function; without such a variable it is an error.
-- A function value shares the variables it uses with its creator and other closures, also after the creator has returned. Captured variables and closures are never freed.
+- A function value shares the variables it uses with its creator and other closures, also after the creator has returned. Captured variables and closures are freed when nothing refers to them any more, except a closure that refers to itself through a variable it captured
+  (for example a function defined inside a function that calls itself): such a cycle is never freed.
 - **A variable must be assigned before it is read.** Variables and constants exist from the moment execution reaches their assignment; only `function name`
   definitions exist from the start of their scope. A read that no assignment can precede is a compile error. A read that every path prepares needs nothing.
   In the unclear cases the check is made when the variable is read: the program stops with a runtime error
@@ -277,7 +287,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 - *void and return:* `'return' with a value, but the function has a 'return' without a value (line N)`, `'return' without a value, but the function returns a value (line N)`, `expected a value, found void` (`in assignment to 'x'`, `in argument 1 of the call`, `in 'return'`),
   `expected a number, found void`, `a void value is not a function`.
 - *types:* `type mismatch <where>: expected T, found U` (`in assignment to 'x'`, `in argument 2 of the call`, `in left operand of '+'`,
-  `in the condition of 'if'`, `in 'print' (only numbers, str and text can be printed)`, `in 'return' (all returns of a function must agree)`, ...),
+  `in the condition of 'if'`, `in 'print' (only numbers, str, text and arrays can be printed)`, `in 'return' (all returns of a function must agree)`, ...),
   `the result is float, expected int`, `wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or `a float ...`),
   `expected a number, found fn()`, `expected int, found float` (the operand of `~`, `*`), `cannot mix text and str`, `cannot compare str and int`,
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`, `in '?!' (both branches must have the same type, or both be numbers)`, `in the condition of '?'`.

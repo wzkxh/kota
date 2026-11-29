@@ -1,0 +1,40 @@
+-- reference counting of arrays (the last line is printed by the program: allocs, frees, live)
+function mk(n):
+  a = 1 2 3
+  b = a
+  c = b
+  return c
+function pass(x): return x
+function drop(x):
+  y = x
+  return 0
+function dropf(x):
+  y = x
+  return 0
+r = 0
+i = 0
+while i < 300:
+  m = mk(i)              -- the previous array of m is freed here
+  q = pass(pass(m))
+  r += drop(m) + dropf(1.5 2.5 3.5)
+  r += |'a'
+  i += 1
+print m, q  -- => 1 2 31 2 3
+-- a literal makes a new array every time it is evaluated
+function lit(): return 7 8 9
+i = 0
+while i < 100:
+  lit()                  -- the result is not used: freed
+  w = lit()
+  i += 1
+print w  -- => 7 8 9
+-- arrays in expressions that only look at them
+a = 4 5
+n = 0
+i = 0
+while i < 100:
+  if a && (1 2 3): n += 1
+  if !(6 7): n += 100
+  if (a ? 1 2 ! 3 4): n += 10
+  i += 1
+print n

@@ -1,0 +1,43 @@
+-- reference counting: every str / text temporary is freed. The last line is printed by the program itself (tests heap_*.ko are compiled with
+-- DEBUG_HEAP = True): allocs = allocated objects, frees = freed ones, live = still allocated (here: the globals that hold objects)
+function work(n):
+  s = 'ab' + 'cd'            -- 1 object
+  t = s + s                  -- 1
+  u = -t                     -- 1  (reversed)
+  v = +u                     -- 1  (upper case)
+  k = |v + |t
+  if s == 'abcd' && t != s: k += 1
+  if 'a' < s <= 'abcd' < t: k += 1
+  if s: k += 1
+  if !s: k += 100
+  tx = "é" + "€"             -- 1  (text)
+  if tx == "é€" && -tx == "€é": k += 1
+  return k
+r = 0
+i = 0
+while i < 200:
+  r += work(i)
+  i += 1
+print r  -- => 4000
+-- an object that is only a temporary
+i = 0
+while i < 100:
+  r += |('x' + 'y' + 'z')    -- 2 objects
+  r += ('a' + 'b') == 'ab'   -- 1
+  i += 1
+print r  -- => 4400
+-- a global that is overwritten gives up its old value
+g = 'one' + '1'
+i = 0
+while i < 50:
+  g = g + 'x'
+  i += 1
+print |g  -- => 54
+-- a function that returns its argument, and a result that is not used
+function same(x): return x
+i = 0
+while i < 100:
+  same('p' + 'q')
+  same(same('p' + 'q'))
+  i += 1
+print 'end'

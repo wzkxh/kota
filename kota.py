@@ -14,15 +14,18 @@ The language is described in LANGUAGE.md. Pipeline:
   strip comments -> tokenize (NEWLINE/INDENT/DEDENT) -> parse to AST (tuples)
     -> type check (static inference) -> x86-64 code -> PE image
 """
+
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "7.6"                   # see RELEASE_NOTES.md
+VERSION = "8.0"            # see RELEASE_NOTES.md
 
-CHECK_INIT = True                 # runtime checks of variables that are not provably assigned (see InitCheck)
-WARN_UNUSED_VALUE = False         # warning for an expression statement that is not a call; off by default
-CHECK_ASSERTS = True              # `assert` statements are checked at run time;
-                                  # False: they are parsed and dropped (no code, nothing evaluated)
+CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
+CHECK_ASSERTS = True       # `assert` statements are checked at run time;
+                           # False: they are parsed and dropped (no code, nothing evaluated)
+WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
+
+DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
 
 class CompileError(Exception):
@@ -199,6 +202,10 @@ def tokenize(src):
       data, kind, pos = lex_string(src, pos, line)
       toks.append(("str", (data, kind), line))
       continue
+    neg = src[pos] == "_" and (src[pos + 1:pos + 2].isdigit() or (src[pos + 1:pos + 2] == "#" and src[pos + 2:pos + 3].isalnum()))
+    # _5 _0xff _2#101 _#ff _1.5: a number with the minus sign (version 8.0)
+    if neg:
+      pos += 1
     m = TOKEN_RE.match(src, pos)
     if not m:
       if src[pos] == "." and src[pos + 1:pos + 2].isdigit():
@@ -206,80 +213,97 @@ def tokenize(src):
       raise CompileError(f"line {line}: unexpected character {src[pos]!r}")
     kind, text = m.lastgroup, m.group()
     pos = m.end()
-    if kind == "nl":
-      if paren == 0 and not (toks and continues(toks[-1])):
-        if toks and toks[-1][0] != "nl":
-          colon_pending = toks[-1][0] == "op" and toks[-1][1] == ":"
-          add("nl", None)
-        at_start = True
-      line += 1
-    elif kind == "ws":
-      pass
-    elif kind == "flt":                                  # 1.5   1.5e-3   2e10   (digits may contain '_')
-      if pos < n and (src[pos].isalnum() or src[pos] in "_."):
-        raise CompileError(f"line {line}: bad number '{text}{src[pos]}...'")
-      v = float(text.replace("_", ""))
-      if v == float("inf"):
-        raise CompileError(f"line {line}: float literal too large")
-      toks.append(("flt", v, line))
-    elif kind == "num" and "#" in text:                  # binary literal 2#0001_1011
-      m = re.fullmatch(r"2#([01]+(?:_[01]+)*)", text)
-      if not m:
-        raise CompileError(f"line {line}: bad binary literal '{text}' (the form is 2#0001_1011, base 2 only)")
-      v = int(m.group(1).replace("_", ""), 2)
-      if v >= 2 ** 64:
-        raise CompileError(f"line {line}: binary literal too large")
-      toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))     # (same token kind as #hex: already wrapped)
-    elif kind == "num" and text[:2] in ("0x", "0X"):    # hexadecimal literal 0xFF (the same as #FF)
-      if not re.fullmatch(r"0[xX][0-9a-fA-F]+(_[0-9a-fA-F]+)*", text):
-        raise CompileError(f"line {line}: bad hex literal '{text}' (the form is 0xFF or 0xFF_FF)")
-      v = int(text[2:].replace("_", ""), 16)
-      if v >= 2 ** 64:
-        raise CompileError(f"line {line}: hex literal too large")
-      toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))
-    elif kind == "num":
-      if not re.fullmatch(r"\d+(_\d+)*", text):
-        hint = ""
-        if "_" in text:
-          hint = " ('_' is allowed only between digits)"
-        elif re.fullmatch(r"0[bB][01]+", text):
-          hint = f" (binary literals are written 2#{text[2:]})"
-        raise CompileError(f"line {line}: bad number '{text}'{hint}")
-      if pos < n and src[pos] == ".":
-        raise CompileError(f"line {line}: bad number '{text}.' (a float needs digits after the dot: {text}.0)")
-      toks.append(("num", int(text.replace("_", "")), line))
-    elif kind == "hex":
-      if not re.fullmatch(r"#[0-9a-fA-F]+(_[0-9a-fA-F]+)*", text):
-        raise CompileError(f"line {line}: bad hex literal '{text}'")
-      v = int(text[1:].replace("_", ""), 16)
-      if v >= 2 ** 64:
-        raise CompileError(f"line {line}: hex literal too large")
-      toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))
-    elif kind == "id":
-      toks.append(("kw" if text in KEYWORDS else "id", text, line))
-    else:
-      if text == "(":
-        paren += 1
-        paren_line = line
-      elif text == ")":
-        paren -= 1
-        if paren < 0:
-          raise CompileError(f"line {line}: unmatched ')'")
-      elif text == "{":
-        stacks.append([])
-        brace_lines.append(line)
-        paren_saved.append((paren, paren_line))     # newlines count again inside { }
-        paren = 0
-      elif text == "}":
-        if len(stacks) == 1:
-          raise CompileError(f"line {line}: unmatched '}}'")
-        if paren:
-          raise CompileError(f"line {paren_line}: '(' is never closed")
-        paren, paren_line = paren_saved.pop()
-        brace_lines.pop()
-        for _ in stacks.pop()[1:]:       # close indented blocks still open
-          add("dedent", None)
-      toks.append(("op", text, line))
+    ntok = len(toks)
+    try:
+      if kind == "nl":
+        if paren == 0 and not (toks and continues(toks[-1])):
+          if toks and toks[-1][0] != "nl":
+            colon_pending = toks[-1][0] == "op" and toks[-1][1] == ":"
+            add("nl", None)
+          at_start = True
+        line += 1
+      elif kind == "ws":
+        pass
+      elif kind == "flt":                                  # 1.5   1.5e-3   2e10   (digits may contain '_')
+        if pos < n and (src[pos].isalnum() or src[pos] in "_."):
+          raise CompileError(f"line {line}: bad number '{text}{src[pos]}...'")
+        v = float(text.replace("_", ""))
+        if v == float("inf"):
+          raise CompileError(f"line {line}: float literal too large")
+        toks.append(("flt", v, line))
+      elif kind == "num" and "#" in text:                  # binary literal 2#0001_1011
+        m = re.fullmatch(r"2#([01]+(?:_[01]+)*)", text)
+        if not m:
+          raise CompileError(f"line {line}: bad binary literal '{text}' (the form is 2#0001_1011, base 2 only)")
+        v = int(m.group(1).replace("_", ""), 2)
+        if v >= 2 ** 64:
+          raise CompileError(f"line {line}: binary literal too large")
+        toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))     # (same token kind as #hex: already wrapped)
+      elif kind == "num" and text[:2] in ("0x", "0X"):    # hexadecimal literal 0xFF (the same as #FF)
+        if not re.fullmatch(r"0[xX][0-9a-fA-F]+(_[0-9a-fA-F]+)*", text):
+          raise CompileError(f"line {line}: bad hex literal '{text}' (the form is 0xFF or 0xFF_FF)")
+        v = int(text[2:].replace("_", ""), 16)
+        if v >= 2 ** 64:
+          raise CompileError(f"line {line}: hex literal too large")
+        toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))
+      elif kind == "num":
+        if not re.fullmatch(r"\d+(_\d+)*", text):
+          hint = ""
+          if "_" in text:
+            hint = " ('_' is allowed only between digits)"
+          elif re.fullmatch(r"0[bB][01]+", text):
+            hint = f" (binary literals are written 2#{text[2:]})"
+          raise CompileError(f"line {line}: bad number '{text}'{hint}")
+        if pos < n and src[pos] == ".":
+          raise CompileError(f"line {line}: bad number '{text}.' (a float needs digits after the dot: {text}.0)")
+        toks.append(("num", int(text.replace("_", "")), line))
+      elif kind == "hex":
+        if not re.fullmatch(r"#[0-9a-fA-F]+(_[0-9a-fA-F]+)*", text):
+          raise CompileError(f"line {line}: bad hex literal '{text}'")
+        v = int(text[1:].replace("_", ""), 16)
+        if v >= 2 ** 64:
+          raise CompileError(f"line {line}: hex literal too large")
+        toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))
+      elif kind == "id":
+        toks.append(("kw" if text in KEYWORDS else "id", text, line))
+      else:
+        if text == "(":
+          paren += 1
+          paren_line = line
+        elif text == ")":
+          paren -= 1
+          if paren < 0:
+            raise CompileError(f"line {line}: unmatched ')'")
+        elif text == "{":
+          stacks.append([])
+          brace_lines.append(line)
+          paren_saved.append((paren, paren_line))     # newlines count again inside { }
+          paren = 0
+        elif text == "}":
+          if len(stacks) == 1:
+            raise CompileError(f"line {line}: unmatched '}}'")
+          if paren:
+            raise CompileError(f"line {paren_line}: '(' is never closed")
+          paren, paren_line = paren_saved.pop()
+          brace_lines.pop()
+          for _ in stacks.pop()[1:]:       # close indented blocks still open
+            add("dedent", None)
+        toks.append(("op", text, line))
+    except CompileError as err:
+      if neg:                                        # the message names the literal with its underscore
+        raise CompileError(str(err).replace("'" + text, "'_" + text, 1))
+      raise
+    if neg:                                          # negate the number token that was just added
+      k, v, ln = toks[ntok]
+      if k == "flt":
+        v = -v
+      elif k == "num":
+        v = -v
+        if v < INT_MIN:
+          raise CompileError(f"line {line}: integer literal too large")
+      else:                                          # hex / binary: the value is wrapped to 64 bits
+        v = (-v + 2 ** 63) % 2 ** 64 - 2 ** 63
+      toks[ntok] = (k, v, ln)
 
   if paren:
     raise CompileError(f"line {paren_line}: '(' is never closed")
@@ -300,7 +324,7 @@ def tokenize(src):
 #     ("while", cond, body, line)  ("exit", e, line)  ("exprstmt", e, line)  ("return", e|None, line)
 #     ("fn", Scope)  ("block", stmts)  ("skip",)  ("break",)  ("continue",)
 #   expressions:
-#     ("num", n) ("flt", x) ("var", name, line, mode) ("fnlit", Scope) ("call", callee, args, line)
+#     ("num", n) ("flt", x) ("arr", "int"|"float", [items]) ("var", name, line, mode) ("fnlit", Scope) ("call", callee, args, line)
 #     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime"/"floor"/"ceil", e)
 #   mode: None = plain name, "^" = global (^x), "@" = variable of an enclosing function (@x)
 # ----------------------------------------------------------------------------
@@ -395,13 +419,13 @@ class Parser:
     self.fn_globals = set()             # names assigned as ^x inside some function
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..6 are used by the runtime
+    # strings 0..7 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
                     b"runtime error: power of a negative number with a fractional exponent\n",
                     b"runtime error: bad argument of '?'\n",
-                    b"runtime error: out of memory\n"]
+                    b"runtime error: out of memory\n", b" "]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -981,14 +1005,20 @@ class Parser:
   def primary(self):
     tok = self.next()
     k, v, line = tok
-    if k == "num":
-      if v > INT_MAX:
+    if k in ("num", "flt", "hex"):
+      if k == "num" and v > INT_MAX:
         raise CompileError(f"line {line}: integer literal too large")
-      return ("num", v)
-    if k == "flt":
-      return ("flt", v)
-    if k == "hex":
-      return ("num", v)
+      if self.peek()[0] not in ("num", "flt", "hex"):
+        return ("flt", v) if k == "flt" else ("num", v)
+      items = [v]                                     # a run of number literals is an array: 1 2 _5 #FF   3.0 5.0 6
+      while self.peek()[0] in ("num", "flt", "hex"):
+        k2, v2, line2 = self.next()
+        if k2 == "num" and v2 > INT_MAX:
+          raise CompileError(f"line {line2}: integer literal too large")
+        items.append(v2)
+      if any(isinstance(x, float) for x in items):      # one float makes them all floats
+        return ("arr", "float", [float(x) for x in items])
+      return ("arr", "int", items)
     if k == "id":
       return ("var", v, line, None)
     if k == "op" and v in ("^", "@"):
@@ -1100,6 +1130,8 @@ def show(t, seen=()):
     return t.kind
   if t.kind == "var":
     return "?"
+  if t.kind == "array":
+    return "array(" + show(t.params[0], seen) + ")"
   if id(t) in seen:
     return "..."                        # a function type that contains itself
   seen = seen + (id(t),)
@@ -1122,6 +1154,8 @@ def unify_raw(a, b, seen=None):
     v.ref = o
   elif a.kind != b.kind or (a.kind == "fn" and len(a.params) != len(b.params)):
     raise Mismatch()
+  elif a.kind == "array":
+    unify_raw(a.params[0], b.params[0], seen)
   elif a.kind == "fn":
     seen = set() if seen is None else seen
     if (id(a), id(b)) in seen:
@@ -1178,10 +1212,11 @@ class Checker(Resolver):
 
   # -- numeric constraints
   def need_num(self, t, line, what, strings=False):
-    """t must be a number (int or float); with strings=True also a str or a text (printing, `?`); with strings="truth" also a function (a truth value:
-    a function is true, only an unset function is false)"""
+    """t must be a number (int or float); with strings=True also a str or a text (`?`, unary + and -); with strings="print" also an array;
+    with strings="truth" also a function or an array (a truth value: a function is true, only an unset function is false; an array is true if it is not empty)"""
     t = prune(t)
-    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind == "void":
+    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind == "void" \
+       or (t.kind == "array" and strings not in ("truth", "print")):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
       self.pending.append(("num", t, line, what, strings))
@@ -1239,7 +1274,7 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind in ("fn", "void"):
+      if t.kind in ("fn", "void", "array"):
         self.err(line, f"type mismatch in operand of '|': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
       return True
@@ -1250,7 +1285,7 @@ class Checker(Resolver):
         self.same_string(a, b, line, lambda k, t: f"type mismatch in '{op}': cannot compare {k} and {show(t)}")
         return True
       for side, t in (("left", a), ("right", b)):
-        if t.kind in ("fn", "void"):
+        if t.kind in ("fn", "void", "array"):
           self.err(line, f"type mismatch in {side} operand of '{op}': expected a number, found {show(t)}")
       if a.kind == "var" and b.kind == "var":
         return False
@@ -1266,9 +1301,9 @@ class Checker(Resolver):
                  (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
         self.result(res, self.same_string(a, b, line, bad), line, op)
         return True
-      if a.kind in ("fn", "str", "text", "void"):
+      if a.kind in ("fn", "str", "text", "void", "array"):
         self.err(line, f"type mismatch in left operand of '{op}': expected a number, found {show(a)}")
-      if b.kind in ("fn", "str", "text", "void"):
+      if b.kind in ("fn", "str", "text", "void", "array"):
         self.err(line, f"type mismatch in right operand of '{op}': expected a number, found {show(b)}")
       if a.kind == "float" or b.kind == "float":
         self.result(res, FLOAT, line, op)
@@ -1289,6 +1324,8 @@ class Checker(Resolver):
       for side, t in (("left", a), ("right", b)):
         if t.kind == "void":
           self.err(line, f"type mismatch {what}: expected a value, found void")
+        if t.kind == "array":
+          self.err(line, f"type mismatch {what}: arrays cannot be compared yet, found {show(t)}")
       if a.kind == "fn" or b.kind == "fn":
         self.unify(a, b, line, what)
         return True
@@ -1301,7 +1338,7 @@ class Checker(Resolver):
     if kind == "cond":                  # c ? a ! b : numbers mix like in an operator, functions must agree
       _, res, a, b, line, what = c
       a, b = prune(a), prune(b)
-      if a.kind in ("fn", "str", "text", "void") or b.kind in ("fn", "str", "text", "void"):     # (void branches: `c ? f() ! g()` as a statement)
+      if a.kind in ("fn", "str", "text", "void", "array") or b.kind in ("fn", "str", "text", "void", "array"):     # (void branches: `c ? f() ! g()` as a statement)
         self.unify(a, b, line, what)
         self.unify(res, a, line, what)
         return True
@@ -1358,7 +1395,7 @@ class Checker(Resolver):
     elif k == "print":
       for kind, v in s[1]:
         if kind == "expr":
-          self.need_num(self.expr(v, sc, s[2]), s[2], "in 'print' (only numbers, str and text can be printed)", True)
+          self.need_num(self.expr(v, sc, s[2]), s[2], "in 'print' (only numbers, str, text and arrays can be printed)", "print")
     elif k == "if":
       self.need_num(self.expr(s[1], sc, s[4]), s[4], "in the condition of 'if'", "truth")
       self.stmts(s[2], sc)
@@ -1397,6 +1434,8 @@ class Checker(Resolver):
       return INT
     if k == "flt":
       return FLOAT
+    if k == "arr":
+      return Ty("array", [FLOAT if e[1] == "float" else INT])
     if k == "bstr":
       return STR
     if k == "btext":
@@ -1412,8 +1451,8 @@ class Checker(Resolver):
       ats = [self.expr(a, sc, cl) for a in args]
       for i, t in enumerate(ats, 1):
         self.need_value(t, cl, f"in argument {i} of the call")
-      if ct.kind in ("int", "float", "void"):
-        self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'a float'} is not a function")
+      if ct.kind in ("int", "float", "void", "array"):
+        self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a float'} is not a function")
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -1550,6 +1589,7 @@ class Asm:
 
 
 FAIL_CC = {"==": 5, "!=": 4, "<": 0x0D, "<=": 0x0F, ">": 0x0E, ">=": 0x0C}   # jump if the comparison is false
+PTR_KINDS = ("str", "text", "fn", "array")                       # values that are reference-counted objects (0 = empty str / text / unset fn)
 CMP_SETCC = {"==": 0x94, "!=": 0x95, "<": 0x9C, "<=": 0x9E, ">": 0x9F, ">=": 0x9D}
 
 
@@ -1746,7 +1786,7 @@ class InitCheck(Resolver):
 
   def expr(self,e,st):
     k = e[0]
-    if k in ("num","flt","fnlit","bstr","btext"):
+    if k in ("num","flt","arr","fnlit","bstr","btext"):
       return
     if k == "var":
       self.read(e,st)
@@ -1908,11 +1948,13 @@ INT_RT = {
 
 
 class CodeGen(Resolver):
-  def __init__(self, gscope, strings, byte_strings, text_strings, fn_globals, types, init):
+  def __init__(self, gscope, strings, byte_strings, text_strings, fn_globals, types, env, init):
     self.check_reads = init.check_reads if CHECK_INIT else set()     # reads that check the hidden flag of a variable
     self.flagged = init.flagged if CHECK_INIT else set()             # variables that have a hidden flag
     self.uninit_stubs = {}
     self.types = types                  # id(expression node) -> Ty, from the Checker
+    self.env = env                      # variable key -> Ty, from the Checker (the kinds of the variables: which ones hold objects)
+    self.exit_label = None              # where `return` jumps to in the function being generated
     self.a = Asm()
     self.g = gscope
     self.scope = gscope
@@ -2055,8 +2097,13 @@ class CodeGen(Resolver):
         self.flag_test(name)
       a.emit(0x48,0x8B,0x02)                             # mov rax,[rdx]
 
-  def var_store(self, name, line, mode=None):              # value in rax
+  def var_store(self, name, line, mode=None, kind=None):   # value in rax (an owned reference when kind is an object kind)
     a, sc = self.a, self.scope
+    if kind in PTR_KINDS:                                  # the variable gives up its old value: release it (0 if never assigned)
+      a.emit(0x50)                                         # push rax   (the new value)
+      self.var_load(name, line, mode, False)
+      self.release()
+      a.emit(0x58)                                         # pop rax
     r = self.lookup(name,sc,line,mode)
     flag = CHECK_INIT and self.key_of(r) in self.flagged
     if r[0] == "g":
@@ -2105,19 +2152,21 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x8D, 0x15)                             # lea rdx,[rip+function]
     a._ref(f.label)
     a.emit(0x48, 0x89, 0x10)                             # mov [rax],rdx
-    a.emit(0x48, 0xC7, 0x40, 0x08, struct.pack("<I", n))     # mov qword [rax+8],n
+    a.emit(0x48, 0xC7, 0x40, 0xF8, struct.pack("<I", 8 | 1))   # mov qword [rax-8],8|1   (count 1, kind 1: closure)
+    a.emit(0x48, 0xC7, 0x40, 0x08, struct.pack("<I", len(f.free)))   # mov qword [rax+8],number of boxes   (rt_free_obj releases them)
     for (owner, name), i in sorted(f.free.items(), key=lambda kv: kv[1]):
       if owner is P:
         a.emit(0x48, 0x8B, 0x95, struct.pack("<i", P.slots[name]))   # mov rdx,[rbp+off] (box)
       else:
         self.free_box(owner, name)                   # box received by P's own closure
       a.emit(0x48, 0x89, 0x90, struct.pack("<i", 16 + 8 * i))   # mov [rax+16+8i],rdx
+      a.emit(0x48, 0x83, 0x42, 0xF8, 0x08)             # add qword [rdx-8],8   (the closure holds one reference of the box)
 
   def hoist(self, sc):
     """create the closures of all `fn name` definitions of a scope on entry"""
     for f in sc.named_fns:
       self.make_closure(f)
-      self.var_store(f.name, 0)
+      self.var_store(f.name, 0, None, "fn")
 
   def epilogue(self):
     n = len(self.scope.params)
@@ -2127,6 +2176,7 @@ class CodeGen(Resolver):
     a = self.a
     self.scope, self.loops = f, []
     a.label(f.label)
+    self.exit_label = a.new_label("fn_exit")
     a.emit(0x55, 0x48, 0x89, 0xE5)                       # push rbp; mov rbp,rsp
     for _ in range(f.nlocals):
       a.emit(0x6A, 0x00)                               # push 0  (zeroed local)
@@ -2134,6 +2184,7 @@ class CodeGen(Resolver):
       if name in f.boxed:
         a.emit(0xB9, struct.pack("<I", 16 if (f, name) in self.flagged else 8))
         a.call("rt_alloc")
+        a.emit(0x48, 0xC7, 0x40, 0xF8, struct.pack("<I", 8 | (3 if self.var_kind(f, name) in PTR_KINDS else 2)))   # header: kind 3 = box of an object, 2 = box of a plain value
         if name in f.params:
           a.emit(0x48, 0x8B, 0x95, struct.pack("<i", off))   # mov rdx,[rbp+off]
           a.emit(0x48, 0x89, 0x10)                           # mov [rax],rdx
@@ -2141,13 +2192,58 @@ class CodeGen(Resolver):
     self.hoist(f)
     self.stmts(f.body)
     a.emit(0x31, 0xC0)                                   # xor eax,eax  (default result 0)
+    a.label(self.exit_label)                             # every `return` comes here with the (owned) result in rax
+    a.emit(0x50)                                         # push rax
+    for name, off in f.slots.items():                    # release everything the frame owns: boxes, parameters and locals that hold objects
+      if name.startswith("?init:"):
+        continue
+      if name in f.boxed or self.var_kind(f, name) in PTR_KINDS:
+        a.emit(0x48, 0x8B, 0x85, struct.pack("<i", off))   # mov rax,[rbp+off]
+        self.release()
+    a.emit(0x48, 0x8B, 0x45, 0x10)                       # mov rax,[rbp+16]   (the closure that was called)
+    self.release()
+    a.emit(0x58)                                         # pop rax
     self.epilogue()
 
   # -- types in the generated code: values are always 64 bits; a float is the bit pattern of a double
   def tk(self, e):
     """'int', 'float', 'str', 'text' or 'fn' (a type that was never determined counts as int)"""
     t = prune(self.types.get(id(e), INT))
-    return t.kind if t.kind in ("float", "fn", "str", "text") else "int"
+    return t.kind if t.kind in ("float", "fn", "str", "text", "array") else "int"
+
+  def var_kind(self, owner, name):
+    """the kind of a variable (see tk) from the type the Checker found"""
+    t = prune(self.env.get((owner, name), INT))
+    return t.kind if t.kind in ("float", "fn", "str", "text", "array") else "int"
+
+  def elem_kind(self, e):
+    t = prune(self.types.get(id(e), INT))
+    return "float" if t.kind == "array" and prune(t.params[0]).kind == "float" else "int"
+
+  # -- reference counting: every expression that yields an object (str, text, fn, array) yields one OWNED reference in rax.
+  # A variable read adds one (incref); whoever takes the value either stores it (the variable gives up its old value) or releases it.
+  def incref(self):
+    """rax = object or 0: one more reference"""
+    self.a.emit(0x48, 0x85, 0xC0, 0x74, 0x05, 0x48, 0x83, 0x40, 0xF8, 0x08)   # test rax,rax; jz +5; add qword [rax-8],8
+
+  def release(self, keep=False):
+    """drop one reference of the object in rax (clobbers the registers; with keep=True rax is kept: the old pointer, not to be dereferenced)"""
+    self.a.call("rt_release_keep" if keep else "rt_release")
+
+  def release_slot(self, off):
+    """release the object at [rsp+off]"""
+    self.a.emit(0x48, 0x8B, 0x44, 0x24, off)               # mov rax,[rsp+off]
+    self.release()
+
+  def str_unary(self, label):
+    """rax = an owned str / text; call a routine that makes a new object from it, release the source"""
+    a = self.a
+    a.emit(0x50)                                           # push rax   (source)
+    a.call(label)
+    a.emit(0x50)                                           # push rax   (result)
+    self.release_slot(8)
+    a.emit(0x58)                                           # pop rax
+    a.emit(0x48, 0x83, 0xC4, 0x08)                         # add rsp,8
 
   def load_xmm(self, xmm, reg, kind):
     """xmm := the number in the general register reg (0 = rax, 1 = rcx, 2 = rdx); an int is converted to float"""
@@ -2158,7 +2254,19 @@ class CodeGen(Resolver):
       self.a.emit(0xF2, 0x48, 0x0F, 0x2A, modrm)       # cvtsi2sd xmm,reg
 
   def test_rax(self, kind):
-    """set ZF when the value in rax is false: 0 (for a float: +0.0 or -0.0)"""
+    """set ZF when the value in rax is false: 0 (for a float: +0.0 or -0.0); an object in rax is released (it is a temporary)"""
+    if kind == "array":                                # true when the length is not 0 (an unset array counts as empty)
+      a = self.a
+      a.emit(0x50)                                     # push rax   (the array: released below)
+      a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
+      a.emit(0x74, 0x03)                               # jz  +3
+      a.emit(0x48, 0x8B, 0x00)                         # mov rax,[rax]   (the length)
+      a.emit(0x50)                                     # push rax
+      self.release_slot(8)
+      a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                   # add rsp,8
+    elif kind in PTR_KINDS:
+      self.release(keep=True)                          # the pointer stays in rax: an empty str or an unset fn is 0, every other object is true
     if kind == "float":
       self.a.emit(0x48, 0x89, 0xC1, 0x48, 0xD1, 0xE1)  # mov rcx,rax; shl rcx,1   (drops the sign bit)
     else:
@@ -2203,8 +2311,23 @@ class CodeGen(Resolver):
         a.rip([0x48, 0x8D, 0x05], f"{k}:{e[1]}")         # lea rax,[object]
       else:
         a.emit(0x31, 0xC0)                               # xor eax,eax
+    elif k == "arr":                                     # 1 2 3: a new array object with the items inside (one reference)
+      items, n = e[2], len(e[2])
+      a.emit(0xB9, struct.pack("<I", 24 + 8 * n))      # mov ecx,24+8n
+      a.call("rt_alloc")
+      a.emit(0x48, 0xC7, 0x40, 0xF8, struct.pack("<I", 8 | 4))   # mov qword [rax-8],8|4   (count 1, kind 4: items are plain)
+      a.emit(0x48, 0xC7, 0x00, struct.pack("<I", n))   # mov qword [rax],n       length
+      a.emit(0x48, 0xC7, 0x40, 0x08, struct.pack("<I", n))   # mov qword [rax+8],n   capacity (in items)
+      a.emit(0x48, 0x8D, 0x50, 0x18)                   # lea rdx,[rax+24]
+      a.emit(0x48, 0x89, 0x50, 0x10)                   # mov [rax+16],rdx        data pointer: the items inside
+      for i, v in enumerate(items):
+        bits = struct.unpack("<q", struct.pack("<d", v))[0] if e[1] == "float" else v
+        a.emit(0x48, 0xBA, struct.pack("<q", bits))    # mov rdx,item
+        a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
     elif k == "var":
       self.var_load(e[1], e[2], e[3], id(e) in self.check_reads)
+      if self.tk(e) in PTR_KINDS:
+        self.incref()
     elif k == "fnlit":
       self.make_closure(e[1])
     elif k == "call":
@@ -2221,7 +2344,7 @@ class CodeGen(Resolver):
       self.expr(e[1])
       tx = self.tk(e[1])
       if tx in ("str", "text"):
-        a.call("rt_strupper" if tx == "str" else "rt_textupper")
+        self.str_unary("rt_strupper" if tx == "str" else "rt_textupper")
     elif k in ("floor", "ceil"):                         # <x, >x: roundsd (SSE4.1) rounds down / up; keeps nan, inf, -0.0
       self.expr(e[1])
       a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
@@ -2231,7 +2354,7 @@ class CodeGen(Resolver):
       self.expr(e[1])
       tx = self.tk(e[1])
       if tx in ("str", "text"):                          # -s: the string reversed (a new string)
-        a.call("rt_strrev" if tx == "str" else "rt_textrev")
+        self.str_unary("rt_strrev" if tx == "str" else "rt_textrev")
       elif tx == "float":
         a.emit(0x48, 0x0F, 0xBA, 0xF8, 0x3F)           # btc rax,63   (flip the sign bit)
       else:
@@ -2248,9 +2371,14 @@ class CodeGen(Resolver):
       if tx == "float":
         a.emit(0x48, 0x0F, 0xBA, 0xF0, 0x3F)           # btr rax,63   (clear the sign bit)
       elif tx in ("str", "text"):                        # the length is the first word of the object; the empty string is 0
+        a.emit(0x50)                                   # push rax   (the string: released below)
         a.emit(0x48, 0x85, 0xC0)                       # test rax,rax
         a.emit(0x74, 0x03)                             # jz  +3
         a.emit(0x48, 0x8B, 0x00)                       # mov rax,[rax]
+        a.emit(0x50)                                   # push rax   (the length)
+        self.release_slot(8)
+        a.emit(0x58)                                   # pop rax
+        a.emit(0x48, 0x83, 0xC4, 0x08)                 # add rsp,8
       else:
         a.emit(0x48, 0x89, 0xC1)                       # mov rcx,rax
         a.emit(0x48, 0xC1, 0xF9, 0x3F)                 # sar rcx,63   (all ones if negative)
@@ -2258,13 +2386,48 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x29, 0xC8)                       # sub rax,rcx
     elif k == "rand":                                    # ?x
       self.expr(e[1])
-      a.call({"float": "rt_rand_float", "str": "rt_time_str", "text": "rt_time_text"}.get(self.tk(e[1]), "rt_rand_int"))
+      tx = self.tk(e[1])
+      if tx in ("str", "text"):
+        self.str_unary("rt_time_str" if tx == "str" else "rt_time_text")
+      else:
+        a.call("rt_rand_float" if tx == "float" else "rt_rand_int")
     elif k == "cmp":                                     # chained comparison: a < b <= c
       ops, xs = e[1], e[2]
       tys = [self.tk(x) for x in xs]
       lf, le = a.new_label("ch_f"), a.new_label("ch_e")
       self.expr(xs[0])
       a.emit(0x50)                                     # push rax  (previous operand)
+      if tys[0] in PTR_KINDS:                          # objects (str, text, fn): every operand is an owned temporary, released when it is no longer needed
+        for i, op in enumerate(ops):
+          self.expr(xs[i + 1])
+          a.emit(0x50)                                 # push rax  (this operand)   [rsp] = this, [rsp+8] = previous
+          if tys[i] in ("str", "text"):
+            a.emit(0x48, 0x89, 0xC1)                   # mov rcx,rax   (this)
+            a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)       # mov rax,[rsp+8]   (previous)
+            a.call("rt_textcmp" if tys[i] == "text" else "rt_strcmp")   # rax = -1, 0 or 1
+            a.emit(0x48, 0x83, 0xF8, 0x00)             # cmp rax,0
+          else:
+            a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)       # mov rax,[rsp+8]
+            a.emit(0x48, 0x3B, 0x04, 0x24)             # cmp rax,[rsp]
+          a.emit(0x0F, CMP_SETCC[op], 0xC0, 0x0F, 0xB6, 0xC0)   # setcc al; movzx eax,al   (does the link hold?)
+          a.emit(0x50)                                 # push rax
+          self.release_slot(16)                        # the previous operand is not needed any more
+          a.emit(0x58)                                 # pop rax   (the link)
+          a.emit(0x59)                                 # pop rcx   (this operand)
+          a.emit(0x48, 0x89, 0x0C, 0x24)               # mov [rsp],rcx   (it is the next "previous")
+          a.emit(0x48, 0x85, 0xC0)                     # test rax,rax
+          a.jcc(4, lf)                                 # stop at the first false link
+        a.emit(0x48, 0x8B, 0x04, 0x24)                 # mov rax,[rsp]   (the last operand)
+        self.release()
+        a.emit(0xB8, 1, 0, 0, 0)                       # mov eax,1
+        a.jmp(le)
+        a.label(lf)
+        a.emit(0x48, 0x8B, 0x04, 0x24)                 # mov rax,[rsp]   (the operand of the false link)
+        self.release()
+        a.emit(0x31, 0xC0)                             # xor eax,eax
+        a.label(le)
+        a.emit(0x48, 0x83, 0xC4, 0x08)                 # add rsp,8
+        return
       for i, op in enumerate(ops):
         self.expr(xs[i + 1])                         # each operand is evaluated once
         a.emit(0x48, 0x89, 0xC2)                     # mov rdx,rax
@@ -2334,6 +2497,28 @@ class CodeGen(Resolver):
       a.label(lt)
       a.emit(0xB8, 1, 0, 0, 0)                         # mov eax,1
       a.label(le)
+    elif k == "bin" and self.tk(e[2]) in PTR_KINDS:      # str / text: + and comparisons; fn: == and !=   (both operands are owned temporaries)
+      op, tl = e[1], self.tk(e[2])
+      self.expr(e[2])
+      a.emit(0x50)                                     # push rax   (left)
+      self.expr(e[3])
+      a.emit(0x50)                                     # push rax   (right)
+      a.emit(0x48, 0x89, 0xC1)                         # mov rcx,rax
+      a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)             # mov rax,[rsp+8]
+      if op == "+":
+        a.call("rt_textcat" if tl == "text" else "rt_strcat")   # a new string: [length][contents]; empty = 0
+      elif tl in ("str", "text"):
+        a.call("rt_textcmp" if tl == "text" else "rt_strcmp")   # rax = -1, 0 or 1
+        a.emit(0x48, 0x83, 0xF8, 0x00)                 # cmp rax,0
+        a.emit(0x0F, CMP_SETCC[op], 0xC0, 0x0F, 0xB6, 0xC0)    # setcc al; movzx eax,al
+      else:
+        a.emit(0x48, 0x39, 0xC8)                       # cmp rax,rcx
+        a.emit(0x0F, CMP_SETCC[op], 0xC0, 0x0F, 0xB6, 0xC0)
+      a.emit(0x50)                                     # push rax   (result)
+      self.release_slot(8)                             # right
+      self.release_slot(16)                            # left
+      a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
     elif k == "bin":
       op = e[1]
       self.expr(e[2])
@@ -2484,7 +2669,7 @@ class CodeGen(Resolver):
     a, k = self.a, s[0]
     if k == "assign":
       self.expr(s[2])
-      self.var_store(s[1], s[3], s[4])
+      self.var_store(s[1], s[3], s[4], self.tk(s[2]))
     elif k == "fn":
       pass                                             # created on scope entry (hoisted)
     elif k == "return":
@@ -2492,9 +2677,11 @@ class CodeGen(Resolver):
         a.emit(0x31, 0xC0)
       else:
         self.expr(s[1])
-      self.epilogue()
+      a.jmp(self.exit_label)
     elif k == "exprstmt":
       self.expr(s[1])
+      if self.tk(s[1]) in PTR_KINDS:                   # the result of a call is not used: release it
+        self.release()
     elif k == "skip":
       pass
     elif k == "block":
@@ -2508,7 +2695,17 @@ class CodeGen(Resolver):
         else:
           self.expr(v)
           tv = self.tk(v)
-          a.call({"str": "rt_print_value_str", "text": "rt_print_value_text", "float": "rt_print_float"}.get(tv, "rt_print_int"))
+          if tv in PTR_KINDS:
+            a.emit(0x50)                               # push rax   (the str / text / array: released after printing)
+          if tv == "array":                            # the items one after another, separated by a blank
+            a.emit(0x48, 0x8D, 0x15)                   # lea rdx,[rip+the routine that prints one item]
+            a._ref("rt_print_float" if self.elem_kind(v) == "float" else "rt_print_int")
+            a.call("rt_print_array")
+          else:
+            a.call({"str": "rt_print_value_str", "text": "rt_print_value_text", "float": "rt_print_float"}.get(tv, "rt_print_int"))
+          if tv in PTR_KINDS:
+            a.emit(0x58)                               # pop rax
+            self.release()
       a.rip([0x48, 0x8D, 0x0D], "str:0")
       a.emit(0xBA, 1, 0, 0, 0)
       a.call("rt_print_str")
@@ -2544,6 +2741,10 @@ class CodeGen(Resolver):
       a.jmp(self.loops[-1][0])
     elif k == "exit":
       self.expr(s[1])
+      if DEBUG_HEAP:
+        a.emit(0x50)                                   # push rax
+        a.call("rt_heapstats")
+        a.emit(0x58)                                   # pop rax
       a.emit(0x48, 0x89, 0xC1)                         # mov rcx,rax
       self.exit_process()
     else:
@@ -2571,6 +2772,8 @@ class CodeGen(Resolver):
     a.rip([0x48, 0x89, 0x05], "heap")
     self.hoist(self.g)
     self.stmts(ast)
+    if DEBUG_HEAP:
+      a.call("rt_heapstats")
     a.emit(0x31, 0xC9)                                   # xor ecx,ecx
     self.exit_process()
     while self.queue:                                    # user functions (may queue nested ones)
@@ -3050,16 +3253,203 @@ class CodeGen(Resolver):
     a.label(tx_cat_done)
     a.emit(epilogue)
 
-    # rt_alloc: rcx = size in bytes -> rax = zeroed memory from the process heap
+    # rt_alloc: rcx = size in bytes -> rax = a new zeroed object from the process heap, with a one-word header before it:
+    # [rax-8] = reference count * 8 + kind (here: count 1, kind 0 = no children; closures, boxes, arrays set their kind)
     a.label("rt_alloc")
     a.emit(prologue)
-    a.emit(0x49, 0x89, 0xC8)                             # mov r8,rcx
+    a.emit(0x4C, 0x8D, 0x41, 0x08)                       # lea r8,[rcx+8]
     a.rip([0x48, 0x8B, 0x0D], "heap")                    # mov rcx,[heap]
     a.emit(0xBA, 8, 0, 0, 0)                             # mov edx,HEAP_ZERO_MEMORY
     a.rip([0xFF, 0x15], "HeapAlloc")
     a.emit(0x48, 0x85, 0xC0)                             # test rax,rax
     a.jcc(4, "rt_nomem")                                 # HeapAlloc failed: runtime error, exit code 1
+    a.emit(0x48, 0xC7, 0x00, 8, 0, 0, 0)                 # mov qword [rax],8     header
+    a.emit(0x48, 0x83, 0xC0, 0x08)                       # add rax,8             the object itself
+    if DEBUG_HEAP:
+      a.rip([0x48, 0xFF, 0x05], "allocs")                # inc qword [allocs]
     a.emit(epilogue)
+
+    # ---- reference counting (version 8.0): rt_release, rt_release_keep, rt_free_obj; arrays: rt_print_array
+    # The kind (low 3 bits of the header): 0 string / text / static, 1 closure (children: the boxes, their number is at [obj+8]),
+    # 2 box of a plain value, 3 box of an object (the content is released), 4 array of plain items, 5 array of objects.
+    # An array is [length][capacity in items][data pointer][items...]: the data pointer is obj+24 (items inside the object)
+    # until the array grows (growing is not implemented yet; the code that frees an array already handles a separate buffer).
+    # ---- rt_release
+    a.label("rt_release")
+    L_rel_ret = a.new_label("rel_ret")
+    # rt_release: rax = object (or 0). Drops one reference and frees the object when none is left.
+    # Clobbers rax, rcx, rdx, r8-r11. The count is kept in units of 8, the low 3 bits are the object kind.
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(0x4, L_rel_ret)  # jz rel_ret
+    a.emit(0x48, 0x83, 0x68, 0xF8, 0x08)  # sub qword ptr [rax-8], 8
+    a.emit(0x48, 0xF7, 0x40, 0xF8, 0xF8, 0xFF, 0xFF, 0xFF)  # test qword ptr [rax-8], -8
+    a.jcc(0x5, L_rel_ret)  # jnz rel_ret
+    a.jmp("rt_free_obj")  # jmp rt_free_obj
+    a.label(L_rel_ret)
+    a.emit(0xC3)  # ret
+    # ---- rt_release_keep
+    a.label("rt_release_keep")
+    a.emit(0x50)  # push rax
+    a.call("rt_release")  # call rt_release
+    a.emit(0x58)  # pop rax
+    a.emit(0xC3)  # ret
+    # ---- rt_free_obj
+    a.label("rt_free_obj")
+    L_fo_arr = a.new_label("fo_arr")
+    L_fo_arr_data = a.new_label("fo_arr_data")
+    L_fo_arr_loop = a.new_label("fo_arr_loop")
+    L_fo_box = a.new_label("fo_box")
+    L_fo_cl_loop = a.new_label("fo_cl_loop")
+    L_fo_closure = a.new_label("fo_closure")
+    L_fo_free = a.new_label("fo_free")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x50)  # sub rsp, 0x50
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x48, 0x8B, 0x48, 0xF8)  # mov rcx, [rax-8]
+    a.emit(0x83, 0xE1, 0x07)  # and ecx, 7
+    a.emit(0x83, 0xF9, 0x01)  # cmp ecx, 1
+    a.jcc(0x4, L_fo_closure)  # je fo_closure
+    a.emit(0x83, 0xF9, 0x03)  # cmp ecx, 3
+    a.jcc(0x4, L_fo_box)  # je fo_box
+    a.emit(0x83, 0xF9, 0x04)  # cmp ecx, 4
+    a.jcc(0x4, L_fo_arr)  # je fo_arr
+    a.emit(0x83, 0xF9, 0x05)  # cmp ecx, 5
+    a.jcc(0x4, L_fo_arr)  # je fo_arr
+    a.label(L_fo_free)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x4C, 0x8D, 0x40, 0xF8)  # lea r8, [rax-8]
+    a.rip([0x48, 0x8B, 0x0D], "heap")  # mov rcx, [rip+heap]
+    a.emit(0x31, 0xD2)  # xor edx, edx
+    a.rip([0xFF, 0x15], "HeapFree")  # call [rip+HeapFree]
+    if DEBUG_HEAP:
+      a.rip([0x48, 0xFF, 0x05], "frees")                 # inc qword [frees]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    a.label(L_fo_closure)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x48, 0x08)  # mov rcx, [rax+8]
+    a.emit(0x48, 0x89, 0x4D, 0xF0)  # mov [rbp-16], rcx
+    a.emit(0x48, 0x8D, 0x50, 0x10)  # lea rdx, [rax+16]
+    a.emit(0x48, 0x89, 0x55, 0xE8)  # mov [rbp-24], rdx
+    a.label(L_fo_cl_loop)
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)  # mov rcx, [rbp-16]
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(0x4, L_fo_free)  # jz fo_free
+    a.emit(0x48, 0xFF, 0xC9)  # dec rcx
+    a.emit(0x48, 0x89, 0x4D, 0xF0)  # mov [rbp-16], rcx
+    a.emit(0x48, 0x8B, 0x55, 0xE8)  # mov rdx, [rbp-24]
+    a.emit(0x48, 0x8B, 0x02)  # mov rax, [rdx]
+    a.emit(0x48, 0x83, 0xC2, 0x08)  # add rdx, 8
+    a.emit(0x48, 0x89, 0x55, 0xE8)  # mov [rbp-24], rdx
+    a.call("rt_release")  # call rt_release
+    a.jmp(L_fo_cl_loop)  # jmp fo_cl_loop
+    a.label(L_fo_box)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x00)  # mov rax, [rax]
+    a.call("rt_release")  # call rt_release
+    a.jmp(L_fo_free)  # jmp fo_free
+    a.label(L_fo_arr)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x48, 0xF8)  # mov rcx, [rax-8]
+    a.emit(0x83, 0xE1, 0x07)  # and ecx, 7
+    a.emit(0x83, 0xF9, 0x05)  # cmp ecx, 5
+    a.jcc(0x5, L_fo_arr_data)  # jne fo_arr_data
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x89, 0x4D, 0xF0)  # mov [rbp-16], rcx
+    a.emit(0x48, 0x8B, 0x50, 0x10)  # mov rdx, [rax+16]
+    a.emit(0x48, 0x89, 0x55, 0xE8)  # mov [rbp-24], rdx
+    a.label(L_fo_arr_loop)
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)  # mov rcx, [rbp-16]
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(0x4, L_fo_arr_data)  # jz fo_arr_data
+    a.emit(0x48, 0xFF, 0xC9)  # dec rcx
+    a.emit(0x48, 0x89, 0x4D, 0xF0)  # mov [rbp-16], rcx
+    a.emit(0x48, 0x8B, 0x55, 0xE8)  # mov rdx, [rbp-24]
+    a.emit(0x48, 0x8B, 0x04, 0xCA)  # mov rax, [rdx+rcx*8]
+    a.call("rt_release")  # call rt_release
+    a.jmp(L_fo_arr_loop)  # jmp fo_arr_loop
+    a.label(L_fo_arr_data)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x50, 0x10)  # mov rdx, [rax+16]
+    a.emit(0x48, 0x8D, 0x48, 0x18)  # lea rcx, [rax+24]
+    a.emit(0x48, 0x39, 0xCA)  # cmp rdx, rcx
+    a.jcc(0x4, L_fo_free)  # je fo_free
+    a.emit(0x49, 0x89, 0xD0)  # mov r8, rdx
+    a.rip([0x48, 0x8B, 0x0D], "heap")  # mov rcx, [rip+heap]
+    a.emit(0x31, 0xD2)  # xor edx, edx
+    a.rip([0xFF, 0x15], "HeapFree")  # call [rip+HeapFree]
+    a.jmp(L_fo_free)  # jmp fo_free
+    # ---- rt_print_array
+    a.label("rt_print_array")
+    L_pa_done = a.new_label("pa_done")
+    L_pa_item = a.new_label("pa_item")
+    L_pa_loop = a.new_label("pa_loop")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x50)  # sub rsp, 0x50
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x48, 0x89, 0x55, 0xF0)  # mov [rbp-16], rdx
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x48, 0x89, 0x4D, 0xE8)  # mov [rbp-24], rcx
+    a.label(L_pa_loop)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)  # mov rcx, [rbp-24]
+    a.emit(0x48, 0x3B, 0x08)  # cmp rcx, [rax]
+    a.jcc(0x3, L_pa_done)  # jae pa_done
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(0x4, L_pa_item)  # jz pa_item
+    a.rip([0x48, 0x8D, 0x0D], "str:7")  # lea rcx, [rip+str7]
+    a.emit(0xBA, 0x01, 0x00, 0x00, 0x00)  # mov edx, 1
+    a.call("rt_print_str")  # call rt_print_str
+    a.label(L_pa_item)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)  # mov rcx, [rbp-24]
+    a.emit(0x48, 0x8B, 0x50, 0x10)  # mov rdx, [rax+16]
+    a.emit(0x48, 0x8B, 0x04, 0xCA)  # mov rax, [rdx+rcx*8]
+    a.emit(0xFF, 0x55, 0xF0)  # call [rbp-16]
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)  # mov rcx, [rbp-24]
+    a.emit(0x48, 0xFF, 0xC1)  # inc rcx
+    a.emit(0x48, 0x89, 0x4D, 0xE8)  # mov [rbp-24], rcx
+    a.jmp(L_pa_loop)  # jmp pa_loop
+    a.label(L_pa_done)
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    if DEBUG_HEAP:                                       # rt_heapstats: prints "heap: allocs=A frees=F live=L" (before exit)
+      ia = len(self.strings); self.strings.append(b"heap: allocs=")
+      ib = len(self.strings); self.strings.append(b" frees=")
+      ic = len(self.strings); self.strings.append(b" live=")
+      a.label("rt_heapstats")
+      a.emit(0x55)  # push rbp
+      a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+      a.emit(0x48, 0x83, 0xEC, 0x50)  # sub rsp, 0x50
+      a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+      a.rip([0x48, 0x8D, 0x0D], f"str:{ia}")  # lea rcx, [rip+strA]
+      a.emit(0xBA, 0x0D, 0x00, 0x00, 0x00)  # mov edx, 13
+      a.call("rt_print_str")  # call rt_print_str
+      a.rip([0x48, 0x8B, 0x05], "allocs")  # mov rax, [rip+allocs]
+      a.call("rt_print_int")  # call rt_print_int
+      a.rip([0x48, 0x8D, 0x0D], f"str:{ib}")  # lea rcx, [rip+strB]
+      a.emit(0xBA, 0x07, 0x00, 0x00, 0x00)  # mov edx, 7
+      a.call("rt_print_str")  # call rt_print_str
+      a.rip([0x48, 0x8B, 0x05], "frees")  # mov rax, [rip+frees]
+      a.call("rt_print_int")  # call rt_print_int
+      a.rip([0x48, 0x8D, 0x0D], f"str:{ic}")  # lea rcx, [rip+strC]
+      a.emit(0xBA, 0x06, 0x00, 0x00, 0x00)  # mov edx, 6
+      a.call("rt_print_str")  # call rt_print_str
+      a.rip([0x48, 0x8B, 0x05], "allocs")  # mov rax, [rip+allocs]
+      a.rip([0x48, 0x2B, 0x05], "frees")  # sub rax, [rip+frees]
+      a.call("rt_print_int")  # call rt_print_int
+      a.rip([0x48, 0x8D, 0x0D], "str:0")  # lea rcx, [rip+str0]
+      a.emit(0xBA, 0x01, 0x00, 0x00, 0x00)  # mov edx, 1
+      a.call("rt_print_str")  # call rt_print_str
+      a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+      a.emit(0x5D)  # pop rbp
+      a.emit(0xC3)  # ret
 
     # ---- time (version 6.9). The computing routines are TIME_RT (tools/time_rt.asm); these three call Windows and allocate.
     def frame(size):                                       # push rbp; mov rbp,rsp; sub rsp,size; and rsp,-16
@@ -3224,10 +3614,11 @@ class CodeGen(Resolver):
 # ----------------------------------------------------------------------------
 # PE32+ writer
 # ----------------------------------------------------------------------------
+IMMORTAL = 1 << 62                      # header of the static objects (reference count in units of 8, kind 0)
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "GetSystemTimePreciseAsFileTime", "GetLocalTime"]
+IMPORTS = ["GetStdHandle", "WriteFile", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime"]
 
 
 def align(x, a):
@@ -3236,15 +3627,18 @@ def align(x, a):
 
 def build_pe(asm, vars_, strings, byte_strings, text_strings):
   # ---- .data layout: fixed runtime area, then variables, then strings
-  sym = {"stdout": 0, "stdin": 8, "written": 0x10, "heap": 0x18, "numbuf_end": 0x40, "state": 0x40}
+  sym = {"stdout": 0, "stdin": 8, "written": 0x10, "heap": 0x18, "numbuf_end": 0x40, "state": 0x40,
+         "allocs": 0x48, "frees": 0x50}                        # (allocs, frees: the counters of DEBUG_HEAP)
   off = 0x80
   for name, idx in vars_.items():
     sym["var:" + name] = off + idx * 8
   off += len(vars_) * 8
-  for name in asm.static_closures:                            # 16 bytes each: [code, nparams]
-    sym[name] = off
-    off += 16
+  for name in asm.static_closures:                            # 8-byte header (never freed) + 16 bytes: [code, nparams]
+    sym[name] = off + 8
+    off += 24
   data = bytearray(off)
+  for name in asm.static_closures:
+    struct.pack_into("<Q", data, sym[name] - 8, IMMORTAL)
   data[0x40:0x48] = struct.pack("<Q",0x123456789ABCDEF0)       # the state of the random generator at the start of every program
   for i, s in enumerate(strings):
     sym[f"str:{i}"] = len(data)
@@ -3255,6 +3649,7 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
         continue                                  # the empty string is 0: no object
       while len(data) % 8:
         data.append(0)
+      data += struct.pack("<Q", IMMORTAL)             # header: the reference count of a static object never reaches 0
       sym[f"{tag}:{i}"] = len(data)
       if tag == "bstr":
         data += struct.pack("<Q", len(s)) + s
@@ -3352,7 +3747,7 @@ def compile_source(src, warnings=None):
   init = InitCheck(parser.global_scope)
   init.run(ast)
   asm = CodeGen(parser.global_scope, parser.strings, parser.byte_strings, parser.text_strings, parser.fn_globals,
-                checker.types, init).program(ast)
+                checker.types, checker.env, init).program(ast)
   return build_pe(asm, parser.vars, parser.strings, parser.byte_strings, parser.text_strings)
 
 

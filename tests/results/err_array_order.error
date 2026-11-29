@@ -1,0 +1,1 @@
+line 1: type mismatch in left operand of '<': expected a number, found array(int)

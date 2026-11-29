@@ -364,8 +364,43 @@ User's design: a unary operator `?x` on numbers; the algorithm is the user's C c
 - The compiler stops at the first error. The unused-expression warning exists but is off by default (version 6.4, section 15; the user: "keep in mind that there can be such a warning, but do not issue it now"); it is simple: any non-call expression statement.
 - Falling off the end of a function with a result is not checked (see 5 and 16). Deep recursion (about 10 000+ levels) overflows the 1 MB stack and crashes.
 - A function definition cannot follow a complete statement on the same line without `;` (version 6, see 4).
-- Memory is never freed (closures, strings).
+- Reference counting does not free cycles: a closure that refers to itself through a captured variable (closure -> box -> closure), for example a function defined
+  inside a function that calls itself, loses 2 objects per call of the outer function (section 18). A tracing GC or a cycle collector is a possible later step.
 - Strings can only be made by literals, `+` and `?'...'`; there are no conversions between `str` and `text`, no indexing, no input (section 6).
 - The prime test is trial division: slow for numbers above 10^12 (section 12). The time needs Windows 8 or newer (section 14).
 - With `CHECK_ASSERTS = False` the dropped asserts are not type-checked (section 3).
 - Upper case (`+s`): only the letters named in section 4 change; no full Unicode case mapping.
+
+18. Reference counting and arrays (version 8.0)
+-----------------------------------------------
+Why reference counting and not a tracing GC (discussion: kota_gc_vs_refcounting.md): values are untyped 64-bit words, so a tracing GC would need
+pointer maps for the stack, the globals and the heap; the code generator knows statically which slots hold objects, so counting needs nothing like that.
+Freed memory is reused at once and the cost is spread over the program. The price: cycles are never freed (see 17) and every copy of a reference costs
+an increment.
+- **Header.** Every object has one word before its address: `[obj-8] = count * 8 + kind`. `rt_alloc` (rcx = body size) allocates size+8 bytes, writes count 1,
+  kind 0 and returns obj. Static objects (string literals, closures without free variables) have the count 2^62 in units of 8: it never reaches 0.
+  Kinds: 0 string / text (no children), 1 closure, 2 box of a plain value, 3 box of an object, 4 array of plain items, 5 array of objects.
+  The kind lets `rt_free_obj` free the children without knowing the static type.
+- **Ownership rule.** Every expression of an object type (str, text, fn, array) leaves ONE OWNED reference in rax. Reading a variable adds one (`incref`:
+  `test rax,rax; jz; add qword [rax-8],8`; 0 means an empty string or an unset function). Whoever takes the value stores it or releases it:
+  `var_store` releases the old value of the variable (after pushing the new one); operands of `+`, comparisons, `|s`, `+s`, `-s`, `?s` and truth tests,
+  print items, and the result of a call statement are released after use (`rt_release`, or `rt_release_keep` when the pointer must stay in rax).
+  Arguments are pushed owned; the callee owns its parameters and the hidden closure pointer `[rbp+16]` and releases them with its locals at the single exit
+  label of the function (`return` jumps there; the result is saved on the stack during the releases). A boxed variable releases its box.
+  Locals are zero at entry, so a variable that was never assigned releases 0. The whole frame is released also after `break` / `continue` / early `return`.
+- **Closures.** `[code, number of boxes, box pointers...]` (the second word was `nparams`, unused). Creating a closure adds a reference to each box it takes;
+  freeing it releases the boxes; a box of kind 3 releases its content when it dies. Boxes are created with kind 2 or 3 from the type of the variable.
+- **Arrays.** `[length][capacity in items][data pointer][items...]`, header kind 4 (items are ints / floats). Items are 8 bytes, so the capacity is counted in items.
+  The data pointer is obj+24 (the items inside the object, one allocation) until an array grows: then it will point to a separate buffer, so that the address of
+  the array stays valid for everybody who shares it. `rt_free_obj` already frees a separate buffer and, for kind 5, releases the items (tested with objects
+  built by hand in the emulator; no Kota code makes them yet). A literal makes a NEW array every time it is evaluated (arrays will be mutable), the items are
+  stored with `mov` instructions. `rt_print_array` (rax = array, rdx = routine that prints one item) prints the items separated by a blank (string 7).
+  An array is true if its length is not 0.
+- **Freeing is recursive** (`rt_free_obj` calls `rt_release` for the children): a very long chain of objects would use a lot of stack. Not reachable yet.
+- **Debug counters.** `DEBUG_HEAP = True` in kota.py makes `rt_alloc` and `rt_free_obj` count (`allocs`, `frees`, data offsets 0x48 and 0x50) and the program print
+  `heap: allocs=A frees=F live=L` before it ends (end of the file and `exit`). `rt.py` and `tools/annotate_tests.py` set it for the tests named `heap_*`.
+  `live` counts what the globals still hold. The emulator's `HeapFree` rejects a double free or an invalid block and fills freed memory with 0xDD.
+- **Underscore numbers.** The lexer checks `_` followed by a digit (or `#` and a letter or digit) at the start of a token before the identifier rule, then reads
+  the number as usual and negates the token (`_5` was a valid name before 8.0: owner's decision). Array literals are made by the parser in `primary`:
+  a run of number tokens; `-3 4` is the operator minus on 3 followed by a stray 4 (an error), `_3 4` is an array.
+- Not decided yet / planned by the owner: indexing, `1$999` and `0$0` (arrays of 1 and 0 items), operators on arrays, growing, comparison.

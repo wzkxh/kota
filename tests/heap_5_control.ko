@@ -1,0 +1,40 @@
+-- return, break and continue with objects held by the frame (the last line is printed by the program: allocs, frees, live)
+function early(n):
+  a = 1 2 3
+  s = 'q' + 'r'
+  j = 0
+  while 1:
+    b = 4 5 6
+    j += 1
+    if j == 2: continue
+    if j > n: return |s
+    t = 'k' + 'l'
+    if j > 100: break
+  return 0
+k = 0
+r = 0
+while k < 50:
+  r += early(k % 5)
+  k += 1
+print r  -- => 100
+-- recursion with objects in every frame
+function deep(n, s):
+  a = 1 2 3
+  t = s + 'x'
+  if n == 0: return |t
+  return deep(n - 1, t)
+print deep(50, '')  -- => 51
+-- a parameter that is assigned, a variable that is never assigned on the path taken
+function param(s):
+  s = s + '!'
+  s = s + '?'
+  return |s
+print param('ab')  -- => 4
+function maybe(c):
+  if c: u = 'set' + 'ted'
+  return 5
+print maybe(0), maybe(1)
+-- exit with a code
+function bye(): exit 3
+x = 'a' + 'b'
+bye()

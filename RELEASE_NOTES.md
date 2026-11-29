@@ -1,11 +1,19 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 7.6)
+## Current state (version 8.0)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`.
-- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 281 programs in `tests/`, expected results in `tests/results/`. All pass on real Windows. Under the emulator on Linux all pass except `78_primes` (it needs more instructions than the emulator's limit).
+- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals only so far), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
+- Tests: 301 programs in `tests/`, expected results in `tests/results/`. All pass on real Windows (the 20 new ones are checked only with the emulator). Under the emulator on Linux all pass except `78_primes` (it needs more instructions than the emulator's limit).
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.0
+- **Reference counting** for strings, closures, captured-variable boxes and arrays: objects are freed when nothing refers to them (before, memory was never freed). Cycles (a closure that refers to itself through a captured variable) are still not freed. Design and reasons: IMPLEMENTATION.txt 18.
+- **Arrays:** a run of number literals is an array (`1 2 _5 999 #FF`, `3.0 5.0 6`; one float makes all floats), type `array(int)` / `array(float)`. Assignment, passing, returning, `c ? a ! b`, `print` (items separated by a blank) and truth (true if the length is not 0) work; nothing else yet.
+- **Negative literals:** `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`. `_` followed by a digit starts a number (so `_5` is no longer a name; `_2x` is a bad number).
+- `DEBUG_HEAP` (kota.py) and the tests `heap_*.ko`: the program prints `heap: allocs=A frees=F live=L`; the emulator's `HeapFree` detects a double free and poisons freed memory.
+- Changed: `print 1 2` prints an array (the test `err_two_statements` is now `print 1 'a'`); the message of a non-printable value says "only numbers, str, text and arrays can be printed".
+- Tests: `86_arrays`, `87_negative_literals`, `88_array_truth`, `heap_1_strings` .. `heap_5_control`, `err_array_*`, `err_underscore_*`.
 
 ## Version 7.6
 - `void`: a function without `return expr` (no return, or only bare `return`s) returns no value; it is called as a statement and cannot be assigned, printed, passed, returned, compared or used in an expression. `return 5` and a bare `return` in one function is an error. That a function with a result returns on all paths is not checked.

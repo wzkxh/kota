@@ -1,0 +1,1 @@
+x = 1 9223372036854775808  -- ERROR: line 1: integer literal too large

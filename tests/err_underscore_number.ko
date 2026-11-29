@@ -1,0 +1,1 @@
+x = 1 _2x  -- ERROR: line 1: bad number '_2x'

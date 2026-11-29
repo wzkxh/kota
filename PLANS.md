@@ -1,18 +1,17 @@
 ## Not in the language (yet)
-- arrays (lists); literals 1 2 3 \_4, 5.0 6 \_7, [5.0,6,\_7], ["s","tt"];
-- a garbage collector (GC); or rather reference counter;
-- array generator/reshape 0$100, 1.0$10, ""$5, 1 2 3$20 (n$data or data$n?);
-- shape $a;
 - multi-value assignment (a,b=x,y), not returns;
 - multi-value returns - maybe introduce tuples; or pass pre-allocated space for results;
+- arrays - bracket form, array of strings [5.0,6,\_7], ["s","tt"];
+- array generator/reshape 0$100, 1.0$10, ""$5, 1 2 3$20 (n$data or data$n?);
+- shape $a;
 - input (no way to read a value yet); get;
 - print --> put;
-- str/text repetition `x*n` `n*x`;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
 - named and optional fn arguments; \*c in arguments;
 - short strings 0-7 chars kept in 64-bit words;
 - flexible string representation: 1/2/4 byts per chars as needed;
 - maybe string literals in one table;
+- str/text repetition `x*n` `n*x`;
 - float literals: #i #n #p #t #inf -#inf #nan #pi #tau (or like in J?);
 - parameters (argv argc env);
 - implicit conversion on assignment (strict now); on calls; rules;

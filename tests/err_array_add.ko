@@ -1,0 +1,2 @@
+a = 1 2 3
+b = a + a       -- ERROR: line 2: type mismatch in left operand of '+': expected a number, found array(int)

@@ -191,6 +191,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 |---|---|
 | `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
+| `a, b = e1, e2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *>`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings or arrays; an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |

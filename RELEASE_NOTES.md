@@ -1,11 +1,16 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 8.1)
+## Current state (version 8.2)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals only so far), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 309 programs in `tests/`, expected results in `tests/results/`. All 281 older ones pass on real Windows (the 20 new ones are checked only with the emulator). Under the emulator on Linux all pass except `78_primes` (it needs more instructions than the emulator's limit).
+- Tests: 309 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked only with the emulator on Linux; all pass there.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.2
+- Multiple assignment `a, b = e1, e2` (up to 20 variables): the values are computed first, then assigned from left to right; `a, b = b, a` swaps. Details: IMPLEMENTATION.txt 20.
+- `78_primes` (shortened by the user) is an ordinary test now: it runs in the emulator; the remarks about its instruction limit are removed from the docs.
+- Tests: `93_multi_assign`, `heap_6_multi`, `err_multi_*`.
 
 ## Version 8.1
 - Unary operators moved: prime test `*n` -> `%n`; upper case `+s` -> `>>s`; new lower case `<<s`; floor / ceiling `<x`, `>x` -> `<<x`, `>>x` of a float; unary `*`, `<`, `>` are gone.

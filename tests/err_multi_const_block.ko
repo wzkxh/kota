@@ -1,0 +1,1 @@
+if 1: A, B = 1, 2  -- ERROR: line 1: constant 'A' can only be defined directly at the top level of the program or of a function (not inside an 'if', a loop or another block)

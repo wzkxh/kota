@@ -283,7 +283,7 @@ Known approximations: any call widens `may`, also one that cannot assign the var
 - Speed: about sqrt(n) / 3 steps with two 64-bit divisions each. A prime near 2^63 needs 5 * 10^8 steps, several seconds on a real machine. A Miller-Rabin test for 64 bits would be about a thousand times faster; only
   worth doing if it is needed.
 - The user's rule: no prime test of big numbers (10^12 and larger) in my tests, in tools/fuzz_prime.py or by hand, because trial division is slow there; they stay below 10^9. The overflow guard was checked once, before that rule,
-  on 9223372036854775783: the answer 1 came after 5 * 10^8 steps (173 s in the emulator). The user's own test `78_primes` has the large numbers and runs on Windows.
+  on 9223372036854775783: the answer 1 came after 5 * 10^8 steps (173 s in the emulator). The user's own test `78_primes` has numbers up to about 10^9.
 - Tests: `77_prime` (the numbers -2..100 one by one, the primes below 100000 counted, a comparison with a trial division written in Kota), `78_primes` (user), `err_type_prime_float`, `err_type_prime_text`.
 
 
@@ -432,3 +432,17 @@ the parser has `%` (prime test), `/` (square root), `<<` and `>>` (by type), and
 - **Tests:** 77 and 78 use `%`, 79 only numbers, 83 `<<`/`>>`, 84 `>>`; new 89 (upper / lower), 90 (round, sqrt), 91 (prime neighbours), 92 (`\1`, `/1`), `rt_sqrt_negative*`, `err_type_*` for the new operators.
   Removed: `err_type_ceil_text`, `err_type_floor_int`, `err_type_float_bnot` (those forms are legal now).
 - Planned (the owner): `+s` = str to int and `/s` = str to float (parsers); not yet.
+
+20. Version 8.2: multiple assignment
+------------------------------------
+`a, b = e1, e2` (user; "up to some limit, like 20": `MAX_MULTI`). The parser (`multi_targets` looks ahead for names with an optional `^` / `@` separated by commas and then a plain `=`; `multi_assign`) makes a `block` of
+ordinary `assign` nodes, as the chained assignment does: first `%0 = e1; %1 = e2; ...` into hidden variables (a new name for each value of each statement; no source name can look like `%0`), then
+`a = %0; b = %1; ...` from left to right. So the values are computed left to right before any variable changes (`a, b = b, a` swaps), a variable named twice gets the last value (as in Python), the types
+are checked by the usual assignment rules (the message names the real variable: `in assignment to 'a'`), and constants, `^`, `@`, captured variables, flags of uninitialized variables and the
+reference counting need no new code. The right-hand side is parsed like the arguments of a call (a `,` ends a one-line function body: `sq, cube = \x:=x*x, \x:=x*x*x`).
+- Not allowed (errors): different numbers of variables and values; more than 20; one variable with several values (`a = 1, 2`); compound operators (`a, b += 1, 2`); chaining (`a, b = c, d = 1, 2`).
+  Easy to add later if wanted.
+- Cost: the hidden variables are real variables (slots of a frame, or of the globals) and hold the last values of their statement: in a function until it returns, at the top level for ever, so
+  an object assigned by a multiple assignment can live one round (one execution of the statement) longer than with single assignments: `heap_6_multi` shows 2 such objects. It is a few words per statement;
+  freeing them earlier would need a native code path (push all the values, store from the stack), which was not worth it now.
+- Tests: `93_multi_assign`, `heap_6_multi`, `err_multi_*`.

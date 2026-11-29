@@ -1,0 +1,20 @@
+-- multiple assignment and reference counting (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  s, t = 'ab' + 'cd', 'x' + 'y'          -- 2 objects
+  v, w = 1 2 3, 4 5 6                    -- 2
+  s, t = t, s
+  v, w = w, v
+  return |s + |t
+i = 0
+r = 0
+while i < 100:
+  r += work(i)
+  i += 1
+print r  -- => 600
+-- globals: the hidden variables of each statement keep its last values alive (here the first statement keeps 2 objects: live = 2 + the 2 of g1, g2)
+g1, g2 = 'a' + 'b', 'c' + 'd'
+i = 0
+while i < 50:
+  g1, g2 = g2 + 'x', g1 + 'y'
+  i += 1
+print |g1, ' ', |g2

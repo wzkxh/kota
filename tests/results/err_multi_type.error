@@ -1,0 +1,1 @@
+line 2: type mismatch in assignment to 'a': expected int, found str

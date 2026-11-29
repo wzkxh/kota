@@ -14,18 +14,16 @@ The language is described in LANGUAGE.md. Pipeline:
   strip comments -> tokenize (NEWLINE/INDENT/DEDENT) -> parse to AST (tuples)
     -> type check (static inference) -> x86-64 code -> PE image
 """
-
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.1"                   # see RELEASE_NOTES.md
+VERSION = "8.2"                   # see RELEASE_NOTES.md
 
+DEBUG_HEAP = False                 # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 CHECK_INIT = True                 # runtime checks of variables that are not provably assigned (see InitCheck)
+WARN_UNUSED_VALUE = False         # warning for an expression statement that is not a call; off by default
 CHECK_ASSERTS = True              # `assert` statements are checked at run time;
                                   # False: they are parsed and dropped (no code, nothing evaluated)
-WARN_UNUSED_VALUE = False         # warning for an expression statement that is not a call; off by default
-
-DEBUG_HEAP = False                # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
 
 class CompileError(Exception):
@@ -331,6 +329,7 @@ def tokenize(src):
 INT_MAX = 2 ** 63 - 1
 INT_MIN = -(2 ** 63)
 MAX_PARAMS = 20
+MAX_MULTI = 20                          # variables in a multiple assignment `a, b = e1, e2`
 
 
 def is_const_name(name):
@@ -417,6 +416,7 @@ class Parser:
     self.scope = self.global_scope
     self.vars = self.global_scope.slots   # name -> index (global variables)
     self.fn_globals = set()             # names assigned as ^x inside some function
+    self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
     # strings 0..8 are used by the runtime
@@ -650,6 +650,54 @@ class Parser:
       e = ("var", tname, tline, tmode)                     # the next target (to the left) takes the value from this one
     return nodes[0] if len(nodes) == 1 else ("block", nodes)
 
+  def multi_targets(self):
+    """`a, ^b, @c = ...` ahead (two or more names, each with an optional ^ or @, then a plain `=`): return ([(name, mode, line)...], index after the `=`), else None"""
+    last = len(self.t) - 1
+    i, targets = self.i, []
+    while True:
+      mode = None
+      t = self.t[min(i, last)]
+      if t[0] == "op" and t[1] in ("^", "@"):
+        mode = t[1]
+        i += 1
+        t = self.t[min(i, last)]
+      if t[0] != "id":
+        return None
+      targets.append((t[1], mode, t[2]))
+      t = self.t[min(i + 1, last)]
+      i += 2
+      if t[0] == "op" and t[1] == ",":
+        continue
+      if t[0] == "op" and t[1] == "=":
+        return targets, i
+      return None
+
+  def multi_assign(self, targets, after):
+    """a, b = e1, e2: all the values are computed first (left to right), then the variables are assigned from left to right (a variable
+    named twice gets the last value). Made of the ordinary assignments: hidden variables hold the values, `%0`, `%1`, ... (no name can look like that)."""
+    line = self.t[after - 1][2]
+    if len(targets) > MAX_MULTI:
+      raise CompileError(f"line {line}: too many variables in a multiple assignment (at most {MAX_MULTI})")
+    self.i = after
+    self.ctx.append("(")                     # as in the arguments of a call: a `,` ends a one-line function body
+    exprs = [self.expr()]
+    while self.accept(","):
+      exprs.append(self.expr())
+    self.ctx.pop()
+    if len(exprs) != len(targets):
+      raise CompileError(f"line {line}: {len(targets)} variables but {len(exprs)} values in a multiple assignment")
+    self.end_stmt()
+    nodes, temps = [], []
+    for e in exprs:
+      name = f"%{self.ntemp}"
+      self.ntemp += 1
+      self.declare(name, None, line)
+      nodes.append(("assign", name, e, line, None))
+      temps.append(name)
+    for (tname, tmode, tline), temp in zip(targets, temps):
+      nodes.append(self.assign_node(tname, tmode, tline, ("var", temp, line, None)))
+    return ("block", nodes)
+
   def assign_node(self, name, mode, line, e):
     if is_const_name(name):
       if mode == "@":
@@ -764,6 +812,9 @@ class Parser:
       self.err(f"unexpected {v!r}")
     if k == "id":
       nk = self.t[self.i + 1]
+      m = self.multi_targets() if nk[0] == "op" and nk[1] == "," else None
+      if m:
+        return self.multi_assign(*m)
       if nk[0] == "op" and (nk[1] == "=" or nk[1] in COMPOUND):
         self.next()
         return self.assign(v, None)
@@ -776,6 +827,9 @@ class Parser:
     if k == "op" and v in ("^", "@"):
       last = len(self.t) - 1
       t1, t2 = self.t[min(self.i + 1, last)], self.t[min(self.i + 2, last)]
+      m = self.multi_targets() if t1[0] == "id" and t2[0] == "op" and t2[1] == "," else None
+      if m:
+        return self.multi_assign(*m)
       if t1[0] == "id" and t2[0] == "op" and (t2[1] == "=" or t2[1] in COMPOUND):
         self.i += 2
         return self.assign(t1[1], v)

@@ -1,0 +1,64 @@
+-- multiple assignment `a, b = e1, e2` (version 8.2): all the values are computed first, left to right, then the variables are assigned from left to right
+a, b = 1, 2
+print a, ' ', b  -- => 1 2
+a, b = b, a
+print a, ' ', b  -- => 2 1
+x, y, z = 1, 'two', 3.5
+print x, ' ', y, ' ', z  -- => 1 two 3.5
+a, b, c = a + 10, b + 20, a + b
+print a, ' ', b, ' ', c  -- => 12 21 3
+-- the Fibonacci numbers
+f1, f2 = 0, 1
+i = 0
+while i < 10:
+  f1, f2 = f2, f1 + f2
+  i += 1
+print f1, ' ', f2  -- => 55 89
+-- the order of evaluation
+n = 0
+function tick(): { ^n += 1; = ^n }
+p, q, r = tick(), tick(), tick()
+print p, ' ', q, ' ', r  -- => 1 2 3
+-- a variable named twice gets the last value
+m, m = 1, 2
+print m  -- => 2
+-- constants, ^ and @
+A, B = 10, 20
+print A + B  -- => 30
+function outer():
+  s = 'x'
+  function inner():
+    t = 1
+    @s, ^glob, t = s + 'y', 5, 6
+    return t
+  w = inner()
+  return s + 'z'
+print outer(), ' ', glob  -- => xyz 5
+function consts():
+  K1, K2 = 3, 4
+  return K1 * K2
+print consts()  -- => 12
+-- objects: strings, arrays, functions
+s1, s2 = 'left', 'right'
+s1, s2 = s2 + '!', s1 + '?'
+print s1, ' ', s2  -- => right! left?
+v1, v2 = 1 2 3, 4 5
+v1, v2 = v2, v1
+print v1, ' ', v2  -- => 4 5 1 2 3
+sq, cube = \x:=x*x, \x:=x*x*x
+sq, cube = cube, sq
+print sq(3), ' ', cube(3)  -- => 27 9
+-- in a function, a loop and a one-line body
+function swap_sum(u, w) { u, w = w, u; = u * 10 + w }
+print swap_sum(1, 2)  -- => 21
+total = 0
+i = 0
+while i < 3: total, i = total + i, i + 1
+print total, ' ', i  -- => 3 3
+if 1: k1, k2 = 'one', 'two'
+print k1, k2  -- => onetwo
+-- the most variables
+a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20 = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+print a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20, ' ', a20  -- => 210 20
+-- a plain print with commas is not affected
+print a, ',', b  -- => 12,21

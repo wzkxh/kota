@@ -1,0 +1,1 @@
+line 1: constant 'A' can only be defined directly at the top level of the program or of a function (not inside an 'if', a loop or another block)

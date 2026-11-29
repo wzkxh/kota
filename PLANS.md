@@ -4,6 +4,10 @@
 - arrays - bracket form, array of strings [5.0,6,\_7], ["s","tt"];
 - array generator/reshape 0$100, 1.0$10, ""$5, 1 2 3$20 (n$data or data$n?);
 - shape $a;
+- `for` loops; {for i=1::10: skip} {for e::a: skip} for i,e::a: skip;
+- endless loop: `for`{body} `for`: body;
+- post-condition loop (until it becomes true): `until` cond {body} `until` cond: body;
+- or with {}: for i=1::10{skip}; for e::a{skip} for i,e::a{skip};
 - input (no way to read a value yet); get;
 - print --> put;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
@@ -27,8 +31,6 @@
 - bool?; #true, #false or 0# 1#;
 - big integers;
 - many int and float types (other sizes);
-- `for` loops;
-- `until cond` loop;
 - `else` on loops -- not sure;
 - `select` or `switch` or `case` statement;
 - `break 2` or `break break`;

@@ -515,3 +515,8 @@ Cycles leak. A function defined inside a function that calls itself loses 2 obje
 Unreachable free paths. Freeing an array of objects, an array with a separate data buffer, and closures with boxes can't be triggered from Kota code yet. I tested those paths by building the objects by hand in the emulator, and they free correctly.
 
 Let me know when the next extensions (indexing, 1$999, 0$0, operators on arrays) are ready, and I'll continue from this zip.
+
+
+
+Moved 78_primes to performance (it's also there in different form), shortened in tests.
+

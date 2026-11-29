@@ -4,7 +4,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 ## Current state (version 8.0)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals only so far), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 301 programs in `tests/`, expected results in `tests/results/`. All pass on real Windows (the 20 new ones are checked only with the emulator). Under the emulator on Linux all pass except `78_primes` (it needs more instructions than the emulator's limit).
+- Tests: 301 programs in `tests/`, expected results in `tests/results/`. All pass on real Windows and with the emulator.
 - Known limits: IMPLEMENTATION.txt section 17.
 
 ## Version 8.0

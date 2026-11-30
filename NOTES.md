@@ -155,5 +155,5 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - Principle (owner): a `str` is raw bytes (maybe decoded to a `text` with UTF-8 or another code) or plain ASCII for messages and commands; when a choice comes up (width, reverse, upper / lower case, length) prefer that view. Note the places where it shows
   (`-'ы'` reverses bytes, `>>` changes ASCII letters only, widths count bytes) and ask when something is not clear.
 - Arrays (8.6): overloaded functions (`foo(int)` / `foo(float)`) were proposed by the owner ("we'll do it probably"): not designed yet, ask when it starts. Reshape with a fill value (`reshape(n,x,fill)`, like J's `!.`) was mentioned as a thought only.
-  Not done yet: arrays of arrays, growing, operators on arrays, a chain that starts with a variable and contains items (`x = a[0] = 1`), `else` of loops. Type names in the language (`T[]`, `[T]`, ...) are postponed; messages use `array(T)`.
+  Not done yet: arrays of arrays, growing, operators on arrays, `else` of loops. Type names in the language (`T[]`, `[T]`, ...) are postponed; messages use `array(T)`.
 - Arrays are values (8.7, copy on write, owner's decision: watch where a whole array vs a reference is passed). Loops (8.7): `until`, `for` become the statement `loop` (IMPLEMENTATION.txt 25).

@@ -41,3 +41,19 @@ print e, '|', f, '|', g  -- => 4 0|0 4|4
 h = [1,2]
 h[-1] -= 1
 print h  -- => 1 1
+-- a chain of any targets: variables and items, in any order
+x = a2 = 0
+m = [0,0,0]
+x = m[1] = 5
+print x, '|', m  -- => 5|0 5 0
+m[0] = x = m[2] = 7
+print x, '|', m  -- => 7|7 5 7
+k = 1
+q = [0,0]
+r = q[k] = k = 9
+print r, '|', q, '|', k  -- => 9|0 9|9
+function chainfn(arr):
+  ^m[0] = ^x = 1
+  arr[0] = ^x = 2
+  return arr
+print chainfn([0,0]), '|', x, '|', m  -- => 2 0|2|1 5 7

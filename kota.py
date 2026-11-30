@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.7"            # see RELEASE_NOTES.md
+VERSION = "8.8"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -662,6 +662,8 @@ class Parser:
         break
       targets.append(t)
     e = self.expr()
+    if op == "=" and e[0] == "index" and self.is_("="):     # an item further on in the chain: x = a[0] = e
+      return self.chain_rest([("name", n, m, l) for n, m, l in targets], e, line)
     if op != "=":                           # x op= e   ->   x = x op e
       if is_const_name(name):
         raise CompileError(f"line {line}: constant '{name}' cannot be changed")
@@ -887,9 +889,12 @@ class Parser:
     self.expect("=")
     if len(targets) > 1:
       return self.multi_values(targets, line)
-    chain = [targets[0]]
-    v = self.expr()
-    while self.is_("=") and v[0] in ("index", "var"):          # a chain: the value is computed once, the last target gets it first
+    return self.chain_rest([targets[0]], self.expr(), line)
+
+  def chain_rest(self, chain, v, line):
+    """a chain of targets (variables or items) after the first `=`: `chain` holds the targets read so far, `v` is the expression read last;
+    if `=` follows, `v` was one more target. The indexes are computed first, then the value (once), then the stores, the last target first."""
+    while self.is_("=") and v[0] in ("index", "var"):
       chain.append(self.target_of(v, line))
       self.next()
       v = self.expr()

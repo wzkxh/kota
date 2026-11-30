@@ -141,7 +141,7 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
   `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py` (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..99 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..102 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.
@@ -155,4 +155,5 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - Principle (owner): a `str` is raw bytes (maybe decoded to a `text` with UTF-8 or another code) or plain ASCII for messages and commands; when a choice comes up (width, reverse, upper / lower case, length) prefer that view. Note the places where it shows
   (`-'ы'` reverses bytes, `>>` changes ASCII letters only, widths count bytes) and ask when something is not clear.
 - Arrays (8.6): overloaded functions (`foo(int)` / `foo(float)`) were proposed by the owner ("we'll do it probably"): not designed yet, ask when it starts. Reshape with a fill value (`reshape(n,x,fill)`, like J's `!.`) was mentioned as a thought only.
-  Not done yet: a multiple assignment with items (`a[0], a[1] = 1, 2`), arrays of arrays, growing, operators on arrays. Type names in the language (`T[]`, `[T]`, ...) are postponed; messages use `array(T)`.
+  Not done yet: arrays of arrays, growing, operators on arrays, a chain that starts with a variable and contains items (`x = a[0] = 1`), `else` of loops. Type names in the language (`T[]`, `[T]`, ...) are postponed; messages use `array(T)`.
+- Arrays are values (8.7, copy on write, owner's decision: watch where a whole array vs a reference is passed). Loops (8.7): `until`, `for` become the statement `loop` (IMPLEMENTATION.txt 25).

@@ -24,12 +24,16 @@ print t, '|', t[-2]  -- => ββ β|ββ
 g = [\x:=x + 1,\x:=x * 3]
 g[0] = g[1]
 print g[0](5), ' ', g[1](5)  -- => 15 15
--- arrays are shared: assignment, passing and closures see the same items
+-- an array is a value: assignment and passing give copies (copy on write); closures share the variable
 b = a
 b[0] = 99
-print a[0]  -- => 99
-function setfirst(z,v): z[0] = v
+print a[0], ' ', b[0]  -- => 5 99
+function setfirst(z,v):
+  z[0] = v
+  return z
 setfirst(a,7)
+print a[0], ' ', setfirst(a,7)[0]  -- => 5 7
+a = setfirst(a,7)
 print a[0]  -- => 7
 function maker():
   w = [1,2,3]

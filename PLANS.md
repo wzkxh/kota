@@ -1,37 +1,32 @@
 ## Not in the language (yet)
-
-- fix '09_x'%#ffffff -> '00ff_ffff' bin too
-- format float with `_`
-
-- post-condition loop (until it becomes true): `until` cond {body} `until` cond: body;
-- `for` loops; {for i=1...10: skip} {for e::a: skip} for i,e::a: skip;
-- or with {}: for i=1...10{skip}; for e::a{skip} for i,e::a{skip};
-- inclusive (human) ...n - 1 to n, m...n - m to n; m... - to infinity;
-- mnemonics: a...b - like normal people know ...; a..b - programmers know ..;
-- endless loop: `for`{body} `for`: body;
-
-- iota: maybe ..n - 0 to n-1, m..n - m to n-1, m.. - to infinity; (..n ≡ ιn);
-- array index: x=1 2 3; a[x] as value; a[x] = 10; a[1 2]=0; a[3 4]=b[5 6];
-- may also have :: for something; e.g. some enumerator or so;
-- map/reduce; comprehension [x for x::y] or other for forms;
-
-- array slice: a[x..y], a[x..], a[..y], with ...; a[...] = ...;
-- arrays as indexes: a[1 2]=0; a[3 4 5]=a[5 6 7] -- can overlap;
-
-- str/text repetition `x*n` `n*x`;
-- string index/slice: s[i] s[i..j] s[i..] s[..j], with ...; s[2 4 6]; array a[i][k..m];
-
+- copy chat;
+- format: o not needed; sign \_; comma/underscore ,\_; u print as uint;
+- unexpected character \t;
+- shape $a;
+- arrays - bracket form, array of strings [5.0,6,\_7], ["s","tt"];
+- array generator/reshape 0$100, 1.0$10, ""$5, 1 2 3$20 (n$data looks better);
+- map/reduce; [x for x::y];
+- array index/slice: a[x], a[x..y], a[x..], a[..y], with ...; a[x] = b[y]; a[1 2]=0; a[3 4]=b[5 6];
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
 - join string array: a%',';
+- string index/slice: s[i] s[i..j] s[i..] s[..j], with ...; s[2 4 6]; array a[i][k..m];
 - array ops on elements: a += k; a < 3 etc. each substr: a[][k..m] or a.[k..m], a.fn(...);
-
 - error processing: return res,error; error gets to \_error - either check it later or;
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
 - maybe try-catch expression (d.get(k,m)) like expr or_else expr_when_failure;
 - ask about exceptions;
-- negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
+- str/text repetition `x*n` `n*x`;
 - implicit conversion on assignment (strict now); on calls; rules;
-- ord/chr, str/text; array <-> str/text;
+- explicit conversion int <-> float, rounding; str <-> number; formatting;
+- ord/chr, str/text; array <-> str/text; parse, format, 'fmtstr'(args);
+- `for` loops; {for i=1...10: skip} {for e::a: skip} for i,e::a: skip;
+- or with {}: for i=1...10{skip}; for e::a{skip} for i,e::a{skip};
+- maybe ..n - 0 to n-1, m..n - m to n-1, m.. - to infinity; (..n ≡ ιn);
+- inclusive (human) ...n - 1 to n, m...n - m to n; m... - to infinity;
+- mnemonics: a...b - like normal people know ...; a..b - programmers know ..;
+- may also have :: for something; e.g. some enumerator or so;
+- endless loop: `for`{body} `for`: body;
+- post-condition loop (until it becomes true): `until` cond {body} `until` cond: body;
 - match: a === b compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);
 - input (no way to read a value yet); get;
 - print --> put;

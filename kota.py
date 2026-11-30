@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.6"            # see RELEASE_NOTES.md
+VERSION = "8.7"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -92,8 +92,8 @@ def strip_comments(src):
 # ----------------------------------------------------------------------------
 # Lexer  (produces NEWLINE / INDENT / DEDENT tokens as well)
 # ----------------------------------------------------------------------------
-KEYWORDS = {"if", "elif", "else", "while", "break", "continue", "print", "exit", "function", "return", "skip", "assert"}
-STMT_KW = {"if", "while", "break", "continue", "print", "exit", "return", "skip", "assert"}
+KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert"}
+STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert"}
 
 TOKEN_RE = re.compile(r"""
     (?P<ws>[ \r]+)
@@ -102,7 +102,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 SIMPLE_ESC = {"n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
@@ -158,17 +158,6 @@ def lex_string(src, pos, line):
       v = int(digits, 16)
       out += bytes([v]) if kind == "b" else chr(v).encode("utf-8")
       i += 3
-
-
-def pure(e):
-  """an expression without calls, function literals and random numbers (it may be evaluated twice)"""
-  if isinstance(e, tuple):
-    if e and e[0] in ("call", "rand", "fnlit", "first"):
-      return False
-    return all(pure(x) for x in e[1:])
-  if isinstance(e, list):
-    return all(pure(x) for x in e)
-  return True
 
 
 def show_char(c):
@@ -251,7 +240,7 @@ def tokenize(src):
       elif kind == "ws":
         pass
       elif kind == "flt":                                  # 1.5   1.5e-3   2e10   (digits may contain '_')
-        if pos < n and (src[pos].isalnum() or src[pos] in "_."):
+        if pos < n and (src[pos].isalnum() or src[pos] == "_" or (src[pos] == "." and src[pos + 1:pos + 2] != ".")):
           raise CompileError(f"line {line}: bad number '{text}{src[pos]}...'")
         v = float(text.replace("_", ""))
         if v == float("inf"):
@@ -280,7 +269,7 @@ def tokenize(src):
           elif re.fullmatch(r"0[bB][01]+", text):
             hint = f" (binary literals are written 2#{text[2:]})"
           raise CompileError(f"line {line}: bad number '{text}'{hint}")
-        if pos < n and src[pos] == ".":
+        if pos < n and src[pos] == "." and src[pos + 1:pos + 2] != ".":     # `1.` is wrong, `1..` and `1...` are the bounds of `for`
           raise CompileError(f"line {line}: bad number '{text}.' (a float needs digits after the dot: {text}.0)")
         toks.append(("num", int(text.replace("_", "")), line))
       elif kind == "hex":
@@ -348,6 +337,7 @@ def tokenize(src):
 #   statements (line is always the last element, except where noted):
 #     ("assign", name, expr, line, mode[, True if it defines a constant])   ("print", items, line)   ("if", cond, then, else, line)
 #     ("while", cond, body, line)  ("exit", e, line)  ("exprstmt", e, line)  ("return", e|None, line)
+#     ("loop", init, cond|None, body, step, line)   `for` and `until`: init, then [cond: exit if false], body, step (`continue` goes to the step), again
 #     ("fn", Scope)  ("block", stmts)  ("skip",)  ("break",)  ("continue",)
 #   expressions:
 #     ("num", n) ("flt", x) ("arr", "int"|"float", [items]) ("var", name, line, mode) ("fnlit", Scope) ("call", callee, args, line)
@@ -685,6 +675,84 @@ class Parser:
       e = ("var", tname, tline, tmode)                     # the next target (to the left) takes the value from this one
     return nodes[0] if len(nodes) == 1 else ("block", nodes)
 
+  def hidden(self, line):
+    name = f"%{self.ntemp}"
+    self.ntemp += 1
+    self.declare(name, None, line)
+    return name
+
+  def loop_target(self):
+    """the variable of `for`: name, ^name or @name -> (name, mode, line)"""
+    mode = None
+    if self.peek()[0] == "op" and self.peek()[1] in ("^", "@"):
+      mode = self.next()[1]
+    t = self.next()
+    if t[0] != "id":
+      raise CompileError(f"line {t[2]}: expected a variable name in 'for', found {describe(t)}")
+    if is_const_name(t[1]):
+      raise CompileError(f"line {t[2]}: constant '{t[1]}' cannot be the variable of 'for'")
+    return (t[1], mode, t[2])
+
+  def for_stmt(self, line):
+    """for {..} | for: .. | for i=a...b | for i=a..b | for s::array | for i,s::array  ->  a ("loop", init, cond, body, step, line) with a hidden counter"""
+    def hv(name, line_=line):
+      return ("var", name, line_, None)
+    def hset(name, e):
+      return ("assign", name, e, line, None)
+    if self.is_("{") or self.is_(":") or self.peek()[0] == "nl":
+      self.loop_depth += 1
+      body = self.block()
+      self.loop_depth -= 1
+      return ("loop", [], None, body, [], line)
+    t1 = self.loop_target()
+    if self.accept("="):                                   # for i=a...b
+      lo, dots = None, None
+      if self.peek()[0] == "op" and self.peek()[1] in ("...", ".."):
+        dots = self.next()[1]
+      else:
+        lo = self.expr()
+        if not (self.peek()[0] == "op" and self.peek()[1] in ("...", "..")):
+          raise CompileError(f"line {line}: expected '...' or '..' after the first bound of 'for', found {describe(self.peek())}")
+        dots = self.next()[1]
+      hi = None
+      if not (self.is_(":") or self.is_("{") or self.peek()[0] == "nl"):
+        hi = self.expr()
+      if lo is None and hi is None:
+        raise CompileError(f"line {line}: 'for' needs at least one bound")
+      c = self.hidden(line)
+      init = [hset(c, ("asint", lo, line, "the first bound of 'for'") if lo is not None else ("num", 1 if dots == "..." else 0))]
+      cond = None
+      if hi is not None:
+        h = self.hidden(line)
+        init.append(hset(h, ("asint", hi, line, "the end bound of 'for'")))
+        cond = ("bin", "<=" if dots == "..." else "<", hv(c), hv(h))
+      self.loop_depth += 1
+      body = self.block()
+      self.loop_depth -= 1
+      pre = [self.assign_node(t1[0], t1[1], t1[2], hv(c))]
+    else:                                                  # for s::array   for i,s::array
+      t2 = None
+      if self.accept(","):
+        t2 = self.loop_target()
+      if not self.accept("::"):
+        raise CompileError(f"line {line}: expected '=' or '::' after the variable of 'for', found {describe(self.peek())}")
+      if t2 is not None and (t1[0] == t2[0]):
+        raise CompileError(f"line {line}: the two variables of 'for' must be different")
+      arr = self.expr()
+      ar, n, c = self.hidden(line), self.hidden(line), self.hidden(line)
+      init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array after '::')")), hset(c, ("num", 0))]
+      cond = ("bin", "<", hv(c), hv(n))
+      self.loop_depth += 1
+      body = self.block()
+      self.loop_depth -= 1
+      pre = []
+      if t2 is not None:
+        pre.append(self.assign_node(t1[0], t1[1], t1[2], hv(c)))
+      te = t2 if t2 is not None else t1
+      pre.append(self.assign_node(te[0], te[1], te[2], ("index", hv(ar), hv(c), line)))
+    step = [hset(c, ("bin", "+", hv(c), ("num", 1)))]
+    return ("loop", init, cond, pre + body, step, line)
+
   def multi_targets(self):
     """`a, ^b, @c = ...` ahead (two or more names, each with an optional ^ or @, then a plain `=`): return ([(name, mode, line)...], index after the `=`), else None"""
     last = len(self.t) - 1
@@ -711,9 +779,15 @@ class Parser:
     """a, b = e1, e2: all the values are computed first (left to right), then the variables are assigned from left to right (a variable
     named twice gets the last value). Made of the ordinary assignments: hidden variables hold the values, `%0`, `%1`, ... (no name can look like that)."""
     line = self.t[after - 1][2]
+    self.i = after
+    return self.multi_values([("name", n, m, l) for n, m, l in targets], line)
+
+  def multi_values(self, targets, line):
+    """the values of a multiple assignment follow (the targets are ("name", name, mode, line) or ("item", base, index, line)); the indexes of the items are computed before the values"""
     if len(targets) > MAX_MULTI:
       raise CompileError(f"line {line}: too many variables in a multiple assignment (at most {MAX_MULTI})")
-    self.i = after
+    pre = []
+    refs = [self.item_ref(t, pre) if t[0] == "item" else None for t in targets]
     self.ctx.append("(")                     # as in the arguments of a call: a `,` ends a one-line function body
     exprs = [self.expr()]
     while self.accept(","):
@@ -723,7 +797,7 @@ class Parser:
     if len(exprs) != len(targets) and not unpack:
       raise CompileError(f"line {line}: {len(targets)} variables but {len(exprs)} values in a multiple assignment")
     self.end_stmt()
-    nodes, temps = [], []
+    nodes, temps = list(pre), []
     for j in range(len(targets)):
       name = f"%{self.ntemp}"
       self.ntemp += 1
@@ -736,8 +810,8 @@ class Parser:
         e = ("rest", j, id(exprs[0]))                      # the value number j, from the result buffer (right after the call)
       nodes.append(("assign", name, e, line, None))
       temps.append(name)
-    for (tname, tmode, tline), temp in zip(targets, temps):
-      nodes.append(self.assign_node(tname, tmode, tline, ("var", temp, line, None)))
+    for t, ref, temp in zip(targets, refs, temps):
+      nodes.append(self.store_node(t, ref, ("var", temp, line, None), line))
     return ("block", nodes)
 
   def assign_node(self, name, mode, line, e):
@@ -754,37 +828,82 @@ class Parser:
   def expr_stmt(self):
     line = self.peek()[2]
     e = self.expr()
-    if e[0] == "index" and self.is_("="):             # a[i] = v, and a[i] = b[j] = v: assign items of arrays
-      targets = [e]
-      self.next()
-      v = self.expr()
-      while v[0] == "index" and self.is_("="):        # a chain: the value is computed once, the last target gets it first
-        targets.append(v)
-        self.next()
-        v = self.expr()
-      self.end_stmt()
-      if len(targets) == 1:
-        return ("exprstmt", ("istore", e[1], e[2], v, line), line)
-      name = f"%{self.ntemp}"                         # a hidden variable holds the value
-      self.ntemp += 1
-      self.declare(name, None, line)
-      tv = ("var", name, line, None)
-      nodes = [("assign", name, v, line, None)]
-      for t in reversed(targets):
-        nodes.append(("exprstmt", ("istore", t[1], t[2], tv, line), line))
-      return ("block", nodes)
-    if e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i] op= v  ->  a[i] = a[i] op v
-      if not (pure(e[1]) and pure(e[2])):
-        raise CompileError(f"line {line}: in '{self.peek()[1]}' of an array item the array and the index must not contain calls or '?' (they would be evaluated twice)")
+    if (e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in ("=", ",")) or (e[0] == "var" and self.is_(",")):
+      return self.item_assignment(e, line)
+    if e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i] op= v  ->  i' = i; a[i'] = a[i'] op v   (the index is computed once)
+      t = self.target_of(e, line)
       op = COMPOUND[self.next()[1]]
       v = self.expr()
       self.end_stmt()
-      cur = e
-      return ("exprstmt", ("istore", e[1], e[2], (("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)), line), line)
+      pre = []
+      ref = self.item_ref(t, pre)
+      cur = ("index", e[1], ref, line)
+      return ("block", pre + [("exprstmt", ("istore", e[1], ref, (("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)), line), line)])
     self.end_stmt()
     if WARN_UNUSED_VALUE and e[0] != "call":               # off by default
       self.warnings.append(f"line {line}: the value of this expression is not used")
     return ("exprstmt", e, line)
+
+  def target_of(self, e, line):
+    """an assignment target written as an expression: a variable (`x`, `^x`, `@x`) or an item `a[i]` of a variable -> ("name", name, mode, line) or ("item", base, index, line)"""
+    if e[0] == "var":
+      if is_const_name(e[1]):
+        raise CompileError(f"line {line}: constant '{e[1]}' cannot be changed")
+      return ("name", e[1], e[3], e[2])
+    if e[0] == "index" and e[1][0] == "var":
+      if is_const_name(e[1][1]):
+        raise CompileError(f"line {line}: constant '{e[1][1]}' cannot be changed")
+      return ("item", e[1], e[2], e[3])
+    if e[0] == "index":
+      raise CompileError(f"line {line}: the array of an item assignment must be a variable (an array is a value: the changed array is stored back into the variable)")
+    raise CompileError(f"line {line}: this cannot be assigned")
+
+  def item_ref(self, t, pre):
+    """the index of an item target: a number stays, any other expression is computed now into a hidden variable (a node added to `pre`)"""
+    idx, line = t[2], t[3]
+    if idx[0] == "num":
+      return idx
+    name = self.hidden(line)
+    pre.append(("assign", name, idx, line, None))
+    return ("var", name, line, None)
+
+  def store_node(self, t, ref, e, line):
+    if t[0] == "name":
+      return self.assign_node(t[1], t[2], t[3], e)
+    return ("exprstmt", ("istore", t[1], ref, e, line), line)
+
+  def item_assignment(self, e, line):
+    """a[i] = v, a[i] = b[j] = v, a[1], x, a[2] = 7, 8, 9 (the statement started with an item): the indexes are computed first, then the values, then the stores"""
+    targets = [self.target_of(e, line)]
+    try:
+      while self.accept(","):
+        targets.append(self.target_of(self.expr(), line))
+    except CompileError:
+      if e[0] == "var":                                  # not an assignment of items: the old message
+        raise CompileError(f"line {line}: expected end of statement, found ','")
+      raise
+    if len(targets) > 1 and not any(t[0] == "item" for t in targets) or (len(targets) == 1 and e[0] == "var"):
+      raise CompileError(f"line {line}: expected end of statement, found ','")
+    self.expect("=")
+    if len(targets) > 1:
+      return self.multi_values(targets, line)
+    chain = [targets[0]]
+    v = self.expr()
+    while self.is_("=") and v[0] in ("index", "var"):          # a chain: the value is computed once, the last target gets it first
+      chain.append(self.target_of(v, line))
+      self.next()
+      v = self.expr()
+    self.end_stmt()
+    pre = []
+    refs = [self.item_ref(t, pre) if t[0] == "item" else None for t in chain]
+    if len(chain) == 1:
+      node = self.store_node(chain[0], refs[0], v, line)
+      return node if not pre else ("block", pre + [node])
+    tv = self.hidden(line)
+    nodes = pre + [("assign", tv, v, line, None)]
+    for t, r in reversed(list(zip(chain, refs))):
+      nodes.append(self.store_node(t, r, ("var", tv, line, None), line))
+    return ("block", nodes)
 
   def if_stmt(self, line):                # after 'if' / 'elif'
     cond = self.expr()
@@ -864,6 +983,16 @@ class Parser:
         body = self.block()
         self.loop_depth -= 1
         return ("while", cond, body, line)
+      if v == "until":                                # until cond: body    the body runs first, the loop ends when cond is true
+        self.next()
+        cond = self.expr()
+        self.loop_depth += 1
+        body = self.block()
+        self.loop_depth -= 1
+        return ("loop", [], None, body, [("if", ("not", cond, "in 'until'"), [], [("break",)], line)], line)
+      if v == "for":
+        self.next()
+        return self.for_stmt(line)
       if v in ("break", "continue"):
         self.next()
         if not self.loop_depth:
@@ -1674,6 +1803,12 @@ class Checker(Resolver):
     elif k == "while":
       self.need_num(self.expr(s[1], sc, s[3]), s[3], "in the condition of 'while'", "truth")
       self.stmts(s[2], sc)
+    elif k == "loop":
+      self.stmts(s[1], sc)
+      if s[2] is not None:
+        self.expr(s[2], sc, s[5])
+      self.stmts(s[3], sc)
+      self.stmts(s[4], sc)
     elif k == "exit":
       self.unify(INT, self.expr(s[1], sc, s[2]), s[2], "in 'exit'")
     elif k == "exprstmt":
@@ -1721,7 +1856,10 @@ class Checker(Resolver):
       self.unify(INT, self.expr(e[2], sc, e[3]), e[3], "in the index of an array")
       return ta.params[0]
     if k == "size":                     # $a
-      self.need_array(self.expr(e[1], sc, e[2]), e[2], "in operand of '$' (only an array has a shape)")
+      self.need_array(self.expr(e[1], sc, e[2]), e[2], e[3] if len(e) > 3 else "in operand of '$' (only an array has a shape)")
+      return INT
+    if k == "asint":                    # (a bound of `for`) must be an int
+      self.unify(INT, self.expr(e[1], sc, e[2]), e[2], "in " + e[3])
       return INT
     if k == "reshape":                  # n$x
       self.unify(INT, self.expr(e[1], sc, e[3]), e[3], "in the left operand of '$' (the size)")
@@ -2002,6 +2140,12 @@ class InitCheck(Resolver):
       elif k == "while":
         self.collect_expr(s[1],sc)
         self.collect(s[2],sc)
+      elif k == "loop":
+        self.collect(s[1],sc)
+        if s[2] is not None:
+          self.collect_expr(s[2],sc)
+        self.collect(s[3],sc)
+        self.collect(s[4],sc)
       elif k in ("exit","exprstmt"):
         self.collect_expr(s[1],sc)
       elif k == "return":
@@ -2079,6 +2223,18 @@ class InitCheck(Resolver):
       self.expr(s[1],head.copy())
       self.stmts(s[2],head.copy())
       st.may |= widen
+    elif k == "loop":                     # init; [cond]; body; step: the body and the step may run again and again, the body maybe not at all
+      self.stmts(s[1],st)
+      widen = self.assigned_in(s[3]) | self.assigned_in(s[4])
+      if self.has_call(s[2]) or self.has_call(s[3]) or self.has_call(s[4]):
+        widen |= self.ext_own()
+      head = st.copy()
+      head.may |= widen
+      if s[2] is not None:
+        self.expr(s[2],head.copy())
+      self.stmts(s[3],head.copy())
+      self.stmts(s[4],head.copy())
+      st.may |= widen
     elif k == "exit":
       self.expr(s[1],st)
       return None
@@ -2106,6 +2262,8 @@ class InitCheck(Resolver):
         keys |= self.assigned_in(s[2]) | self.assigned_in(s[3])
       elif k == "while":
         keys |= self.assigned_in(s[2])
+      elif k == "loop":
+        keys |= self.assigned_in(s[1]) | self.assigned_in(s[3]) | self.assigned_in(s[4])
       elif k == "block":
         keys |= self.assigned_in(s[1])
     return keys
@@ -2460,6 +2618,12 @@ class CodeGen(Resolver):
       elif k == "while":
         self.a_expr(s[1], sc)
         self.analyze(s[2], sc)
+      elif k == "loop":
+        self.analyze(s[1], sc)
+        if s[2] is not None:
+          self.a_expr(s[2], sc)
+        self.analyze(s[3], sc)
+        self.analyze(s[4], sc)
       elif k in ("exit", "exprstmt"):
         self.a_expr(s[1], sc)
       elif k == "return":
@@ -2490,7 +2654,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -2717,9 +2881,10 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0x50, 0x10)                       # mov [rax+16],rdx
 
   def array_slot(self, off):
-    """rcx = index, the array is at [rsp+off]: rax = the address of the item (negative index: from the end); out of range is a runtime error (CHECK_BOUNDS)"""
+    """rcx = index, the array is at [rsp+off] (off None: it is in rax already): rax = the address of the item (negative index: from the end); out of range is a runtime error (CHECK_BOUNDS)"""
     a = self.a
-    a.emit(0x48, 0x8B, 0x44, 0x24, off)                  # mov rax,[rsp+off]
+    if off is not None:
+      a.emit(0x48, 0x8B, 0x44, 0x24, off)                # mov rax,[rsp+off]
     if CHECK_BOUNDS:
       a.call("rt_arr_slot")
       a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
@@ -2913,16 +3078,32 @@ class CodeGen(Resolver):
       self.release_slot(8)                               # the array
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
-    elif k == "istore":                                  # a[i] = v: the old item is released, the value (owned) takes its place
-      self.expr(e[1])
-      a.emit(0x50)                                       # push rax   (the array)
+    elif k == "istore":                                  # a[i] = v: the array is a value: if someone else holds it, the variable gets its own copy first
+      base = e[1]
       self.expr(e[2])
       a.emit(0x50)                                       # push rax   (the index)
       self.expr(e[3])
       a.emit(0x50)                                       # push rax   (the value)
+      objs = self.tk(e[3]) in PTR_KINDS
+      self.var_load(base[1], base[2], base[3], id(base) in self.check_reads)   # rax = the array (not a new reference; 0 if never set)
+      done = a.new_label("cow_done")
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.jcc(4, done)
+      a.emit(0x48, 0x83, 0x78, 0xF8, 0x0F)               # cmp qword [rax-8],15   (count 1 is 8 + kind; more references, or a constant array, is above)
+      a.jcc(6, done)                                     # jbe: only this variable holds it: change it in place
+      a.emit(0x50)                                       # push rax   (the old array)
+      a.emit(0x48, 0x8B, 0x08)                           # mov rcx,[rax]
+      self.new_array_n(objs)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+      a.call("rt_arr_fill")                              # the copy (rax)
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8   (the variable still holds the old array: var_store releases it)
+      self.var_store(base[1], base[2], base[3], "array")
+      a.label(done)
+      self.var_load(base[1], base[2], base[3], False)    # rax = the array of the variable
       a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]   (the index)
-      self.array_slot(16)
-      if self.tk(e[3]) in PTR_KINDS:
+      self.array_slot(None)
+      if objs:
         a.emit(0x50)                                     # push rax   (the address of the item)
         a.emit(0x48, 0x8B, 0x00)                         # mov rax,[rax]   (the old item)
         self.release()
@@ -2930,8 +3111,8 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
       a.emit(0x48, 0x89, 0x10)                           # mov [rax],rdx
       a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16   (value, index)
-      a.emit(0x58)                                       # pop rax   (the array)
-      self.release()
+    elif k == "asint":                                   # a bound of `for`: only the type check matters
+      self.expr(e[1])
     elif k == "size":                                    # $a: the length of the array (0 for an unset one); the array is released
       self.expr(e[1])
       a.emit(0x50)                                       # push rax
@@ -3443,6 +3624,21 @@ class CodeGen(Resolver):
       a.jcc(4, le)
       self.loops.append((ls, le))
       self.stmts(s[2])
+      self.loops.pop()
+      a.jmp(ls)
+      a.label(le)
+    elif k == "loop":                                    # init; Ls: [if !cond goto Le]; body; Lc: step; goto Ls; Le:
+      self.stmts(s[1])
+      ls, lc, le = a.new_label("lp_start"), a.new_label("lp_next"), a.new_label("lp_end")
+      a.label(ls)
+      if s[2] is not None:
+        self.expr(s[2])
+        self.test_rax(self.tk(s[2]))
+        a.jcc(4, le)
+      self.loops.append((lc, le))
+      self.stmts(s[3])
+      a.label(lc)
+      self.stmts(s[4])
       self.loops.pop()
       a.jmp(ls)
       a.label(le)

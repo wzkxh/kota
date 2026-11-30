@@ -1,11 +1,17 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 8.6)
+## Current state (version 8.7)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals, `[e,e]`, indexing, shape, reshape), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 410 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux and real Windows 10; all tests pass.
+- Tests: 428 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux and real Windows 10; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.7
+- Arrays are values (like in J): assignment, passing and returning give copies, implemented as copy on write (the copy is made at the first item assignment of an array that is shared). The array of `a[i] = v` must be a variable.
+- Item assignment: `a[f(x)] += 1` computes the index once; multiple assignment with items `a[1],a[2],a[3] = 7,8,9` (indexes first, then values, then stores); `a[0] = b[0] = x = 1`.
+- Loops: `until cond {body}` / `until cond: body` (the body first), `for i=a...b`, `for i=a..b` (open bounds: `...7` is 1 to 7, `..7` is 0 to 6, `2...` and `2..` without end, wraps), `for s::array`, `for i,s::array`, the endless `for {body}` / `for: body`. New tokens `...` `..` `::`, new keywords `until` `for`. Details: LANGUAGE.md, IMPLEMENTATION.txt 25.
+- Tests: `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`, `rt_uninit_array_item`, `err_for_*`, `err_item_*`.
 
 ## Version 8.6
 - Arrays: the general form `[e,e,e]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);

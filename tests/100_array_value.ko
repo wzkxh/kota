@@ -1,0 +1,46 @@
+-- an array is a value, like in J: assignment, passing and returning give copies (copy on write: the copy is made at the first change of a shared array)
+a = [1,2,3]
+b = a
+b[0] = 100
+print a, '|', b  -- => 1 2 3|100 2 3
+a[2] = 30
+print a, '|', b  -- => 1 2 30|100 2 3
+-- a function gets its own array
+function set0(z):
+  z[0] = 0
+  return z
+c = set0(a)
+print a, '|', c  -- => 1 2 30|0 2 30
+-- the result is a copy too
+function same(z): return z
+d = same(a)
+d[1] = 99
+print a, '|', d  -- => 1 2 30|1 99 30
+-- a literal array is not changed in place
+function lit():
+  x = 1 2 3
+  x[0] = x[0] + 1
+  return x
+print lit(), '|', lit()  -- => 2 2 3|2 2 3
+-- strings in arrays
+s = ['a','b']
+t = s
+t[0] = 'z'
+print s, '|', t  -- => a b|z b
+-- a closure shares the variable (not a copy of the array)
+w = [1,2,3]
+function bump():
+  ^w[0] += 1
+bump()
+bump()
+print w  -- => 3 2 3
+v = w
+bump()
+print w, '|', v  -- => 4 2 3|3 2 3
+-- a loop over an array sees the array as it was at the start
+q = [1,2,3]
+sum = 0
+for x::q:
+  q[2] = 100
+  sum += x
+print sum, '|', q  -- => 6|1 2 100

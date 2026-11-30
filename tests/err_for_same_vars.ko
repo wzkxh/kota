@@ -1,0 +1,1 @@
+for i,i::[1,2]: skip  -- ERROR: line 1: the two variables of 'for' must be different

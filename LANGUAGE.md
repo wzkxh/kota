@@ -16,7 +16,7 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
     If `]]--` follows `--[[` on the same line, it is the inside-line form.
   - An unclosed `--[[` is an error. `--` inside a string is text.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
-- **Keywords:** `if elif else while break continue print exit function return skip assert`. `\` is a synonym of `function` where
+- **Keywords:** `if elif else while until for break continue print exit function return skip assert`. `\` is a synonym of `function` where
   an operand or statement is expected.
 - **Integer literals:** decimal digits, -9223372036854775808 .. 9223372036854775807. `_` may separate digits (`1_000_000`), not at the
   start or the end and not doubled.
@@ -57,7 +57,7 @@ Six types, and `void` for a function without a result:
 - **text** - immutable Unicode string (a sequence of characters, code points); its length counts characters;
 - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
 - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `array(T)` in compiler messages. The items are ints, floats, strs, texts or functions
-  (not arrays), made by array literals (see 1), `n$x` (see 5) and `[e,e]`. An array is an object like a string: assignment, passing, returning and closures share it, and its items can be assigned (`a[i] = v`).
+  (not arrays), made by array literals (see 1), `n$x` (see 5) and `[e,e]`. An array is a value, as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change `a`, and a function cannot change the array of its caller (it returns the new one). (The copy is made lazily, at the first change of an array that is also held elsewhere.) A closure shares the variable, as always. Its items can be assigned (`a[i] = v`).
 - **void** - the result of a function that returns no value (see 7). Only a call statement may use it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an expression.
 
 Types are checked at compile time, never written, and inferred:
@@ -87,14 +87,14 @@ Types are checked at compile time, never written, and inferred:
 
 ## 3. Statements and lines
 - A statement ends at the end of the line, at `;`, at a closing `)` or `}`, at `else`/`elif`, or where another statement starts with a
-  keyword (`if while break continue print exit return skip assert function`) or with `{`. So `;` is needed only to separate statements
+  keyword (`if while until for break continue print exit return skip assert function`) or with `{`. So `;` is needed only to separate statements
   on one line when the next one starts otherwise: `a = 1; b = 2`; `i = i + 1 if i == 2: print i` needs none.
 - A statement continues on the next line if the line ends with `+ - * / \ % ^ & | ~ << >> +> <* *> ! ? == != < <= > >= && || = ,` or an `op=` form,
   or while a `(` is open (newlines inside parentheses are ignored; inside `{ }` they count again).
 - Blank lines and comment-only lines are ignored.
 
 ## 4. Blocks
-A block follows `if cond`, `elif cond`, `else`, `while cond`, `function name(...)`, `function(...)`. Three forms:
+A block follows `if cond`, `elif cond`, `else`, `while cond`, `until cond`, the header of `for`, `function name(...)`, `function(...)`. Three forms:
 1. **Braces** `{ ... }`; layout is free; the `{` may be on the next line. These blocks are mainly for usage in one line.
 2. **Indented:** (like Python) `:` at the end of the line and more-indented lines. The block ends when the indentation returns. Extra indentation
    after a line not ending in `:` and a dedent to an unknown column are errors.
@@ -172,7 +172,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last digit (at most 18 digits are used).
 - **Indexing**, `a[i]`: the item number `i` of the array `a` (the first is 0), both are any expressions, `i` is an int. A negative index counts from the end: `a[-1]` is the last item, `a[-2]` the one before it.
   An index that is not in `-n .. n-1` (`n` is the length) is the runtime error `array index out of range`; the compiler constant `CHECK_BOUNDS` at the top of kota.py (True by default) set to False
-  removes the check (faster; a bad index then reads or writes other memory). The item of an array of `str`, `text` or functions is shared with the array. An item is like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, and `a[i] = b[j] = v` (the value is computed once); the value has the type of the items.
+  removes the check (faster; a bad index then reads or writes other memory). The item of an array of `str`, `text` or functions is shared with the array. An item is like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, `a[i] = b[j] = v` and a multiple assignment `a[1],a[2],x = 7,8,9`; the value has the type of the items.
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0); the name is `shape` because later arrays may have more dimensions. It is not defined for scalars (a number, a str, a text and a function are scalars; compile error), use `|s` for the length of a string. Like all unary operators it binds tightest: `$a$b` is `($a)$b`, `b` reshaped to the shape of `a`.
 - **Reshape**, binary `n$x`: a new array of `n` items, `n` is an int. If `x` is one value (number, str, text, function) it is repeated `n` times: `4$2` is `2 2 2 2`, `1$2` is the array of one item `2`, `0$2`, `0$0` and `0$999` are the empty array of ints,
   `2$"xx"` is two items of text, `0$'a'` is an empty array of str. If `x` is an array, the result takes its items from the beginning, and goes round again if `n` is larger: `2$1 2 3` is `1 2`,
@@ -208,12 +208,19 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
 | `a, b = e1, e2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
-| `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5); the expression has the type of the items, an int is not converted to a float. In `a[i] op= e` the array and the index are used twice and must not contain calls or `?` (compile error). Not yet: a multiple assignment with items |
+| `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *>`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings or arrays; an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
-| `while cond block` | loop |
-| `break`, `continue` | only inside a `while` of the same function |
+| `while cond block` | loop: test first |
+| `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
+| `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` (both included); `a` and `b` are ints, computed once |
+| `for i=a..b block` | the same, `b` excluded: `a` ... `b-1`. The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`2...` and `2..` are the same): the loop goes on, past the largest int the values wrap around to the smallest; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. |
+| `for s::array block`, `for i,s::array block` | `s` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `s` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
+| `for block`, `for: ...` | the endless loop (leave it with `break`) |
+| `break`, `continue` | only inside a loop of the same function; `continue` goes to the next value in `for`, to the test in `until` |
+
+The variable of `for` (`i`, `s`; also `^i` and `@i`) is an ordinary variable of the current scope, created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`). It is changed by the loop only when the body is about to run, so after the loop it keeps the last value it had (a loop that does not run leaves it alone). The loop counts with a hidden counter: assigning to the variable in the body does not change which values come next. A closure made in the body sees the one variable (the last value). The loops have no `else`.
 | `exit expr` | end the program with that exit code (the end of the file exits with 0) |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
 | `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
@@ -316,7 +323,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message`. The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
-- *lexical:* `unexpected character '^t'` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
+- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...' or '..' after the first bound of 'for'`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
   `comment '--[[' is never closed`, `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`, `float literal too large`, `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`, `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
@@ -370,6 +377,8 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | () | expressions, parameters, arguments |
 | {} | block |
 | [] | array literal `[e,e]`, index `a[i]`, `a[i] = v` |
+| ... .. | `for i=a...b`, `for i=a..b` |
+| :: | `for s::array` |
 | . | - |
 | ` | - |
 | $ | unary: shape (number of items) of an array; binary: reshape `n$x` |

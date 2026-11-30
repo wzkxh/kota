@@ -1,0 +1,2 @@
+a = [1,2]
+a[0],a[1] = 1,2,3  -- ERROR: line 2: 2 variables but 3 values in a multiple assignment

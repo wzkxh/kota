@@ -1,0 +1,2 @@
+function f(): skip
+a = [f()]  -- ERROR: line 2: type mismatch in an array item: expected a value, found void

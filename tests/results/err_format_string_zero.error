@@ -1,1 +1,1 @@
-line 1: bad format '05s' for a str: a string has no zero flag and no comma
+line 1: bad format '05s' for a str: a string has no zero flag and no separator (, or _)

@@ -1,11 +1,19 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 8.5)
+## Current state (version 8.6)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
-- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals only so far), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 384 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux and real Windows 10; all tests pass.
+- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals, `[e,e]`, indexing, shape, reshape), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
+- Tests: 410 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux and real Windows 10; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.6
+- Arrays: the general form `[e,e,e]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
+  assignment of items `a[i] = v`, `a[i] op= v`, `a[i] = b[j] = v`; unary `$a` = shape (number of items); binary `n$x` = reshape (`4$2`, `2$1 2 3`, `5$8 9`, `0$x` = empty array), `$` has the level of `^`.
+  New runtime errors: `array index out of range`, `bad array size`, `an empty array cannot be extended`. Details: IMPLEMENTATION.txt 24.
+- Formats: the type `o` is removed; `_` works as the separator like `,` (`'_d'(1234567)` is `1_234_567`).
+- `unexpected character '^t'`: the character is written with the escapes of the language (not `\t`).
+- Tests: `97_array_general`, `98_array_index`, `99_array_size_reshape`, `heap_10_array_objects`, `rt_array_*`, `err_array_*`, `err_format_underscore_hex`, `err_backtick` (replaces `err_dollar`, `$` is an operator now).
 
 ## Version 8.5
 - Formatting: a `str` or a `text` applied to ONE value formats it, `'08.2f'(x)`, `',d'(n)`, `'10s'(s)`; format `[0][width][,][.precision][type]` with the types `d x X o b f e g s`; the result has the type of the format; a 5 rounds up (`'.2f'(2.675)` is `2.68`).

@@ -5,7 +5,7 @@ import math, os, random, re, struct, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import kota
 
-SPEC_RE = re.compile(r"(0)?(\d*)(,)?(?:\.(\d+))?([dxXobfegs])?")
+SPEC_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegs])?")
 
 
 def ref_spec(spec):
@@ -13,16 +13,16 @@ def ref_spec(spec):
   m = SPEC_RE.fullmatch(spec)
   if not m:
     return None
-  zero, width, comma, prec, typ = bool(m.group(1)), int(m.group(2) or 0), bool(m.group(3)), m.group(4), m.group(5)
+  zero, width, comma, prec, typ = bool(m.group(1)), int(m.group(2) or 0), m.group(3), m.group(4), m.group(5)
   if width > 2000 or (prec is not None and int(prec) > 99):
     return None
   return zero, width, comma, (None if prec is None else int(prec)), typ
 
 
-def group(digits):
+def group(digits, sep):
   out = ""
   while len(digits) > 3:
-    out = "," + digits[-3:] + out
+    out = sep + digits[-3:] + out
     digits = digits[:-3]
   return digits + out
 
@@ -83,7 +83,7 @@ def ref_float(x, typ, prec, comma):
     return ds[i] if 0 <= i < len(ds) else "0"
   def intpart(top):
     s = "".join(at(q) for q in range(top, -1, -1))
-    return group(s) if comma else s
+    return group(s, comma) if comma else s
   def expo():
     return "e%s%02d" % ("-" if e10 < 0 else "+", abs(e10))
   if typ == "f":
@@ -121,11 +121,11 @@ def ref_num(spec, kind, v):
     if typ == "s" or prec is not None or (comma and typ not in (None, "d")) or (comma and zero):
       return None
     n = abs(v)
-    base = {"x": 16, "X": 16, "o": 8, "b": 2}.get(typ, 10)
-    digits = {"x": "%x", "X": "%X", "o": "%o"}.get(typ)
+    base = {"x": 16, "X": 16, "b": 2}.get(typ, 10)
+    digits = {"x": "%x", "X": "%X"}.get(typ)
     ds = (digits % n) if digits else (format(n, "b") if typ == "b" else str(n))
     if comma:
-      ds = group(ds)
+      ds = group(ds, comma)
     sign, body, zok = ("-" if v < 0 else ""), ds, True
   else:
     if typ not in (None, "f", "e", "g") or (comma and zero) or (comma and typ == "e"):
@@ -231,11 +231,11 @@ def random_spec(rng, kind):
   if rng.random() < 0.6:
     s += str(rng.choice([0, 1, 2, 3, 5, 8, 10, 12, 20, 40, 100, 300]))
   if rng.random() < 0.25:
-    s += ","
+    s += rng.choice(",,_")
   if rng.random() < 0.5:
     s += "." + str(rng.choice([0, 1, 2, 3, 6, 10, 15, 16, 17, 20, 40]))
   if rng.random() < 0.85:
-    s += rng.choice("dxXobfegs" if kind == "int" else "fegfegfegs" if kind == "float" else "ssd")
+    s += rng.choice("dxXbfegs" if kind == "int" else "fegfegfegs" if kind == "float" else "ssd")
   return s
 
 

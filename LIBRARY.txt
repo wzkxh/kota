@@ -426,16 +426,45 @@ int rt_parse_float(const char *p, uint64_t n, int size, double *out)
 
 9e. Version 8.5: formatting (rt_fmt_spec, rt_fmt_num, rt_fmt_str in tools/int_rt.asm; rt_format_value, rt_text_to_str, rt_str_to_text in kota.py)
 ---------------------------------------------------------------------------------------------------------------------------------------------
-struct spec { int64_t zero, width, comma, precision /* -1 none */, type /* 0 none */; };
-int rt_fmt_spec(const void *chars, uint64_t n, int size, struct spec *out)     // [0][width][,][.precision][type]; width <= 2000, precision <= 99; 0 ok / 1 bad
+struct spec { int64_t zero, width, separator /* 0 none, ',' or '_' */, precision /* -1 none */, type /* 0 none */; };
+int rt_fmt_spec(const void *chars, uint64_t n, int size, struct spec *out)     // [0][width][,|_][.precision][type]; width <= 2000, precision <= 99; 0 ok / 1 bad
 int rt_fmt_num(const struct spec *s, int is_float, uint64_t value, uint8_t *buf, uint64_t *len)   // ASCII; 0 ok / 1 bad (type does not fit)
 {
-  // int: d x X o b | f e g (converted to double); float: f e g | none. Digits of a float: 15 digits as in rt_fmt_float, rounded half up to the digits needed (16, 17: directly)
-  // sign, [zeros], body (with ',' every three digits of the integer part); width: pad left with blanks (or zeros after the sign)
+  // int: d x X b | f e g (converted to double); float: f e g | none. Digits of a float: 15 digits as in rt_fmt_float, rounded half up to the digits needed (16, 17: directly)
+  // sign, [zeros], body (with the separator every three digits of the integer part); width: pad left with blanks (or zeros after the sign)
 }
 int rt_fmt_str(const struct spec *s, const void *chars, uint64_t n, int size, void *dest)   // first `precision` characters, blanks on the right up to `width`
 // rt_format_value(fmt, value, kind, result_is_text): calls these and allocates the result object ([length][characters]); a bad format is the runtime error "bad format"
 // rt_text_to_str(t): a new str with the UTF-8 of the text (0 if empty); rt_str_to_text(s): a new text (invalid bytes become U+DC80..U+DCFF and come back as the same bytes)
+
+9f. Version 8.6: arrays (rt_arr_slot, rt_arr_slot_nc, rt_arr_fill in tools/int_rt.asm)
+----------------------------------------------------------------------------------------
+struct array { int64_t length, capacity, *data; /* items follow the header: data == (int64_t *)(this + 1) until an array grows (not implemented) */ };
+int64_t *rt_arr_slot(struct array *a, int64_t i)       // address of item i (a[i]); a negative i counts from the end; a == 0 or i out of range: returns 0 (the caller jumps to the runtime error)
+{
+  if (!a) return 0;
+  if (i < 0) i += a->length;
+  if ((uint64_t)i >= (uint64_t)a->length) return 0;
+  return &a->data[i];
+}
+int64_t *rt_arr_slot_nc(struct array *a, int64_t i)    // the same with CHECK_BOUNDS = False: no check at all
+{ if (i < 0) i += a->length; return &a->data[i]; }
+void rt_arr_fill(struct array *dst, struct array *src, int objects)   // n$x: dst has length n and room for n items; src->length > 0 when n > 0
+{
+  for (uint64_t i = 0, j = 0; i < dst->length; i++) {
+    dst->data[i] = src->data[j];
+    if (objects && dst->data[i]) *(int64_t *)((char *)dst->data[i] - 8) += 8;   // one more reference
+    if (++j == src->length) j = 0;
+  }
+}
+// The rest is written in place by the code generator: [e, e, e] pushes the items (owned) and moves them into a new array (rt_alloc, header kind 4 plain / 5 objects);
+// $a is the first word of the array (0 for an unset one); a[i] = v releases the old item of an object array and stores v (owned); n$x checks n >= 0 (else rt_badsize), allocates 24 + 8n bytes
+// (n above 2^40 is rt_nomem) and calls rt_arr_fill (an array x; empty x with n > 0 is rt_emptyext) or rt_arr_fill1 (a single value, below), then releases x.
+void rt_arr_fill1(struct array *dst, int64_t value, int objects)     // n copies of one value
+{
+  if (objects && value && dst->length) *(int64_t *)((char *)value - 8) += 8 * dst->length;   // the caller releases its own reference afterwards
+  for (uint64_t i = 0; i < dst->length; i++) dst->data[i] = value;
+}
 
 10. Operations that the code generator writes in place
 ------------------------------------------------------

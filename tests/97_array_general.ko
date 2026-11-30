@@ -1,0 +1,37 @@
+-- the general array form [e, e, ...] (version 8.6): one or more expressions of one kind
+-- numbers (all ints: array of int, else array of float), str, text or functions of one type; the items may be any expressions
+a = [1,2,3]
+print a  -- => 1 2 3
+b = [1,2.5,3]
+print b  -- => 1.0 2.5 3.0
+x = 10
+c = [x,x * 2,x + 1,-x]
+print c  -- => 10 20 11 -10
+print [7]  -- => 7
+print [0.5]  -- => 0.5
+print ['a','bb' + 'c','dd']  -- => a bbc dd
+print ["é","ab"]  -- => é ab
+-- lines may be broken inside the brackets (the indentation inside does not matter)
+d = [
+  1,
+    2 + 3,
+  |'abcd'
+]
+print d  -- => 1 5 4
+-- functions (the same type: arguments and result)
+function sq(n): return n * n
+f = [sq,\n:=n + 1,\n: return n - 1]
+print f[0](5), ' ', f[1](5), ' ', f[2](5)  -- => 25 6 4
+-- an array literal of the old form is still an array
+e = [1 + 1,2 * 2]
+print e, ' ', 3 4  -- => 2 4 3 4
+-- items are evaluated from left to right
+n = 0
+function next(): { ^n += 1; return n }
+g = [next(),next(),next()]
+print g  -- => 1 2 3
+-- an array in a function
+function mk(k): return [k,k + 1,k * 2]
+print mk(3)  -- => 3 4 6
+function mkf(k): return [k,2]
+print mkf(1.5)  -- => 1.5 2.0

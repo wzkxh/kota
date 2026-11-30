@@ -640,8 +640,8 @@ pf_bad:
   pop rbx
   ret
 ;;; rt_fmt_spec
-;;; (version 8.5) parses a format of the form [0][width][,][.precision][type] (type: d x X o b f e g s). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
-;;;   r8 = size of a character (1 or 4), rdi = a 40-byte record   out: rax = 0 ok / 1 bad.   Record: +0 zero flag, +8 width (0..2000), +16 comma flag,
+;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d x X b f e g s). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
+;;;   r8 = size of a character (1 or 4), rdi = a 40-byte record   out: rax = 0 ok / 1 bad.   Record: +0 zero flag, +8 width (0..2000), +16 separator (0 none, 44 ',' or 95 '_'),
 ;;;   +24 precision (-1 = none; 0..99), +32 type (the character, 0 = none)
   mov qword ptr [rdi], 0
   mov qword ptr [rdi + 8], 0
@@ -686,8 +686,11 @@ bg:
   jmp fs_wl
 fs_comma:
   cmp eax, 44
+  je fs_sep
+  cmp eax, 95
   jne fs_dot
-  mov qword ptr [rdi + 16], 1
+fs_sep:
+  mov qword ptr [rdi + 16], rax
   add rsi, r8
   dec rcx
   test rcx, rcx
@@ -747,8 +750,6 @@ fs_type:
   cmp eax, 120
   je fs_t
   cmp eax, 88
-  je fs_t
-  cmp eax, 111
   je fs_t
   cmp eax, 98
   je fs_t
@@ -822,7 +823,7 @@ fm_bad:
   ret
 ;;; rt_fmt_num
 ;;; (version 8.5) a number formatted by a record of rt_fmt_spec. in: rsi = the record, r9d = 0 int / 1 float, rax = the int or the bits of the float, rdi = output buffer (>= 1200 bytes); uses 1408 bytes of stack (digits at +64 and +96, the body of the number at +192)
-;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a comma with 0 or with x o b e, a zero flag with a comma)
+;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a comma or '_' with 0 or with x b e, a zero flag with a comma)
 ;;;   int: d x X o b (or f e g: converted to a float); float: f e g, or no type (like print). Digits of a float: 15 significant digits (printing's rt_fmt_float method),
 ;;;   rounded half up to the digits needed; 16 and 17 digits are made directly; more digits are zeros. Alignment: right (blanks, or zeros after the sign with the zero flag).
   sub rsp, 1408
@@ -857,11 +858,6 @@ fn_b1:
   mov r9d, 55
   jmp fn_bd
 fn_b2:
-  cmp rcx, 111
-  jne fn_b3
-  mov r8d, 8
-  jmp fn_bd
-fn_b3:
   cmp rcx, 98
   jne fn_bd
   mov r8d, 2
@@ -871,8 +867,9 @@ fn_bd:
   cmp r8d, 10
   jne fn_bad
 fn_nc:
-  mov rax, qword ptr [rsi + 16]
-  and rax, qword ptr [rsi]
+  cmp qword ptr [rsi + 16], 0
+  setne al
+  and al, byte ptr [rsi]
   jnz fn_bad
   mov rax, rbx
   test rax, rax
@@ -913,7 +910,8 @@ fn_bl:
   div r8
   test rdx, rdx
   jnz fn_bn
-  mov byte ptr [r10], 44
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
   inc r10
 fn_bn:
   dec rcx
@@ -935,8 +933,9 @@ fn_float:
   je fn_ft
   jmp fn_bad
 fn_ft:
-  mov rax, qword ptr [rsi + 16]
-  and rax, qword ptr [rsi]
+  cmp qword ptr [rsi + 16], 0
+  setne al
+  and al, byte ptr [rsi]
   jnz fn_bad
   cmp rcx, 101
   jne fn_ft2
@@ -1032,7 +1031,8 @@ fn_fi:
   div rcx
   test rdx, rdx
   jnz fn_fx
-  mov byte ptr [r10], 44
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
   inc r10
 fn_fx:
   dec r8
@@ -1104,7 +1104,8 @@ fn_gi:
   div rcx
   test rdx, rdx
   jnz fn_gn
-  mov byte ptr [r10], 44
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
   inc r10
 fn_gn:
   dec r8
@@ -1390,3 +1391,83 @@ fn_pow10:
   db 0x00, 0x00, 0xC1, 0x6F, 0xF2, 0x86, 0x23, 0x00    ; 10^16
   db 0x00, 0x00, 0x8A, 0x5D, 0x78, 0x45, 0x63, 0x01    ; 10^17
   db 0x00, 0x00, 0x64, 0xA7, 0xB3, 0xB6, 0xE0, 0x0D    ; 10^18
+;;; rt_arr_slot
+;;; (version 8.6) the address of an array item with the bounds check (indexing `a[i]`). in: rax = array (0 = empty), rcx = index (negative: counted from the end, -1 is the last item)
+;;;   out: rax = address of the item, 0 if the index is out of range
+  test rax, rax
+  jz as_bad
+  mov rdx, qword ptr [rax]
+  test rcx, rcx
+  jns as_pos
+  add rcx, rdx
+as_pos:
+  cmp rcx, rdx
+  jae as_bad
+  mov rax, qword ptr [rax + 16]
+  lea rax, [rax + rcx*8]
+  ret
+as_bad:
+  xor eax, eax
+  ret
+;;; rt_arr_slot_nc
+;;; (version 8.6) the same without the bounds check (CHECK_BOUNDS = False): only the negative index is turned into a position from the end
+  mov rdx, qword ptr [rax]
+  test rcx, rcx
+  jns an_pos
+  add rcx, rdx
+an_pos:
+  mov rax, qword ptr [rax + 16]
+  lea rax, [rax + rcx*8]
+  ret
+;;; rt_arr_fill
+;;; (version 8.6) fills a new array (the length n is set, the items are allocated) from a source array, repeating the source items in a cycle (reshape `n$x`).
+;;;   in: rax = the new array, rdx = the source array (its length is above 0 when n is above 0), r8d = 1 if the items are objects (each copy gets one more reference)   out: nothing
+  mov rcx, qword ptr [rax]
+  test rcx, rcx
+  jz af_done
+  mov r9, qword ptr [rdx]
+  mov rsi, qword ptr [rdx + 16]
+  mov rdi, qword ptr [rax + 16]
+  xor r10d, r10d
+  xor r11d, r11d
+af_loop:
+  mov rdx, qword ptr [rsi + r11*8]
+  mov qword ptr [rdi + r10*8], rdx
+  test r8d, r8d
+  jz af_next
+  test rdx, rdx
+  jz af_next
+  add qword ptr [rdx - 8], 8
+af_next:
+  inc r10
+  inc r11
+  cmp r11, r9
+  jb af_same
+  xor r11d, r11d
+af_same:
+  cmp r10, rcx
+  jb af_loop
+af_done:
+  ret
+;;; rt_arr_fill1
+;;; (version 8.6) fills a new array (the length n is set, the items are allocated) with n copies of one value (reshape `n$x` with a single value x).
+;;;   in: rax = the new array, rdx = the value, r8d = 1 if it is an object (the count grows by n: the caller then releases its own reference)   out: nothing
+  mov rcx, qword ptr [rax]
+  test rcx, rcx
+  jz f1_done
+  mov rdi, qword ptr [rax + 16]
+  test r8d, r8d
+  jz f1_go
+  test rdx, rdx
+  jz f1_go
+  lea r9, [rcx*8]
+  add qword ptr [rdx - 8], r9
+f1_go:
+  xor r10d, r10d
+f1_loop:
+  mov qword ptr [rdi + r10*8], rdx
+  inc r10
+  cmp r10, rcx
+  jb f1_loop
+f1_done:
+  ret

@@ -1,0 +1,4 @@
+a = [1,2]
+b = [1,2]
+print "x"  -- => x
+a[0] = b[2] = 5  -- => runtime error: array index out of range (exit code 1)

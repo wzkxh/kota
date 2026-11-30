@@ -1,29 +1,28 @@
 ## Not in the language (yet)
-- format: o not needed; \_; u print as uint (no sign in formats);
-- unexpected character \t;
-- shape $a;
-- arrays - bracket form, array of strings [5.0,6,\_7], ["s","tt"];
-- array generator/reshape 0$0 0$100 2$10 1234$10; 0$1.0 100$0.0; 2$"", 0$''; 5$1 2 3->1 2 3 1 2;
-- array index: a[x] as value; a[x] = 10; a[1 2]=0; a[3 4]=b[5 6];
+
+- fix '09_x'%#ffffff -> '00ff_ffff' bin too
+- format float with `_`
 
 - post-condition loop (until it becomes true): `until` cond {body} `until` cond: body;
 - `for` loops; {for i=1...10: skip} {for e::a: skip} for i,e::a: skip;
 - or with {}: for i=1...10{skip}; for e::a{skip} for i,e::a{skip};
-- iota: maybe ..n - 0 to n-1, m..n - m to n-1, m.. - to infinity; (..n ≡ ιn);
 - inclusive (human) ...n - 1 to n, m...n - m to n; m... - to infinity;
 - mnemonics: a...b - like normal people know ...; a..b - programmers know ..;
-- may also have :: for something; e.g. some enumerator or so;
 - endless loop: `for`{body} `for`: body;
-- map/reduce; comprehension [x for x::y] or other for forms;
 
-- ask: copy chat;
-- str/text repetition `x*n` `n*x`;
+- iota: maybe ..n - 0 to n-1, m..n - m to n-1, m.. - to infinity; (..n ≡ ιn);
+- array index: x=1 2 3; a[x] as value; a[x] = 10; a[1 2]=0; a[3 4]=b[5 6];
+- may also have :: for something; e.g. some enumerator or so;
+- map/reduce; comprehension [x for x::y] or other for forms;
 
 - array slice: a[x..y], a[x..], a[..y], with ...; a[...] = ...;
 - arrays as indexes: a[1 2]=0; a[3 4 5]=a[5 6 7] -- can overlap;
+
+- str/text repetition `x*n` `n*x`;
+- string index/slice: s[i] s[i..j] s[i..] s[..j], with ...; s[2 4 6]; array a[i][k..m];
+
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
 - join string array: a%',';
-- string index/slice: s[i] s[i..j] s[i..] s[..j], with ...; s[2 4 6]; array a[i][k..m];
 - array ops on elements: a += k; a < 3 etc. each substr: a[][k..m] or a.[k..m], a.fn(...);
 
 - error processing: return res,error; error gets to \_error - either check it later or;

@@ -1,0 +1,26 @@
+-- reference counting of arrays of objects: str, text, functions (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  a = ['x','y' + 'z','5d'(n)]       -- 3 strings in an array
+  b = a                                 -- shared
+  b[0] = 'w'                            -- the old item is released
+  s = a[2]                              -- one more reference
+  c = 3$a                               -- copies of the items (references)
+  d = 4$'q'                             -- one string, four references
+  t = ["a","b"]
+  t[1] = t[0] + t[0]
+  f = [\x:=x + n,\x:=x * n]
+  f[0] = f[1]
+  return |a[0] + |s + $c + $d + |t[1] + f[0](2)
+r = 0
+i = 0
+while i < 100:
+  r += work(i)
+  i += 1
+print r  -- => 11400
+-- arrays that are only looked at
+i = 0
+while i < 50:
+  n = $['a','b'] + |['abc','de'][1]
+  e = 0$'s'
+  i += 1
+print n  -- => 4

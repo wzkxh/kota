@@ -1,0 +1,1 @@
+line 3: in '+=' of an array item the array and the index must not contain calls or '?' (they would be evaluated twice)

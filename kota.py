@@ -18,9 +18,10 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.5"            # see RELEASE_NOTES.md
+VERSION = "8.6"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
+CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
 CHECK_ASSERTS = True       # `assert` statements are checked at run time;
                            # False: they are parsed and dropped (no code, nothing evaluated)
 WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
@@ -101,7 +102,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|[-+*/%<>=!(){};,:&|~^\\?@])
+  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 SIMPLE_ESC = {"n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
@@ -159,9 +160,34 @@ def lex_string(src, pos, line):
       i += 3
 
 
+def pure(e):
+  """an expression without calls, function literals and random numbers (it may be evaluated twice)"""
+  if isinstance(e, tuple):
+    if e and e[0] in ("call", "rand", "fnlit", "first"):
+      return False
+    return all(pure(x) for x in e[1:])
+  if isinstance(e, list):
+    return all(pure(x) for x in e)
+  return True
+
+
+def show_char(c):
+  """a character for a message, written with the escapes of the language: ^t ^r ^n ^^ ^' ^" ^xx ^uXXXX ^UXXXXXX"""
+  if c in "\t\r\n":
+    return "^" + {"\t": "t", "\r": "r", "\n": "n"}[c]
+  if c in "^'\"":
+    return "^" + c
+  o = ord(c)
+  if o < 32 or o == 127:
+    return "^%02x" % o
+  if c.isprintable():
+    return c
+  return "^u%04x" % o if o < 0x10000 else "^U%06x" % o
+
+
 def tokenize(src):
   toks, pos, line, n = [], 0, 1, len(src)
-  paren, paren_line = 0, 0
+  paren, paren_line, paren_char = 0, 0, "("
   paren_saved = []              # paren state of the enclosing level while inside '{ }'
   stacks = [[]]                 # one indentation stack per open '{'
   brace_lines = []
@@ -210,7 +236,7 @@ def tokenize(src):
     if not m:
       if src[pos] == "." and src[pos + 1:pos + 2].isdigit():
         raise CompileError(f"line {line}: bad number '.{src[pos + 1]}...' (a float needs digits before the dot: 0.5)")
-      raise CompileError(f"line {line}: unexpected character {src[pos]!r}")
+      raise CompileError(f"line {line}: unexpected character '{show_char(src[pos])}'")
     kind, text = m.lastgroup, m.group()
     pos = m.end()
     ntok = len(toks)
@@ -267,13 +293,13 @@ def tokenize(src):
       elif kind == "id":
         toks.append(("kw" if text in KEYWORDS else "id", text, line))
       else:
-        if text == "(":
+        if text in ("(", "["):
           paren += 1
-          paren_line = line
-        elif text == ")":
+          paren_line, paren_char = line, text
+        elif text in (")", "]"):
           paren -= 1
           if paren < 0:
-            raise CompileError(f"line {line}: unmatched ')'")
+            raise CompileError(f"line {line}: unmatched '{text}'")
         elif text == "{":
           stacks.append([])
           brace_lines.append(line)
@@ -283,7 +309,7 @@ def tokenize(src):
           if len(stacks) == 1:
             raise CompileError(f"line {line}: unmatched '}}'")
           if paren:
-            raise CompileError(f"line {paren_line}: '(' is never closed")
+            raise CompileError(f"line {paren_line}: '{paren_char}' is never closed")
           paren, paren_line = paren_saved.pop()
           brace_lines.pop()
           for _ in stacks.pop()[1:]:       # close indented blocks still open
@@ -306,7 +332,7 @@ def tokenize(src):
       toks[ntok] = (k, v, ln)
 
   if paren:
-    raise CompileError(f"line {paren_line}: '(' is never closed")
+    raise CompileError(f"line {paren_line}: '{paren_char}' is never closed")
   if brace_lines:
     raise CompileError(f"line {brace_lines[-1]}: '{{' is never closed")
   if toks and toks[-1][0] != "nl":
@@ -423,7 +449,7 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..10 are used by the runtime
+    # strings 0..13 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
@@ -432,7 +458,10 @@ class Parser:
                     b"runtime error: out of memory\n", b" ",
                     b"runtime error: square root of a negative number\n",
                     b"runtime error: bad number in a string\n",
-                    b"runtime error: bad format\n"]
+                    b"runtime error: bad format\n",
+                    b"runtime error: array index out of range\n",
+                    b"runtime error: bad array size\n",
+                    b"runtime error: an empty array cannot be extended\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -477,7 +506,7 @@ class Parser:
   def at_end(self):                       # nothing follows (used where an expression is optional)
     k, v, _ = self.peek()
     return (k in ("nl", "eof", "dedent")
-            or (k == "op" and v in (";", "}", ")", ","))
+            or (k == "op" and v in (";", "}", ")", "]", ","))
             or (k == "op" and v == "!" and self.ctx and self.ctx[-1] == "?")
             or (k == "kw" and v in STMT_KW | {"else", "elif"}))
 
@@ -495,7 +524,7 @@ class Parser:
       self.closed_at = self.i
     elif k in ("eof", "dedent"):
       pass
-    elif k == "op" and (v in ("}", "{") or (v in (")", ",") and self.ctx and self.ctx[-1] == "(")
+    elif k == "op" and (v in ("}", "{") or (v in (")", "]", ",") and self.ctx and self.ctx[-1] == "(")
                         or (v == "!" and self.ctx and self.ctx[-1] == "?")):
       pass
     elif k == "kw" and (v in STMT_KW or v in ("else", "elif", "function")):
@@ -725,6 +754,33 @@ class Parser:
   def expr_stmt(self):
     line = self.peek()[2]
     e = self.expr()
+    if e[0] == "index" and self.is_("="):             # a[i] = v, and a[i] = b[j] = v: assign items of arrays
+      targets = [e]
+      self.next()
+      v = self.expr()
+      while v[0] == "index" and self.is_("="):        # a chain: the value is computed once, the last target gets it first
+        targets.append(v)
+        self.next()
+        v = self.expr()
+      self.end_stmt()
+      if len(targets) == 1:
+        return ("exprstmt", ("istore", e[1], e[2], v, line), line)
+      name = f"%{self.ntemp}"                         # a hidden variable holds the value
+      self.ntemp += 1
+      self.declare(name, None, line)
+      tv = ("var", name, line, None)
+      nodes = [("assign", name, v, line, None)]
+      for t in reversed(targets):
+        nodes.append(("exprstmt", ("istore", t[1], t[2], tv, line), line))
+      return ("block", nodes)
+    if e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i] op= v  ->  a[i] = a[i] op v
+      if not (pure(e[1]) and pure(e[2])):
+        raise CompileError(f"line {line}: in '{self.peek()[1]}' of an array item the array and the index must not contain calls or '?' (they would be evaluated twice)")
+      op = COMPOUND[self.next()[1]]
+      v = self.expr()
+      self.end_stmt()
+      cur = e
+      return ("exprstmt", ("istore", e[1], e[2], (("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)), line), line)
     self.end_stmt()
     if WARN_UNUSED_VALUE and e[0] != "call":               # off by default
       self.warnings.append(f"line {line}: the value of this expression is not used")
@@ -1041,6 +1097,9 @@ class Parser:
     if self.is_("^"):
       self.next()
       return ("bin", "^", e, self.power())
+    if self.is_("$"):                               # n$x: reshape, the level of ^ (right to left)
+      line = self.next()[2]
+      return ("reshape", e, self.power(), line)
     return e
 
   def unary(self):
@@ -1063,6 +1122,9 @@ class Parser:
       return ("rand", self.unary())
     if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text (after an operand `|` is bitwise or)
       return ("abs", self.unary())
+    if self.is_("$"):                               # $a: the number of items of an array (after an operand `$` is the reshape)
+      line = self.next()[2]
+      return ("size", self.unary(), line)
     if self.accept("%"):                            # %n: 1 if the int n is prime, else 0 (after an operand `%` is the remainder)
       return ("prime", self.unary())
     if self.accept("/"):                            # /x: the square root of an int or a float, a float (after an operand `/` is the division)
@@ -1075,7 +1137,15 @@ class Parser:
 
   def postfix(self):                                  # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
     e = self.primary()
-    while self.is_("("):
+    while self.is_("(") or self.is_("["):
+      if self.is_("["):                               # a[i]: an item of an array
+        line = self.next()[2]
+        self.ctx.append("(")
+        i = self.expr()
+        self.expect("]")
+        self.ctx.pop()
+        e = ("index", e, i, line)
+        continue
       line = self.next()[2]
       self.ctx.append("(")
       args = []
@@ -1130,6 +1200,18 @@ class Parser:
         return ("bstr", len(self.byte_strings) - 1)
       self.text_strings.append([ord(ch) for ch in data.decode("utf-8")])
       return ("btext", len(self.text_strings) - 1)
+    if k == "op" and v == "[":                      # [e, e, e]: an array of any expressions
+      self.ctx.append("(")
+      if self.is_("]"):
+        raise CompileError(f"line {line}: an array in [ ] needs at least one item (an empty array is 0$0)")
+      items = []
+      while True:
+        items.append(self.expr())
+        if not self.accept(","):
+          break
+      self.expect("]")
+      self.ctx.pop()
+      return ("alit", items, line)
     if k == "op" and v == "(":
       self.ctx.append("(")
       e = self.expr()
@@ -1260,15 +1342,15 @@ def unify_raw(a, b, seen=None):
     unify_raw(a.ret, b.ret, seen)
 
 
-FORMAT_RE = re.compile(r"(0)?(\d*)(,)?(?:\.(\d+))?([dxXobfegs])?")
+FORMAT_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegs])?")
 
 
 def format_error(spec, kind):
   """None if `spec` is a good format for a value of this kind ("int", "float" or "str" (a str or a text)); else the reason (compile time check of a literal format)"""
   m = FORMAT_RE.fullmatch(spec)
   if not m:
-    return "the format is [0][width][,][.precision][type] with a type d x X o b f e g s"
-  zero, width, comma, prec, typ = bool(m.group(1)), int(m.group(2) or 0), bool(m.group(3)), m.group(4), m.group(5)
+    return "the format is [0][width][,|_][.precision][type] with a type d x X b f e g s"
+  zero, width, comma, prec, typ = bool(m.group(1)), int(m.group(2) or 0), m.group(3), m.group(4), m.group(5)
   if width > 2000:
     return "the width is at most 2000"
   if prec is not None and int(prec) > 99:
@@ -1279,18 +1361,18 @@ def format_error(spec, kind):
     if typ not in (None, "s"):
       return f"the type '{typ}' is for numbers"
     if zero or comma:
-      return "a string has no zero flag and no comma"
+      return "a string has no zero flag and no separator (, or _)"
     return None
   if typ == "s":
     return "the type 's' is for strings"
   if kind == "int" and prec is not None:
     return "an int has no precision (use f, e or g to format it as a float)"
-  if kind == "float" and typ in ("d", "x", "X", "o", "b"):
+  if kind == "float" and typ in ("d", "x", "X", "b"):
     return f"the type '{typ}' is for ints"
   if comma and zero:
-    return "the zero flag and the comma cannot be used together"
-  if comma and typ in ("x", "X", "o", "b", "e"):
-    return f"the comma cannot be used with the type '{typ}'"
+    return "the zero flag and the separator (, or _) cannot be used together"
+  if comma and typ in ("x", "X", "b", "e"):
+    return f"the separator '{comma}' cannot be used with the type '{typ}'"
   return None
 
 
@@ -1303,6 +1385,7 @@ class Checker(Resolver):
     self.fns = []                       # functions whose body is being checked
     self.types = {}                     # id(expression node) -> Ty   (the code generator reads this)
     self.pending = []                   # constraints whose operand types are not known yet
+    self.print_checks = []              # (type, line) of the arrays that are printed: an array of functions cannot be
 
   def format_literal(self, callee):
     """the text of a literal format ('...' or "..."), else None"""
@@ -1359,6 +1442,17 @@ class Checker(Resolver):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
       self.pending.append(("num", t, line, what, strings))
+
+  def need_array(self, t, line, what):
+    """t must be an array (an unknown type becomes array of an unknown type); returns the array type"""
+    t = prune(t)
+    if t.kind == "var":
+      arr = Ty("array", [Ty("var")])
+      unify_raw(t, arr)
+      return arr
+    if t.kind != "array":
+      self.err(line, f"type mismatch {what}: expected an array, found {show(t)}")
+    return t
 
   def need_value(self, t, line, what):
     """t is used as a value (assigned, passed, returned): a call of a function without a result (void) is not allowed there"""
@@ -1417,6 +1511,32 @@ class Checker(Resolver):
       if t.kind in ("fn", "void", "array", "tuple"):
         self.err(line, f"type mismatch in operand of '{op}': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
+      return True
+    if kind == "alit":                  # [a, b, c]: all numbers (float if one is a float), or all of one other type
+      _, res, ts, line = c
+      ts = [prune(t) for t in ts]
+      if any(t.kind == "var" for t in ts):
+        return False
+      first = ts[0]
+      if first.kind in ("int", "float"):
+        for i, t in enumerate(ts, 1):
+          if t.kind not in ("int", "float"):
+            self.err(line, f"type mismatch in item {i} of the array: expected a number, found {show(t)}")
+        elem = FLOAT if any(t.kind == "float" for t in ts) else INT
+      else:
+        if first.kind == "array":
+          self.err(line, "type mismatch in item 1 of the array: an item cannot be an array")
+        for i, t in enumerate(ts, 1):
+          self.unify(first, t, line, f"in item {i} of the array")
+        elem = first
+      self.unify(res.params[0], elem, line, "in an array")
+      return True
+    if kind == "reshape":               # n$x: x is an array (the result has its type) or one value (the result is an array of it)
+      _, res, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      self.unify(res if t.kind == "array" else res.params[0], t, line, "in the right operand of '$'")
       return True
     if kind == "order":                 # numbers (any mix) or two strings of the same kind
       _, a, b, line, op = c
@@ -1510,13 +1630,17 @@ class Checker(Resolver):
     while True:
       self.solve()
       if not self.pending:
+        for t, line in self.print_checks:
+          t = prune(t)
+          if prune(t.params[0]).kind == "fn":
+            raise CompileError(f"line {line}: type mismatch in 'print': an array of functions cannot be printed")
         for key, t in self.env.items():
           if prune(t).kind == "tuple":
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
       for c in self.pending:
-        ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[1:3]
+        ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[2] if c[0] == "alit" else c[2:3] if c[0] == "reshape" else c[1:3]
         for t in ops:
           t = prune(t)
           if t.kind == "var":
@@ -1539,7 +1663,10 @@ class Checker(Resolver):
     elif k == "print":
       for kind, v in s[1]:
         if kind == "expr":
-          self.need_num(self.expr(v, sc, s[2]), s[2], "in 'print' (only numbers, str, text and arrays can be printed)", "print")
+          tp = self.expr(v, sc, s[2])
+          self.need_num(tp, s[2], "in 'print' (only numbers, str, text and arrays can be printed)", "print")
+          if prune(tp).kind == "array":
+            self.print_checks.append((tp, s[2]))
     elif k == "if":
       self.need_num(self.expr(s[1], sc, s[4]), s[4], "in the condition of 'if'", "truth")
       self.stmts(s[2], sc)
@@ -1583,6 +1710,34 @@ class Checker(Resolver):
       return FLOAT
     if k == "arr":
       return Ty("array", [FLOAT if e[1] == "float" else INT])
+    if k == "alit":                     # [a, b, c]
+      for x in e[1]:
+        self.need_value(self.expr(x, sc, e[2]), e[2], "in an array item")
+      res = Ty("array", [Ty("var")])
+      self.constrain(("alit", res, [self.types[id(x)] for x in e[1]], e[2]))
+      return res
+    if k == "index":                    # a[i]
+      ta = self.need_array(self.expr(e[1], sc, e[3]), e[3], "in indexing")
+      self.unify(INT, self.expr(e[2], sc, e[3]), e[3], "in the index of an array")
+      return ta.params[0]
+    if k == "size":                     # $a
+      self.need_array(self.expr(e[1], sc, e[2]), e[2], "in operand of '$' (only an array has a shape)")
+      return INT
+    if k == "reshape":                  # n$x
+      self.unify(INT, self.expr(e[1], sc, e[3]), e[3], "in the left operand of '$' (the size)")
+      tx = self.expr(e[2], sc, e[3])
+      self.need_value(tx, e[3], "in the right operand of '$'")
+      res = Ty("array", [Ty("var")])
+      self.constrain(("reshape", res, tx, e[3]))
+      return res
+    if k == "istore":                   # a[i] = v
+      _, a_, i_, v_, line = e
+      ta = self.need_array(self.expr(a_, sc, line), line, "in the assignment to an array item")
+      self.unify(INT, self.expr(i_, sc, line), line, "in the index of an array")
+      tv = self.expr(v_, sc, line)
+      self.need_value(tv, line, "in assignment to an array item")
+      self.unify(ta.params[0], tv, line, "in assignment to an array item")
+      return VOID
     if k == "tuple":                    # return a, b, c: only as the operand of `return`
       ts = []
       for x in e[1]:
@@ -1986,8 +2141,14 @@ class InitCheck(Resolver):
     elif k in ("and","or"):
       self.expr(e[1],st)
       self.expr(e[2],st)
-    elif k == "tuple":                    # return a, b
+    elif k in ("tuple", "alit"):          # return a, b   [a, b]
       for x in e[1]:
+        self.expr(x,st)
+    elif k in ("index", "reshape"):
+      self.expr(e[1],st)
+      self.expr(e[2],st)
+    elif k == "istore":
+      for x in e[1:4]:
         self.expr(x,st)
     elif k == "rest":                     # a value of the call that `first` has already walked
       return
@@ -2173,16 +2334,16 @@ INT_RT = {
     "5d415c5bc331c0ba01000000415e415d415c5bc3"
   ),
   "rt_fmt_spec": bytes.fromhex(
-    "48c7070000000048c747080000000048c747100000000048c74718ffffffff48c74720000000004885c90f84aa0100004183"
-    "f8010f85080000000fb606e9020000008b0683f8300f850d00000048c707010000004c01c648ffc94885c90f847701000041"
+    "48c7070000000048c747080000000048c747100000000048c74718ffffffff48c74720000000004885c90f84a60100004183"
+    "f8010f85080000000fb606e9020000008b0683f8300f850d00000048c707010000004c01c648ffc94885c90f847301000041"
     "83f8010f85080000000fb606e9020000008b068d50d083fa090f87270000004c8b4f084d6bc90a4901d14981f9d00700000f"
-    "87420100004c894f084c01c648ffc9e9b0ffffff83f82c0f852b00000048c74710010000004c01c648ffc94885c90f841001"
-    "00004183f8010f85080000000fb606e9020000008b0683f82e0f858a0000004c01c648ffc948c74718000000004531db4885"
-    "c90f844a0000004183f8010f85080000000fb606e9020000008b068d50d083fa090f872a0000004c8b4f184d6bc90a4901d1"
-    "4983f9630f87a70000004c894f1841bb010000004c01c648ffc9e9adffffff4585db0f84890000004885c90f847d00000041"
-    "83f8010f85080000000fb606e9020000008b0683f8640f844d00000083f8780f844400000083f8580f843b00000083f86f0f"
-    "843200000083f8620f842900000083f8660f842000000083f8650f841700000083f8670f840e00000083f8730f8405000000"
-    "e916000000488947204c01c648ffc94885c90f850300000031c0c3b801000000c3"
+    "873e0100004c894f084c01c648ffc9e9b0ffffff83f82c0f840900000083f85f0f8527000000488947104c01c648ffc94885"
+    "c90f84070100004183f8010f85080000000fb606e9020000008b0683f82e0f858a0000004c01c648ffc948c7471800000000"
+    "4531db4885c90f844a0000004183f8010f85080000000fb606e9020000008b068d50d083fa090f872a0000004c8b4f184d6b"
+    "c90a4901d14983f9630f879e0000004c894f1841bb010000004c01c648ffc9e9adffffff4585db0f84800000004885c90f84"
+    "740000004183f8010f85080000000fb606e9020000008b0683f8640f844400000083f8780f843b00000083f8580f84320000"
+    "0083f8620f842900000083f8660f842000000083f8650f841700000083f8670f840e00000083f8730f8405000000e9160000"
+    "00488947204c01c648ffc94885c90f850300000031c0c3b801000000c3"
   ),
   "rt_fmt_str": bytes.fromhex(
     "48833e000f858300000048837e10000f8578000000488b4e204885c90f840a0000004883f9730f8561000000488b4e184883"
@@ -2190,50 +2351,64 @@ INT_RT = {
     "fa010f850b000000c6072048ffc7e90a000000c707200000004883c70449ffcb0f85d8ffffff31c0c3b801000000c3"
   ),
   "rt_fmt_num": bytes.fromhex(
-    "4881ec800500004989e749897f384889c349c7472000000000488b4e2049894f284183f9010f845f0100004883f9660f844b"
-    "0100004883f9650f84410100004883f9670f84370100004883f9730f84b705000048837e18ff0f85ac05000041b80a000000"
-    "41b9570000004883f9780f850b00000041b810000000e9400000004883f9580f851100000041b81000000041b937000000e9"
-    "250000004883f96f0f850b00000041b808000000e9100000004883f9620f850600000041b80200000048837e10000f840a00"
-    "00004183f80a0f8536050000488b46104823060f85290500004889d84885c00f890b00000048f7d849c74720010000004d8d"
-    "57604531db31d249f7f083fa0a0f82080000004401cae90300000083c2304388141a49ffc34885c00f85d7ffffff4d8d97c0"
-    "0000004c89d948ffc9410fb6440f6041880249ffc24885c90f843100000048837e10000f841e0000004889c831d241b80300"
-    "000049f7f04885d20f850700000041c6022c49ffc248ffc9e9baffffffe9ec030000f2480f2ac366480f7ec3498b4f284885"
-    "c90f84230000004883f9660f84190000004883f9650f840f0000004883f9670f8405000000e950040000488b46104823060f"
-    "85430400004883f9650f850b00000048837e10000f852e0400004889d848c1e83f49894720480fbaf33f48b8000000000000"
-    "f07f4839c30f87b80000000f84df000000488b46184883f8ff0f851e000000b8060000004883f9650f840f0000004883f966"
-    "0f8405000000b80f000000498947304531e44531ed4885db0f840b00000041be0f000000e8ec030000498b4f284883f9660f"
-    "84220000004883f9650f84270000004d8b77304d85f60f852100000041be01000000e9160000004d89e649ffc64d037730e9"
-    "070000004d8b773049ffc6e862040000498b4f284883f9660f84610000004883f9650f84e9000000e92c01000049c7472000"
-    "00000048c706000000004d8d97c000000041c6026e41c642016141c642026e4983c203e98802000048c706000000004d8d97"
-    "c000000041c6026941c642016e41c64202664983c203e9630200004d8d97c00000004d89e04d85c00f89030000004531c0e8"
-    "f502000041880249ffc24d85c00f8e2800000048837e10000f841d0000004c89c031d2b90300000048f7f14885d20f850700"
-    "000041c6022c49ffc249ffc80f89bbffffff4d8b4f304d85c90f84fb01000041c6022e49ffc249c7c0ffffffffe895020000"
-    "41880249ffc249ffc849ffc90f85e9ffffffe9d10100004d8d97c00000004d89e0e86f02000041880249ffc24d8b4f304d85"
-    "c90f845401000041c6022e49ffc24d89e049ffc8e84a02000041880249ffc249ffc90f85e9ffffffe92e0100004d89f14983"
-    "f9010f8e1400000043807c0f3f300f850800000049ffc9e9e2ffffff4983fcfc0f8cbd0000004d39f40f8db40000004d8d97"
-    "c00000004d89e04d85c00f89030000004531c0e8e701000041880249ffc24d85c00f8e2800000048837e10000f841d000000"
-    "4c89c031d2b90300000048f7f14885d20f850700000041c6022c49ffc249ffc80f89bbffffff4d89e34d29cb49ffc34d85db"
-    "0f892a00000041c6022e49ffc249c7c0ffffffffe88201000041880249ffc249ffc84d39d80f8de9ffffffe9be0000004983"
-    "7f28000f85b300000041c6022e41c64201304983c202e9a10000004d8d97c00000004d89e0e83f01000041880249ffc24983"
-    "f9010f8e2700000041c6022e49ffc24d89e04d89cb49ffcb49ffc8e81701000041880249ffc249ffcb0f85e9ffffff41c602"
-    "6549ffc24c89e0b12b4885c00f890500000048f7d8b12d41880a49ffc241b8640000004c39c00f821000000031d249f7f004"
-    "3041880249ffc24889d031d241b80a00000049f7f0043041880249ffc280c23041881249ffc2498d87c00000004929c24c8b"
-    "5e08498b4f204c89d04801c84929c30f89030000004531db48833e000f852c0000004d85db0f840f000000c6072048ffc749"
-    "ffcb0f85f1ffffff4885c90f8432000000c6072d48ffc7e9270000004885c90f8406000000c6072d48ffc74d85db0f840f00"
-    "0000c6073048ffc749ffcb0f85f1ffffff498db7c00000004c89d1f3a44889f8492b473831d24881c480050000c331c0ba01"
-    "0000004881c480050000c34c89e04c29c00f88100000004c39f00f8d07000000410fb6440740c3b830000000c36641c74718"
-    "7f0341d96f1849891f49c747080a0000004889d848c1e834482dff0300004869c0d104000048c1f80c4989c44c89f148ffc9"
-    "4c29e14989c84885c90f890300000048f7d941dd07d9e841df6f084885c90f8415000000f6c1010f8402000000dcc9d8c848"
-    "d1e9e9e2ffffffddd84d85c00f8807000000dec9e902000000def9d9fc41df7f104d8b6f10488d15110100004a8b04f24939"
-    "c50f8c0800000049ffc4e987ffffff4a8b44f2f84939c50f8d0800000049ffcce971ffffffc34983fe000f8f390000000f84"
-    "040000004531f6c34c89e848b900407a10f35a000031d248f7f14883f8050f820f00000041c647403149ffc441be01000000"
-    "c34531f6c34983fe110f8e0600000041be110000004983fe0f0f8f5200000048c7c10f0000004c29f10f843a000000488d15"
-    "71000000488b44caf8486bc0054c01e84c8b04ca31d249f7f0488d15550000004a3b04f20f82280000004a8b44f2f849ffc4"
-    "e91b0000004c89e8e91300000031c04885db0f8408000000e880feffff4c89e84c89f131d241b80a00000049f7f080c23048"
-    "ffc94188540f404885c90f85e1ffffffc301000000000000000a000000000000006400000000000000e80300000000000010"
-    "27000000000000a08601000000000040420f0000000000809698000000000000e1f5050000000000ca9a3b0000000000e40b"
-    "540200000000e87648170000000010a5d4e800000000a0724e1809000000407a10f35a00000080c6a47e8d03000000c16ff2"
-    "86230000008a5d78456301000064a7b3b6e00d"
+    "4881ec800500004989e749897f384889c349c7472000000000488b4e2049894f284183f9010f84500100004883f9660f843c"
+    "0100004883f9650f84320100004883f9670f84280100004883f9730f84b105000048837e18ff0f85a605000041b80a000000"
+    "41b9570000004883f9780f850b00000041b810000000e92b0000004883f9580f851100000041b81000000041b937000000e9"
+    "100000004883f9620f850600000041b80200000048837e10000f840a0000004183f80a0f854505000048837e10000f95c022"
+    "060f85350500004889d84885c00f890b00000048f7d849c74720010000004d8d57604531db31d249f7f083fa0a0f82080000"
+    "004401cae90300000083c2304388141a49ffc34885c00f85d7ffffff4d8d97c00000004c89d948ffc9410fb6440f60418802"
+    "49ffc24885c90f843400000048837e10000f84210000004889c831d241b80300000049f7f04885d20f850a000000488b4610"
+    "41880249ffc248ffc9e9b7ffffffe9f5030000f2480f2ac366480f7ec3498b4f284885c90f84230000004883f9660f841900"
+    "00004883f9650f840f0000004883f9670f8405000000e95904000048837e10000f95c022060f85490400004883f9650f850b"
+    "00000048837e10000f85340400004889d848c1e83f49894720480fbaf33f48b8000000000000f07f4839c30f87b80000000f"
+    "84df000000488b46184883f8ff0f851e000000b8060000004883f9650f840f0000004883f9660f8405000000b80f00000049"
+    "8947304531e44531ed4885db0f840b00000041be0f000000e8f2030000498b4f284883f9660f84220000004883f9650f8427"
+    "0000004d8b77304d85f60f852100000041be01000000e9160000004d89e649ffc64d037730e9070000004d8b773049ffc6e8"
+    "68040000498b4f284883f9660f84610000004883f9650f84ec000000e92f01000049c747200000000048c706000000004d8d"
+    "97c000000041c6026e41c642016141c642026e4983c203e98e02000048c706000000004d8d97c000000041c6026941c64201"
+    "6e41c64202664983c203e9690200004d8d97c00000004d89e04d85c00f89030000004531c0e8fb02000041880249ffc24d85"
+    "c00f8e2b00000048837e10000f84200000004c89c031d2b90300000048f7f14885d20f850a000000488b461041880249ffc2"
+    "49ffc80f89b8ffffff4d8b4f304d85c90f84fe01000041c6022e49ffc249c7c0ffffffffe89802000041880249ffc249ffc8"
+    "49ffc90f85e9ffffffe9d40100004d8d97c00000004d89e0e87202000041880249ffc24d8b4f304d85c90f845701000041c6"
+    "022e49ffc24d89e049ffc8e84d02000041880249ffc249ffc90f85e9ffffffe9310100004d89f14983f9010f8e1400000043"
+    "807c0f3f300f850800000049ffc9e9e2ffffff4983fcfc0f8cc00000004d39f40f8db70000004d8d97c00000004d89e04d85"
+    "c00f89030000004531c0e8ea01000041880249ffc24d85c00f8e2b00000048837e10000f84200000004c89c031d2b9030000"
+    "0048f7f14885d20f850a000000488b461041880249ffc249ffc80f89b8ffffff4d89e34d29cb49ffc34d85db0f892a000000"
+    "41c6022e49ffc249c7c0ffffffffe88201000041880249ffc249ffc84d39d80f8de9ffffffe9be00000049837f28000f85b3"
+    "00000041c6022e41c64201304983c202e9a10000004d8d97c00000004d89e0e83f01000041880249ffc24983f9010f8e2700"
+    "000041c6022e49ffc24d89e04d89cb49ffcb49ffc8e81701000041880249ffc249ffcb0f85e9ffffff41c6026549ffc24c89"
+    "e0b12b4885c00f890500000048f7d8b12d41880a49ffc241b8640000004c39c00f821000000031d249f7f0043041880249ff"
+    "c24889d031d241b80a00000049f7f0043041880249ffc280c23041881249ffc2498d87c00000004929c24c8b5e08498b4f20"
+    "4c89d04801c84929c30f89030000004531db48833e000f852c0000004d85db0f840f000000c6072048ffc749ffcb0f85f1ff"
+    "ffff4885c90f8432000000c6072d48ffc7e9270000004885c90f8406000000c6072d48ffc74d85db0f840f000000c6073048"
+    "ffc749ffcb0f85f1ffffff498db7c00000004c89d1f3a44889f8492b473831d24881c480050000c331c0ba010000004881c4"
+    "80050000c34c89e04c29c00f88100000004c39f00f8d07000000410fb6440740c3b830000000c36641c747187f0341d96f18"
+    "49891f49c747080a0000004889d848c1e834482dff0300004869c0d104000048c1f80c4989c44c89f148ffc94c29e14989c8"
+    "4885c90f890300000048f7d941dd07d9e841df6f084885c90f8415000000f6c1010f8402000000dcc9d8c848d1e9e9e2ffff"
+    "ffddd84d85c00f8807000000dec9e902000000def9d9fc41df7f104d8b6f10488d15110100004a8b04f24939c50f8c080000"
+    "0049ffc4e987ffffff4a8b44f2f84939c50f8d0800000049ffcce971ffffffc34983fe000f8f390000000f84040000004531"
+    "f6c34c89e848b900407a10f35a000031d248f7f14883f8050f820f00000041c647403149ffc441be01000000c34531f6c349"
+    "83fe110f8e0600000041be110000004983fe0f0f8f5200000048c7c10f0000004c29f10f843a000000488d1571000000488b"
+    "44caf8486bc0054c01e84c8b04ca31d249f7f0488d15550000004a3b04f20f82280000004a8b44f2f849ffc4e91b0000004c"
+    "89e8e91300000031c04885db0f8408000000e880feffff4c89e84c89f131d241b80a00000049f7f080c23048ffc94188540f"
+    "404885c90f85e1ffffffc301000000000000000a000000000000006400000000000000e80300000000000010270000000000"
+    "00a08601000000000040420f0000000000809698000000000000e1f5050000000000ca9a3b0000000000e40b540200000000"
+    "e87648170000000010a5d4e800000000a0724e1809000000407a10f35a00000080c6a47e8d03000000c16ff286230000008a"
+    "5d78456301000064a7b3b6e00d"
+  ),
+  "rt_arr_slot": bytes.fromhex(
+    "4885c00f8421000000488b104885c90f89030000004801d14839d10f8309000000488b4010488d04c8c331c0c3"
+  ),
+  "rt_arr_slot_nc": bytes.fromhex(
+    "488b104885c90f89030000004801d1488b4010488d04c8c3"
+  ),
+  "rt_arr_fill": bytes.fromhex(
+    "488b084885c90f844b0000004c8b0a488b7210488b78104531d24531db4a8b14de4a8914d74585c00f840e0000004885d20f"
+    "8405000000488342f80849ffc249ffc34d39cb0f82030000004531db4939ca0f82c6ffffffc3"
+  ),
+  "rt_arr_fill1": bytes.fromhex(
+    "488b084885c90f8435000000488b78104585c00f84150000004885d20f840c0000004c8d0ccd000000004c014af84531d24a"
+    "8914d749ffc24939ca0f82f0ffffffc3"
   ),
 }
 # ---- END INT_RT
@@ -2315,10 +2490,16 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size"):
       self.a_expr(e[1], sc)
-    elif k == "tuple":
+    elif k in ("tuple", "alit"):
       for x in e[1]:
+        self.a_expr(x, sc)
+    elif k in ("index", "reshape"):
+      self.a_expr(e[1], sc)
+      self.a_expr(e[2], sc)
+    elif k == "istore":
+      for x in e[1:4]:
         self.a_expr(x, sc)
     elif k == "fnlit":
       self.analyze(e[1].body, e[1])
@@ -2511,9 +2692,47 @@ class CodeGen(Resolver):
     t = prune(self.env.get((owner, name), INT))
     return t.kind if t.kind in ("float", "fn", "str", "text", "array") else "int"
 
+  def new_array(self, n, objects):
+    """rax = a new array of n items (n is known at compile time): the length and capacity are n, the items are inside; clobbers rcx, rdx"""
+    a = self.a
+    a.emit(0xB9, struct.pack("<I", 24 + 8 * n))          # mov ecx,24+8n
+    a.call("rt_alloc")
+    a.emit(0x48, 0xC7, 0x40, 0xF8, struct.pack("<I", 8 | (5 if objects else 4)))   # mov qword [rax-8],count 1 | kind (4 plain items, 5 objects)
+    a.emit(0x48, 0xC7, 0x00, struct.pack("<I", n))       # mov qword [rax],n       length
+    a.emit(0x48, 0xC7, 0x40, 0x08, struct.pack("<I", n)) # mov qword [rax+8],n     capacity (in items)
+    a.emit(0x48, 0x8D, 0x50, 0x18)                       # lea rdx,[rax+24]
+    a.emit(0x48, 0x89, 0x50, 0x10)                       # mov [rax+16],rdx        data pointer: the items inside
+
+  def new_array_n(self, objects):
+    """rcx = n (at run time, 0 .. 2^40): rax = a new array of length n; the items are not set; clobbers rcx, rdx"""
+    a = self.a
+    a.emit(0x51)                                         # push rcx   (n)
+    a.emit(0x48, 0x8D, 0x0C, 0xCD, struct.pack("<I", 24))   # lea rcx,[rcx*8+24]
+    a.call("rt_alloc")
+    a.emit(0x59)                                         # pop rcx
+    a.emit(0x48, 0xC7, 0x40, 0xF8, struct.pack("<I", 8 | (5 if objects else 4)))   # mov qword [rax-8],8 | kind
+    a.emit(0x48, 0x89, 0x08)                             # mov [rax],rcx
+    a.emit(0x48, 0x89, 0x48, 0x08)                       # mov [rax+8],rcx
+    a.emit(0x48, 0x8D, 0x50, 0x18)                       # lea rdx,[rax+24]
+    a.emit(0x48, 0x89, 0x50, 0x10)                       # mov [rax+16],rdx
+
+  def array_slot(self, off):
+    """rcx = index, the array is at [rsp+off]: rax = the address of the item (negative index: from the end); out of range is a runtime error (CHECK_BOUNDS)"""
+    a = self.a
+    a.emit(0x48, 0x8B, 0x44, 0x24, off)                  # mov rax,[rsp+off]
+    if CHECK_BOUNDS:
+      a.call("rt_arr_slot")
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.jcc(4, "rt_badindex")
+    else:
+      a.call("rt_arr_slot_nc")
+
   def elem_kind(self, e):
     t = prune(self.types.get(id(e), INT))
-    return "float" if t.kind == "array" and prune(t.params[0]).kind == "float" else "int"
+    if t.kind != "array":
+      return "int"
+    k = prune(t.params[0]).kind
+    return k if k in ("float", "str", "text", "fn") else "int"
 
   # -- reference counting: every expression that yields an object (str, text, fn, array) yields one OWNED reference in rax.
   # A variable read adds one (incref); whoever takes the value either stores it (the variable gives up its old value) or releases it.
@@ -2668,6 +2887,93 @@ class CodeGen(Resolver):
         bits = struct.unpack("<q", struct.pack("<d", v))[0] if e[1] == "float" else v
         a.emit(0x48, 0xBA, struct.pack("<q", bits))    # mov rdx,item
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "alit":                                    # [a, b, c]: the items are computed (owned), pushed, then moved into a new array
+      items, n = e[1], len(e[1])
+      ek = self.elem_kind(e)
+      for x in items:
+        self.expr(x)
+        if ek == "float" and self.tk(x) == "int":
+          self.load_xmm(0, 0, "int")                     # cvtsi2sd xmm0,rax
+          a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)           # movq rax,xmm0
+        a.emit(0x50)                                     # push rax
+      self.new_array(n, ek in PTR_KINDS)
+      for i in range(n - 1, -1, -1):
+        a.emit(0x5A)                                     # pop rdx
+        a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "index":                                   # a[i]: the item (one more reference when it is an object); the array is released
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the array)
+      self.expr(e[2])
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (the index)
+      self.array_slot(0)
+      a.emit(0x48, 0x8B, 0x00)                           # mov rax,[rax]
+      if self.tk(e) in PTR_KINDS:
+        self.incref()
+      a.emit(0x50)                                       # push rax   (the item)
+      self.release_slot(8)                               # the array
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "istore":                                  # a[i] = v: the old item is released, the value (owned) takes its place
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the array)
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the index)
+      self.expr(e[3])
+      a.emit(0x50)                                       # push rax   (the value)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]   (the index)
+      self.array_slot(16)
+      if self.tk(e[3]) in PTR_KINDS:
+        a.emit(0x50)                                     # push rax   (the address of the item)
+        a.emit(0x48, 0x8B, 0x00)                         # mov rax,[rax]   (the old item)
+        self.release()
+        a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x48, 0x89, 0x10)                           # mov [rax],rdx
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16   (value, index)
+      a.emit(0x58)                                       # pop rax   (the array)
+      self.release()
+    elif k == "size":                                    # $a: the length of the array (0 for an unset one); the array is released
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.emit(0x74, 0x03)                                 # jz +3
+      a.emit(0x48, 0x8B, 0x00)                           # mov rax,[rax]
+      a.emit(0x48, 0x87, 0x04, 0x24)                     # xchg rax,[rsp]   (rax = the array, [rsp] = the length)
+      self.release()
+      a.emit(0x58)                                       # pop rax
+    elif k == "reshape":                                 # n$x: a new array of n items taken from x (an array: in a cycle) or n copies of x (one value)
+      xe = e[2]
+      ek = self.elem_kind(e)
+      objs = ek in PTR_KINDS
+      single = prune(self.types[id(xe)]).kind != "array"
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (n)
+      self.expr(xe)
+      a.emit(0x50)                                       # push rax   (x: the source array, or the value)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]   (n)
+      a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
+      a.jcc(8, "rt_badsize")                             # js: negative size
+      ok = a.new_label("rs_ok")
+      if not single:
+        a.jcc(4, ok)                                     # jz: nothing to copy
+        a.emit(0x48, 0x8B, 0x14, 0x24)                   # mov rdx,[rsp]
+        a.emit(0x48, 0x85, 0xD2)                         # test rdx,rdx
+        a.jcc(4, "rt_emptyext")                          # an empty source cannot fill anything
+        a.emit(0x48, 0x83, 0x3A, 0x00)                   # cmp qword [rdx],0
+        a.jcc(4, "rt_emptyext")
+      a.emit(0x48, 0xB8, struct.pack("<q", 1 << 40))     # mov rax,2^40
+      a.emit(0x48, 0x39, 0xC1)                           # cmp rcx,rax
+      a.jcc(7, "rt_nomem")                               # ja: far too big
+      a.label(ok)
+      self.new_array_n(objs)                             # rcx = n: rax = a new array of length n (items not set)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+      a.call("rt_arr_fill1" if single else "rt_arr_fill")
+      if not single or objs:                             # the source array, or our own reference to the value (the copies have their own)
+        a.emit(0x50)                                     # push rax   (the new array)
+        self.release_slot(8)
+        a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16   (x, n)
     elif k == "var":
       self.var_load(e[1], e[2], e[3], id(e) in self.check_reads)
       if self.tk(e) in PTR_KINDS:
@@ -3104,7 +3410,7 @@ class CodeGen(Resolver):
             a.emit(0x50)                               # push rax   (the str / text / array: released after printing)
           if tv == "array":                            # the items one after another, separated by a blank
             a.emit(0x48, 0x8D, 0x15)                   # lea rdx,[rip+the routine that prints one item]
-            a._ref("rt_print_float" if self.elem_kind(v) == "float" else "rt_print_int")
+            a._ref({"float": "rt_print_float", "str": "rt_print_value_str", "text": "rt_print_value_text"}.get(self.elem_kind(v), "rt_print_int"))
             a.call("rt_print_array")
           else:
             a.call({"str": "rt_print_value_str", "text": "rt_print_value_text", "float": "rt_print_float"}.get(tv, "rt_print_int"))
@@ -3401,7 +3707,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

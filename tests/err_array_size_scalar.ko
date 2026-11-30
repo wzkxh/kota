@@ -1,0 +1,1 @@
+print $5  -- ERROR: line 1: type mismatch in operand of '$' (only an array has a shape): expected an array, found int

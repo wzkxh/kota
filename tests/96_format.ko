@@ -1,9 +1,11 @@
 -- fmt(x): a str or a text applied to ONE value formats it; the result has the type of the format (version 8.5)
--- format: [0][width][,][.precision][type]; types: d x X o b (ints), f e g (floats; also for ints), s (strings); no type: d / print's style / s
+-- format: [0][width][,|_][.precision][type]; types: d x X b (ints), f e g (floats; also for ints), s (strings); no type: d / print's style / s
 -- numbers are aligned right (blanks, or zeros after the sign with the 0 flag), strings left
 print '>', '5d'(42), '|', '05d'(42), '|', '05d'(-42), '|', 'd'(-7), '|', ''(123), '|', '2d'(12345)  -- => >   42|00042|-0042|-7|123|12345
-print 'x'(255), '|', 'X'(255), '|', '04x'(255), '|', 'o'(8), '|', 'b'(5), '|', '08b'(5), '|', 'x'(-255), '|', 'b'(0)  -- => ff|FF|00ff|10|101|00000101|-ff|0
+print 'x'(255), '|', 'X'(255), '|', '04x'(255), '|', 'b'(5), '|', '08b'(5), '|', 'x'(-255), '|', 'b'(0)  -- => ff|FF|00ff|101|00000101|-ff|0
 print ',d'(1234567), '|', ',d'(999), '|', ',d'(1000), '|', ',d'(-1234567), '|', '12,d'(1234567), '|', ',d'(0)  -- => 1,234,567|999|1,000|-1,234,567|   1,234,567|0
+-- the separator can also be an underscore (version 8.6)
+print '_d'(1234567), '|', '_d'(999), '|', '_d'(-1234567), '|', '12_d'(1234567), '|', '_.2f'(1234567.891), '|', '_g'(1234567.0), '|', "_d"(1000)  -- => 1_234_567|999|-1_234_567|   1_234_567|1_234_567.89|1_234_567|1_000
 print 'd'(9223372036854775807), '|', 'd'(-9223372036854775808), '|', ',d'(-9223372036854775808), '|', 'b'(-9223372036854775808)
 -- floats: f e g, precision, default precisions (f e: 6, g and no type: 15 digits like print)
 print 'f'(3.14159), '|', '.2f'(3.14159), '|', '.0f'(2.5), '|', '.0f'(3.5), '|', '8.3f'(3.14159), '|', '08.3f'(-3.14159), '|', '.3f'(0.0005)  -- => 3.141590|3.14|3|4|   3.142|-003.142|0.001

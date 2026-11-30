@@ -1,1 +1,1 @@
-x =	1  -- ERROR: unexpected character '\t'
+x =	1  -- ERROR: unexpected character '^t'

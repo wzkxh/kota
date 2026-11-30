@@ -27,7 +27,10 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2, `5 _3` is an array. The range is as for `-`: `_9223372036854775808` is allowed.
   For a hexadecimal or binary literal the 64 bits are negated: `_#ffffffffffffffff` is 1.
 - **Array literals:** two or more number literals one after another (separated by blanks, on one line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`.
-  If one of them is a float all items are floats (the ints are converted). There is no literal for an array of 0 or 1 items yet.
+  If one of them is a float all items are floats (the ints are converted). There is no such literal for an array of 0 or 1 items; use `[x]` or `1$x` for one item and `0$x` for none (see 5).
+- **General array form:** `[e,e,e]`, one or more expressions of any complexity separated by commas. Newlines inside the brackets are allowed, their indentation does not matter.
+  All items are numbers (if all are ints: an array of int, else an array of float, the ints are converted), or all are `str`, or all are `text`, or all are functions of one type
+  (the same parameter types and the same result type). Items cannot be arrays. They are evaluated from left to right. `[1, 2.5]` is `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits`; digits are 0-9 with optional `_` between digits:
   `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`, no infinity or NaN literal (yet). Too large for a double is an error, too small gives 0.0 or a denormal.
@@ -43,7 +46,7 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of existing sources and programs from other languages, and for the
   ease of copying code and constants between them. They are not Kota style and are discouraged in new programs: write `--` comments and `#ff` / `2#...` literals.
-- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == != < <= > >= && || ! ? = ( ) { } ; , : @`
+- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == != < <= > >= && || ! ? = ( ) [ ] { } ; , : @ $`
   and the assignment forms `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>=`.
 
 ## 2. Values and types
@@ -53,8 +56,8 @@ Six types, and `void` for a function without a result:
 - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts bytes;
 - **text** - immutable Unicode string (a sequence of characters, code points); its length counts characters;
 - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
-- **array** - a one-dimensional sequence of values of one type (length 0 or more); written `array(T)` in compiler messages. For now only arrays of ints and
-  of floats exist, made by array literals (see 1). An array is an object like a string: assignment, passing, returning and closures share it.
+- **array** - a one-dimensional sequence of values of one type (length 0 or more); written `array(T)` in compiler messages. The items are ints, floats, strs, texts or functions
+  (not arrays), made by array literals (see 1), `n$x` (see 5) and `[e,e]`. An array is an object like a string: assignment, passing, returning and closures share it, and its items can be assigned (`a[i] = v`).
 - **void** - the result of a function that returns no value (see 7). Only a call statement may use it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an expression.
 
 Types are checked at compile time, never written, and inferred:
@@ -78,7 +81,7 @@ Types are checked at compile time, never written, and inferred:
 - There is no other implicit conversion: assigning, passing or returning a float where an int is expected is an error, and vice versa
   (`x = 0` then `x = 0.5` is an error; `f(1)` and `f(1.5)` cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and `text` branches must match exactly.
-- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print`, and as a truth value. Nothing else yet (no operators, no indexing, no comparison).
+- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not an array of functions), as a truth value, by indexing `a[i]`, by unary `$` and by binary `$`. Nothing else yet (no other operators, no comparison).
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is false, any other string is true; an array is true if its length is not 0; a function is true (only an unset function, see 8, is false:
   `if f`, `while f`, `!f`, `f && g`, `f ? a ! b`, `assert f`). Comparisons and logical operators give the int `0` or `1`.
 
@@ -112,9 +115,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 
 | level | operators |
 |---|---|
-| 14 | call `f(args)`; primary: number, variable, `(expr)`, function literal |
-| 13 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` |
-| 12 | `^` power (right-associative) |
+| 14 | call `f(args)`, index `a[i]`; primary: number, variable, `(expr)`, `[e,e]`, function literal |
+| 13 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` `$` |
+| 12 | `^` power, `$` reshape (both right-associative) |
 | 11 | `*` `/` `\` `%` |
 | 10 | `+` `-` |
 | 9 | `<<` `>>` `+>` `<*` `*>` shifts and rotates |
@@ -167,6 +170,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   and an exponent `e` or `E`, an optional sign and digits (`/'7'` is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty string, a number that does not fit into an int
   (`+'9223372036854775808'`) or that is too large for a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of `/s` is the nearest float when the digits make a whole number below 2^53 and
   the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last digit (at most 18 digits are used).
+- **Indexing**, `a[i]`: the item number `i` of the array `a` (the first is 0), both are any expressions, `i` is an int. A negative index counts from the end: `a[-1]` is the last item, `a[-2]` the one before it.
+  An index that is not in `-n .. n-1` (`n` is the length) is the runtime error `array index out of range`; the compiler constant `CHECK_BOUNDS` at the top of kota.py (True by default) set to False
+  removes the check (faster; a bad index then reads or writes other memory). The item of an array of `str`, `text` or functions is shared with the array. An item is like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, and `a[i] = b[j] = v` (the value is computed once); the value has the type of the items.
+- **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0); the name is `shape` because later arrays may have more dimensions. It is not defined for scalars (a number, a str, a text and a function are scalars; compile error), use `|s` for the length of a string. Like all unary operators it binds tightest: `$a$b` is `($a)$b`, `b` reshaped to the shape of `a`.
+- **Reshape**, binary `n$x`: a new array of `n` items, `n` is an int. If `x` is one value (number, str, text, function) it is repeated `n` times: `4$2` is `2 2 2 2`, `1$2` is the array of one item `2`, `0$2`, `0$0` and `0$999` are the empty array of ints,
+  `2$"xx"` is two items of text, `0$'a'` is an empty array of str. If `x` is an array, the result takes its items from the beginning, and goes round again if `n` is larger: `2$1 2 3` is `1 2`,
+  `4$1 2 3` is `1 2 3 1`, `5$8 9` is `8 9 8 9 8`. The items of an object type are shared with `x` (the result is a new array). A negative `n` is the runtime error `bad array size`, an empty array `x` with `n > 0` is `an empty array cannot be extended`.
+  `$` has the level of `^` and groups to the right: `2$3$4` is `2$(3$4)`, `3$2^3` is `3$8`, `$(2$1) * 5`; `n$x$y` is `n$(x$y)`.
 - **Random numbers**, unary `?x`: for an int `n > 1`, `?n` is an int in `0 .. n-1`; `?0` is the next raw 64 bits as an int; for an int `m < 0`, `?m` sets the state of the
   generator to `-m` and gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below). `?0.0`, a negative float and NaN are runtime errors.
   `?x` has the type of `x`; the operand may be any int, float, str or text expression.
@@ -197,6 +208,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
 | `a, b = e1, e2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
+| `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5); the expression has the type of the items, an int is not converted to a float. In `a[i] op= e` the array and the index are used twice and must not contain calls or `?` (compile error). Not yet: a multiple assignment with items |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *>`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings or arrays; an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
@@ -240,13 +252,13 @@ print (\(a,b):=a*b)(6,7)
   The values are returned in a result buffer: nothing else may run between the return and the assignment, so a call that returns several values cannot be nested in another expression.
   In the arguments of a call a `,` ends a one-line body, so write `{ return a, b }` there. At most 20 values.
 - **Format:** a `str` or a `text` applied to ONE value formats it: `'08.2f'(x)`, `"6d"(n)`, `',d'(1234567)`. The result has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty result is the empty string).
-  The format is `[0][width][,][.precision][type]`:
+  The format is `[0][width][,|_][.precision][type]`:
   - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
   - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left (a `str` counts bytes, a `text` counts characters).
-  - `,`: a comma between groups of three digits of the integer part (types `d`, `f`, `g` and no type; not with `0`).
-  - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the significant digits, for `s` the number of characters kept (the first ones). Not for an int with `d x X o b`.
-  - `type`: for an int `d` (decimal, the default), `x` (hexadecimal, small letters), `X` (capital letters), `o` (octal), `b` (binary); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6), `g` (default 15; `1e+20` or `0.5`, no trailing zeros)
-    or no type (as `print` shows it: 15 significant digits, `3.0`); an int may also use `f e g` (it becomes a float); for a string `s`. A negative number has `-` in front (`x`, `o`, `b` too: `'x'(-255)` is `-ff`).
+  - `,` or `_`: that character between groups of three digits of the integer part (`',d'(1234567)` is `1,234,567`, `'_d'(1234567)` is `1_234_567`; types `d`, `f`, `g` and no type; not with `0`).
+  - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the significant digits, for `s` the number of characters kept (the first ones). Not for an int with `d x X b`.
+  - `type`: for an int `d` (decimal, the default), `x` (hexadecimal, small letters), `X` (capital letters), `b` (binary); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6), `g` (default 15; `1e+20` or `0.5`, no trailing zeros)
+    or no type (as `print` shows it: 15 significant digits, `3.0`); an int may also use `f e g` (it becomes a float); for a string `s`. A negative number has `-` in front (`x`, `b` too: `'x'(-255)` is `-ff`).
   - Rounding: a 5 is rounded up (`'.2f'(2.675)` is `2.68`, `'.0f'(2.5)` is `3`): the number is first rounded to 15 significant digits. At most 17 significant digits are made, the digits after them are zeros (`'.17e'(0.1)`);
     the 16th and the 17th digit may differ by 1 from the exact one. `inf`, `-inf` and `nan` are written as such (blanks, never zeros).
   - A string value of the other string type is converted to the type of the format with UTF-8 (`'8s'(t)` with a `text` `t` encodes it; `"8s"(s)` with a `str` `s` decodes it).
@@ -293,6 +305,7 @@ Written to standard output, exit code 1:
 `runtime error: division by zero` (`/ \ %` with a zero divisor, `0.0 ^ negative`),
 `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`), `runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is bad or does not fit the value),
+`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
 `runtime error: power of a negative number with a fractional exponent`,
 `runtime error: bad argument of '?'` (`?0.0`, a float that is not above 0.0, NaN),
 `runtime error: variable 'x' is not initialized` (see 7),
@@ -303,7 +316,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message`. The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
-- *lexical:* `unexpected character '\t'`, `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
+- *lexical:* `unexpected character '^t'` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
   `comment '--[[' is never closed`, `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`, `float literal too large`, `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`, `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
@@ -323,6 +336,8 @@ Very deep recursion overflows the 1 MB stack and crashes.
   `in the condition of 'if'`, `in 'print' (only numbers, str, text and arrays can be printed)`, `in 'return' (all returns of a function must agree)`, ...),
   `the result is float, expected int`, `wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or `a float ...`),
   `expected a number, found fn()`, `expected int, found float` (the operand of `~`, `*`), `cannot mix text and str`, `cannot compare str and int`,
+  `in item 2 of the array` (`expected a number, found str`; `expected str, found text`; `an item cannot be an array`), `in indexing` / `in the index of an array` / `in assignment to an array item`,
+  `in operand of '$' (only an array has a shape)`, `in the left operand of '$' (the size)`, `an array of functions cannot be printed`, `an array in [ ] needs at least one item`,
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`, `in '?!' (both branches must have the same type, or both be numbers)`, `in the condition of '?'`.
 
 
@@ -354,7 +369,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | @ | upper-level variable |
 | () | expressions, parameters, arguments |
 | {} | block |
-| [] | - |
+| [] | array literal `[e,e]`, index `a[i]`, `a[i] = v` |
 | . | - |
 | ` | - |
-| $ | - |
+| $ | unary: shape (number of items) of an array; binary: reshape `n$x` |

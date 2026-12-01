@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.9"            # see RELEASE_NOTES.md
+VERSION = "8.9.5"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -439,7 +439,7 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..13 are used by the runtime
+    # strings 0..14 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
@@ -451,7 +451,8 @@ class Parser:
                     b"runtime error: bad format\n",
                     b"runtime error: array index out of range\n",
                     b"runtime error: bad array size\n",
-                    b"runtime error: an empty array cannot be extended\n"]
+                    b"runtime error: an empty array cannot be extended\n",
+                    b"runtime error: negative repeat count\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1693,6 +1694,14 @@ class Checker(Resolver):
                  (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
         self.result(res, self.same_string(a, b, line, bad), line, op)
         return True
+      if op == "*" and (a.kind in ("str", "text") or b.kind in ("str", "text")):     # s * n and n * s: the string repeated n times
+        s_, n_ = (a, b) if a.kind in ("str", "text") else (b, a)
+        if n_.kind == "var":
+          return False
+        if n_.kind != "int":
+          self.err(line, f"type mismatch in {'right' if n_ is b else 'left'} operand of '*': expected an int (the number of repeats), found {show(n_)}")
+        self.result(res, s_, line, op)
+        return True
       if a.kind in ("fn", "str", "text", "void", "array", "tuple"):
         self.err(line, f"type mismatch in left operand of '{op}': expected a number, found {show(a)}")
       if b.kind in ("fn", "str", "text", "void", "array", "tuple"):
@@ -2576,6 +2585,9 @@ INT_RT = {
     "488b084885c90f8435000000488b78104585c00f84150000004885d20f840c0000004c8d0ccd000000004c014af84531d24a"
     "8914d749ffc24939ca0f82f0ffffffc3"
   ),
+  "rt_str_repeat": bytes.fromhex(
+    "4c8b0a4d0fafc84c8d5a08488d78084989ca4c89de4c89c9f3a449ffca0f85efffffffc3"
+  ),
 }
 # ---- END INT_RT
 
@@ -3377,6 +3389,48 @@ class CodeGen(Resolver):
         a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09)       # roundsd xmm0,xmm0,9   (floor)
         a.emit(0xF2, 0x48, 0x0F, 0x2D, 0xC0)             # cvtsd2si rax,xmm0     (nan and out of range: the smallest int, as `\` always did)
         # (a float divided by 1 and an int divided by 1 with `\` are the value itself)
+    elif k == "bin" and e[1] == "*" and (self.tk(e[2]) in ("str", "text") or self.tk(e[3]) in ("str", "text")):   # s * n, n * s: a new string
+      left_is_str = self.tk(e[2]) in ("str", "text")
+      kind = self.tk(e[2] if left_is_str else e[3])
+      s_off, n_off = (8, 0) if left_is_str else (0, 8)
+      self.expr(e[2])
+      a.emit(0x50)                                     # push rax
+      self.expr(e[3])
+      a.emit(0x50)                                     # push rax
+      zero, done = a.new_label("rep_zero"), a.new_label("rep_done")
+      a.emit(0x48, 0x8B, 0x4C, 0x24, n_off)            # mov rcx,[rsp+n]
+      a.emit(0x48, 0x85, 0xC9)                         # test rcx,rcx
+      a.jcc(8, "rt_badrepeat")                         # js: a negative count
+      a.emit(0x48, 0x8B, 0x54, 0x24, s_off)            # mov rdx,[rsp+s]
+      a.jcc(4, zero)                                   # jz: no repeats
+      a.emit(0x48, 0x85, 0xD2)                         # test rdx,rdx
+      a.jcc(4, zero)                                   # an empty string stays empty
+      a.emit(0x48, 0x8B, 0x02)                         # mov rax,[rdx]   (length)
+      a.emit(0x48, 0x0F, 0xAF, 0xC1)                   # imul rax,rcx
+      a.jcc(0, "rt_nomem")                             # jo
+      a.emit(0x49, 0xB8, struct.pack("<q", 1 << 36))   # mov r8,2^36
+      a.emit(0x4C, 0x39, 0xC0)                         # cmp rax,r8
+      a.jcc(7, "rt_nomem")                             # ja: far too long
+      a.emit(0x50)                                     # push rax   (the length)
+      if kind == "text":
+        a.emit(0x48, 0x8D, 0x0C, 0x85, struct.pack("<I", 8))   # lea rcx,[rax*4+8]
+      else:
+        a.emit(0x48, 0x8D, 0x48, 0x08)                 # lea rcx,[rax+8]
+      a.call("rt_alloc")
+      a.emit(0x5A)                                     # pop rdx
+      a.emit(0x48, 0x89, 0x10)                         # mov [rax],rdx   (length)
+      a.emit(0x48, 0x8B, 0x54, 0x24, s_off)            # mov rdx,[rsp+s]
+      a.emit(0x48, 0x8B, 0x4C, 0x24, n_off)            # mov rcx,[rsp+n]
+      a.emit(0x41, 0xB8, struct.pack("<I", 4 if kind == "text" else 1))   # mov r8d,bytes of a character
+      a.call("rt_str_repeat")
+      a.jmp(done)
+      a.label(zero)
+      a.emit(0x31, 0xC0)                               # xor eax,eax   (the empty string)
+      a.label(done)
+      a.emit(0x50)                                     # push rax   (result)
+      self.release_slot(s_off + 8)                     # the string operand
+      a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
     elif k == "bin" and self.tk(e[2]) in PTR_KINDS:      # str / text: + and comparisons; fn: == and !=   (both operands are owned temporaries)
       op, tl = e[1], self.tk(e[2])
       self.expr(e[2])
@@ -3911,7 +3965,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

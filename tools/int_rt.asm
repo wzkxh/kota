@@ -1535,3 +1535,18 @@ f1_loop:
   jb f1_loop
 f1_done:
   ret
+;;; rt_str_repeat
+;;; (version 8.9.5) fills a new string object with n copies of a string (`s * n`, `n * s`). The new object has its length set (length of s times n) and room for the characters.
+;;;   in: rax = the new object, rdx = the source object (length above 0), rcx = n (above 0), r8d = bytes of one character (1 for str, 4 for text)   out: nothing (rax is kept)
+  mov r9, qword ptr [rdx]
+  imul r9, r8
+  lea r11, [rdx + 8]
+  lea rdi, [rax + 8]
+  mov r10, rcx
+sr_loop:
+  mov rsi, r11
+  mov rcx, r9
+  rep movsb
+  dec r10
+  jnz sr_loop
+  ret

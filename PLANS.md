@@ -6,7 +6,6 @@
 - map/reduce; comprehension [x for x::y] or other for forms;
 - array slice: a[x..y], a[x..], a[..y], with ...; a[...] = ...;
 - arrays as indexes: a[1 2]=0; a[3 4 5]=a[5 6 7] -- can overlap;
-- str/text repetition `x*n` `n*x`;
 - string index/slice: s[i] s[i..j] s[i..] s[..j], with ...; s[2 4 6]; array a[i][k..m];
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
 - join string array: `a%','`; split string: `s%','`, `%s`;

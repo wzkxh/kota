@@ -12,8 +12,7 @@ print [0.5]  -- => 0.5
 print ['a','bb' + 'c','dd']  -- => a bbc dd
 print ["é","ab"]  -- => é ab
 -- lines may be broken inside the brackets (the indentation inside does not matter)
-d = [
-  1,
+d = [1,
     2 + 3,
   |'abcd'
 ]

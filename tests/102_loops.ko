@@ -19,61 +19,52 @@ print s, '|'  -- => |
 -- the end bound is computed once, the counter is hidden: writing to i does not change the loop; i keeps the last value
 n = 3
 c = 0
-for i=1...n {
+for i=1...n:
   n = 10
   i = 100
   c += 1
-}
 print c, '|', i, '|', n  -- => 3|100|10
 -- no end: until break (the counter wraps around after the largest int, nothing is checked)
-for i=3... {
+for i=3...:
   if i > 6: break
-}
 print i  -- => 7
-for i=3.. {
-  if i >= 5: break
-}
+for i=3..: if i >= 5: break
 print i  -- => 5
 -- the endless loop: for {..} and for: ..
 k = 0
-for {
+for:
   k += 1
   if k == 5: break
-}
 print k  -- => 5
 k = 0
-for: { k += 1; if k == 3: break }
+for: k += 1; if k == 3: break
 print k  -- => 3
 -- until: the body runs first, the loop ends when the condition is true
 k = 10
 until k > 3: k += 1
 print k  -- => 11
 k = 0
-until k >= 5 {
+until k >= 5:
   k += 2
-}
 print k  -- => 6
 until 1: k = 0
 print k  -- => 0
 -- break and continue (continue goes to the next value of for, to the test of until)
 t = 0
-for i=1...10 {
+for i=1...10:
   if i % 2: continue
   if i > 8: break
   t += i
-}
 print t  -- => 20
 m = 0
-until m > 2: { m += 1; continue }
+until m > 2: m += 1; continue
 print m  -- => 3
 -- nested loops: break leaves the inner one
 t = 0
-for i=1...3 {
-  for j=1...3 {
+for i=1...3:
+  for j=1...3:
     if j > i: break
     t += 1
-  }
-}
 print t  -- => 6
 -- arrays: the elements, and the index with the element
 s = ''
@@ -90,10 +81,9 @@ for xe::0$1: c += 1
 print c  -- => 0
 a = 5 6 7
 t = 0
-for xa::a {
+for xa::a:
   a[0] = 100
   t += xa
-}
 print t, '|', a  -- => 18|100 6 7
 -- ^ and @ in the variable of for
 g = 0

@@ -216,11 +216,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
 | `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
 | `for i=a..b block` | the same, programmer's range: `b` excluded: `a` ... `b-1`. The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`10...` and `10..` are the same): the loop goes on (to ∞; actually, to the largest int, and past it the values wrap around to the smallest int; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. |
-| `for s::array block`, `for i,s::array block` | `s` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `s` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
+| `for e::array block`, `for i,e::array block` | `e` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `e` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
 | `for block` | the endless loop (leave it with `break`) |
 | `break`, `continue` | only inside a loop of the same function; `continue` goes to the next value in `for`, to the test in `until` |
 
-The variable of `for` (`i`, `s`; also `^i` and `@i`) is an ordinary variable of the current scope, created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`). It is changed by the loop only when the body is about to run, so after the loop it keeps the last value it had (a loop that does not run leaves it alone). The loop counts with a hidden counter: assigning to the variable in the body does not change which values come next. A closure made in the body sees the one variable (the last value). The loops have no `else`.
+The variable of `for` (`i`, `e`; also `^i` and `@i`) is an ordinary variable of the current scope, created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`). It is changed by the loop only when the body is about to run, so after the loop it keeps the last value it had (a loop that does not run leaves it alone). The loop counts with a hidden counter: assigning to the variable in the body does not change which values come next. A closure made in the body sees the one variable (the last value). The loops have no `else`.
 | `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
 | `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
@@ -312,7 +312,7 @@ Written to standard output, exit code 1:
 `runtime error: division by zero` (`/ \ %` with a zero divisor, `0.0 ^ negative`),
 `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`), `runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is bad or does not fit the value),
-`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
+`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: negative repeat count` (`s * n` with a negative `n`), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
 `runtime error: power of a negative number with a fractional exponent`,
 `runtime error: bad argument of '?'` (`?0.0`, a float that is not above 0.0, NaN),
 `runtime error: variable 'x' is not initialized` (see 7),
@@ -361,7 +361,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | & | unary - nothing, bitwise and; `&&` logical and; `&=` `&&=` |
 | \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
 | ~ | bitwise not/round, xor; `~=` |
-| * | unary - nothing, multiply; `\*=` ; `<*` `*>` rotate |
+| * | unary - nothing, multiply/repeat; `\*=` ; `<*` `*>` rotate |
 | + | identity/parse int, add/concatenate; `+=` ; `+>` arithmetic shift right |
 | - | negative/string reverse, minus; `-=` |
 | < | less; `<=` ≤; `<<` floor/lower case/previous prime, shift left, `<*` rotate left |

@@ -214,7 +214,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
-| `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both included; `a` and `b` are ints, computed once |
+| `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both ends included; `a` and `b` are ints, computed once |
 | `for i=a..b block` | the same, programmer's range: `b` excluded: `a` ... `b-1`. The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`2...` and `2..` are the same): the loop goes on, past the largest int the values wrap around to the smallest; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. |
 | `for s::array block`, `for i,s::array block` | `s` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `s` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
 | `for block` | the endless loop (leave it with `break`) |

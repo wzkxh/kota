@@ -19,12 +19,20 @@ def ref_spec(spec):
   return zero, width, comma, (None if prec is None else int(prec)), typ
 
 
-def group(digits, sep):
+def group(digits, sep, size=3):
+  """groups of `size` digits counted from the right (the integer part)"""
   out = ""
-  while len(digits) > 3:
-    out = sep + digits[-3:] + out
-    digits = digits[:-3]
+  while len(digits) > size:
+    out = sep + digits[-size:] + out
+    digits = digits[:-size]
   return digits + out
+
+
+def frac(digits, sep):
+  """groups of 3 digits counted from the left (after the point)"""
+  if not sep:
+    return digits
+  return sep.join(digits[i:i + 3] for i in range(0, len(digits), 3))
 
 
 def ref_digits(ax, P):
@@ -89,21 +97,21 @@ def ref_float(x, typ, prec, comma):
   if typ == "f":
     body = intpart(max(e10, 0))
     if p > 0:
-      body += "." + "".join(at(-j) for j in range(1, p + 1))
+      body += "." + frac("".join(at(-j) for j in range(1, p + 1)), comma)
     return sign, body, True
   if typ == "e":
     body = at(e10)
     if p > 0:
-      body += "." + "".join(at(e10 - j) for j in range(1, p + 1))
+      body += "." + frac("".join(at(e10 - j) for j in range(1, p + 1)), comma)
     return sign, body + expo(), True
   nsig = len(ds.rstrip("0")) or 1
   if e10 < -4 or e10 >= len(ds):
-    body = at(e10) + (("." + ds[1:nsig]) if nsig > 1 else "") + expo()
+    body = at(e10) + (("." + frac(ds[1:nsig], comma)) if nsig > 1 else "") + expo()
   else:
     body = intpart(max(e10, 0))
     qlast = e10 - (nsig - 1)
     if qlast < 0:
-      body += "." + "".join(at(-j) for j in range(1, -qlast + 1))
+      body += "." + frac("".join(at(-j) for j in range(1, -qlast + 1)), comma)
     elif typ is None:
       body += ".0"
   return sign, body, True
@@ -118,17 +126,17 @@ def ref_num(spec, kind, v):
   if kind == "int":
     if typ in ("f", "e", "g"):
       return ref_num(spec, "float", float(v))
-    if typ == "s" or prec is not None or (comma and typ not in (None, "d")) or (comma and zero):
+    if typ == "s" or prec is not None or (comma and zero):
       return None
     n = abs(v)
     base = {"x": 16, "X": 16, "b": 2}.get(typ, 10)
     digits = {"x": "%x", "X": "%X"}.get(typ)
     ds = (digits % n) if digits else (format(n, "b") if typ == "b" else str(n))
     if comma:
-      ds = group(ds, comma)
+      ds = group(ds, comma, 4 if typ in ("x", "X", "b") else 3)
     sign, body, zok = ("-" if v < 0 else ""), ds, True
   else:
-    if typ not in (None, "f", "e", "g") or (comma and zero) or (comma and typ == "e"):
+    if typ not in (None, "f", "e", "g") or (comma and zero):
       return None
     sign, body, zok = ref_float(v, typ, prec, comma)
   pad = max(0, width - len(sign) - len(body))

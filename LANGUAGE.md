@@ -262,7 +262,7 @@ print (\(a,b):=a*b)(6,7)
   The format is `[0][width][,|_][.precision][type]`:
   - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
   - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left (a `str` counts bytes, a `text` counts characters).
-  - `,` or `_`: that character between groups of three digits of the integer part (`',d'(1234567)` is `1,234,567`, `'_d'(1234567)` is `1_234_567`; types `d`, `f`, `g` and no type; not with `0`).
+  - `,` or `_`: that character between groups of digits: for `d` (and floats) groups of three digits of the integer part, counted from the right; for `x`, `X` and `b` groups of four; in the fraction of a float (types `f`, `e`, `g` and no type) groups of three digits counted from the point to the right (`',d'(1234567)` is `1,234,567`, `'_d'(1234567)` is `1_234_567`, `'_x'(1234567890)` is `4996_02d2`, `'_b'(173)` is `1010_1101`, `'_.5f'(1234.56789)` is `1_234.567_89`, `'_.6e'(1234.5678)` is `1.234_568e+03`). Not with the zero flag `0`, not for `s`.
   - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the significant digits, for `s` the number of characters kept (the first ones). Not for an int with `d x X b`.
   - `type`: for an int `d` (decimal, the default), `x` (hexadecimal, small letters), `X` (capital letters), `b` (binary); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6), `g` (default 15; `1e+20` or `0.5`, no trailing zeros)
     or no type (as `print` shows it: 15 significant digits, `3.0`); an int may also use `f e g` (it becomes a float); for a string `s`. A negative number has `-` in front (`x`, `b` too: `'x'(-255)` is `-ff`).

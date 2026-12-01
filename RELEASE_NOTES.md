@@ -1,11 +1,14 @@
 # Kota - release notes (newest first)
-What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
+What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
 
-## Current state (version 8.8)
+## Current state (version 8.9)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals, `[e,e]`, indexing, shape, reshape), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 429 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux and real Windows 10; all tests passed.
+- Tests: 427 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux and real Windows 10; all tests passed.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.9
+- Formats: `,` and `_` also work with `x`, `X`, `b` (groups of 4 digits) and in floats the digits after the point are grouped too (groups of 3 from the point): `'_x'(1234567890)` is `4996_02d2`, `'_.5f'(1234.56789)` is `1_234.567_89`, `',f'(-1234.5)` is now `-1,234.500,000`. The separator is still not allowed with the zero flag or for `s`. Details: IMPLEMENTATION.txt 26.
 
 ## Version 8.8
 - A chain of assignments can mix variables and items in any order: `x = a[0] = y = 1`, `a[0] = x = 2` (8.7 allowed items only in a chain that started with an item). Tests added to `101_array_assign_forms`, `rt_array_chain_mixed`.

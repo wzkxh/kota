@@ -11,6 +11,7 @@
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
 - join string array: `a%','`; split string: `s%','`, `%s`;
 - ord/chr, str/text; array <-> str/text;
+- sort;
 - array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc; each substr: a[][k..m] or a.[k..m], a.fn(...);
 - match: `a === b` compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);
 - error processing: return res,error; error gets to \_error - either check it later or;

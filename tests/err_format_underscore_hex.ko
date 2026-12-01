@@ -1,1 +1,0 @@
-print '_x'(5)  -- ERROR: line 1: bad format '_x' for an int: the separator '_' cannot be used with the type 'x'

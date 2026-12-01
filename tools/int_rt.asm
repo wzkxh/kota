@@ -823,7 +823,7 @@ fm_bad:
   ret
 ;;; rt_fmt_num
 ;;; (version 8.5) a number formatted by a record of rt_fmt_spec. in: rsi = the record, r9d = 0 int / 1 float, rax = the int or the bits of the float, rdi = output buffer (>= 1200 bytes); uses 1408 bytes of stack (digits at +64 and +96, the body of the number at +192)
-;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a comma or '_' with 0 or with x b e, a zero flag with a comma)
+;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a zero flag together with a separator)
 ;;;   int: d x X o b (or f e g: converted to a float); float: f e g, or no type (like print). Digits of a float: 15 significant digits (printing's rt_fmt_float method),
 ;;;   rounded half up to the digits needed; 16 and 17 digits are made directly; more digits are zeros. Alignment: right (blanks, or zeros after the sign with the zero flag).
   sub rsp, 1408
@@ -862,10 +862,6 @@ fn_b2:
   jne fn_bd
   mov r8d, 2
 fn_bd:
-  cmp qword ptr [rsi + 16], 0
-  je fn_nc
-  cmp r8d, 10
-  jne fn_bad
 fn_nc:
   cmp qword ptr [rsi + 16], 0
   setne al
@@ -893,6 +889,11 @@ fn_ds:
   inc r11
   test rax, rax
   jnz fn_dl
+  mov r9d, 3
+  cmp r8d, 10
+  je fn_g3
+  mov r9d, 4
+fn_g3:
   lea r10, [r15 + 192]
   mov rcx, r11
   dec rcx
@@ -906,8 +907,7 @@ fn_bl:
   je fn_bn
   mov rax, rcx
   xor edx, edx
-  mov r8d, 3
-  div r8
+  div r9
   test rdx, rdx
   jnz fn_bn
   mov rax, qword ptr [rsi + 16]
@@ -937,10 +937,6 @@ fn_ft:
   setne al
   and al, byte ptr [rsi]
   jnz fn_bad
-  cmp rcx, 101
-  jne fn_ft2
-  cmp qword ptr [rsi + 16], 0
-  jne fn_bad
 fn_ft2:
   mov rax, rbx
   shr rax, 63
@@ -1043,7 +1039,24 @@ fn_fx:
   mov byte ptr [r10], 46
   inc r10
   mov r8, -1
+  mov qword ptr [r15 + 16], 0
 fn_ff:
+  mov rcx, qword ptr [rsi + 16]
+  test rcx, rcx
+  jz fn_fs
+  mov rax, qword ptr [r15 + 16]
+  test rax, rax
+  jz fn_fs
+  xor edx, edx
+  mov ecx, 3
+  div rcx
+  test rdx, rdx
+  jnz fn_fs
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
+  inc r10
+fn_fs:
+  inc qword ptr [r15 + 16]
   call fn_dig
   mov byte ptr [r10], al
   inc r10
@@ -1063,7 +1076,24 @@ fn_ae:
   mov byte ptr [r10], 46
   inc r10
   mov r8, r12
+  mov qword ptr [r15 + 16], 0
 fn_ef:
+  mov rcx, qword ptr [rsi + 16]
+  test rcx, rcx
+  jz fn_es
+  mov rax, qword ptr [r15 + 16]
+  test rax, rax
+  jz fn_es
+  xor edx, edx
+  mov ecx, 3
+  div rcx
+  test rdx, rdx
+  jnz fn_es
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
+  inc r10
+fn_es:
+  inc qword ptr [r15 + 16]
   dec r8
   call fn_dig
   mov byte ptr [r10], al
@@ -1118,7 +1148,24 @@ fn_gn:
   mov byte ptr [r10], 46
   inc r10
   mov r8, -1
+  mov qword ptr [r15 + 16], 0
 fn_gf:
+  mov rcx, qword ptr [rsi + 16]
+  test rcx, rcx
+  jz fn_gs2
+  mov rax, qword ptr [r15 + 16]
+  test rax, rax
+  jz fn_gs2
+  xor edx, edx
+  mov ecx, 3
+  div rcx
+  test rdx, rdx
+  jnz fn_gs2
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
+  inc r10
+fn_gs2:
+  inc qword ptr [r15 + 16]
   call fn_dig
   mov byte ptr [r10], al
   inc r10
@@ -1146,7 +1193,24 @@ fn_gx:
   mov r8, r12
   mov r11, r9
   dec r11
+  mov qword ptr [r15 + 16], 0
 fn_gxf:
+  mov rcx, qword ptr [rsi + 16]
+  test rcx, rcx
+  jz fn_xs
+  mov rax, qword ptr [r15 + 16]
+  test rax, rax
+  jz fn_xs
+  xor edx, edx
+  mov ecx, 3
+  div rcx
+  test rdx, rdx
+  jnz fn_xs
+  mov rax, qword ptr [rsi + 16]
+  mov byte ptr [r10], al
+  inc r10
+fn_xs:
+  inc qword ptr [r15 + 16]
   dec r8
   call fn_dig
   mov byte ptr [r10], al

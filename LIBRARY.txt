@@ -431,7 +431,7 @@ int rt_fmt_spec(const void *chars, uint64_t n, int size, struct spec *out)     /
 int rt_fmt_num(const struct spec *s, int is_float, uint64_t value, uint8_t *buf, uint64_t *len)   // ASCII; 0 ok / 1 bad (type does not fit)
 {
   // int: d x X b | f e g (converted to double); float: f e g | none. Digits of a float: 15 digits as in rt_fmt_float, rounded half up to the digits needed (16, 17: directly)
-  // sign, [zeros], body (with the separator every three digits of the integer part); width: pad left with blanks (or zeros after the sign)
+  // sign, [zeros], body (with the separator: every 3 digits of the integer part of d and floats, every 4 digits of x X b, every 3 digits of the fraction of a float counted from the point); width: pad left with blanks (or zeros after the sign)
 }
 int rt_fmt_str(const struct spec *s, const void *chars, uint64_t n, int size, void *dest)   // first `precision` characters, blanks on the right up to `width`
 // rt_format_value(fmt, value, kind, result_is_text): calls these and allocates the result object ([length][characters]); a bad format is the runtime error "bad format"

@@ -1,1 +1,0 @@
-print ',x'(5)  -- ERROR: line 1: bad format ',x' for an int: the separator ',' cannot be used with the type 'x'

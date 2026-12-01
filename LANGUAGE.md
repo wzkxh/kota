@@ -18,7 +18,7 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip assert`. `\` is a synonym of `function` where
   an operand or statement is expected.
-- **Integer literals:** decimal digits, -9223372036854775808 .. 9223372036854775807. `_` may separate digits (`1_000_000`), not at the
+- **Integer literals:** decimal digits, -9223372036854775808 ... 9223372036854775807. `_` may separate digits (`1_000_000`), not at the
   start or the end and not doubled.
   Hexadecimal `#ff`, `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011` (base 2 only) may use all 64 bits:
   `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones are -1.
@@ -171,14 +171,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   (`+'9223372036854775808'`) or that is too large for a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of `/s` is the nearest float when the digits make a whole number below 2^53 and
   the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last digit (at most 18 digits are used).
 - **Indexing**, `a[i]`: the item number `i` of the array `a` (the first is 0), both are any expressions, `i` is an int. A negative index counts from the end: `a[-1]` is the last item, `a[-2]` the one before it.
-  An index that is not in `-n .. n-1` (`n` is the length) is the runtime error `array index out of range`; the compiler constant `CHECK_BOUNDS` at the top of kota.py (True by default) set to False
+  An index that is not in `-n ... n-1` (`n` is the length) is the runtime error `array index out of range`; the compiler constant `CHECK_BOUNDS` at the top of kota.py (True by default) set to False
   removes the check (faster; a bad index then reads or writes other memory). The item of an array of `str`, `text` or functions is shared with the array. An item is like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, `a[i] = b[j] = v` (a chain of variables and items in any order, `x = a[0] = y = 1`) and a multiple assignment `a[1],a[2],x = 7,8,9`; the value has the type of the items.
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0); the name is `shape` because later arrays may have more dimensions. It is not defined for scalars (a number, a str, a text and a function are scalars; compile error), use `|s` for the length of a string. Like all unary operators it binds tightest: `$a$b` is `($a)$b`, `b` reshaped to the shape of `a`.
 - **Reshape**, binary `n$x`: a new array of `n` items, `n` is an int. If `x` is one value (number, str, text, function) it is repeated `n` times: `4$2` is `2 2 2 2`, `1$2` is the array of one item `2`, `0$2`, `0$0` and `0$999` are the empty array of ints,
   `2$"xx"` is two items of text, `0$'a'` is an empty array of str. If `x` is an array, the result takes its items from the beginning, and goes round again if `n` is larger: `2$1 2 3` is `1 2`,
   `4$1 2 3` is `1 2 3 1`, `5$8 9` is `8 9 8 9 8`. The items of an object type are shared with `x` (the result is a new array). A negative `n` is the runtime error `bad array size`, an empty array `x` with `n > 0` is `an empty array cannot be extended`.
   `$` has the level of `^` and groups to the right: `2$3$4` is `2$(3$4)`, `3$2^3` is `3$8`, `$(2$1) * 5`; `n$x$y` is `n$(x$y)`.
-- **Random numbers**, unary `?x`: for an int `n > 1`, `?n` is an int in `0 .. n-1`; `?0` is the next raw 64 bits as an int; for an int `m < 0`, `?m` sets the state of the
+- **Random numbers**, unary `?x`: for an int `n > 1`, `?n` is an int in `0 ... n-1`; `?0` is the next raw 64 bits as an int; for an int `m < 0`, `?m` sets the state of the
   generator to `-m` and gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below). `?0.0`, a negative float and NaN are runtime errors.
   `?x` has the type of `x`; the operand may be any int, float, str or text expression.
 - **Time**, `?1`: the current UTC time as an int, in microseconds since 1970-01-01 (Windows 8 or newer).
@@ -187,14 +187,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 
   | code | result |
   |---|---|
-  | `y2` `y4` | year, last two digits (00..99) / four digits |
-  | `m1` `m2` | month 1..12 / 01..12 |
-  | `d1` `d2` | day 1..31 / 01..31 |
-  | `H1` `H2` | hour 0..23 / 00..23 |
-  | `M1` `M2` | minute 0..59 / 00..59 |
-  | `S1` `S2` | second 0..59 / 00..59 |
-  | `F1` `F2` `F3` | fraction of a second: tenths 0..9, hundredths 00..99, thousandths 000..999 |
-  | `w1` `w2` `w3` | weekday: 1..7 (Monday is 1) / `Mo`..`Su` / `Mon`..`Sun` |
+  | `y2` `y4` | year, last two digits (00...99) / four digits |
+  | `m1` `m2` | month 1...12 / 01...12 |
+  | `d1` `d2` | day 1...31 / 01...31 |
+  | `H1` `H2` | hour 0...23 / 00...23 |
+  | `M1` `M2` | minute 0...59 / 00...59 |
+  | `S1` `S2` | second 0...59 / 00...59 |
+  | `F1` `F2` `F3` | fraction of a second: tenths 0...9, hundredths 00...99, thousandths 000...999 |
+  | `w1` `w2` `w3` | weekday: 1...7 (Monday is 1) / `Mo`...`Su` / `Mon`...`Sun` |
 
   `?'Now: y4/m2/d2 H2:M2:S2.F3'` is `Now: 2026/11/26 23:35:58.296`. The result has at most 64 characters (a code that does not fit ends it); an empty result is the empty string.
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`.
@@ -207,24 +207,24 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 |---|---|
 | `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
-| `a, b = e1, e2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
+| `var1, var2 = expr1, expr2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
 | `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *>`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings or arrays; an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
-| `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` (both included); `a` and `b` are ints, computed once |
-| `for i=a..b block` | the same, `b` excluded: `a` ... `b-1`. The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`2...` and `2..` are the same): the loop goes on, past the largest int the values wrap around to the smallest; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. |
+| `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both included; `a` and `b` are ints, computed once |
+| `for i=a..b block` | the same, programmer's range: `b` excluded: `a` ... `b-1`. The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`2...` and `2..` are the same): the loop goes on, past the largest int the values wrap around to the smallest; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. |
 | `for s::array block`, `for i,s::array block` | `s` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `s` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
-| `for block`, `for: ...` | the endless loop (leave it with `break`) |
+| `for block` | the endless loop (leave it with `break`) |
 | `break`, `continue` | only inside a loop of the same function; `continue` goes to the next value in `for`, to the test in `until` |
 
 The variable of `for` (`i`, `s`; also `^i` and `@i`) is an ordinary variable of the current scope, created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`). It is changed by the loop only when the body is about to run, so after the loop it keeps the last value it had (a loop that does not run leaves it alone). The loop counts with a hidden counter: assigning to the variable in the body does not change which values come next. A closure made in the body sees the one variable (the last value). The loops have no `else`.
-| `exit expr` | end the program with that exit code (the end of the file exits with 0) |
+| `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
 | `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
-| `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
+| `exit expr` | end the program with that exit code (the end of the file exits with 0) |
 | `skip` | the empty statement |
 | `{ ... }` | a block as a statement (see 4) |
 | `expr` | an expression as a statement; the value is discarded; usually a call |
@@ -354,31 +354,29 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | ' | byte string `str` |
 | " | unicode string `text` |
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
-| ! | unary not, conditional `c ? a ! b`, `!=` - not equal |
-| ? | unary random and time, conditional `c ? a ! b` |
-| / | unary square root / float in a string, float division; `/=` |
-| % | unary prime test, modulo (floored); `%=` |
-| & | unary - nothing, bitwise and, `&&` - logical and; `&=` `&&=` |
-| \| | unary absolute value/length, bitwise or, \|\| - logical or; \|= \|\|= |
-| ~ | unary bitwise not / round a float, xor; `~=` |
-| * | multiply; `\*=` ; `<*` `*>` rotate |
-| + | unary identity / int in a string; plus; `+=` ; `+>` arithmetic shift right |
-| - | negative, reverse of a string, minus; `-=` |
-| < | less; `<=` - le; `<<` shift left (unary: floor / lower case / previous prime), `<*` rotate left |
-| > | greater; `>=` - ge; `>>` shift right (unary: ceiling / upper case / next prime), `+>` `*>` |
-| = | return, assignment, `==` - equal |
+| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠ |
+| ? | random and time, conditional `c ? a ! b` |
+| / | square root/parse float, float division; `/=` |
+| % | prime test, modulo (floored); `%=` |
+| & | unary - nothing, bitwise and; `&&` logical and; `&=` `&&=` |
+| \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
+| ~ | bitwise not/round, xor; `~=` |
+| * | unary - nothing, multiply; `\*=` ; `<*` `*>` rotate |
+| + | identity/parse int, add/concatenate; `+=` ; `+>` arithmetic shift right |
+| - | negative/string reverse, minus; `-=` |
+| < | less; `<=` ≤; `<<` floor/lower case/previous prime, shift left, `<*` rotate left |
+| > | greater; `>=` ≥; `>>` ceiling/upper case/next prime, shift right, `+>` `*>` |
+| = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
-| : | start block, unary - nothing |
+| : | start block, unary - nothing; loop `for e::a` |
 | ; | separate statements, unary - nothing |
-| \\ | function def/literal (read: λ); integer division (binary); \\= |
-| ^ | global variable (prefix), power (binary); `^=` |
-| _ | 'blank' in ids and numbers, ids can start/end with it |
+| \\ | function def/literal (read: λ); integer division (binary); `\\=` |
+| ^ | global variable (prefix), power; `^=` |
+| $ | shape, reshape |
+| _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
 | @ | upper-level variable |
 | () | expressions, parameters, arguments |
+| [] | array literal `[e,...]`, index `a[i]` |
 | {} | block |
-| [] | array literal `[e,e]`, index `a[i]`, `a[i] = v` |
-| ... .. | `for i=a...b`, `for i=a..b` |
-| :: | `for s::array` |
-| . | - |
+| . | decimal dot; range `..` 0 to n-1, `...` 1 to n |
 | ` | - |
-| $ | unary: shape (number of items) of an array; binary: reshape `n$x` |

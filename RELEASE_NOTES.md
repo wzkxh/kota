@@ -1,5 +1,5 @@
 # Kota - release notes (newest first)
-What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
+What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
 ## Current state (version 8.8)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
@@ -17,7 +17,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 - Tests: `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`, `rt_uninit_array_item`, `err_for_*`, `err_item_*`.
 
 ## Version 8.6
-- Arrays: the general form `[e,e,e]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
+- Arrays: the general form `[e,e,...]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
   assignment of items `a[i] = v`, `a[i] op= v`, `a[i] = b[j] = v`; unary `$a` = shape (number of items); binary `n$x` = reshape (`4$2`, `2$1 2 3`, `5$8 9`, `0$x` = empty array), `$` has the level of `^`.
   New runtime errors: `array index out of range`, `bad array size`, `an empty array cannot be extended`. Details: IMPLEMENTATION.txt 24.
 - Formats: the type `o` is removed; `_` works as the separator like `,` (`'_d'(1234567)` is `1_234_567`).

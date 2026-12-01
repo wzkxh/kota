@@ -4,7 +4,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 ## Current state (version 8.8)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals, `[e,e]`, indexing, shape, reshape), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 429 programs in `tests/`, expected results in `tests/results/`. The tests added since 7.6 (numbers 86 and up, `heap_*`, `rt_sqrt_*` and the new `err_*`) were checked with the emulator on Linux and real Windows 10; all tests pass.
+- Tests: 429 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux and real Windows 10; all tests passed.
 - Known limits: IMPLEMENTATION.txt section 17.
 
 ## Version 8.8

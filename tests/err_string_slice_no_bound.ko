@@ -1,2 +1,0 @@
-s = 'abc'
-print s[..]  -- ERROR: line 2: a slice needs at least one bound

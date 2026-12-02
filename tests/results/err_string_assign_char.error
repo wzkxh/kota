@@ -1,0 +1,1 @@
+line 2: a character of a string cannot be assigned (a string is a value; build a new one)

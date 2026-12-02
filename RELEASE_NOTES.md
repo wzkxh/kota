@@ -1,15 +1,20 @@
 # Kota - release notes (newest first)
-What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (`ka.py`, `.ka`, old test numbers).
+What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 8.9.5)
+## Current state (version 8.10)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
-- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays (literals, `[e,...]`, indexing, shape, reshape), reference counting, first-class functions and closures, static type inference, constants, `assert`, time, random numbers. Definition: LANGUAGE.md.
-- Tests: 435 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux and real Windows 10; all tests passed.
+- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
+- Tests: 446 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux and real Windows 10; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 8.10
+- Strings: `s[i]` (one character as a string, negative from the end, runtime error `string index out of range` with `CHECK_BOUNDS`) and slices `s[i..j]`, `s[i..]`, `s[..j]` like in Python (`j` not included, negative from the end, bounds cut to the string, empty if nothing is left, no error); no `...` for strings. Details: IMPLEMENTATION.txt 28.
 
 ## Version 8.9.5
 - Strings: `s * n` and `n * s` repeat a str or a text `n` times (`'ab' * 3` is `ababab`, `'-' * 20`); `n = 0` gives the empty string of the same type, a negative `n` is the runtime error `negative repeat count`; `s *= n` works. Details: IMPLEMENTATION.txt 27.
-- Tests: `102_loops` and `97_array_general` no longer leave `{` or `[` at the end of a line (indented blocks instead); the new `103_loop_blocks` shows the block forms of the loops (one line, braces, a vertical brace block with a statement after the `{`).
+
+## Version 8.9.1
+- Tests only: `102_loops` and `97_array_general` no longer leave `{` or `[` at the end of a line (indented blocks instead); the new `103_loop_blocks` shows the block forms of the loops (one line, braces, a vertical brace block with a statement after the `{`). The compiler is unchanged.
 
 ## Version 8.9
 - Formats: `,` and `_` also work with `x`, `X`, `b` (groups of 4 digits) and in floats the digits after the point are grouped too (groups of 3 from the point): `'_x'(1234567890)` is `4996_02d2`, `'_.5f'(1234.56789)` is `1_234.567_89`, `',f'(-1234.5)` is now `-1,234.500,000`. The separator is still not allowed with the zero flag or for `s`. Details: IMPLEMENTATION.txt 26.
@@ -24,7 +29,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 - Tests: `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`, `rt_uninit_array_item`, `err_for_*`, `err_item_*`.
 
 ## Version 8.6
-- Arrays: the general form `[e,e,...]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
+- Arrays: the general form `[e,e,e]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
   assignment of items `a[i] = v`, `a[i] op= v`, `a[i] = b[j] = v`; unary `$a` = shape (number of items); binary `n$x` = reshape (`4$2`, `2$1 2 3`, `5$8 9`, `0$x` = empty array), `$` has the level of `^`.
   New runtime errors: `array index out of range`, `bad array size`, `an empty array cannot be extended`. Details: IMPLEMENTATION.txt 24.
 - Formats: the type `o` is removed; `_` works as the separator like `,` (`'_d'(1234567)` is `1_234_567`).

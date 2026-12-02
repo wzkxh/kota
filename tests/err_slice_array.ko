@@ -1,0 +1,2 @@
+a = [1,2,3]
+print a[1..2]  -- ERROR: line 2: type mismatch in a slice: expected a str or a text, found array(int)

@@ -1,0 +1,2 @@
+s = 'abc'
+print s[1...2]  -- ERROR: line 2: a slice is written with '..' (the end is not included), not '...'

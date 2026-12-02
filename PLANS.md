@@ -6,12 +6,14 @@
 - map/reduce; comprehension [x for x::y] or other for forms;
 - array slice: a[x..y], a[x..], a[..y], with ...; a[...] = ...;
 - arrays as indexes: a[1 2]=0; a[3 4 5]=a[5 6 7] -- can overlap;
-- string index/slice: s[i] s[i..j] s[i..] s[..j], with ...; s[2 4 6]; array a[i][k..m];
+- string index s[2 4 6];
+- string array indexing a[i][k..m];
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
 - join string array: `a%','`; split string: `s%','`, `%s`;
 - ord/chr, str/text; array <-> str/text;
 - sort;
-- array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc; each substr: a[][k..m] or a.[k..m], a.fn(...);
+- array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc;
+- each substr: a[][k..m] or a.[k..m], a.fn(...);
 - match: `a === b` compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);
 - error processing: return res,error; error gets to \_error - either check it later or;
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
@@ -25,13 +27,14 @@
 - preprocessor (`%V`): if %V: ... x+%V and -dV and -dV=100; optimize if 0: ...;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
 - named and optional fn arguments; \*c in arguments;
+- fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
+- fn(x) <=> fn x; statement fn x,y,...;
+- `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
+- overloaded fns: f(1), f(1.5) - how specify w/o types? not sure;
 - short strings 0-7 chars kept in 64-bit words;
 - flexible string representation: 1/2/4 byts per chars as needed;
 - maybe string literals in one table;
 - float literals: #i #n #p #t #inf -#inf #nan #pi #tau (or like in J?) `^1` `@1`;
-- fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
-- fn(x) <=> fn x; statement fn x,y,...;
-- `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
 - print -0.0 as 0.0; unclear if needed;
 - dictionaries, sets, tuples;
 - structures; classes;
@@ -53,11 +56,11 @@
   - strings: replace, regex;
   - math functions (sqrt, sin, cos, tan, atan (atan2), exp, log);
   - time, date, etc;
+  - json;
 - modules, import;
 - `function f(x):y` === `f=\(x):y`? stackless? i doubt;
 - checking that every path of a function returns a value of the declared kind;
 - optimization;
-- json;
 - if it's not too much work (≈10%), make an option to print out AST. This is rather optional;
 - if it's not too much work (≈10%), make an option to print out Assembler listing. This is VERY optional;
 - like in PL/I, dump vars with their types. Very optional too.

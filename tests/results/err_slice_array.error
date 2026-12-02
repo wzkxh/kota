@@ -1,0 +1,1 @@
+line 2: type mismatch in a slice: expected a str or a text, found array(int)

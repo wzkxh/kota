@@ -1550,3 +1550,43 @@ sr_loop:
   dec r10
   jnz sr_loop
   ret
+;;; rt_slice_range
+;;; (version 8.10) the range of a string slice `s[lo..hi]` (like Python): negative bounds count from the end, bounds outside the string are cut to it, and an empty range gives count 0.
+;;;   in: rax = length of the string, rcx = lo (0 if missing), rdx = hi (the largest int if missing)   out: rcx = start, rax = count of characters
+  test rcx, rcx
+  jns sl_a1
+  add rcx, rax
+  jns sl_a1
+  xor ecx, ecx
+sl_a1:
+  cmp rcx, rax
+  jle sl_a2
+  mov rcx, rax
+sl_a2:
+  test rdx, rdx
+  jns sl_b1
+  add rdx, rax
+  jns sl_b1
+  xor edx, edx
+sl_b1:
+  cmp rdx, rax
+  jle sl_b2
+  mov rdx, rax
+sl_b2:
+  sub rdx, rcx
+  jns sl_b3
+  xor edx, edx
+sl_b3:
+  mov rax, rdx
+  ret
+;;; rt_str_copy
+;;; (version 8.10) copies characters of a string into a new string object (slices and `s[i]`). in: rax = the new object (its length is set), rdx = the source object, rcx = index of the first character, r9 = count of characters, r8d = bytes of a character (1 str, 4 text)   out: nothing (rax is kept)
+  mov r10, rcx
+  imul r10, r8
+  lea rsi, [rdx + 8]
+  add rsi, r10
+  lea rdi, [rax + 8]
+  mov rcx, r9
+  imul rcx, r8
+  rep movsb
+  ret

@@ -1,2 +1,2 @@
 a = 5
-print a[0]  -- ERROR: line 2: type mismatch in indexing: expected an array, found int
+print a[0]  -- ERROR: line 2: type mismatch in indexing: expected an array or a string, found int

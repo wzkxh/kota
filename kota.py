@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.9.5"            # see RELEASE_NOTES.md
+VERSION = "8.10"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -439,7 +439,7 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..14 are used by the runtime
+    # strings 0..15 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
@@ -452,7 +452,8 @@ class Parser:
                     b"runtime error: array index out of range\n",
                     b"runtime error: bad array size\n",
                     b"runtime error: an empty array cannot be extended\n",
-                    b"runtime error: negative repeat count\n"]
+                    b"runtime error: negative repeat count\n",
+                    b"runtime error: string index out of range\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1273,13 +1274,30 @@ class Parser:
   def postfix(self):                                  # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
     e = self.primary()
     while self.is_("(") or self.is_("["):
-      if self.is_("["):                               # a[i]: an item of an array
+      if self.is_("["):                               # a[i]: an item of an array or a character of a string; s[i..j] s[i..] s[..j]: a slice of a string
         line = self.next()[2]
         self.ctx.append("(")
-        i = self.expr()
+        lo, hi, dots = None, None, None
+        if self.peek()[0] == "op" and self.peek()[1] in ("..", "..."):
+          dots = self.next()[1]
+        else:
+          lo = self.expr()
+          if self.peek()[0] == "op" and self.peek()[1] in ("..", "..."):
+            dots = self.next()[1]
+        if dots is None:
+          self.expect("]")
+          self.ctx.pop()
+          e = ("index", e, lo, line)
+          continue
+        if dots == "...":
+          raise CompileError(f"line {line}: a slice is written with '..' (the end is not included), not '...'")
+        if not self.is_("]"):
+          hi = self.expr()
+        if lo is None and hi is None:
+          raise CompileError(f"line {line}: a slice needs at least one bound")
         self.expect("]")
         self.ctx.pop()
-        e = ("index", e, i, line)
+        e = ("slice", e, lo, hi, line)
         continue
       line = self.next()[2]
       self.ctx.append("(")
@@ -1664,6 +1682,27 @@ class Checker(Resolver):
         elem = first
       self.unify(res.params[0], elem, line, "in an array")
       return True
+    if kind == "index":                 # a[i]: an item of an array, or s[i]: one character, a string of the same type
+      _, res, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      if t.kind == "array":
+        self.unify(res, t.params[0], line, "in indexing")
+      elif t.kind in ("str", "text"):
+        self.unify(res, t, line, "in indexing")
+      else:
+        self.err(line, f"type mismatch in indexing: expected an array or a string, found {show(t)}")
+      return True
+    if kind == "slice":                 # s[i..j]: s must be a str or a text
+      _, res, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      if t.kind not in ("str", "text"):
+        self.err(line, f"type mismatch in a slice: expected a str or a text, found {show(t)}")
+      self.unify(res, t, line, "in a slice")
+      return True
     if kind == "reshape":               # n$x: x is an array (the result has its type) or one value (the result is an array of it)
       _, res, t, line = c
       t = prune(t)
@@ -1781,7 +1820,10 @@ class Checker(Resolver):
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
       for c in self.pending:
-        ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[2] if c[0] == "alit" else c[2:3] if c[0] == "reshape" else c[1:3]
+        if c[0] == "index" and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
+          unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
+          continue
+        ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[2] if c[0] == "alit" else c[2:3] if c[0] in ("reshape", "slice") else c[1:3]
         for t in ops:
           t = prune(t)
           if t.kind == "var":
@@ -1863,10 +1905,20 @@ class Checker(Resolver):
       res = Ty("array", [Ty("var")])
       self.constrain(("alit", res, [self.types[id(x)] for x in e[1]], e[2]))
       return res
-    if k == "index":                    # a[i]
-      ta = self.need_array(self.expr(e[1], sc, e[3]), e[3], "in indexing")
-      self.unify(INT, self.expr(e[2], sc, e[3]), e[3], "in the index of an array")
-      return ta.params[0]
+    if k == "index":                    # a[i], s[i]
+      tb = self.expr(e[1], sc, e[3])
+      self.unify(INT, self.expr(e[2], sc, e[3]), e[3], "in the index of a string" if prune(tb).kind in ("str", "text") else "in the index of an array")
+      res = Ty("var")
+      self.constrain(("index", res, tb, e[3]))
+      return res
+    if k == "slice":                    # s[i..j]: a string of the same type
+      tb = self.expr(e[1], sc, e[4])
+      for x in (e[2], e[3]):
+        if x is not None:
+          self.unify(INT, self.expr(x, sc, e[4]), e[4], "in a bound of a string slice")
+      res = Ty("var")
+      self.constrain(("slice", res, tb, e[4]))
+      return res
     if k == "size":                     # $a
       self.need_array(self.expr(e[1], sc, e[2]), e[2], e[3] if len(e) > 3 else "in operand of '$' (only an array has a shape)")
       return INT
@@ -1882,7 +1934,10 @@ class Checker(Resolver):
       return res
     if k == "istore":                   # a[i] = v
       _, a_, i_, v_, line = e
-      ta = self.need_array(self.expr(a_, sc, line), line, "in the assignment to an array item")
+      tb = prune(self.expr(a_, sc, line))
+      if tb.kind in ("str", "text"):
+        self.err(line, "a character of a string cannot be assigned (a string is a value; build a new one)")
+      ta = self.need_array(tb, line, "in the assignment to an array item")
       self.unify(INT, self.expr(i_, sc, line), line, "in the index of an array")
       tv = self.expr(v_, sc, line)
       self.need_value(tv, line, "in assignment to an array item")
@@ -2317,6 +2372,10 @@ class InitCheck(Resolver):
     elif k in ("index", "reshape"):
       self.expr(e[1],st)
       self.expr(e[2],st)
+    elif k == "slice":
+      for x in e[1:4]:
+        if x is not None:
+          self.expr(x,st)
     elif k == "istore":
       for x in e[1:4]:
         self.expr(x,st)
@@ -2588,6 +2647,13 @@ INT_RT = {
   "rt_str_repeat": bytes.fromhex(
     "4c8b0a4d0fafc84c8d5a08488d78084989ca4c89de4c89c9f3a449ffca0f85efffffffc3"
   ),
+  "rt_slice_range": bytes.fromhex(
+    "4885c90f890b0000004801c10f890200000031c94839c10f8e030000004889c14885d20f890b0000004801c20f8902000000"
+    "31d24839c20f8e030000004889c24829ca0f890200000031d24889d0c3"
+  ),
+  "rt_str_copy": bytes.fromhex(
+    "4989ca4d0fafd0488d72084c01d6488d78084c89c9490fafc8f3a4c3"
+  ),
 }
 # ---- END INT_RT
 
@@ -2682,6 +2748,10 @@ class CodeGen(Resolver):
     elif k in ("index", "reshape"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
+    elif k == "slice":
+      for x in e[1:4]:
+        if x is not None:
+          self.a_expr(x, sc)
     elif k == "istore":
       for x in e[1:4]:
         self.a_expr(x, sc)
@@ -3085,6 +3155,84 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "index" and self.tk(e[1]) in ("str", "text"):   # s[i]: a new string of one character
+      kind = self.tk(e[1])
+      csize = 4 if kind == "text" else 1
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the string)
+      self.expr(e[2])
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (the index)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
+      a.emit(0x48, 0x85, 0xD2)                           # test rdx,rdx
+      a.emit(0x74, 0x03)                                 # jz +3
+      a.emit(0x48, 0x8B, 0x02)                           # mov rax,[rdx]   (the length)
+      a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
+      a.emit(0x79, 0x03)                                 # jns +3
+      a.emit(0x48, 0x01, 0xC1)                           # add rcx,rax   (from the end)
+      if CHECK_BOUNDS:
+        a.emit(0x48, 0x39, 0xC1)                         # cmp rcx,rax
+        a.jcc(3, "rt_badstrindex")                       # jae
+      a.emit(0x51)                                       # push rcx   (the index)
+      a.emit(0xB9, struct.pack("<I", 8 + csize))         # mov ecx,8+size
+      a.call("rt_alloc")
+      a.emit(0x48, 0xC7, 0x00, struct.pack("<I", 1))     # mov qword [rax],1   (length)
+      a.emit(0x59)                                       # pop rcx
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x41, 0xB9, struct.pack("<I", 1))           # mov r9d,1
+      a.emit(0x41, 0xB8, struct.pack("<I", csize))       # mov r8d,size
+      a.call("rt_str_copy")
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(8)                               # the string
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "slice":                                   # s[i..j]: a new string (like Python: negative from the end, cut to the string, empty if nothing is left)
+      kind = self.tk(e[1])
+      csize = 4 if kind == "text" else 1
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the string)
+      if e[2] is not None:
+        self.expr(e[2])
+      else:
+        a.emit(0x31, 0xC0)                               # xor eax,eax
+      a.emit(0x50)                                       # push rax   (lo)
+      if e[3] is not None:
+        self.expr(e[3])
+      else:
+        a.emit(0x48, 0xB8, struct.pack("<q", (1 << 63) - 1))   # mov rax,the largest int
+      a.emit(0x50)                                       # push rax   (hi)
+      empty, done = a.new_label("sl_empty"), a.new_label("sl_done")
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x10)               # mov rdx,[rsp+16]   (the string)
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
+      a.emit(0x48, 0x85, 0xD2)                           # test rdx,rdx
+      a.emit(0x74, 0x03)                                 # jz +3
+      a.emit(0x48, 0x8B, 0x02)                           # mov rax,[rdx]   (the length)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]   (lo)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]   (hi)
+      a.call("rt_slice_range")                           # rcx = start, rax = count
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.jcc(4, empty)
+      a.emit(0x51)                                       # push rcx   (start)
+      a.emit(0x50)                                       # push rax   (count)
+      if kind == "text":
+        a.emit(0x48, 0x8D, 0x0C, 0x85, struct.pack("<I", 8))   # lea rcx,[rax*4+8]
+      else:
+        a.emit(0x48, 0x8D, 0x48, 0x08)                   # lea rcx,[rax+8]
+      a.call("rt_alloc")
+      a.emit(0x41, 0x59)                                 # pop r9   (count)
+      a.emit(0x4C, 0x89, 0x08)                           # mov [rax],r9   (length)
+      a.emit(0x59)                                       # pop rcx   (start)
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x10)               # mov rdx,[rsp+16]   (the string)
+      a.emit(0x41, 0xB8, struct.pack("<I", csize))       # mov r8d,size
+      a.call("rt_str_copy")
+      a.jmp(done)
+      a.label(empty)
+      a.emit(0x31, 0xC0)                                 # xor eax,eax   (the empty string)
+      a.label(done)
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(24)                              # the string
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x18)                     # add rsp,24
     elif k == "index":                                   # a[i]: the item (one more reference when it is an object); the array is released
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the array)
@@ -3965,7 +4113,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

@@ -72,7 +72,7 @@ Types are checked at compile time, never written, and inferred:
 - **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
   **Ints only** are accepted by the binary `& | ~ << >> +> <* *>`, unary `%` and `exit`.
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
-- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
+- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `s * n` and `n * s` (repetition: the string `n` times, an int `n`; 0 gives the empty string of the same type, a negative `n` is the runtime error `negative repeat count`), `*=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
   Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. Strings, closures, boxes and arrays are reference counted: an object is freed when nothing refers to it any more (see 7 for the cycles that are not).
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the other side is converted), else an int.
@@ -170,6 +170,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   and an exponent `e` or `E`, an optional sign and digits (`/'7'` is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty string, a number that does not fit into an int
   (`+'9223372036854775808'`) or that is too large for a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of `/s` is the nearest float when the digits make a whole number below 2^53 and
   the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last digit (at most 18 digits are used).
+- **Strings: character and slice.** `s[i]` is the character number `i` of a str or a text (the first is 0, a negative `i` counts from the end: `s[-1]` is the last) as a string of one character of the same type (a byte for `str`, a code point for `text`); an `i` outside the string is the runtime error `string index out of range` (removed with `CHECK_BOUNDS = False`). `s[i..j]` is the slice from `i` up to `j`, `j` not included, `s[i..]` goes to the end, `s[..j]` starts at the beginning; at least one bound is needed, `...` is not used for slices. As in Python, negative bounds count from the end, bounds outside the string are cut to it, and a slice with nothing left is the empty string (no error): `'hello'[1..3]` is `el`, `'abc'[1..10]` is `bc`, `'abc'[2..1]` is empty. The bounds are ints. A character of a string cannot be assigned (`s[0] = 'x'` is a compile error); slices of arrays do not exist yet.
 - **Indexing**, `a[i]`: the item number `i` of the array `a` (the first is 0), both are any expressions, `i` is an int. A negative index counts from the end: `a[-1]` is the last item, `a[-2]` the one before it.
   An index that is not in `-n ... n-1` (`n` is the length) is the runtime error `array index out of range`; the compiler constant `CHECK_BOUNDS` at the top of kota.py (True by default) set to False
   removes the check (faster; a bad index then reads or writes other memory). The item of an array of `str`, `text` or functions is shared with the array. An item is like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, `a[i] = b[j] = v` (a chain of variables and items in any order, `x = a[0] = y = 1`) and a multiple assignment `a[1],a[2],x = 7,8,9`; the value has the type of the items.
@@ -312,7 +313,7 @@ Written to standard output, exit code 1:
 `runtime error: division by zero` (`/ \ %` with a zero divisor, `0.0 ^ negative`),
 `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`), `runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is bad or does not fit the value),
-`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: negative repeat count` (`s * n` with a negative `n`), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
+`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: string index out of range` (`s[i]`, see CHECK_BOUNDS), `runtime error: negative repeat count` (`s * n` with a negative `n`), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
 `runtime error: power of a negative number with a fractional exponent`,
 `runtime error: bad argument of '?'` (`?0.0`, a float that is not above 0.0, NaN),
 `runtime error: variable 'x' is not initialized` (see 7),
@@ -376,7 +377,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
 | @ | upper-level variable |
 | () | expressions, parameters, arguments |
-| [] | array literal `[e,...]`, index `a[i]` |
+| [] | array expression `[e,...]`, index `a[i]`, `a[i] = v`, character and slice of a string `s[i]`, `s[i..j]` |
 | {} | block |
 | . | decimal dot; range `..` 0 to n-1, `...` 1 to n |
 | ` | - |

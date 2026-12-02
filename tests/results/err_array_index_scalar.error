@@ -1,1 +1,1 @@
-line 2: type mismatch in indexing: expected an array, found int
+line 2: type mismatch in indexing: expected an array or a string, found int

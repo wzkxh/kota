@@ -1,20 +1,19 @@
 ## Not in the language (yet)
 
-- iota (..n ≡ ιn): ..n - 0 to n-1, m..n - m to n-1; also ...n and m...n;
-- array index: x=1 2 3; a[x] as value; a[x] = 10; a[1 2]=0; a[3 4]=b[5 6];
-- may also have :: for something; e.g. some enumerator or so;
+- ord/chr, str/text; array <-> str/text; ('i'$c) 'c'$i "c"$i 't'$t "s"%s as%'' at%"," %as %at at%","
+- \>0 \>1 read line from stdin, read one char interactively;
 - map/reduce; comprehension [x for x::y] or other for forms;
-- array slice: a[x..y], a[x..], a[..y], with ...; a[...] = ...;
-- arrays as indexes: a[1 2]=0; a[3 4 5]=a[5 6 7] -- can overlap;
-- string index s[2 4 6];
-- string array indexing a[i][k..m];
+- array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc;
+- a[i..j] op= v (only assignment implemented);
+- match: `a === b` compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
 - join string array: `a%','`; split string: `s%','`, `%s`;
-- ord/chr, str/text; array <-> str/text;
+- str ops unary ~ & | ~ str+str or str+str1 or str+int or str1+str or int+str1;
+- may also have :: for something; e.g. some enumerator or so;
+- string array indexing a[i..j].[k..l] b.[k..l];
+- each substr: a.[k..m], each fn?: a.fn(...);
+- apply scalar fn to array;
 - sort;
-- array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc;
-- each substr: a[][k..m] or a.[k..m], a.fn(...);
-- match: `a === b` compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);
 - error processing: return res,error; error gets to \_error - either check it later or;
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
 - maybe try-catch expression (d.get(k,m)) like expr or_else expr_when_failure;

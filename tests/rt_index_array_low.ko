@@ -1,0 +1,4 @@
+a = [1,2,3]
+print 'x'  -- => x
+print a[0 _4]  -- => runtime error: array index out of range (exit code 1)
+print 'not reached'

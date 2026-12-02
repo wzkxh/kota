@@ -1,1 +1,1 @@
-line 1: expected '...' or '..' after the first bound of 'for', found ':'
+line 1: expected '...', '..' or ':' after the first bound of 'for', found 'skip'

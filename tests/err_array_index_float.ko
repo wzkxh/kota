@@ -1,2 +1,2 @@
 a = [1,2]
-print a[1.5]  -- ERROR: line 2: type mismatch in the index of an array: expected int, found float
+print a[1.5]  -- ERROR: line 2: type mismatch in the index of an array: expected an int or an array of ints, found float

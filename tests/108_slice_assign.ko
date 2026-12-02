@@ -1,0 +1,53 @@
+-- a[i..j] = array: the array must have j - i items; the slice is copied before the assignment, so overlapping works; bounds outside of the array are errors (negative counts from the end)
+a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+a[1..3] = [20, 30]
+print a  -- => 1 20 30 4 5 6 7 8 9 10 11 12 13
+a[0...1] = [0, 0]
+print a  -- => 0 0 30 4 5 6 7 8 9 10 11 12 13
+a[3..10] = a[5..12]
+print a  -- => 0 0 30 6 7 8 9 10 11 12 11 12 13
+b = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+b[5..12] = b[3..10]
+print b  -- => 1 2 3 4 5 4 5 6 7 8 9 10 13
+c = [1, 2, 3, 4, 5]
+c[1..4] = c[2..5]
+print c  -- => 1 3 4 5 5
+c = [1, 2, 3, 4, 5]
+c[2..5] = c[1..4]
+print c  -- => 1 2 2 3 4
+c = [1, 2, 3, 4, 5]
+c[:3] = c[2:]
+print c  -- => 3 4 5 4 5
+c[-2..] = [8, 9]
+print c  -- => 3 4 5 8 9
+c[..] = [5, 4, 3, 2, 1]
+print c  -- => 5 4 3 2 1
+c[:] = c[..]
+print c  -- => 5 4 3 2 1
+c[0...-1] = [1, 1, 1, 1, 1]
+print c  -- => 1 1 1 1 1
+-- an empty slice takes an empty array
+d = [1, 2, 3]
+d[1..1] = 0$d
+d[3..3] = 0$d
+d[2..1] = 0$d
+d[3..] = 0$d
+print d  -- => 1 2 3
+-- floats, strings
+f = [1.5, 2.5, 3.5]
+f[1..] = [9.5, 8.5]
+print f  -- => 1.5 9.5 8.5
+t = ['a', 'b', 'c', 'd']
+t[1..3] = ['X', 'Y']
+print t  -- => a X Y d
+t[:2] = t[2:]
+print t  -- => Y d Y d
+-- the other holders of an array keep the old values
+x = [1, 2, 3]
+y = x
+x[:2] = [7, 7]
+print x, '|', y  -- => 7 7 3|1 2 3
+-- the value is a slice of a slice
+z = [1, 2, 3, 4, 5, 6]
+z[1..3] = z[1..5][2..]
+print z  -- => 1 4 5 4 5 6

@@ -1,0 +1,57 @@
+-- a[idx] with an array of ints as the index: an array of the picked items (negative counts from the end, an index can repeat); s[idx]: a string of the picked characters
+a = [10, 20, 30, 40, 50, 60]
+print a[3 4 _1]  -- => 40 50 60
+print a[0 0 0]  -- => 10 10 10
+print a[5 4 3 2 1 0]  -- => 60 50 40 30 20 10
+idx = [1, 3, 4]
+print a[idx]  -- => 20 40 50
+print a[idx][1 2]  -- => 40 50
+print a[(1..4)], a[(..2)]  -- => 20 30 4010 20
+print $a[0 0 0 0 0 0 0]  -- => 7
+e = 0$idx
+print $a[e]  -- => 0
+-- strings
+s = 'hello world'
+print s[1 3 _1]  -- => eld
+print s[idx]  -- => elo
+print s[6 5 4 3 2 1 0]  -- => w olleh
+print s[0 0 0]  -- => hhh
+print |s[e], '|', s[e], '|'  -- => 0||
+-- text: characters, not bytes
+t = "héllo"
+print t[1 0 4]  -- => ého
+print |t[1 1], '|', |t[1 4]  -- => 2|2
+b = 'héllo'
+print |b[1 1]  -- => 2
+-- floats and strings in arrays
+f = [1.5, 2.5, 3.5]
+print f[2 0]  -- => 3.5 1.5
+w = ['one', 'two', 'three']
+print w[2 0 2]  -- => three one three
+-- assignment: an array of items (one for each index), or one item for all; the indexes can repeat: the last one wins
+c = [0, 0, 0, 0, 0]
+c[1 3] = 7 8
+print c  -- => 0 7 0 8 0
+c[4 0] = 9
+print c  -- => 9 7 0 8 9
+c[2 2 2] = 1 2 3
+print c  -- => 9 7 3 8 9
+c[idx] = 5
+print c  -- => 9 5 3 5 5
+c[_1 _2] = [6, 7]
+print c  -- => 9 5 3 7 6
+c[e] = 0$c
+print c  -- => 9 5 3 7 6
+c[idx] = c[idx][2 1 0]
+print c  -- => 9 6 3 7 5
+w[0 1] = w[1 0]
+print w  -- => two one three
+w[0 1 2] = 'z'
+print w  -- => z z z
+-- an index array as a function argument
+function pick(x, i): return x[i]
+print pick([1, 2, 3, 4], 3 0)  -- => 4 1
+function put(x, i, v): x[i] = v
+q = [1, 2, 3, 4]
+put(q, 3 0, 0)
+print q  -- => 1 2 3 4

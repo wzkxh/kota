@@ -1,1 +1,1 @@
-line 2: type mismatch in the index of an array: expected int, found float
+line 2: type mismatch in the index of an array: expected an int or an array of ints, found float

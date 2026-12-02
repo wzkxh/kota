@@ -1,11 +1,21 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 8.10)
+## Current state (version 9.0)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 446 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux and real Windows 10; all tests pass.
+- Tests: 473 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.0
+- Ranges: in expressions `..n` is the int array 0 to n-1, `...n` is 1 to n, `m..n` is m to n-1, `m...n` is m to n (the lowest priority, below `c ? a ! b`); an ordinary array, no new type. In `for` and in `[]` the dots stay a notation of the bounds.
+- `:` can be used instead of `..` in slices (`a[i:j]`, `a[:j]`, `a[i:]`, `a[:]`) and in `for` (`for i=m:n:`, `for i=:n:`, `for i=m::` is `for i=m: :`, no end; `::` only in this place).
+- Slices of arrays: `a[i..j]`, `a[i...j]` and the forms with missing bounds are new arrays (str, text and arrays alike; `a[..]` and `a[:]` are all of it - useful only in assignment); `s[i...j]` for strings too (`...` includes `j`; `[...k]` and `[...]` are errors, `[m...]` gives a warning: use `..`).
+- Slice assignment: `a[i..j] = array` (the length must fit, a copy is made first, overlapping works) and `a[i..j] = value` (set into every item of the slice); a bound outside of the array is the runtime error `slice out of range`, a wrong length `the assigned array has a different length than the slice or the index array`. Also in chains and multiple assignment (`a[:] = b[..] = 8`).
+- Index arrays: `a[3 4 _1]`, `a[idx]` (an array of ints) give the array of the picked items (strings: the string of the picked characters); `a[idx] = array` and `a[idx] = value` set them (the last repeated index wins).
+- Errors: `type mismatch in the index of an array: expected an int or an array of ints`; messages of `for` and of slices changed; `a[i..j] op= v` is not supported yet.
+- Docs: a string is an immutable value; the chain `a = b = c = e` gives `e` to every target.
+- Tests: 106 to 111, `heap_14_array_slices`, `rt_slice_assign_*`, `rt_index_array_*`, `rt_string_index_array_*`, `warn_slice_dots_open`, `err_range_*`, `err_slice_*`, `err_for_*`; `tools/fuzz_slices.py`.
 
 ## Version 8.10
 - Strings: `s[i]` (one character as a string, negative from the end, runtime error `string index out of range` with `CHECK_BOUNDS`) and slices `s[i..j]`, `s[i..]`, `s[..j]` like in Python (`j` not included, negative from the end, bounds cut to the string, empty if nothing is left, no error); no `...` for strings. Details: IMPLEMENTATION.txt 28.

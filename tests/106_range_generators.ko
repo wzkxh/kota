@@ -1,0 +1,28 @@
+-- in expressions `..n` `...n` `m..n` `m...n` make int arrays (the lowest priority, below `c ? a ! b`); in `for` and in [] the dots are only a notation for the bounds
+print ..5  -- => 0 1 2 3 4
+print ...5  -- => 1 2 3 4 5
+print 2..6  -- => 2 3 4 5
+print 2...6  -- => 2 3 4 5 6
+print $(..0), $(5..2), $(3..3), $(3...3), $(-2...2)  -- => 00015
+print -3..0  -- => -3 -2 -1
+print (-3...-1)  -- => -3 -2 -1
+n = 4
+print ..n + 1  -- => 0 1 2 3 4
+print n - 2..n + 2  -- => 2 3 4 5
+print 0...n - 1  -- => 0 1 2 3
+print n > 3 ? 1 ! 2 .. 5  -- => 1 2 3 4
+print n > 3 ? (1..3) ! (7..9)  -- => 1 2
+r = ..4
+print r  -- => 0 1 2 3
+r2 = 10..13
+print r2[1], r2[-1], $r2  -- => 11123
+function mk(a, b): return a..b
+print mk(3, 6)  -- => 3 4 5
+print mk(-1, 2)  -- => -1 0 1
+-- a range as an item index (in parentheses), the same as a slice
+a = [10, 20, 30, 40, 50]
+print a[(1..4)]  -- => 20 30 40
+print a[1..4]  -- => 20 30 40
+print a[(..3)], a[(1...3)]  -- => 10 20 3020 30 40
+-- a range in the middle of an expression list
+print 1..3, '|', 5...6  -- => 1 2|5 6

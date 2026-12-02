@@ -1,2 +1,2 @@
 s = 'abc'
-s[0] = 'x'  -- ERROR: line 2: a character of a string cannot be assigned (a string is a value; build a new one)
+s[0] = 'x'  -- ERROR: line 2: a character of a string cannot be assigned (a string is an immutable value; build a new one)

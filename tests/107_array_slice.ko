@@ -1,0 +1,37 @@
+-- a[i..j] a[i...j] a[i:j] a[i..] a[..j] a[..] a[:]: a new array (j is not included with `..` and `:`, it is with `...`; negative counts from the end; bounds outside of the array are cut when reading)
+a = [10, 20, 30, 40, 50, 60]
+print a[1..3]  -- => 20 30
+print a[..2]  -- => 10 20
+print a[4..]  -- => 50 60
+print a[..]  -- => 10 20 30 40 50 60
+print a[:]  -- => 10 20 30 40 50 60
+print a[-2..]  -- => 50 60
+print a[1...3]  -- => 20 30 40
+print a[:3]  -- => 10 20 30
+print a[2:]  -- => 30 40 50 60
+print a[1:3]  -- => 20 30
+print a[..-1]  -- => 10 20 30 40 50
+print a[0...-1]  -- => 10 20 30 40 50 60
+print a[-3...-2]  -- => 40 50
+print $a[1..10], $a[-10..2], $a[-10..10]  -- => 526
+print $a[3..1], $a[7..], $a[..0], $a[6..], $a[2..2], $a[-2..-1]  -- => 000001
+-- a slice is a copy
+b = a[1..3]
+b[0] = 0
+print a[1], b[0]  -- => 200
+-- arrays of floats and of strings
+f = [1.5, 2.5, 3.5, 4.5]
+print f[1..3]  -- => 2.5 3.5
+t = ['a', 'bb', 'ccc', 'dddd']
+print t[1..3]  -- => bb ccc
+print t[2..][0], '|', t[-1...-1][0]  -- => ccc|dddd
+-- slices of slices, expressions as bounds
+i = 1
+print a[i..i + 3], a[1..][1..][..2], a[i - 1..]  -- => 20 30 4030 4010 20 30 40 50 60
+print a[a[0] - 9..a[1] - 17]  -- => 20 30
+-- an empty slice, an unset array
+e = 0$a
+print $e[1..2], $e[..], $e[:]  -- => 000
+function mid(x): return x[1..-1]
+print mid([1, 2, 3, 4])  -- => 2 3
+print $mid([5, 6]), $mid([7])  -- => 00

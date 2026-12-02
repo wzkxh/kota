@@ -1590,3 +1590,243 @@ sl_b3:
   imul rcx, r8
   rep movsb
   ret
+;;; rt_arr_iota
+;;; (version 9.0) fills a new int array (the length n is set, the items are allocated) with start, start + 1, ... (the ranges `m..n`, and the index of a slice assignment).
+;;;   in: rax = the new array, rdx = start   out: nothing
+  mov rcx, qword ptr [rax]
+  test rcx, rcx
+  jz io_done
+  mov rdi, qword ptr [rax + 16]
+  xor r10d, r10d
+io_loop:
+  mov qword ptr [rdi + r10*8], rdx
+  inc rdx
+  inc r10
+  cmp r10, rcx
+  jb io_loop
+io_done:
+  ret
+;;; rt_arr_part
+;;; (version 9.0) fills a new array (the length n is set, the items are allocated) with n items of a source array from a start position (the slice `a[i..j]`).
+;;;   in: rax = the new array, rdx = the source array, rcx = start (the range is inside the source), r8d = 1 if the items are objects (each copy gets one more reference)   out: nothing
+  mov r9, qword ptr [rax]
+  test r9, r9
+  jz ap_done
+  mov rsi, qword ptr [rdx + 16]
+  lea rsi, [rsi + rcx*8]
+  mov rdi, qword ptr [rax + 16]
+  xor r10d, r10d
+ap_loop:
+  mov rdx, qword ptr [rsi + r10*8]
+  mov qword ptr [rdi + r10*8], rdx
+  test r8d, r8d
+  jz ap_next
+  test rdx, rdx
+  jz ap_next
+  add qword ptr [rdx - 8], 8
+ap_next:
+  inc r10
+  cmp r10, r9
+  jb ap_loop
+ap_done:
+  ret
+;;; rt_slice_wr
+;;; (version 9.0) the range of a slice that is assigned `a[lo..hi] = v`: negative bounds count from the end, a bound outside the array is an error (not cut as when a slice is read).
+;;;   in: rax = length of the array, rcx = lo (0 if missing), rdx = hi (ignored if missing), r8d = flags: 1 hi is missing (to the end), 2 hi is included (`...`)
+;;;   out: rcx = start, rax = count of items (0 if hi is below lo), r9d = 0 ok / 1 bad
+  test r8d, 1
+  jz sw_h1
+  mov rdx, rax
+  jmp sw_lo
+sw_h1:
+  test r8d, 2
+  jz sw_h2
+  inc rdx
+  jnz sw_h2
+  mov rdx, rax
+  jmp sw_lo
+sw_h2:
+  test rdx, rdx
+  jns sw_lo
+  add rdx, rax
+sw_lo:
+  test rcx, rcx
+  jns sw_l2
+  add rcx, rax
+sw_l2:
+  xor r9d, r9d
+  cmp rcx, rax
+  ja sw_bad
+  cmp rdx, rax
+  ja sw_bad
+  mov rax, rdx
+  sub rax, rcx
+  jns sw_done
+  xor eax, eax
+sw_done:
+  ret
+sw_bad:
+  mov r9d, 1
+  ret
+;;; rt_arr_gather
+;;; (version 9.0) fills a new array (the length n is set, the items are allocated) with the items of a source array that an array of indexes names (`a[idx]`).
+;;;   in: rax = the new array (n = the number of indexes), rsi = the array of indexes, rdx = the source array (0 = empty), r8d = 1 if the items are objects (each copy gets one more reference), r9d = 1 to check the indexes
+;;;   out: rax = 0 ok / 1 an index is out of range
+  mov rcx, qword ptr [rax]
+  test rcx, rcx
+  jz ag_ok
+  mov rdi, qword ptr [rax + 16]
+  mov r11, qword ptr [rsi + 16]
+  xor r12d, r12d
+  xor r13d, r13d
+  test rdx, rdx
+  jz ag_go
+  mov r12, qword ptr [rdx]
+  mov r13, qword ptr [rdx + 16]
+ag_go:
+  xor r10d, r10d
+ag_loop:
+  mov rax, qword ptr [r11 + r10*8]
+  test rax, rax
+  jns ag_pos
+  add rax, r12
+ag_pos:
+  test r9d, r9d
+  jz ag_nc
+  cmp rax, r12
+  jae ag_bad
+ag_nc:
+  mov rdx, qword ptr [r13 + rax*8]
+  mov qword ptr [rdi + r10*8], rdx
+  test r8d, r8d
+  jz ag_next
+  test rdx, rdx
+  jz ag_next
+  add qword ptr [rdx - 8], 8
+ag_next:
+  inc r10
+  cmp r10, rcx
+  jb ag_loop
+ag_ok:
+  xor eax, eax
+  ret
+ag_bad:
+  mov eax, 1
+  ret
+;;; rt_str_gather
+;;; (version 9.0) fills a new string object (the length n is set, n above 0) with the characters of a source string that an array of indexes names (`s[idx]`).
+;;;   in: rax = the new object, rsi = the array of indexes, rdx = the source string (0 = empty), r8d = bytes of a character (1 str, 4 text), r9d = 1 to check the indexes
+;;;   out: rax = 0 ok / 1 an index is out of range
+  mov rcx, qword ptr [rax]
+  test rcx, rcx
+  jz sg_ok
+  lea rdi, [rax + 8]
+  mov r11, qword ptr [rsi + 16]
+  xor r12d, r12d
+  xor r13d, r13d
+  test rdx, rdx
+  jz sg_go
+  mov r12, qword ptr [rdx]
+  lea r13, [rdx + 8]
+sg_go:
+  xor r10d, r10d
+sg_loop:
+  mov rax, qword ptr [r11 + r10*8]
+  test rax, rax
+  jns sg_pos
+  add rax, r12
+sg_pos:
+  test r9d, r9d
+  jz sg_nc
+  cmp rax, r12
+  jae sg_bad
+sg_nc:
+  cmp r8d, 4
+  je sg_text
+  movzx edx, byte ptr [r13 + rax]
+  mov byte ptr [rdi + r10], dl
+  jmp sg_next
+sg_text:
+  mov edx, dword ptr [r13 + rax*4]
+  mov dword ptr [rdi + r10*4], edx
+sg_next:
+  inc r10
+  cmp r10, rcx
+  jb sg_loop
+sg_ok:
+  xor eax, eax
+  ret
+sg_bad:
+  mov eax, 1
+  ret
+;;; rt_arr_put
+;;; (version 9.0) stores into the items that an array of indexes names (`a[idx] = v`, and a slice `a[i..j] = v` through an array of its indexes), in the order of the indexes (the last one wins).
+;;;   The value is an array of items (one for each index) or one value for all. Objects: the new item gets a reference, the old item is moved to the array `old` (the caller releases that array).
+;;;   in: rax = the target array (nobody else holds it), rsi = the array of indexes, rdx = the value (an array if r10d = 1, else one item), r8d = flags: 1 the items are objects, 2 check the indexes,
+;;;   r9 = the array `old` for the replaced objects (the same length as the indexes), or 0 if the items are not objects   out: rax = 0 ok / 1 an index is out of range
+  test rsi, rsi
+  jz pu_ok
+  mov rbx, qword ptr [rsi]
+  test rbx, rbx
+  jz pu_ok
+  test rax, rax
+  jz pu_bad
+  mov r11, qword ptr [rsi + 16]
+  mov r12, qword ptr [rax]
+  mov r13, qword ptr [rax + 16]
+  mov r14, rdx
+  xor r15d, r15d
+  test r10d, r10d
+  jz pu_scalar
+  mov r15, qword ptr [rdx + 16]
+  jmp pu_go
+pu_scalar:
+  test r8d, 1
+  jz pu_go
+  test rdx, rdx
+  jz pu_go
+  lea rcx, [rbx*8]
+  add qword ptr [rdx - 8], rcx
+pu_go:
+  xor esi, esi
+  test r9, r9
+  jz pu_noold
+  mov rsi, qword ptr [r9 + 16]
+pu_noold:
+  xor edi, edi
+pu_loop:
+  mov rax, qword ptr [r11 + rdi*8]
+  test rax, rax
+  jns pu_pos
+  add rax, r12
+pu_pos:
+  test r8d, 2
+  jz pu_nc
+  cmp rax, r12
+  jae pu_bad
+pu_nc:
+  mov rdx, r14
+  test r10d, r10d
+  jz pu_have
+  mov rdx, qword ptr [r15 + rdi*8]
+  test r8d, 1
+  jz pu_have
+  test rdx, rdx
+  jz pu_have
+  add qword ptr [rdx - 8], 8
+pu_have:
+  test r9, r9
+  jz pu_store
+  mov rcx, qword ptr [r13 + rax*8]
+  mov qword ptr [rsi + rdi*8], rcx
+pu_store:
+  mov qword ptr [r13 + rax*8], rdx
+  inc rdi
+  cmp rdi, rbx
+  jb pu_loop
+pu_ok:
+  xor eax, eax
+  ret
+pu_bad:
+  mov eax, 1
+  ret

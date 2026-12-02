@@ -81,7 +81,7 @@ Types are checked at compile time, never written, and inferred:
 - There is no other implicit conversion: assigning, passing or returning a float where an int is expected is an error, and vice versa
   (`x = 0` then `x = 0.5` is an error; `f(1)` and `f(1.5)` cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and `text` branches must match exactly.
-- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not an array of functions), as a truth value, by indexing `a[i]`, by unary `$` and by binary `$`. Nothing else yet (no other operators, no comparison).
+- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`. Nothing else yet (no other operators, no comparison).
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is false, any other string is true; an array is true if its length is not 0; a function is true (only an unset function, see 8, is false:
   `if f`, `while f`, `!f`, `f && g`, `f ? a ! b`, `assert f`). Comparisons and logical operators give the int `0` or `1`.
 
@@ -115,7 +115,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 
 | level | operators |
 |---|---|
-| 14 | call `f(args)`, index `a[i]`; primary: number, variable, `(expr)`, `[e,e]`, function literal |
+| 14 | call `f(args)`, index and slice `a[i]` `a[i..j]`; primary: number, variable, `(expr)`, `[e,...]`, function literal |
 | 13 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` `$` |
 | 12 | `^` power, `$` reshape (both right-associative) |
 | 11 | `*` `/` `\` `%` |
@@ -129,6 +129,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | 3 | `&&` logical and |
 | 2 | `\|\|` logical or |
 | 1 | `c ? a ! b` conditional (right-associative) |
+| 0 | `..n` `...n` `m..n` `m...n` range (arrays of ints) |
 
 - `&&` and `||` short-circuit and give 0 or 1.
 - **Division and modulo are mathematical (floored).** `a / b` is float division, always a float (ints are converted). `a \ b` is integer division:
@@ -170,7 +171,12 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   and an exponent `e` or `E`, an optional sign and digits (`/'7'` is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty string, a number that does not fit into an int
   (`+'9223372036854775808'`) or that is too large for a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of `/s` is the nearest float when the digits make a whole number below 2^53 and
   the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last digit (at most 18 digits are used).
-- **Strings: character and slice.** `s[i]` is the character number `i` of a str or a text (the first is 0, a negative `i` counts from the end: `s[-1]` is the last) as a string of one character of the same type (a byte for `str`, a code point for `text`); an `i` outside the string is the runtime error `string index out of range` (removed with `CHECK_BOUNDS = False`). `s[i..j]` is the slice from `i` up to `j`, `j` not included, `s[i..]` goes to the end, `s[..j]` starts at the beginning; at least one bound is needed, `...` is not used for slices. As in Python, negative bounds count from the end, bounds outside the string are cut to it, and a slice with nothing left is the empty string (no error): `'hello'[1..3]` is `el`, `'abc'[1..10]` is `bc`, `'abc'[2..1]` is empty. The bounds are ints. A character of a string cannot be assigned (`s[0] = 'x'` is a compile error); slices of arrays do not exist yet.
+- **Strings: character and slice.** `s[i]` is the character number `i` of a str or a text (the first is 0, a negative `i` counts from the end: `s[-1]` is the last) as a string of one character of the same type (a byte for `str`, a code point for `text`); an `i` outside the string is the runtime error `string index out of range` (removed with `CHECK_BOUNDS = False`). A string is an immutable value: a character or a slice of it cannot be assigned (`s[0] = 'x'` is a compile error). `s[ii]` with an array of ints `ii` is the string of the picked characters (`'hello'[4 0 0]` is `ohh`); an empty `ii` gives the empty string. Slices: see the next item.
+- **Slices**, `a[i..j]`, `a[i...j]`, `a[i:j]` of an array, a str or a text give a new array or string of the same type. `a[i..j]` and `a[i:j]` are from `i` up to `j`, `j` not included; `a[i...j]` includes `j`; `a[i..]` `a[i:]` `a[i...]` go to the end; `a[..j]` `a[:j]` start at the beginning; `a[..]` and `a[:]` are all of it (`a[...j]` and `a[...]` are errors: use `..`; `a[i...]` is allowed and the compiler warns that `a[i..]` is the same). Inside `[]` the dots (or `:`) are a notation of the bounds, not an operator. As in Python, negative bounds count from the end (`a[0...-1]` is all of `a`), bounds outside are cut to it, and a slice with nothing left is empty (no error): `'hello'[1..3]` is `el`, `'abc'[1..10]` is `bc`, `'abc'[2..1]` is empty. The bounds are ints.
+  A slice of an array is a target of an assignment, `a[i..j] = v`, with the same bounds, but they are checked: negative counts from the end and a bound outside of the array is the runtime error `slice out of range` (`a[i..j]` with `j` below `i` is empty). `v` is an array of the same type with exactly as many items as the slice (else `the assigned array has a different length than the slice or the index array`), or one value of the type of the items that is set into every item of the slice (`a[3:6] = 1`, `a[:] = 0`, `a[5..] = 5`). The value is computed before the slice is assigned: `a[3..10] = a[5..12]` and `a[5..12] = a[3..10]` work. A float array takes floats only (`f[1..2] = 0` is an error). `op=` on a slice is not supported yet. A chain stores the one value into every target, the last first: `a[:] = b[..] = 8` sets all items of both arrays, which can have different lengths.
+  [:] and [..] good for assignment
+- **Index arrays**, `a[ii]` with an array of ints `ii` (`a[3 4 _1]`, `a[x]`): a new array of the items the indexes name, in the order of `ii`; an index can repeat; negative counts from the end; a bad one is `array index out of range`. The index is an array if its type is an array, an item if it is an int. `a[ii] = v` sets those items: `v` is an array with one item for each index, or one value for all of them; if an index repeats, the last one wins (`a[1 1] = 5 6` sets `a[1]` to 6).
+- **Ranges in expressions**, `..n` is the array `0 ... n-1`, `...n` is `1 ... n`, `m..n` is `m ... n-1`, `m...n` is `m ... n` (arrays of ints, the lowest level of the precedence: `c ? a ! b .. n` is `(c ? a ! b) .. n`, `..n + 1` is `..(n + 1)`; use parentheses otherwise). `m..n` with `n` not above `m` is the empty array; the end is required: `m..` is an error outside of `[]` and `for`. A range is an ordinary int array: `a[(1..4)]` is an index array.
 - **Indexing**, `a[i]`: the item number `i` of the array `a` (the first is 0), both are any expressions, `i` is an int. A negative index counts from the end: `a[-1]` is the last item, `a[-2]` the one before it.
   An index that is not in `-n ... n-1` (`n` is the length) is the runtime error `array index out of range`; the compiler constant `CHECK_BOUNDS` at the top of kota.py (True by default) set to False
   removes the check (faster; a bad index then reads or writes other memory). The item of an array of `str`, `text` or functions is shared with the array. An item is like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, `a[i] = b[j] = v` (a chain of variables and items in any order, `x = a[0] = y = 1`) and a multiple assignment `a[1],a[2],x = 7,8,9`; the value has the type of the items.
@@ -209,14 +215,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
 | `var1, var2 = expr1, expr2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
-| `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. |
+| `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5; slices `a[i..j] = expr` and index arrays `a[ii] = expr` too, without `op=`); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *>`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings or arrays; an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
 | `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
-| `for i=a..b block` | the same, programmer's range: `b` excluded: `a` ... `b-1`. The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`10...` and `10..` are the same): the loop goes on (to ∞; actually, to the largest int, and past it the values wrap around to the smallest int; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. |
+| `for i=a..b block`, `for i=a:b block` | the same, programmer's range: `b` excluded: `a` ... `b-1` (`:` is the same as `..`; `...` and `..` are a notation of `for`, not the range operators of expressions). The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`10...` and `10..` are the same): the loop goes on (to ∞; actually, to the largest int, and past it the values wrap around to the smallest int; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. `for i=:b: ...` is `for i=..b` and `for i=a:: ...` is `for i=a: : ...` (no end); `::` is the same as two `:` only here. |
 | `for e::array block`, `for i,e::array block` | `e` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `e` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
 | `for block` | the endless loop (leave it with `break`) |
 | `break`, `continue` | only inside a loop of the same function; `continue` goes to the next value in `for`, to the test in `until` |
@@ -313,7 +319,7 @@ Written to standard output, exit code 1:
 `runtime error: division by zero` (`/ \ %` with a zero divisor, `0.0 ^ negative`),
 `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`), `runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is bad or does not fit the value),
-`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: string index out of range` (`s[i]`, see CHECK_BOUNDS), `runtime error: negative repeat count` (`s * n` with a negative `n`), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
+`runtime error: array index out of range` (`a[i]` and `a[i] = v`, see CHECK_BOUNDS), `runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS), `runtime error: slice out of range` (`a[i..j] = v` outside of the array), `runtime error: the assigned array has a different length than the slice or the index array` (`a[i..j] = v`, `a[ii] = v`), `runtime error: negative repeat count` (`s * n` with a negative `n`), `runtime error: bad array size` (`n$x` with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array `x` and `n > 0`),
 `runtime error: power of a negative number with a fractional exponent`,
 `runtime error: bad argument of '?'` (`?0.0`, a float that is not above 0.0, NaN),
 `runtime error: variable 'x' is not initialized` (see 7),
@@ -324,7 +330,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message`. The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
-- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...' or '..' after the first bound of 'for'`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
+- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`, `'[...k]' is not allowed`, `a range in an expression needs its end`, `a slice of a string cannot be assigned`, `'+=' on a slice is not supported yet`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
   `comment '--[[' is never closed`, `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`, `float literal too large`, `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`, `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
@@ -377,7 +383,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
 | @ | upper-level variable |
 | () | expressions, parameters, arguments |
-| [] | array expression `[e,...]`, index `a[i]`, `a[i] = v`, character and slice of a string `s[i]`, `s[i..j]` |
+| [] | array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`, `s[i..j]` |
 | {} | block |
 | . | decimal dot; range `..` 0 to n-1, `...` 1 to n |
 | ` | - |

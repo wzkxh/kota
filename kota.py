@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "8.10"            # see RELEASE_NOTES.md
+VERSION = "9.0"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -233,7 +233,7 @@ def tokenize(src):
       if kind == "nl":
         if paren == 0 and not (toks and continues(toks[-1])):
           if toks and toks[-1][0] != "nl":
-            colon_pending = toks[-1][0] == "op" and toks[-1][1] == ":"
+            colon_pending = toks[-1][0] == "op" and toks[-1][1] in (":", "::")
             add("nl", None)
           at_start = True
         line += 1
@@ -439,7 +439,7 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..15 are used by the runtime
+    # strings 0..17 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
@@ -453,7 +453,9 @@ class Parser:
                     b"runtime error: bad array size\n",
                     b"runtime error: an empty array cannot be extended\n",
                     b"runtime error: negative repeat count\n",
-                    b"runtime error: string index out of range\n"]
+                    b"runtime error: string index out of range\n",
+                    b"runtime error: slice out of range\n",
+                    b"runtime error: the assigned array has a different length than the slice or the index array\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -664,7 +666,7 @@ class Parser:
         break
       targets.append(t)
     e = self.expr()
-    if op == "=" and e[0] == "index" and self.is_("="):     # an item further on in the chain: x = a[0] = e
+    if op == "=" and e[0] in ("index", "slice") and self.is_("="):     # an item or a slice further on in the chain: x = a[0] = e
       return self.chain_rest([("name", n, m, l) for n, m, l in targets], e, line)
     if op != "=":                           # x op= e   ->   x = x op e
       if is_const_name(name):
@@ -709,18 +711,26 @@ class Parser:
       self.loop_depth -= 1
       return ("loop", [], None, body, [], line)
     t1 = self.loop_target()
-    if self.accept("="):                                   # for i=a...b
+    if self.accept("="):                                   # for i=a...b  for i=a..b  for i=a:b   (a or b may be missing: for i=:b  for i=a::)
       lo, dots = None, None
-      if self.peek()[0] == "op" and self.peek()[1] in ("...", ".."):
+      tok = self.peek()
+      if tok[0] == "op" and tok[1] in ("...", "..", ":"):
         dots = self.next()[1]
+      elif tok[0] == "op" and tok[1] == "::":
+        raise CompileError(f"line {line}: 'for' needs at least one bound")
       else:
-        lo = self.expr()
-        if not (self.peek()[0] == "op" and self.peek()[1] in ("...", "..")):
-          raise CompileError(f"line {line}: expected '...' or '..' after the first bound of 'for', found {describe(self.peek())}")
-        dots = self.next()[1]
+        lo = self.cond()
+        tok = self.peek()
+        if tok[0] == "op" and tok[1] in ("...", "..", ":"):
+          dots = self.next()[1]
+        elif tok[0] == "op" and tok[1] == "::":            # `for i=m:: body` is `for i=m: : body`: one ':' is the range, the other one starts the body
+          dots = ":"
+          self.t[self.i] = ("op", ":", tok[2])
+        else:
+          raise CompileError(f"line {line}: expected '...', '..' or ':' after the first bound of 'for', found {describe(self.peek())}")
       hi = None
-      if not (self.is_(":") or self.is_("{") or self.peek()[0] == "nl"):
-        hi = self.expr()
+      if not (self.is_(":") or self.is_("{") or self.at_end()):
+        hi = self.cond()
       if lo is None and hi is None:
         raise CompileError(f"line {line}: 'for' needs at least one bound")
       c = self.hidden(line)
@@ -791,7 +801,7 @@ class Parser:
     if len(targets) > MAX_MULTI:
       raise CompileError(f"line {line}: too many variables in a multiple assignment (at most {MAX_MULTI})")
     pre = []
-    refs = [self.item_ref(t, pre) if t[0] == "item" else None for t in targets]
+    refs = [self.item_ref(t, pre) if t[0] in ("item", "slice") else None for t in targets]
     self.ctx.append("(")                     # as in the arguments of a call: a `,` ends a one-line function body
     exprs = [self.expr()]
     while self.accept(","):
@@ -832,8 +842,10 @@ class Parser:
   def expr_stmt(self):
     line = self.peek()[2]
     e = self.expr()
-    if (e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in ("=", ",")) or (e[0] == "var" and self.is_(",")):
+    if (e[0] in ("index", "slice") and self.peek()[0] == "op" and self.peek()[1] in ("=", ",")) or (e[0] == "var" and self.is_(",")):
       return self.item_assignment(e, line)
+    if e[0] == "slice" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:
+      raise CompileError(f"line {line}: '{self.peek()[1]}' on a slice is not supported yet")
     if e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i] op= v  ->  i' = i; a[i'] = a[i'] op v   (the index is computed once)
       t = self.target_of(e, line)
       op = COMPOUND[self.next()[1]]
@@ -858,22 +870,31 @@ class Parser:
       if is_const_name(e[1][1]):
         raise CompileError(f"line {line}: constant '{e[1][1]}' cannot be changed")
       return ("item", e[1], e[2], e[3])
-    if e[0] == "index":
+    if e[0] == "slice" and e[1][0] == "var":
+      if is_const_name(e[1][1]):
+        raise CompileError(f"line {line}: constant '{e[1][1]}' cannot be changed")
+      return ("slice", e[1], e[2], e[3], e[5], e[4])
+    if e[0] in ("index", "slice"):
       raise CompileError(f"line {line}: the array of an item assignment must be a variable (an array is a value: the changed array is stored back into the variable)")
     raise CompileError(f"line {line}: this cannot be assigned")
 
   def item_ref(self, t, pre):
     """the index of an item target: a number stays, any other expression is computed now into a hidden variable (a node added to `pre`)"""
-    idx, line = t[2], t[3]
-    if idx[0] == "num":
-      return idx
-    name = self.hidden(line)
-    pre.append(("assign", name, idx, line, None))
-    return ("var", name, line, None)
+    def one(x, line):
+      if x is None or x[0] == "num":
+        return x
+      name = self.hidden(line)
+      pre.append(("assign", name, x, line, None))
+      return ("var", name, line, None)
+    if t[0] == "slice":                                  # a slice: both bounds are computed now (lo first)
+      return (one(t[2], t[5]), one(t[3], t[5]))
+    return one(t[2], t[3])
 
   def store_node(self, t, ref, e, line):
     if t[0] == "name":
       return self.assign_node(t[1], t[2], t[3], e)
+    if t[0] == "slice":
+      return ("exprstmt", ("sstore", t[1], ref[0], ref[1], e, line, t[4]), line)
     return ("exprstmt", ("istore", t[1], ref, e, line), line)
 
   def item_assignment(self, e, line):
@@ -886,7 +907,7 @@ class Parser:
       if e[0] == "var":                                  # not an assignment of items: the old message
         raise CompileError(f"line {line}: expected end of statement, found ','")
       raise
-    if len(targets) > 1 and not any(t[0] == "item" for t in targets) or (len(targets) == 1 and e[0] == "var"):
+    if len(targets) > 1 and not any(t[0] in ("item", "slice") for t in targets) or (len(targets) == 1 and e[0] == "var"):
       raise CompileError(f"line {line}: expected end of statement, found ','")
     self.expect("=")
     if len(targets) > 1:
@@ -896,13 +917,13 @@ class Parser:
   def chain_rest(self, chain, v, line):
     """a chain of targets (variables or items) after the first `=`: `chain` holds the targets read so far, `v` is the expression read last;
     if `=` follows, `v` was one more target. The indexes are computed first, then the value (once), then the stores, the last target first."""
-    while self.is_("=") and v[0] in ("index", "var"):
+    while self.is_("=") and v[0] in ("index", "slice", "var"):
       chain.append(self.target_of(v, line))
       self.next()
       v = self.expr()
     self.end_stmt()
     pre = []
-    refs = [self.item_ref(t, pre) if t[0] == "item" else None for t in chain]
+    refs = [self.item_ref(t, pre) if t[0] in ("item", "slice") else None for t in chain]
     if len(chain) == 1:
       node = self.store_node(chain[0], refs[0], v, line)
       return node if not pre else ("block", pre + [node])
@@ -1160,6 +1181,24 @@ class Parser:
 
   # -- expressions
   def expr(self):
+    return self.rng()
+
+  def rng(self):                                      # ..n  ...n  m..n  m...n: the lowest level (below c ? a ! b), arrays of ints
+    tok = self.peek()
+    if tok[0] == "op" and tok[1] in ("..", "..."):
+      self.next()
+      return ("range", None, self.range_end(tok), tok[1] == "...", tok[2])
+    e = self.cond()
+    tok = self.peek()
+    if tok[0] == "op" and tok[1] in ("..", "..."):
+      self.next()
+      return ("range", e, self.range_end(tok), tok[1] == "...", tok[2])
+    return e
+
+  def range_end(self, tok):
+    nxt = self.peek()
+    if self.at_end() or (nxt[0] == "op" and nxt[1] in (")", "]", ",", "}", ":", "::")):
+      raise CompileError(f"line {tok[2]}: a range in an expression needs its end: 'm{tok[1]}n' ('{tok[1]}n')")
     return self.cond()
 
   def cond(self):                                     # c ? a ! b   (right-associative, lowest level)
@@ -1274,30 +1313,34 @@ class Parser:
   def postfix(self):                                  # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
     e = self.primary()
     while self.is_("(") or self.is_("["):
-      if self.is_("["):                               # a[i]: an item of an array or a character of a string; s[i..j] s[i..] s[..j]: a slice of a string
+      if self.is_("["):                               # a[i]  a[idx]: items; a[i..j] a[i...j] a[i:j] a[..] a[:]: slices (of an array or a string)
         line = self.next()[2]
         self.ctx.append("(")
-        lo, hi, dots = None, None, None
-        if self.peek()[0] == "op" and self.peek()[1] in ("..", "..."):
-          dots = self.next()[1]
+        lo, hi, sep = None, None, None
+        def is_sep():
+          return self.peek()[0] == "op" and self.peek()[1] in ("..", "...", ":")
+        if is_sep():
+          sep = self.next()[1]
         else:
-          lo = self.expr()
-          if self.peek()[0] == "op" and self.peek()[1] in ("..", "..."):
-            dots = self.next()[1]
-        if dots is None:
+          lo = self.cond()
+          if is_sep():
+            sep = self.next()[1]
+        if sep is None:
           self.expect("]")
           self.ctx.pop()
           e = ("index", e, lo, line)
           continue
-        if dots == "...":
-          raise CompileError(f"line {line}: a slice is written with '..' (the end is not included), not '...'")
+        if sep == "..." and lo is None:
+          if self.is_("]"):
+            raise CompileError(f"line {line}: '[...]' is not allowed: use '[..]' or '[:]' for all the items")
+          raise CompileError(f"line {line}: '[...k]' is not allowed: use '..' ('[..k]' is from the start, '...k' would mean from 1)")
         if not self.is_("]"):
-          hi = self.expr()
-        if lo is None and hi is None:
-          raise CompileError(f"line {line}: a slice needs at least one bound")
+          hi = self.cond()
+        elif sep == "...":
+          self.warnings.append(f"line {line}: '[m...]' is the same as '[m..]'")
         self.expect("]")
         self.ctx.pop()
-        e = ("slice", e, lo, hi, line)
+        e = ("slice", e, lo, hi, line, sep == "..." and hi is not None)
         continue
       line = self.next()[2]
       self.ctx.append("(")
@@ -1682,26 +1725,47 @@ class Checker(Resolver):
         elem = first
       self.unify(res.params[0], elem, line, "in an array")
       return True
-    if kind == "index":                 # a[i]: an item of an array, or s[i]: one character, a string of the same type
-      _, res, t, line = c
-      t = prune(t)
-      if t.kind == "var":
+    if kind == "index":                 # a[i]: an item of an array, or s[i]: one character, a string of the same type; a[idx] (an array of ints): an array, or a string, of the picked ones
+      _, res, t, line, ti = c
+      t, ti = prune(t), prune(ti)
+      if t.kind == "var" or ti.kind == "var":
         return False
-      if t.kind == "array":
-        self.unify(res, t.params[0], line, "in indexing")
-      elif t.kind in ("str", "text"):
-        self.unify(res, t, line, "in indexing")
-      else:
+      if t.kind not in ("array", "str", "text"):
         self.err(line, f"type mismatch in indexing: expected an array or a string, found {show(t)}")
+      if ti.kind == "array":
+        self.unify(INT, ti.params[0], line, "in the index array of an array" if t.kind == "array" else "in the index array of a string")
+        self.unify(res, t, line, "in indexing")
+      elif t.kind == "array":
+        self.unify(res, t.params[0], line, "in indexing")
+      else:
+        self.unify(res, t, line, "in indexing")
       return True
-    if kind == "slice":                 # s[i..j]: s must be a str or a text
+    if kind == "slice":                 # s[i..j]: s must be a str, a text or an array; the result has its type
       _, res, t, line = c
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind not in ("str", "text"):
-        self.err(line, f"type mismatch in a slice: expected a str or a text, found {show(t)}")
+      if t.kind not in ("str", "text", "array"):
+        self.err(line, f"type mismatch in a slice: expected an array, a str or a text, found {show(t)}")
       self.unify(res, t, line, "in a slice")
+      return True
+    if kind == "istore":                # a[idx] = v, a[i..j] = v: ta the array, ti the type of the index (an int or an array of ints), tv the value (an item, or an array of items)
+      _, ta, ti, tv, line = c
+      ti, tv = prune(ti), prune(tv)
+      if ti.kind == "var":
+        return False
+      if ti.kind == "int":
+        self.unify(ta.params[0], tv, line, "in assignment to an array item")
+        return True
+      if ti.kind != "array":
+        self.err(line, f"type mismatch in the index of an array: expected an int or an array of ints, found {show(ti)}")
+      self.unify(INT, ti.params[0], line, "in the index array of an array")
+      if tv.kind == "var":
+        return False
+      if tv.kind == "array":
+        self.unify(ta, tv, line, "in assignment to items of an array")
+      else:
+        self.unify(ta.params[0], tv, line, "in assignment to items of an array")
       return True
     if kind == "reshape":               # n$x: x is an array (the result has its type) or one value (the result is an array of it)
       _, res, t, line = c
@@ -1820,8 +1884,17 @@ class Checker(Resolver):
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
       for c in self.pending:
-        if c[0] == "index" and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
+        if c[0] in ("index", "slice") and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
+          continue
+        if c[0] == "index" and prune(c[4]).kind == "var":       # an index of an unknown type: an int
+          unify_raw(prune(c[4]), INT)
+          continue
+        if c[0] == "istore":
+          if prune(c[2]).kind == "var":
+            unify_raw(prune(c[2]), INT)
+          elif prune(c[3]).kind == "var":                      # a value of an unknown type, stored into several items: one item
+            unify_raw(prune(c[3]), prune(c[1].params[0]))
           continue
         ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond") else c[2] if c[0] == "alit" else c[2:3] if c[0] in ("reshape", "slice") else c[1:3]
         for t in ops:
@@ -1881,6 +1954,12 @@ class Checker(Resolver):
       self.check_body(f)
 
   # -- expressions
+  def index_type(self, ti, is_string, line):
+    """the index of a[i] is an int or an array of ints"""
+    ti = prune(ti)
+    if ti.kind not in ("var", "int", "array"):
+      self.err(line, f"type mismatch in the index of {'a string' if is_string else 'an array'}: expected an int or an array of ints, found {show(ti)}")
+
   def operand(self, e, sc, line, what):
     self.unify(INT, self.expr(e, sc, line), line, f"in {what}")
 
@@ -1905,20 +1984,26 @@ class Checker(Resolver):
       res = Ty("array", [Ty("var")])
       self.constrain(("alit", res, [self.types[id(x)] for x in e[1]], e[2]))
       return res
-    if k == "index":                    # a[i], s[i]
+    if k == "index":                    # a[i], s[i], a[idx], s[idx]
       tb = self.expr(e[1], sc, e[3])
-      self.unify(INT, self.expr(e[2], sc, e[3]), e[3], "in the index of a string" if prune(tb).kind in ("str", "text") else "in the index of an array")
+      ti = self.expr(e[2], sc, e[3])
+      self.index_type(ti, prune(tb).kind in ("str", "text"), e[3])
       res = Ty("var")
-      self.constrain(("index", res, tb, e[3]))
+      self.constrain(("index", res, tb, e[3], ti))
       return res
-    if k == "slice":                    # s[i..j]: a string of the same type
+    if k == "slice":                    # s[i..j], a[i..j]: a string or an array of the same type
       tb = self.expr(e[1], sc, e[4])
       for x in (e[2], e[3]):
         if x is not None:
-          self.unify(INT, self.expr(x, sc, e[4]), e[4], "in a bound of a string slice")
+          self.unify(INT, self.expr(x, sc, e[4]), e[4], "in a bound of a slice")
       res = Ty("var")
       self.constrain(("slice", res, tb, e[4]))
       return res
+    if k == "range":                    # ..n  ...n  m..n  m...n: an array of ints
+      for x in (e[1], e[2]):
+        if x is not None:
+          self.unify(INT, self.expr(x, sc, e[4]), e[4], "in a bound of a range")
+      return Ty("array", [INT])
     if k == "size":                     # $a
       self.need_array(self.expr(e[1], sc, e[2]), e[2], e[3] if len(e) > 3 else "in operand of '$' (only an array has a shape)")
       return INT
@@ -1936,12 +2021,29 @@ class Checker(Resolver):
       _, a_, i_, v_, line = e
       tb = prune(self.expr(a_, sc, line))
       if tb.kind in ("str", "text"):
-        self.err(line, "a character of a string cannot be assigned (a string is a value; build a new one)")
+        self.err(line, "a character of a string cannot be assigned (a string is an immutable value; build a new one)")
       ta = self.need_array(tb, line, "in the assignment to an array item")
-      self.unify(INT, self.expr(i_, sc, line), line, "in the index of an array")
+      ti = self.expr(i_, sc, line)
+      self.index_type(ti, False, line)
       tv = self.expr(v_, sc, line)
       self.need_value(tv, line, "in assignment to an array item")
-      self.unify(ta.params[0], tv, line, "in assignment to an array item")
+      if prune(ti).kind == "int":
+        self.unify(ta.params[0], tv, line, "in assignment to an array item")
+      else:
+        self.constrain(("istore", ta, ti, tv, line))
+      return VOID
+    if k == "sstore":                   # a[i..j] = v: v is an array of the same type, or one item (set in all of them)
+      _, a_, lo_, hi_, v_, line, _incl = e
+      tb = prune(self.expr(a_, sc, line))
+      if tb.kind in ("str", "text"):
+        self.err(line, "a slice of a string cannot be assigned (a string is an immutable value; build a new one)")
+      ta = self.need_array(tb, line, "in the assignment to a slice of an array")
+      for x in (lo_, hi_):
+        if x is not None:
+          self.unify(INT, self.expr(x, sc, line), line, "in a bound of a slice")
+      tv = self.expr(v_, sc, line)
+      self.need_value(tv, line, "in assignment to a slice of an array")
+      self.constrain(("istore", ta, Ty("array", [INT]), tv, line))
       return VOID
     if k == "tuple":                    # return a, b, c: only as the operand of `return`
       ts = []
@@ -2372,8 +2474,12 @@ class InitCheck(Resolver):
     elif k in ("index", "reshape"):
       self.expr(e[1],st)
       self.expr(e[2],st)
-    elif k == "slice":
-      for x in e[1:4]:
+    elif k in ("slice", "sstore"):
+      for x in (e[1:4] if k == "slice" else e[1:5]):
+        if x is not None:
+          self.expr(x,st)
+    elif k == "range":
+      for x in e[1:3]:
         if x is not None:
           self.expr(x,st)
     elif k == "istore":
@@ -2654,6 +2760,35 @@ INT_RT = {
   "rt_str_copy": bytes.fromhex(
     "4989ca4d0fafd0488d72084c01d6488d78084c89c9490fafc8f3a4c3"
   ),
+  "rt_arr_iota": bytes.fromhex(
+    "488b084885c90f841a000000488b78104531d24a8914d748ffc249ffc24939ca0f82edffffffc3"
+  ),
+  "rt_arr_part": bytes.fromhex(
+    "4c8b084d85c90f843a000000488b7210488d34ce488b78104531d24a8b14d64a8914d74585c00f840e0000004885d20f8405"
+    "000000488342f80849ffc24d39ca0f82d5ffffffc3"
+  ),
+  "rt_slice_wr": bytes.fromhex(
+    "41f7c0010000000f84080000004889c2e92a00000041f7c0020000000f841100000048ffc20f85080000004889c2e90c0000"
+    "004885d20f89030000004801c24885c90f89030000004801c14531c94839c10f87180000004839c20f870f0000004889d048"
+    "29c80f890200000031c0c341b901000000c3"
+  ),
+  "rt_arr_gather": bytes.fromhex(
+    "488b084885c90f846f000000488b78104c8b5e104531e44531ed4885d20f84070000004c8b224c8b6a104531d24b8b04d348"
+    "85c00f89030000004c01e04585c90f84090000004c39e00f832f000000498b54c5004a8914d74585c00f840e0000004885d2"
+    "0f8405000000488342f80849ffc24939ca0f82b2ffffff31c0c3b801000000c3"
+  ),
+  "rt_str_gather": bytes.fromhex(
+    "488b084885c90f8471000000488d78084c8b5e104531e44531ed4885d20f84070000004c8b224c8d6a084531d24b8b04d348"
+    "85c00f89030000004c01e04585c90f84090000004c39e00f83310000004183f8040f840f000000410fb654050042881417e9"
+    "09000000418b5485004289149749ffc24939ca0f82b0ffffff31c0c3b801000000c3"
+  ),
+  "rt_arr_put": bytes.fromhex(
+    "4885f60f84df000000488b1e4885db0f84d30000004885c00f84cd0000004c8b5e104c8b204c8b68104989d64531ff4585d2"
+    "0f84090000004c8b7a10e92200000041f7c0010000000f84150000004885d20f840c000000488d0cdd0000000048014af831"
+    "f64d85c90f8404000000498b711031ff498b04fb4885c00f89030000004c01e041f7c0020000000f84090000004c39e00f83"
+    "510000004c89f24585d20f841f000000498b14ff41f7c0010000000f840e0000004885d20f8405000000488342f8084d85c9"
+    "0f8409000000498b4cc50048890cfe498954c50048ffc74839df0f828cffffff31c0c3b801000000c3"
+  ),
 }
 # ---- END INT_RT
 
@@ -2748,8 +2883,12 @@ class CodeGen(Resolver):
     elif k in ("index", "reshape"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
-    elif k == "slice":
-      for x in e[1:4]:
+    elif k in ("slice", "sstore"):
+      for x in (e[1:4] if k == "slice" else e[1:5]):
+        if x is not None:
+          self.a_expr(x, sc)
+    elif k == "range":
+      for x in e[1:3]:
         if x is not None:
           self.a_expr(x, sc)
     elif k == "istore":
@@ -2982,6 +3121,81 @@ class CodeGen(Resolver):
     else:
       a.call("rt_arr_slot_nc")
 
+  def len_of_slot(self, off):
+    """rcx = the length of the array or string at [rsp+off] (0 if it is unset); clobbers rax"""
+    a = self.a
+    a.emit(0x48, 0x8B, 0x44, 0x24, off)                  # mov rax,[rsp+off]
+    a.emit(0x31, 0xC9)                                   # xor ecx,ecx
+    a.emit(0x48, 0x85, 0xC0)                             # test rax,rax
+    a.emit(0x74, 0x03)                                   # jz +3
+    a.emit(0x48, 0x8B, 0x08)                             # mov rcx,[rax]
+
+  def incl_end(self):
+    """rax = the end of a slice written with '...': the exclusive end (-1, the last item, is the end of the array)"""
+    a = self.a
+    a.emit(0x48, 0xFF, 0xC0)                             # inc rax
+    a.emit(0x75, 0x0A)                                   # jnz +10
+    a.emit(0x48, 0xB8, struct.pack("<q", (1 << 63) - 1)) # mov rax,the largest int
+
+  def cow_array(self, base, objs):
+    """the array of the variable `base` is changed: if someone else holds it, the variable gets its own copy first"""
+    a = self.a
+    self.var_load(base[1], base[2], base[3], id(base) in self.check_reads)   # rax = the array (not a new reference; 0 if never set)
+    done = a.new_label("cow_done")
+    a.emit(0x48, 0x85, 0xC0)                             # test rax,rax
+    a.jcc(4, done)
+    a.emit(0x48, 0x83, 0x78, 0xF8, 0x0F)                 # cmp qword [rax-8],15   (count 1 is 8 + kind; more references, or a constant array, is above)
+    a.jcc(6, done)                                       # jbe: only this variable holds it: change it in place
+    a.emit(0x50)                                         # push rax   (the old array)
+    a.emit(0x48, 0x8B, 0x08)                             # mov rcx,[rax]
+    self.new_array_n(objs)
+    a.emit(0x48, 0x8B, 0x14, 0x24)                       # mov rdx,[rsp]
+    a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+    a.call("rt_arr_fill")                                # the copy (rax)
+    a.emit(0x48, 0x83, 0xC4, 0x08)                       # add rsp,8   (the variable still holds the old array: var_store releases it)
+    self.var_store(base[1], base[2], base[3], "array")
+    a.label(done)
+
+  def put_items(self, base, val_is_array):
+    """a[idx] = v: [rsp] = the value (an array of items, or one item), [rsp+8] = the array of indexes (both owned); both are released"""
+    a = self.a
+    objs = self.elem_kind(base) in PTR_KINDS
+    if val_is_array:
+      self.len_of_slot(0)                                # rcx = the length of the values
+      a.emit(0x49, 0x89, 0xCA)                           # mov r10,rcx
+      self.len_of_slot(8)                                # rcx = the count of indexes
+      a.emit(0x49, 0x39, 0xCA)                           # cmp r10,rcx
+      a.jcc(5, "rt_badlen")                              # jne
+    self.cow_array(base, objs)
+    self.var_load(base[1], base[2], base[3], False)      # rax = the array of the variable
+    flags = (1 if objs else 0) | (2 if CHECK_BOUNDS else 0)
+    if objs:
+      a.emit(0x50)                                       # push rax   (the target)
+      self.len_of_slot(16)                               # rcx = the count of indexes
+      self.new_array_n(True)                             # rax = the array for the replaced items
+      a.emit(0x50)                                       # push rax   (old)
+      a.emit(0x49, 0x89, 0xC1)                           # mov r9,rax
+      a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)               # mov rax,[rsp+8]   (the target)
+      a.emit(0x48, 0x8B, 0x74, 0x24, 0x18)               # mov rsi,[rsp+24]   (the indexes)
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x10)               # mov rdx,[rsp+16]   (the value)
+    else:
+      a.emit(0x45, 0x31, 0xC9)                           # xor r9d,r9d
+      a.emit(0x48, 0x8B, 0x74, 0x24, 0x08)               # mov rsi,[rsp+8]   (the indexes)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]   (the value)
+    a.emit(0x41, 0xBA, struct.pack("<I", 1 if val_is_array else 0))   # mov r10d,value is an array
+    a.emit(0x41, 0xB8, struct.pack("<I", flags))         # mov r8d,flags
+    a.call("rt_arr_put")
+    a.emit(0x85, 0xC0)                                   # test eax,eax
+    a.jcc(5, "rt_badindex")                              # jne
+    if objs:
+      a.emit(0x58)                                       # pop rax   (old)
+      self.release()                                     # the replaced items
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8   (the target)
+    if val_is_array or objs:
+      self.release_slot(0)                               # the value
+    self.release_slot(8)                                 # the indexes
+    a.emit(0x48, 0x83, 0xC4, 0x10)                       # add rsp,16
+
   def elem_kind(self, e):
     t = prune(self.types.get(id(e), INT))
     if t.kind != "array":
@@ -3155,6 +3369,113 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "range":                                   # ..n  ...n  m..n  m...n: a new int array
+      if e[1] is not None:
+        self.expr(e[1])
+      else:
+        a.emit(0xB8, struct.pack("<I", 1 if e[3] else 0))   # mov eax,the default start
+      a.emit(0x50)                                       # push rax   (lo)
+      self.expr(e[2])
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (hi)
+      a.emit(0x5A)                                       # pop rdx   (lo)
+      a.emit(0x48, 0x29, 0xD1)                           # sub rcx,rdx
+      a.jcc(0, "rt_nomem")                               # jo
+      if e[3]:
+        a.emit(0x48, 0xFF, 0xC1)                         # inc rcx   (the end is included)
+        a.jcc(0, "rt_nomem")
+      a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
+      a.emit(0x79, 0x02)                                 # jns +2
+      a.emit(0x31, 0xC9)                                 # xor ecx,ecx   (nothing)
+      a.emit(0x48, 0xB8, struct.pack("<q", 1 << 40))     # mov rax,2^40
+      a.emit(0x48, 0x39, 0xC1)                           # cmp rcx,rax
+      a.jcc(7, "rt_nomem")                               # ja
+      a.emit(0x52)                                       # push rdx   (start)
+      self.new_array_n(False)
+      a.emit(0x5A)                                       # pop rdx
+      a.call("rt_arr_iota")
+    elif k == "slice" and self.tk(e[1]) == "array":      # a[i..j]: a new array (like a string: negative from the end, cut to the array, empty if nothing is left)
+      objs = self.elem_kind(e[1]) in PTR_KINDS
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the array)
+      if e[2] is not None:
+        self.expr(e[2])
+      else:
+        a.emit(0x31, 0xC0)                               # xor eax,eax
+      a.emit(0x50)                                       # push rax   (lo)
+      if e[3] is not None:
+        self.expr(e[3])
+        if e[5]:
+          self.incl_end()
+      else:
+        a.emit(0x48, 0xB8, struct.pack("<q", (1 << 63) - 1))   # mov rax,the largest int
+      a.emit(0x50)                                       # push rax   (hi)
+      self.len_of_slot(16)                               # rcx = the length of the array
+      a.emit(0x48, 0x89, 0xC8)                           # mov rax,rcx
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]   (lo)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]   (hi)
+      a.call("rt_slice_range")                           # rcx = start, rax = count
+      a.emit(0x51)                                       # push rcx   (start)
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (count)
+      self.new_array_n(objs)
+      a.emit(0x59)                                       # pop rcx   (start)
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x10)               # mov rdx,[rsp+16]   (the array)
+      a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+      a.call("rt_arr_part")
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(24)                              # the array
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x18)                     # add rsp,24
+    elif k == "index" and self.tk(e[2]) == "array":      # a[idx], s[idx]: a new array (a new string) of the picked items
+      kind = self.tk(e[1])
+      objs = kind == "array" and self.elem_kind(e[1]) in PTR_KINDS
+      csize = 4 if kind == "text" else 1
+      chk = 1 if CHECK_BOUNDS else 0
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the source)
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the indexes)
+      self.len_of_slot(0)                                # rcx = the count of indexes
+      if kind == "array":
+        self.new_array_n(objs)
+        a.emit(0x50)                                     # push rax   (result)
+        a.emit(0x48, 0x8B, 0x74, 0x24, 0x08)             # mov rsi,[rsp+8]   (the indexes)
+        a.emit(0x48, 0x8B, 0x54, 0x24, 0x10)             # mov rdx,[rsp+16]   (the source)
+        a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+        a.emit(0x41, 0xB9, struct.pack("<I", chk))       # mov r9d,check
+        a.call("rt_arr_gather")
+        a.emit(0x85, 0xC0)                               # test eax,eax
+        a.jcc(5, "rt_badindex")                          # jne
+        a.emit(0x58)                                     # pop rax   (result)
+      else:
+        empty, done = a.new_label("sg_empty"), a.new_label("sg_done")
+        a.emit(0x48, 0x85, 0xC9)                         # test rcx,rcx
+        a.jcc(4, empty)
+        a.emit(0x51)                                     # push rcx   (count)
+        if kind == "text":
+          a.emit(0x48, 0x8D, 0x0C, 0x8D, struct.pack("<I", 8))   # lea rcx,[rcx*4+8]
+        else:
+          a.emit(0x48, 0x8D, 0x49, 0x08)                 # lea rcx,[rcx+8]
+        a.call("rt_alloc")
+        a.emit(0x59)                                     # pop rcx
+        a.emit(0x48, 0x89, 0x08)                         # mov [rax],rcx   (length)
+        a.emit(0x50)                                     # push rax   (result)
+        a.emit(0x48, 0x8B, 0x74, 0x24, 0x08)             # mov rsi,[rsp+8]   (the indexes)
+        a.emit(0x48, 0x8B, 0x54, 0x24, 0x10)             # mov rdx,[rsp+16]   (the source)
+        a.emit(0x41, 0xB8, struct.pack("<I", csize))     # mov r8d,size
+        a.emit(0x41, 0xB9, struct.pack("<I", chk))       # mov r9d,check
+        a.call("rt_str_gather")
+        a.emit(0x85, 0xC0)                               # test eax,eax
+        a.jcc(5, "rt_badstrindex")
+        a.emit(0x58)                                     # pop rax   (result)
+        a.jmp(done)
+        a.label(empty)
+        a.emit(0x31, 0xC0)                               # xor eax,eax   (the empty string)
+        a.label(done)
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(8)                               # the indexes
+      self.release_slot(16)                              # the source
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
     elif k == "index" and self.tk(e[1]) in ("str", "text"):   # s[i]: a new string of one character
       kind = self.tk(e[1])
       csize = 4 if kind == "text" else 1
@@ -3198,6 +3519,8 @@ class CodeGen(Resolver):
       a.emit(0x50)                                       # push rax   (lo)
       if e[3] is not None:
         self.expr(e[3])
+        if e[5]:
+          self.incl_end()
       else:
         a.emit(0x48, 0xB8, struct.pack("<q", (1 << 63) - 1))   # mov rax,the largest int
       a.emit(0x50)                                       # push rax   (hi)
@@ -3246,6 +3569,46 @@ class CodeGen(Resolver):
       self.release_slot(8)                               # the array
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "istore" and self.tk(e[2]) == "array":     # a[idx] = v: v is an array of items, or one item for all
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the indexes)
+      self.expr(e[3])
+      a.emit(0x50)                                       # push rax   (the value)
+      self.put_items(e[1], self.tk(e[3]) == "array")
+    elif k == "sstore":                                  # a[i..j] = v: through an array of the indexes (a slice outside of the array is an error)
+      base = e[1]
+      if e[2] is not None:
+        self.expr(e[2])
+      else:
+        a.emit(0x31, 0xC0)                               # xor eax,eax
+      a.emit(0x50)                                       # push rax   (lo)
+      if e[3] is not None:
+        self.expr(e[3])
+      else:
+        a.emit(0x31, 0xC0)                               # xor eax,eax
+      a.emit(0x50)                                       # push rax   (hi)
+      self.expr(e[4])
+      a.emit(0x50)                                       # push rax   (the value)
+      self.var_load(base[1], base[2], base[3], id(base) in self.check_reads)   # rax = the array (not a new reference)
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.emit(0x74, 0x03)                                 # jz +3
+      a.emit(0x48, 0x8B, 0x00)                           # mov rax,[rax]   (the length)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x10)               # mov rcx,[rsp+16]   (lo)
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x08)               # mov rdx,[rsp+8]   (hi)
+      a.emit(0x41, 0xB8, struct.pack("<I", (1 if e[3] is None else 0) | (2 if e[6] else 0)))   # mov r8d,flags
+      a.call("rt_slice_wr")                              # rcx = start, rax = count
+      a.emit(0x45, 0x85, 0xC9)                           # test r9d,r9d
+      a.jcc(5, "rt_badslice")                            # jne
+      a.emit(0x51)                                       # push rcx   (start)
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (count)
+      self.new_array_n(False)
+      a.emit(0x5A)                                       # pop rdx
+      a.call("rt_arr_iota")                              # rax = the indexes
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]   (the value)
+      a.emit(0x48, 0x89, 0x54, 0x24, 0x08)               # mov [rsp+8],rdx
+      a.emit(0x48, 0x89, 0x44, 0x24, 0x10)               # mov [rsp+16],rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8   ([rsp] = the value, [rsp+8] = the indexes)
+      self.put_items(base, self.tk(e[4]) == "array")
     elif k == "istore":                                  # a[i] = v: the array is a value: if someone else holds it, the variable gets its own copy first
       base = e[1]
       self.expr(e[2])
@@ -4113,7 +4476,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
@@ -5099,6 +5462,8 @@ def main():
   ap.add_argument("-k", "--keep", action="store_true", help="with -e or -c: do not delete the .exe")
   ap.add_argument( "-c", "--command", metavar="TEXT",
                    help="Kota source text instead of a file: compile, run, delete (like python -c)" )
+  ap.add_argument("-v", "--version", action="version",
+                   version=f"Kota Compiler Version {VERSION} (2026.12.03)")
   args = ap.parse_args()
   if args.command is not None and args.source:
     ap.error("a source file and -c cannot be used together")

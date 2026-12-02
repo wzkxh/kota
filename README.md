@@ -24,6 +24,7 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
 | `tests/results/` | what a test must give: `NAME.expected` (stdout), `NAME.exit`, `NAME.warn`, `err_NAME.error` (text of the error) |
 | `rt.py` | test runner (run tests) |
 | `performance/` | some benchmarks vs Python 3.3; 5x to 16x faster |
+| `kota.vim` | Vim syntax for Kota |
 | `tools/emu.py` | Unicorn-based `.exe` emulator used for checking without Windows |
 | `tools/float_rt.asm`, `tools/time_rt.asm`, `tools/int_rt.asm`, `tools/build_float_rt.py` | source of the float, time and integer runtime machine code embedded in `kota.py`; the script rebuilds it (dev only, needs `keystone-engine`) |
 | `tools/test_cli.py` | test of the command line options `-e -k -c` with the emulator in place of Windows (dev only) |

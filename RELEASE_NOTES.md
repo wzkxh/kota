@@ -1,11 +1,19 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.1)
+## Current state (version 9.2)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 490 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 497 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.2
+- List comprehension: `[e for header]` and `[e for header if c]` with the headers of `for` (`x::a`, `i,x::a`, `i=a..b`, `i=a...b`, `i=a:b`, `i=:b`; the end is required): a new array of the values of `e` (not an array). The loop variables are local to the comprehension. Not yet: a second `if` or `for`, `while`.
+- Tests: `115_list_comprehension`, `heap_16_list_comprehension`, `err_comp_*`.
+
+## Version 9.1.1
+- Tests are numbered with three digits (`001_hello.ko`, ..., `114_read_file.ko`); the names inside the programs that read a test file are updated. The docs keep the old short numbers.
+- The warning for `[m...]` now says: `'[m...]' is the same as '[m..]': use the '..' form`.
 
 ## Version 9.1
 - `>s`: unary operator, the whole file named `s` (a str or a text) as a str, byte for byte; a missing or unreadable file, or an empty name, is the runtime error `cannot read the file`. New imports: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (the emulator fakes them with host files).

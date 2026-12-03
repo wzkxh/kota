@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.1"            # see RELEASE_NOTES.md
+VERSION = "9.2"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -460,6 +460,7 @@ class Parser:
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
+    self.renames = []                   # names of the loop variables of the list comprehensions being parsed: {name: hidden name}
     self.nblock = 0                     # how many blocks are open in the current scope (a function body is one block)
     self.ctx = []                       # open '(' / '{' (innermost last)
     self.warnings = []
@@ -700,18 +701,20 @@ class Parser:
       raise CompileError(f"line {t[2]}: constant '{t[1]}' cannot be the variable of 'for'")
     return (t[1], mode, t[2])
 
-  def for_stmt(self, line):
+  def for_stmt(self, line, comp=False):
     """for {..} | for: .. | for i=a...b | for i=a..b | for s::array | for i,s::array  ->  a ("loop", init, cond, body, step, line) with a hidden counter"""
     def hv(name, line_=line):
       return ("var", name, line_, None)
     def hset(name, e):
       return ("assign", name, e, line, None)
-    if self.is_("{") or self.is_(":") or self.peek()[0] == "nl":
+    if not comp and (self.is_("{") or self.is_(":") or self.peek()[0] == "nl"):
       self.loop_depth += 1
       body = self.block()
       self.loop_depth -= 1
       return ("loop", [], None, body, [], line)
     t1 = self.loop_target()
+    if comp and t1[1] is not None:
+      raise CompileError(f"line {line}: a variable of a list comprehension has no ^ or @")
     if self.accept("="):                                   # for i=a...b  for i=a..b  for i=a:b   (a or b may be missing: for i=:b  for i=a::)
       lo, dots = None, None
       tok = self.peek()
@@ -741,9 +744,15 @@ class Parser:
         h = self.hidden(line)
         init.append(hset(h, ("asint", hi, line, "the end bound of 'for'")))
         cond = ("bin", "<=" if dots == "..." else "<", hv(c), hv(h))
-      self.loop_depth += 1
-      body = self.block()
-      self.loop_depth -= 1
+      body = []
+      if not comp:
+        self.loop_depth += 1
+        body = self.block()
+        self.loop_depth -= 1
+      names = {}
+      if comp:
+        names[t1[0]] = self.hidden(line)
+        t1 = (names[t1[0]], None, t1[2])
       pre = [self.assign_node(t1[0], t1[1], t1[2], hv(c))]
     else:                                                  # for s::array   for i,s::array
       t2 = None
@@ -757,16 +766,76 @@ class Parser:
       ar, n, c = self.hidden(line), self.hidden(line), self.hidden(line)
       init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array after '::')")), hset(c, ("num", 0))]
       cond = ("bin", "<", hv(c), hv(n))
-      self.loop_depth += 1
-      body = self.block()
-      self.loop_depth -= 1
+      body = []
+      if not comp:
+        self.loop_depth += 1
+        body = self.block()
+        self.loop_depth -= 1
+      names = {}
+      if comp:
+        if t2 is not None and t2[1] is not None:
+          raise CompileError(f"line {line}: a variable of a list comprehension has no ^ or @")
+        for tt in (t1, t2):
+          if tt is not None:
+            names[tt[0]] = self.hidden(line)
+        t1 = (names[t1[0]], None, t1[2])
+        if t2 is not None:
+          t2 = (names[t2[0]], None, t2[2])
       pre = []
       if t2 is not None:
         pre.append(self.assign_node(t1[0], t1[1], t1[2], hv(c)))
       te = t2 if t2 is not None else t1
       pre.append(self.assign_node(te[0], te[1], te[2], ("index", hv(ar), hv(c), line)))
     step = [hset(c, ("bin", "+", hv(c), ("num", 1)))]
+    if comp:
+      return init, cond, pre, step, names
     return ("loop", init, cond, pre + body, step, line)
+
+  def find_for(self):
+    """after `[`: the index of a `for` of this bracket (not inside other brackets), or None"""
+    depth, i = 0, self.i
+    while i < len(self.t):
+      k, v, _ = self.t[i]
+      if k == "op" and v in ("(", "[", "{"):
+        depth += 1
+      elif k == "op" and v in (")", "]", "}"):
+        depth -= 1
+        if depth < 0:
+          return None
+      elif k == "kw" and v == "for" and depth == 0:
+        return i
+      elif k == "eof":
+        return None
+      i += 1
+    return None
+
+  def comprehension(self, line, j):
+    """[e for header] and [e for header if c]: the element `e` (and `c`) come first in the text, but the header is read first: the loop variables are
+    local to the comprehension (hidden variables, the names are renamed while `e` and `c` are read). ->
+    (\"comp\", [loop], line); the loop adds the value of `e` to a new array with the statement (\"cpush\", e, line)."""
+    start = self.i
+    self.ctx.append("(")
+    self.i = j + 1
+    init, cond, pre, step, names = self.for_stmt(line, comp=True)
+    if cond is None:
+      raise CompileError(f"line {line}: a list comprehension needs an end: 'for i=a..b', 'for i=a...b', 'for x::array'")
+    self.renames.append(names)
+    keep = None
+    if self.peek()[0] == "kw" and self.peek()[1] == "if":
+      self.next()
+      keep = self.expr()
+    self.expect("]")
+    end = self.i
+    self.i = start
+    elem = self.expr()
+    if self.i != j:
+      raise CompileError(f"line {line}: expected 'for' after the expression of a list comprehension, found {describe(self.peek())}")
+    self.renames.pop()
+    self.i = end
+    self.ctx.pop()
+    push = ("cpush", elem, line)
+    body = [("if", keep, [push], [], line)] if keep is not None else [push]
+    return ("comp", [("loop", init, cond, pre + body, step, line)], line)
 
   def multi_targets(self):
     """`a, ^b, @c = ...` ahead (two or more names, each with an optional ^ or @, then a plain `=`): return ([(name, mode, line)...], index after the `=`), else None"""
@@ -1346,7 +1415,7 @@ class Parser:
         if not self.is_("]"):
           hi = self.cond()
         elif sep == "...":
-          self.warnings.append(f"line {line}: '[m...]' is the same as '[m..]'")
+          self.warnings.append(f"line {line}: '[m...]' is the same as '[m..]': use the '..' form")
         self.expect("]")
         self.ctx.pop()
         e = ("slice", e, lo, hi, line, sep == "..." and hi is not None)
@@ -1384,6 +1453,9 @@ class Parser:
         return ("arr", "float", [float(x) for x in items])
       return ("arr", "int", items)
     if k == "id":
+      for names in reversed(self.renames):
+        if v in names:
+          return ("var", names[v], line, None)
       return ("var", v, line, None)
     if k == "op" and v in ("^", "@"):
       k2, name, _ = self.next()
@@ -1405,7 +1477,10 @@ class Parser:
         return ("bstr", len(self.byte_strings) - 1)
       self.text_strings.append([ord(ch) for ch in data.decode("utf-8")])
       return ("btext", len(self.text_strings) - 1)
-    if k == "op" and v == "[":                      # [e, e, e]: an array of any expressions
+    if k == "op" and v == "[":                      # [e, e, e]: an array of any expressions; [e for header] [e for header if cond]: a list comprehension
+      j = self.find_for()
+      if j is not None:
+        return self.comprehension(line, j)
       self.ctx.append("(")
       if self.is_("]"):
         raise CompileError(f"line {line}: an array in [ ] needs at least one item (an empty array is 0$0)")
@@ -1594,6 +1669,7 @@ class Checker(Resolver):
     self.fns = []                       # functions whose body is being checked
     self.types = {}                     # id(expression node) -> Ty   (the code generator reads this)
     self.pending = []                   # constraints whose operand types are not known yet
+    self.comp_stack = []                # the array types of the list comprehensions being checked
     self.print_checks = []              # (type, line) of the arrays that are printed: an array of functions cannot be
 
   def format_literal(self, callee):
@@ -1956,6 +2032,13 @@ class Checker(Resolver):
 
   def stmt(self, s, sc):
     k = s[0]
+    if k == "cpush":                    # in a list comprehension: the value is an item of the new array
+      te = self.expr(s[1], sc, s[2])
+      self.need_value(te, s[2], "in a list comprehension")
+      r = Ty("array", [Ty("var")])
+      self.constrain(("alit", r, [te], s[2]))
+      self.unify(self.comp_stack[-1], r, s[2], "in a list comprehension")
+      return
     if k == "assign":
       t = self.expr(s[2], sc, s[3])
       self.need_value(t, s[3], f"in assignment to '{s[1]}'")
@@ -2025,6 +2108,12 @@ class Checker(Resolver):
       return FLOAT
     if k == "arr":
       return Ty("array", [FLOAT if e[1] == "float" else INT])
+    if k == "comp":                     # [e for header]: an array of the values of e
+      res = Ty("array", [Ty("var")])
+      self.comp_stack.append(res)
+      self.stmts(e[1], sc)
+      self.comp_stack.pop()
+      return res
     if k == "alit":                     # [a, b, c]
       for x in e[1]:
         self.need_value(self.expr(x, sc, e[2]), e[2], "in an array item")
@@ -2358,6 +2447,8 @@ class InitCheck(Resolver):
         key = self.key_of(self.lookup(s[1],sc,s[3],s[4]))
         if self.owner(key) is not sc:
           self.ext.add(key)
+      elif k == "cpush":
+        self.collect_expr(s[1],sc)
       elif k == "print":
         for kind,v in s[1]:
           if kind == "expr":
@@ -2436,6 +2527,8 @@ class InitCheck(Resolver):
       key = self.key_of(self.lookup(s[1],self.cur,s[3],s[4]))
       st.must.add(key)
       st.may.add(key)
+    elif k == "cpush":
+      self.expr(s[1],st)
     elif k == "print":
       for kind,v in s[1]:
         if kind == "expr":
@@ -2545,6 +2638,8 @@ class InitCheck(Resolver):
     elif k == "istore":
       for x in e[1:4]:
         self.expr(x,st)
+    elif k == "comp":                     # [e for header]: the loop (its hidden variables are assigned inside)
+      self.stmts(e[1],st)
     elif k == "rest":                     # a value of the call that `first` has already walked
       return
     else:                                 # neg, not, bnot, rand, first
@@ -2893,6 +2988,8 @@ class CodeGen(Resolver):
       if k == "assign":
         self.a_expr(s[2], sc)
         self.capture(s[1], sc, s[3], s[4])
+      elif k == "cpush":
+        self.a_expr(s[1], sc)
       elif k == "print":
         for kind, v in s[1]:
           if kind == "expr":
@@ -2948,6 +3045,8 @@ class CodeGen(Resolver):
     elif k in ("index", "reshape"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
+    elif k == "comp":
+      self.analyze(e[1], sc)
     elif k in ("slice", "sstore"):
       for x in (e[1:4] if k == "slice" else e[1:5]):
         if x is not None:
@@ -3409,6 +3508,14 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "comp":                                    # [e for header]: a new array that the loop fills (cpush); the array is held in a slot of the stack
+      objs = self.elem_kind(e) in PTR_KINDS
+      a.emit(0xB9, struct.pack("<I", 8))                 # mov ecx,8   (the first capacity)
+      self.new_array_n(objs)
+      a.emit(0x48, 0xC7, 0x00, 0, 0, 0, 0)               # mov qword [rax],0   (nothing in it yet)
+      a.emit(0x50)                                       # push rax
+      self.stmts(e[1])
+      a.emit(0x58)                                       # pop rax
     elif k == "range":                                   # ..n  ...n  m..n  m...n: a new int array
       if e[1] is not None:
         self.expr(e[1])
@@ -4204,7 +4311,28 @@ class CodeGen(Resolver):
 
   def stmt(self, s):
     a, k = self.a, s[0]
-    if k == "assign":
+    if k == "cpush":                                     # an item of the array of the comprehension (at [rsp]: the statements keep the stack balanced)
+      objs = self.tk(s[1]) in PTR_KINDS
+      room = a.new_label("cp_room")
+      self.expr(s[1])
+      a.emit(0x50)                                       # push rax   (the value)
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x08)               # mov rdx,[rsp+8]   (the array)
+      a.emit(0x48, 0x8B, 0x0A)                           # mov rcx,[rdx]     (the length)
+      a.emit(0x48, 0x3B, 0x4A, 0x08)                     # cmp rcx,[rdx+8]   (the capacity)
+      a.jcc(2, room)                                     # jb: there is room
+      a.emit(0x48, 0x89, 0xD0)                           # mov rax,rdx
+      a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+      a.call("rt_comp_grow")                             # rax = a bigger array (the old one is freed)
+      a.emit(0x48, 0x89, 0x44, 0x24, 0x08)               # mov [rsp+8],rax
+      a.emit(0x48, 0x89, 0xC2)                           # mov rdx,rax
+      a.emit(0x48, 0x8B, 0x0A)                           # mov rcx,[rdx]
+      a.label(room)
+      a.emit(0x48, 0x8B, 0x72, 0x10)                     # mov rsi,[rdx+16]  (the items)
+      a.emit(0x58)                                       # pop rax   (the value)
+      a.emit(0x48, 0x89, 0x04, 0xCE)                     # mov [rsi+rcx*8],rax
+      a.emit(0x48, 0xFF, 0xC1)                           # inc rcx
+      a.emit(0x48, 0x89, 0x0A)                           # mov [rdx],rcx
+    elif k == "assign":
       self.expr(s[2])
       self.var_store(s[1], s[3], s[4], self.tk(s[2]))
     elif k == "fn":
@@ -5262,6 +5390,44 @@ class CodeGen(Resolver):
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
 
+    # ---- version 9.2: rt_comp_grow: rax = a full array of a list comprehension, r8d = 1 if the items are objects -> rax = a new array with the same items and twice the capacity;
+    # the old array is freed (its length is set to 0 first: the items now belong to the new one).
+    a.label("rt_comp_grow")
+    L_cg_k = a.new_label("cg_k")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x40)  # sub rsp, 0x40
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax      old
+    a.emit(0x4C, 0x89, 0x45, 0xF0)  # mov [rbp-16], r8      objects
+    a.emit(0x48, 0x8B, 0x48, 0x08)  # mov rcx, [rax+8]      capacity
+    a.emit(0x48, 0xD1, 0xE1)  # shl rcx, 1
+    a.emit(0x48, 0x89, 0x4D, 0xE8)  # mov [rbp-24], rcx     new capacity
+    a.emit(0x48, 0x8D, 0x0C, 0xCD, struct.pack("<I", 24))  # lea rcx, [rcx*8+24]
+    a.call("rt_alloc")
+    a.emit(0xB9, struct.pack("<I", 12))  # mov ecx, 8 | 4
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x00)  # cmp qword [rbp-16], 0
+    a.jcc(4, L_cg_k)  # je cg_k
+    a.emit(0xB9, struct.pack("<I", 13))  # mov ecx, 8 | 5
+    a.label(L_cg_k)
+    a.emit(0x48, 0x89, 0x48, 0xF8)  # mov [rax-8], rcx      header: count 1, kind
+    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, [rbp-8]      old
+    a.emit(0x48, 0x8B, 0x0A)  # mov rcx, [rdx]        length
+    a.emit(0x48, 0x89, 0x08)  # mov [rax], rcx
+    a.emit(0x48, 0x8B, 0x75, 0xE8)  # mov rsi, [rbp-24]
+    a.emit(0x48, 0x89, 0x70, 0x08)  # mov [rax+8], rsi      capacity
+    a.emit(0x48, 0x8D, 0x78, 0x18)  # lea rdi, [rax+24]
+    a.emit(0x48, 0x89, 0x78, 0x10)  # mov [rax+16], rdi     items
+    a.emit(0x48, 0x8B, 0x72, 0x10)  # mov rsi, [rdx+16]     the old items
+    a.emit(0xF3, 0x48, 0xA5)  # rep movsq
+    a.emit(0x48, 0xC7, 0x02, 0, 0, 0, 0)  # mov qword [rdx], 0
+    a.emit(0x48, 0x89, 0x45, 0xE0)  # mov [rbp-32], rax     new
+    a.emit(0x48, 0x89, 0xD0)  # mov rax, rdx
+    a.call("rt_release")                                 # frees the old array
+    a.emit(0x48, 0x8B, 0x45, 0xE0)  # mov rax, [rbp-32]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
     # ---- reference counting (version 8.0): rt_release, rt_release_keep, rt_free_obj; arrays: rt_print_array
     # The kind (low 3 bits of the header): 0 string / text / static, 1 closure (children: the boxes, their number is at [obj+8]),
     # 2 box of a plain value, 3 box of an object (the content is released), 4 array of plain items, 5 array of objects.

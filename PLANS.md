@@ -1,7 +1,7 @@
 ## Not in the language (yet)
 - ord/chr, str/text; array <-> str/text; ('i'$c) 'c'$i "c"$i
 - \>0 \>1 read line from stdin, read one char interactively;
-- map/reduce; comprehension [x for x::y] or other for forms;
+- map/reduce; maybe fold/reduce forms;
 - array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc;
 - a[i..j] op= v (only assignment implemented);
 - match: `a === b` compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);

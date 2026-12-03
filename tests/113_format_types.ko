@@ -5,7 +5,7 @@ print |('s'$s), ' ', |("s"$s), ' ', |('t'$t), ' ', |("t"$t)  -- => 6 5 6 5
 print '8s'$s, '|', '8t'$t, '|', "8s"$s == "héllo   ", '|', "8t"$t == "héllo   "  -- => héllo  |héllo  |1|1
 print ('8'$s) == 'héllo  ', ' ', ('8'$t) == 'héllo  ', ' ', ("8"$s) == "héllo   ", ' ', ("8"$t) == "héllo   "  -- => 1 1 1 1
 print '.2s'$'abc', '|', ('.3t'$t) == 'hé', '|', '5.3t'$"abcdef", '|'  -- => ab|1|abc  |
--- the left operand can be any expression
+-- the left operand can be an expression
 f = 'x'
 g = '4'
 print f$255, '|', (g + 'd')$7, '|', ('0' + '3d')$7  -- => ff|   7|007

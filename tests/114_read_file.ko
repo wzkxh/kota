@@ -1,7 +1,7 @@
 -- >s: the content of the file named s (a str or a text) as a str, byte for byte; a file name is relative to the current directory
 src = >'tests/114_read_file.ko'
 print |src > 300, '|', src[..2], '|', src[-1] == '^n'  -- => 1|--|1
-other = >"tests/96_format.ko"
+other = >"tests/096_format.ko"
 print other[..2]  -- => --
 -- the same file read twice, from a text name and a str name
 name = 'tests/114_read_file.ko'

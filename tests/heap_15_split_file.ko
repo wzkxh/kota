@@ -2,7 +2,7 @@
 function work(n):
   w = %'aa bb  cc^tdd'
   x = %"éé ûû"
-  f = >'tests/96_format.ko'
+  f = >'tests/096_format.ko'
   y = %f
   z = w[1..3]
   t = 'd'$n + ('8t'$"é")

@@ -1,5 +1,4 @@
 ## Not in the language (yet)
-
 - ord/chr, str/text; array <-> str/text; ('i'$c) 'c'$i "c"$i 't'$t "s"%s as%'' at%"," %as %at at%","
 - \>0 \>1 read line from stdin, read one char interactively;
 - map/reduce; comprehension [x for x::y] or other for forms;

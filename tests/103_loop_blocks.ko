@@ -21,7 +21,7 @@ print n  -- => 21
 s = ''
 for x::['a','b'] { s += x }
 print s  -- => ab
-for k,x::['a','b'] { s += 'd'(k); s += x }
+for k,x::['a','b'] { s += 'd'$k; s += x }
 print s  -- => ab0a1b
 for x::['c','d']: s += x; s += '.'
 print s  -- => ab0a1bc.d.

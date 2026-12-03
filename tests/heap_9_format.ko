@@ -1,10 +1,10 @@
 -- the objects of a format call are released (the last line is printed by the program: allocs, frees, live)
 function work(n):
-  a = '5d'(n)                    -- 1 object
-  b = ',.2f'(n * 1.5)            -- 1
-  c = '8s'('x' + 'y')            -- 2 ('x' + 'y' is a temporary, freed)
-  d = "6s"(c)                    -- 1 (c is converted to a text: 1 more, freed) = 2
-  e = '4'(d)                     -- 2 (d is converted back to a str, freed)
+  a = '5d'$n                    -- 1 object
+  b = ',.2f'$(n * 1.5)            -- 1
+  c = '8s'$('x' + 'y')            -- 2 ('x' + 'y' is a temporary, freed)
+  d = "6s"$c                    -- 1 (c is converted to a text: 1 more, freed) = 2
+  e = '4'$d                     -- 2 (d is converted back to a str, freed)
   return |a + |b + |c + |d + |e
 r = 0
 i = 0
@@ -15,7 +15,7 @@ print r  -- => 3426
 -- a result that is overwritten, and an empty result
 i = 0
 while i < 50:
-  x = '3d'(i)
-  y = '.0s'('abc')
+  x = '3d'$i
+  y = '.0s'$('abc')
   i += 1
 print 'end'

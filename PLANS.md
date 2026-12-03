@@ -1,12 +1,12 @@
 ## Not in the language (yet)
-- ord/chr, str/text; array <-> str/text; ('i'$c) 'c'$i "c"$i 't'$t "s"%s as%'' at%"," %as %at at%","
+- ord/chr, str/text; array <-> str/text; ('i'$c) 'c'$i "c"$i
 - \>0 \>1 read line from stdin, read one char interactively;
 - map/reduce; comprehension [x for x::y] or other for forms;
 - array ops on elements: a+b, a+x, a<1, a==0, a+=k; etc;
 - a[i..j] op= v (only assignment implemented);
 - match: `a === b` compare as a whole (1 2 3 == 2 2 2 -> 0 1 0; 1 2 3 === 2 2 2 -> 0);
 - array ops: take drop etc; a++b; a++=b; a++e; a++=e; delete etc;
-- join string array: `a%','`; split string: `s%','`, `%s`;
+- join string array: `a%','`; binary split string: `s%','`;
 - str ops unary ~ & | ~ str+str or str+str1 or str+int or str1+str or int+str1;
 - may also have :: for something; e.g. some enumerator or so;
 - string array indexing a[i..j].[k..l] b.[k..l];

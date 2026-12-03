@@ -1,6 +1,6 @@
 -- reference counting of arrays of objects: str, text, functions (the last line is printed by the program: allocs, frees, live)
 function work(n):
-  a = ['x','y' + 'z','5d'(n)]       -- 3 strings in an array
+  a = ['x','y' + 'z','5d'$n]       -- 3 strings in an array
   b = a                                 -- shared
   b[0] = 'w'                            -- the old item is released
   s = a[2]                              -- one more reference

@@ -5,7 +5,7 @@ import math, os, random, re, struct, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import kota
 
-SPEC_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegs])?")
+SPEC_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegst])?")
 
 
 def ref_spec(spec):

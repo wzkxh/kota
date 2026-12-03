@@ -1,16 +1,22 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.0)
+## Current state (version 9.1)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 473 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 490 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.1
+- `>s`: unary operator, the whole file named `s` (a str or a text) as a str, byte for byte; a missing or unreadable file, or an empty name, is the runtime error `cannot read the file`. New imports: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (the emulator fakes them with host files).
+- `%s`: unary operator, splits a str or a text at blanks and control characters (0 to 32) into an array of the same type. `%n` of an int is still the prime test.
+- Format is the binary operator `$` with the format on the left: `'08.2f'$x`, `"6d"$n`. The call form `fmt(x)` is removed (a str or a text is not a function now). The type letter `s` is for a str value, the new `t` for a text value (`'t'$t` encodes, `"s"$s` decodes; `'s'$t` is an error). The left operand of `$` of a type that is not known yet is an int, unless later something shows that it is a str or a text.
+- Tests: all format calls became `fmt$value`; new 112 to 114, `heap_15_split_file`, `rt_read_file_*`, `rt_bad_format_*` (s, t), `err_format_*`, `err_read_file_*`.
 
 ## Version 9.0
 - Ranges: in expressions `..n` is the int array 0 to n-1, `...n` is 1 to n, `m..n` is m to n-1, `m...n` is m to n (the lowest priority, below `c ? a ! b`); an ordinary array, no new type. In `for` and in `[]` the dots stay a notation of the bounds.
 - `:` can be used instead of `..` in slices (`a[i:j]`, `a[:j]`, `a[i:]`, `a[:]`) and in `for` (`for i=m:n:`, `for i=:n:`, `for i=m::` is `for i=m: :`, no end; `::` only in this place).
-- Slices of arrays: `a[i..j]`, `a[i...j]` and the forms with missing bounds are new arrays (str, text and arrays alike; `a[..]` and `a[:]` are all of it - useful only in assignment); `s[i...j]` for strings too (`...` includes `j`; `[...k]` and `[...]` are errors, `[m...]` gives a warning: use `..`).
+- Slices of arrays: `a[i..j]`, `a[i...j]` and the forms with missing bounds are new arrays (str, text and arrays alike; `a[..]` and `a[:]` are all of it); `s[i...j]` for strings too (`...` includes `j`; `[...k]` and `[...]` are errors, `[m...]` gives a warning).
 - Slice assignment: `a[i..j] = array` (the length must fit, a copy is made first, overlapping works) and `a[i..j] = value` (set into every item of the slice); a bound outside of the array is the runtime error `slice out of range`, a wrong length `the assigned array has a different length than the slice or the index array`. Also in chains and multiple assignment (`a[:] = b[..] = 8`).
 - Index arrays: `a[3 4 _1]`, `a[idx]` (an array of ints) give the array of the picked items (strings: the string of the picked characters); `a[idx] = array` and `a[idx] = value` set them (the last repeated index wins).
 - Errors: `type mismatch in the index of an array: expected an int or an array of ints`; messages of `for` and of slices changed; `a[i..j] op= v` is not supported yet.

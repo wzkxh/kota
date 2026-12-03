@@ -23,6 +23,6 @@ k = 3
 for i=1:k + 1 {print i; k = 9}
 for i=:|'abc' {print i}
 for i=2...|'abc' {print i}
--- the 'for each of' forms have nothing to do with 'for var changing' form
+-- the old forms still work
 for s::[5, 6]: print s
 for i,s::[7]: print i, s

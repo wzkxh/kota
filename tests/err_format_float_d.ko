@@ -1,1 +1,1 @@
-print 'd'(3.4)  -- ERROR: line 1: bad format 'd' for a float: the type 'd' is for ints
+print 'd'$3.4  -- ERROR: line 1: bad format 'd' for a float: the type 'd' is for ints

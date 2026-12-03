@@ -1,1 +1,1 @@
-x = %"7"  -- ERROR: type mismatch in operand of '%': expected int, found text
+x = %1.5  -- ERROR: type mismatch in operand of '%': expected int, found float

@@ -13,7 +13,7 @@ n = 2
 print 'xy' * n * 2, '|', 'a' * (n + 1) + 'b', '|', 'a' + 'b' * n  -- => xyxyxyxy|aaab|abb
 print '-' * 20  -- => --------------------
 line = '=' * 3 + '>' * 2
-print line, '|', '5d'(7) * 2  -- => ===>>|    7    7
+print line, '|', '5d'$7 * 2  -- => ===>>|    7    7
 -- the result is a new string
 t = 'ab'
 u = t * 1

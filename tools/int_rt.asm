@@ -640,7 +640,7 @@ pf_bad:
   pop rbx
   ret
 ;;; rt_fmt_spec
-;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d x X b f e g s). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
+;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d x X b f e g s t). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
 ;;;   r8 = size of a character (1 or 4), rdi = a 40-byte record   out: rax = 0 ok / 1 bad.   Record: +0 zero flag, +8 width (0..2000), +16 separator (0 none, 44 ',' or 95 '_'),
 ;;;   +24 precision (-1 = none; 0..99), +32 type (the character, 0 = none)
   mov qword ptr [rdi], 0
@@ -760,6 +760,8 @@ fs_type:
   cmp eax, 103
   je fs_t
   cmp eax, 115
+  je fs_t
+  cmp eax, 116
   je fs_t
   jmp fs_bad
 fs_t:
@@ -1829,4 +1831,47 @@ pu_ok:
   ret
 pu_bad:
   mov eax, 1
+  ret
+;;; rt_split_word
+;;; (version 9.1) the next word of a string (the words are separated by characters 0 to 32: the blank and the control characters).
+;;;   in: rsi = the characters, rcx = how many remain, r8 = size of a character (1 or 4)
+;;;   out: rax = the first character of the word (0 if there is no more word), rdx = the length of the word, rsi and rcx: after the word
+sp_skip:
+  test rcx, rcx
+  jz sp_none
+  cmp r8d, 1
+  jne sp_w1
+  movzx eax, byte ptr [rsi]
+  jmp sp_g1
+sp_w1:
+  mov eax, dword ptr [rsi]
+sp_g1:
+  cmp eax, 32
+  ja sp_start
+  add rsi, r8
+  dec rcx
+  jmp sp_skip
+sp_start:
+  mov r10, rsi
+  xor edx, edx
+sp_word:
+  add rsi, r8
+  dec rcx
+  inc rdx
+  test rcx, rcx
+  jz sp_end
+  cmp r8d, 1
+  jne sp_w2
+  movzx eax, byte ptr [rsi]
+  jmp sp_g2
+sp_w2:
+  mov eax, dword ptr [rsi]
+sp_g2:
+  cmp eax, 32
+  ja sp_word
+sp_end:
+  mov rax, r10
+  ret
+sp_none:
+  xor eax, eax
   ret

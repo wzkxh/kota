@@ -1,1 +1,1 @@
-print '05s'('ab')  -- ERROR: line 1: bad format '05s' for a str: a string has no zero flag and no separator (, or _)
+print '05s'$('ab')  -- ERROR: line 1: bad format '05s' for a str: a string has no zero flag and no separator (, or _)

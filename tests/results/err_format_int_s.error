@@ -1,1 +1,1 @@
-line 1: bad format 's' for an int: the type 's' is for strings
+line 1: bad format 's' for an int: the type 's' is for a str

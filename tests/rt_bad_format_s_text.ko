@@ -1,0 +1,3 @@
+f = 's'
+print 'before'  -- => before
+print f$"é"  -- => runtime error: bad format (exit code 1)

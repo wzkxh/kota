@@ -8,7 +8,7 @@ emu.py - run a Windows x64 console .exe produced by kota.py inside a CPU emulato
     python tools/emu.py prog.exe ["stdin text with \\n escapes"]
 
 Library use:  stdout, exit_code, error = run_pe(path, stdin=b"...")
-Faked API: GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
+Faked API: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (files of the host, read only), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
 GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
 given as run_pe(..., now=datetime, unix_us=microseconds)). Checks stack alignment at every call.
 """
@@ -42,6 +42,7 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None):
       apis[addr] = imp.name.decode()
       mu.mem_write(imp.address, struct.pack("<Q", addr))
   out, inp, code, problems = bytearray(), bytearray(stdin), [None], []
+  files, next_handle = {}, [1000]                # open files: handle -> file object
 
   def hook(uc, addr, size, _):
     if addr not in apis:
@@ -61,6 +62,32 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None):
     elif name == "WriteFile":
       out.extend(uc.mem_read(rdx, r8))
       uc.mem_write(r9, struct.pack("<I", r8))
+    elif name == "CreateFileW":                    # read only: the name is UTF-16; INVALID_HANDLE_VALUE if the file cannot be opened
+      raw = bytearray()
+      while True:
+        w = bytes(uc.mem_read(rcx + len(raw), 2))
+        if w == b"\0\0":
+          break
+        raw += w
+      try:
+        files[next_handle[0]] = open(raw.decode("utf-16-le", "surrogatepass"), "rb")
+        rax = next_handle[0]
+        next_handle[0] += 1
+      except (OSError, ValueError):
+        rax = 0xFFFFFFFFFFFFFFFF
+    elif name == "GetFileSizeEx":
+      f = files[rcx]
+      pos = f.tell()
+      f.seek(0, 2)
+      uc.mem_write(rdx, struct.pack("<Q", f.tell()))
+      f.seek(pos)
+    elif name == "ReadFile" and rcx in files:
+      data = files[rcx].read(r8)
+      uc.mem_write(rdx, data)
+      uc.mem_write(r9, struct.pack("<I", len(data)))
+    elif name == "CloseHandle":
+      if rcx in files:
+        files.pop(rcx).close()
     elif name == "ReadFile":
       data = bytes(inp[:r8])
       line = data.split(b"\n")[0] + b"\n" if b"\n" in data else data

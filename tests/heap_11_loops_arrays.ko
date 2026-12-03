@@ -1,6 +1,6 @@
 -- loops over arrays of objects and copy on write of arrays of str: nothing leaks (the program prints allocs, frees, live at the end)
 function work(n):
-  a = ['x','y' + 'z','5d'(n)]
+  a = ['x','y' + 'z','5d'$n]
   b = a
   t = 0
   for k,s::a:
@@ -8,7 +8,7 @@ function work(n):
     t += |s
   c = 3$a
   for s::c: t += |s
-  for i=1...3: c[0] = 'q' + 'd'(i)
+  for i=1...3: c[0] = 'q' + 'd'$i
   until t > 100: t += 7
   return t + |b[1] + |c[0]
 r = 0

@@ -1,0 +1,22 @@
+-- %s: the words of a str or a text (an array of the same type); words are separated by blanks and control characters (all below 33)
+a = %'a bb ^n^rccc^t    d'
+print $a, '|', a[0], '|', a[1], '|', a[2], '|', a[3]  -- => 4|a|bb|ccc|d
+print $%'', $%'    ', $%' x ', $%'x', $%'^t^n^r'  -- => 00110
+w = %"héllo  wörld^t^tça"
+print $w, '|', w[0], '|', w[1], '|', w[2]  -- => 3|héllo|wörld|ça
+print |w[1], ' ', |(%'héllo wörld')[1]  -- => 5 6
+print %'  one   two  '  -- => one two
+-- the words are new strings; a word can be changed (an array is a value)
+t = %'x y z'
+t[1] = 'Y'
+print t  -- => x Y z
+-- 33 and above are not blanks, bytes above 127 are not blanks
+print $%'a!b', $%'a~b', $%'a^7fb', $%'aéb c'  -- => 1112
+-- the words of a file-like text, counted
+text = 'one two^nthree^r^nfour   five^n'
+n = $%text
+print n
+for i=:n: print i, ':', (%text)[i]
+-- a function
+function words(s) { = $%s }
+print words('a b c'), words(''), words(' ')  -- => 300

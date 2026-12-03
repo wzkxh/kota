@@ -1,0 +1,3 @@
+f = 't'
+print 'before'  -- => before
+print f$'abc'  -- => runtime error: bad format (exit code 1)

@@ -1,0 +1,1 @@
+print 't'$'abc'  -- ERROR: line 1: bad format 't' for a str: the type 't' is for a text

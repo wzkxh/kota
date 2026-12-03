@@ -1,18 +1,18 @@
 -- for i=a...b (from a to b), for i=a..b (b excluded); a missing first bound is 1 for ... and 0 for ..
 s = ''
-for i=1...4: s += 'd'(i)
+for i=1...4: s += 'd'$i
 print s  -- => 1234
 s = ''
-for i=1..4: s += 'd'(i)
+for i=1..4: s += 'd'$i
 print s  -- => 123
 s = ''
-for i=...3: s += 'd'(i)
+for i=...3: s += 'd'$i
 print s  -- => 123
 s = ''
-for i=..3: s += 'd'(i)
+for i=..3: s += 'd'$i
 print s  -- => 012
 s = ''
-for i=5...3: s += 'd'(i)
+for i=5...3: s += 'd'$i
 print s, '|', i  -- => |2
 for i=3..3: s += 'x'
 print s, '|'  -- => |

@@ -1,0 +1,2 @@
+f = "5d"
+print f(5)  -- ERROR: line 2: type mismatch in call: a text is not a function (a format is used as fmt$value)

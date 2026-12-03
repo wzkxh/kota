@@ -1,0 +1,1 @@
+print 's'$"é"  -- ERROR: line 1: bad format 's' for a text: the type 's' is for a str

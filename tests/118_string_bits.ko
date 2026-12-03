@@ -1,0 +1,33 @@
+-- & | ~ and unary ~ work for a str, byte by byte (not for a text); the strings have the same length, or one of them has the length 1 (its byte is used for all), or one is an int from 0 to 255 (one byte)
+a = 'abcd'
+print a & 'ABCD', a | 'ABCD', (a ~ 'ABCD') + '|'  -- => ABCDabcd    |
+print (a ~ 'abcd') == '^00^00^00^00', (a ~ a) == '^00^00^00^00', |(a ~ a)  -- => 114
+print ~'^00' == '^FF', (~'abc') ~ 'abc' == '^FF^FF^FF', ~(~a) == a  -- => 111
+-- a string with a one-byte string, or an int
+print a & 'a', '|', 'aaaa' & 'a' == 'aaaa', 'a' & a  -- => a`a`|1a`a`
+print 'abc' & 255 == 'abc', 'abc' & 0 == '^00^00^00'  -- => 11
+print (32 | 'ABC'), (32 ~ 'abc'), ('ABC' | 32)  -- => abcABCabc
+-- ints are as before
+print 5 & 3, 5 | 3, 5 ~ 3, ~5  -- => 176-6
+-- op=
+s = 'AbC'
+s |= 32
+print s  -- => abc
+s &= 'a'
+print s  -- => a`a
+t = 'xy'
+t ~= 'xy'
+print |t, t == '^00^00'  -- => 21
+u = 'hello'
+u ~= 32
+print u  -- => HELLO
+-- empty strings: nothing to do (an empty string and a one-byte string give an empty one)
+print |('' & 'x'), |('' & ''), |('x' & ''), |(~'')  -- => 0000
+-- words, files: upper case of a str the hard way
+w = 'Hello World'
+print (w & 'ZZZZZZZZZZZ') == (w & 'Z'), (w | ' ') == 'hello world'  -- => 11
+-- in a function
+function mask(x, m): return x & m
+print mask('abc', 'a')  -- => a`a
+function imask(x, m): return x & m
+print imask(7, 3)  -- => 3

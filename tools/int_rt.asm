@@ -640,7 +640,7 @@ pf_bad:
   pop rbx
   ret
 ;;; rt_fmt_spec
-;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d x X b f e g s t). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
+;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d x X b f e g s t c). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
 ;;;   r8 = size of a character (1 or 4), rdi = a 40-byte record   out: rax = 0 ok / 1 bad.   Record: +0 zero flag, +8 width (0..2000), +16 separator (0 none, 44 ',' or 95 '_'),
 ;;;   +24 precision (-1 = none; 0..99), +32 type (the character, 0 = none)
   mov qword ptr [rdi], 0
@@ -762,6 +762,8 @@ fs_type:
   cmp eax, 115
   je fs_t
   cmp eax, 116
+  je fs_t
+  cmp eax, 99
   je fs_t
   jmp fs_bad
 fs_t:
@@ -1874,4 +1876,39 @@ sp_end:
   ret
 sp_none:
   xor eax, eax
+  ret
+;;; rt_str_bits_fill
+;;; (version 9.3) fills the new string (the length n is set) with the bytes of `a op b`, the bytes of the strings a and b: one of them may have the length 1 (its byte is used for all).
+;;;   in: rax = the new string, rsi = the bytes of a, r8 = the length of a, rdx = the bytes of b, r9 = the length of b, ecx = the operation (0 and, 1 or, 2 xor)   out: nothing
+  mov r11, qword ptr [rax]
+  lea rdi, [rax + 8]
+  xor r10d, r10d
+sb_loop:
+  mov rax, r10
+  cmp r8, 1
+  jne sb_a
+  xor eax, eax
+sb_a:
+  movzx ebx, byte ptr [rsi + rax]
+  mov rax, r10
+  cmp r9, 1
+  jne sb_b
+  xor eax, eax
+sb_b:
+  movzx eax, byte ptr [rdx + rax]
+  cmp ecx, 1
+  je sb_or
+  jb sb_and
+  xor eax, ebx
+  jmp sb_store
+sb_or:
+  or eax, ebx
+  jmp sb_store
+sb_and:
+  and eax, ebx
+sb_store:
+  mov byte ptr [rdi + r10], al
+  inc r10
+  cmp r10, r11
+  jb sb_loop
   ret

@@ -1,0 +1,1 @@
+print 'c'$'a'  -- ERROR: line 1: bad format 'c' for a str: the type 'c' is for an int

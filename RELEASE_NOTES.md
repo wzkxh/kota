@@ -1,11 +1,18 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.2)
+## Current state (version 9.3)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 497 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 518 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.3
+- List comprehension without `if`: the result array is made once with the exact size (the number of steps is known before the loop); with `if` it still grows (capacity 8, doubled when full).
+- Format type `c`: `'c'$97` is `'a'`, `"c"$1103` is `"я"`: the character with the code of an int; a str format takes 0 to 255, a text format any Unicode code point (not the surrogates); else `runtime error: bad character code`. The width works as for strings.
+- `a === b`: 1 if two arrays have the same type, length and items (whole arrays; floats as numbers, strings by contents, functions by identity); scalars are a compile error. No `!==`.
+- `& | ~` and unary `~` work for a str, byte by byte: the same length, or one string of length 1, or an int that is a byte (0 to 255); also `s &= 'a'`, `s |= 32`. Not for a text. New runtime errors: `a byte value must be from 0 to 255`, `strings of different lengths in a bit operation`.
+- Tests: 116 to 118, `heap_17_bits_equal`, `rt_format_char_*`, `rt_bits_*`, `rt_bad_format_c_*`, `err_format_c_*`, `err_array_equal_*`, `err_bits_*`.
 
 ## Version 9.2
 - List comprehension: `[e for header]` and `[e for header if c]` with the headers of `for` (`x::a`, `i,x::a`, `i=a..b`, `i=a...b`, `i=a:b`, `i=:b`; the end is required): a new array of the values of `e` (not an array). The loop variables are local to the comprehension. Not yet: a second `if` or `for`, `while`.

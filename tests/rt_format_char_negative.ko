@@ -1,0 +1,4 @@
+print 'before'  -- => before
+x = 0 - 1
+print 'c'$x  -- => runtime error: bad character code (exit code 1)
+print 'not reached'

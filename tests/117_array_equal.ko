@@ -1,0 +1,30 @@
+-- a === b: 1 if the two arrays have the same type, length and items (the whole arrays are compared); items: ints, floats as numbers (0.0 and -0.0 are equal, NaN is not), strings by content, functions by identity
+a = [1, 2, 3]
+b = [1, 2, 3]
+print a === b, a === [1, 2], a === [1, 2, 4], a === a  -- => 1001
+print a === 1 2 3, 1 2 3 === a  -- => 11
+f = [1.5, 0.0, 2.5]
+print f === [1.5, 0.0, 2.5], f === [1.5, -0.0, 2.5], [0.0] === [-0.0], f === [1.5, 0.0, 2.6]  -- => 1110
+inf = 1e308 * 10.0
+nan = inf - inf
+print [nan] === [nan], [inf] === [inf]  -- => 01
+s = ['a', 'bb']
+print s === ['a', 'bb'], s === ['a', 'b'], s === ['a', 'bb', 'c'], s === ['a', '']  -- => 1000
+t = ["é", "x"]
+print t === ["é", "x"], t === ["é", "y"], t === ["é"]  -- => 100
+-- empty arrays
+e = 0$a
+print e === 0$a, e === a, e === 0$b  -- => 101
+-- the result is an int
+print (a === b) + 1, (a === [1]) * 5  -- => 20
+-- a copy is the same, a changed copy is not
+c = a
+c[0] = 9
+print a === c, a === b  -- => 01
+-- as a function argument
+function same(x, y): return x === y
+print same([1, 2], [1, 2]), same([1], [2])  -- => 10
+-- functions
+g = \x := x
+h = \x := x
+print [g, g] === [g, g], [g] === [h]  -- => 10

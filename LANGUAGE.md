@@ -47,7 +47,7 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of existing sources and programs from other languages, and for the
   ease of copying code and constants between them. They are not Kota style and are discouraged in new programs: write `--` comments and `#ff` / `2#...` literals.
-- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == != < <= > >= && || ! ? = ( ) [ ] { } ; , : @ $`
+- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? = ( ) [ ] { } ; , : @ $`
   and the assignment forms `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>=`.
 
 ## 2. Values and types
@@ -71,7 +71,7 @@ Types are checked at compile time, never written, and inferred:
 - Calls check the number and types of the arguments. Calling a number is an error.
 - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`, `function q(x): return x`).
 - **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
-  **Ints only** are accepted by the binary `& | ~ << >> +> <* *>`, unary `%` (but see the words, `%s`) and `exit`.
+  **Ints only** are accepted by the binary `<< >> +> <* *>`, unary `%` (but see the words, `%s`) and `exit`; `& | ~` take ints, or strs (see the bit operators).
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
 - **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `s * n` and `n * s` (repetition: the string `n` times, an int `n`; 0 gives the empty string of the same type, a negative `n` is the runtime error `negative repeat count`), `*=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
@@ -116,7 +116,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 
 | level | operators |
 |---|---|
-| 14 | call `f(args)`, index and slice `a[i]` `a[i..j]`; primary: number, variable, `(expr)`, `[e,...]`, function literal |
+| 14 | call `f(args)`, index and slice `a[i]` `a[i..j]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, function literal |
 | 13 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` `>` `$` |
 | 12 | `^` power, `$` reshape and format (both right-associative) |
 | 11 | `*` `/` `\` `%` |
@@ -145,6 +145,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   (otherwise a runtime error). `0.0 ^ negative` is division by zero; `x ^ 0` is 1.
   Unary operators bind tighter than `^`: `-2^2` is `(-2)^2` = 4.
 - **Bit operators** `& | ~` (xor) and unary `~` (not; of a float it rounds, see below) work on the 64 bits as unsigned bits (`~0` is -1, `-1 & #ff` is 255). Comparisons treat ints as signed.
+  They work on a `str` too (not on a `text`), byte by byte, and give a new `str`: `'abcd' & 'ABCD'`, `~s` (every byte inverted). The two strings have the same length, or one of them has the length 1 (its byte is used for all the bytes of the other), or one is an int from 0 to 255 that is one byte: `s | 32`, `32 | s`, `s ~ 'x'` (`s &= 'a'`, `s |= 32` too). Strings of other different lengths are the runtime error `strings of different lengths in a bit operation`, an int that is not a byte is `a byte value must be from 0 to 255`. If one of the two strings is empty the result is empty (when the other has the length 1) or an error (else). An int with an int is as before.
   They bind tighter than comparisons: `a & 1 == 0` is `(a & 1) == 0`; `1 | 1 + 1` is `1 | (1 + 1)`.
 - **Shifts and rotates:** `x << n` left, `x >> n` logical right, `x +> n` arithmetic right (sign bit copied), `x <* n` rotate left, `x *> n` rotate right.
   For `<< >> +>` a count of 64 or more shifts everything out (result 0; `+>` gives 0 or -1 by the sign).
@@ -163,7 +164,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   Not for functions.
 - **Absolute value and length**, unary `|x` (after an operand `|` is bitwise or): for an int or a float the absolute value, of the same type (the smallest int stays as it is, `|-0.0` is `0.0`, the sign of NaN is cleared);
   for a `str` the number of bytes, for a `text` the number of characters, an int (0 for the empty string). `|x + 1` is `(|x) + 1`, `|(a - b)` needs the parentheses. Not for functions.
-- **Prime test**, unary `%n` (after an operand `%` is the remainder): for an int `n` the int 1 if `n` is a prime number, else 0 (`%-3`, `%0`, `%1` are 0, `%2` is 1). Ints only.
+- **Prime test**, unary `%n` (after an operand `%` is the remainder): for an int `n` the int 1 if `n` is a prime number, else 0 (`%-3`, `%0`, `%1` are 0, `%2` is 1).
 - **Words**, unary `%s` of a `str` or a `text`: the array of its words, of the same type: `%'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are separated by one or more blanks or control characters (all characters from 0 to 32); a string without words (also the empty one) gives the empty array.
 - **Read a file**, unary `>s` (after an operand `>` is the comparison) of a `str` or a `text`, a file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF stays); an empty file gives the empty string. The name is relative to the current directory, at most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the runtime error `cannot read the file`. `%>'f.txt'` are the words of a file.
 - **Round**, unary `~x` of a float: the nearest whole number as a float, a tie goes to the even one (`~2.5` is `2.0`, `~3.5` is `4.0`, `~-2.5` is `-2.0`, `~-0.5` is `-0.0`); `inf`, `-inf` and NaN stay as they are. Of an int `~x` is the bitwise not.
@@ -210,6 +211,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   A line may end with `?` or `!` (expression continues on the next line).
 - **Chained comparisons:** `a < b <= c` is `a < b && b <= c` with `b` evaluated once; evaluation stops at the first false link.
   Chains form within `== !=` or within `< <= > >=`; `a < b == c` is `(a < b) == c`.
+- **Array comparison**, `a === b` (the level of `== !=`, no chain): 1 if the two arrays have the same type, the same length and the same items, else 0. It compares whole arrays; the operands must be arrays of the same type (an int, a float or a string is a compile error: use `==`). Items: ints; floats as numbers (`0.0` and `-0.0` are the same, NaN is not equal to anything); strings by contents; functions by identity. Empty arrays of the same type are the same.
 
 ## 6. Statements
 | statement | meaning |
@@ -267,19 +269,19 @@ print (\(a,b):=a*b)(6,7)
   (a tuple type is written `(int,str,float)`: `fn(int)->(int,str)`). It is an error to use such a call anywhere else: `x = f()`, `print f()`, `g(f())`, `return f()`, `1 + f()`, `if f()`.
   The values are returned in a result buffer: nothing else may run between the return and the assignment, so a call that returns several values cannot be nested in another expression.
   In the arguments of a call a `,` ends a one-line body, so write `{ return a, b }` there. At most 20 values.
-- **Format:** a `str` or a `text` as the left operand of binary `$` formats the value on the right: `'08.2f'$x`, `"6d"$n`, `',d'$1234567` (the format is applied to ONE value; `$` has the level of `^` and groups to the right, so `'d'$3 + 1` is `('d'$3) + 1`, a type error; the calling form `fmt(x)` of 8.5 to 9.0 does not exist any more: a str or a text is not a function). If the type of the left operand is not known yet (a parameter of a function) it is an int (reshape), unless something shows that it is a str or a text. The result has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty result is the empty string).
+- **Format:** a `str` or a `text` as the left operand of binary `$` formats the value on the right (the type `c` makes a character of an int, see below): `'08.2f'$x`, `"6d"$n`, `',d'$1234567` (the format is applied to ONE value; `$` has the level of `^` and groups to the right, so `'d'$3 + 1` is `('d'$3) + 1`, a type error; the calling form `fmt(x)` of 8.5 to 9.0 does not exist any more: a str or a text is not a function). If the type of the left operand is not known yet (a parameter of a function) it is an int (reshape), unless something shows that it is a str or a text. The result has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty result is the empty string).
   The format is `[0][width][,|_][.precision][type]`:
   - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
   - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left (a `str` counts bytes, a `text` counts characters).
   - `,` or `_`: that character between groups of digits: for `d` (and floats) groups of three digits of the integer part, counted from the right; for `x`, `X` and `b` groups of four; in the fraction of a float (types `f`, `e`, `g` and no type) groups of three digits counted from the point to the right (`',d'$1234567` is `1,234,567`, `'_d'$1234567` is `1_234_567`, `'_x'$1234567890` is `4996_02d2`, `'_b'$173` is `1010_1101`, `'_.5f'$1234.56789` is `1_234.567_89`, `'_.6e'$1234.5678` is `1.234_568e+03`). Not with the zero flag `0`, not for `s`.
   - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the significant digits, for `s` the number of characters kept (the first ones). Not for an int with `d x X b`.
   - `type`: for an int `d` (decimal, the default), `x` (hexadecimal, small letters), `X` (capital letters), `b` (binary); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6), `g` (default 15; `1e+20` or `0.5`, no trailing zeros)
-    or no type (as `print` shows it: 15 significant digits, `3.0`); an int may also use `f e g` (it becomes a float); for a string `s` if the value is a `str`, `t` if the value is a `text` (the letter says the type of the value; with the other type, or with a number, it is an error); no letter: any string. A negative number has `-` in front (`x`, `b` too: `'x'$-255` is `-ff`).
+    or no type (as `print` shows it: 15 significant digits, `3.0`); an int may also use `f e g` (it becomes a float), or `c` (the character that has the code: `'c'$97` is `'a'`, `"c"$1103` is `"я"`; for a `str` format the code is 0 to 255 (a byte), for a `text` format any Unicode code point except the surrogates D800 to DFFF, else the runtime error `bad character code`; the width works as for strings, the zero flag and `,` `_` are errors); for a string `s` if the value is a `str`, `t` if the value is a `text` (the letter says the type of the value; with the other type, or with a number, it is an error); no letter: any string. A negative number has `-` in front (`x`, `b` too: `'x'$-255` is `-ff`).
   - Rounding: a 5 is rounded up (`'.2f'$2.675` is `2.68`, `'.0f'$2.5` is `3`): the number is first rounded to 15 significant digits. At most 17 significant digits are made, the digits after them are zeros (`'.17e'$0.1`);
     the 16th and the 17th digit may differ by 1 from the exact one. `inf`, `-inf` and `nan` are written as such (blanks, never zeros).
   - A string value of the other string type is converted to the type of the format with UTF-8: `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a `text`; `'s'$s` and `"t"$t` change nothing (but pad or cut, the width and the precision of a `str` count bytes, of a `text` characters, after the conversion). `'s'$t` and `"t"$s` are errors.
   - There must be exactly one value (not a function, an array or void). A format that is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`, `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is known, else the runtime error
-    `runtime error: bad format`; `runtime error: cannot read the file` (`>s`).
+    `runtime error: bad format`; `runtime error: cannot read the file` (`>s`); `runtime error: bad character code` (the format type `c`); `runtime error: a byte value must be from 0 to 255`, `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to right, then the callee. At most 20 parameters or arguments.
 - `function name` definitions of a scope are created when the scope is entered (hoisting), so they can be used before the definition. A definition inside an
   `if` or loop still belongs to the enclosing scope and is not conditional. A name defined with `function` is a constant: it is defined once in its scope
@@ -332,7 +334,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message`. The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
-- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`, `'[...k]' is not allowed`, `a range in an expression needs its end`, `a list comprehension needs an end`, `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`, `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`, `bad format 's' for a text: the type 's' is for a str`, `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
+- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`, `'[...k]' is not allowed`, `a range in an expression needs its end`, `a list comprehension needs an end`, `type mismatch in '===': expected an array`, `bad format 'c' for a float: the type 'c' is for an int`, `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`, `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`, `bad format 's' for a text: the type 's' is for a str`, `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
   `comment '--[[' is never closed`, `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`, `float literal too large`, `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`, `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.2"            # see RELEASE_NOTES.md
+VERSION = "9.3"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -102,7 +102,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 SIMPLE_ESC = {"n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
@@ -114,7 +114,7 @@ COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues
-CONT_OPS = {"+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
+CONT_OPS = {"+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
@@ -439,7 +439,7 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..18 are used by the runtime
+    # strings 0..21 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
@@ -456,7 +456,10 @@ class Parser:
                     b"runtime error: string index out of range\n",
                     b"runtime error: slice out of range\n",
                     b"runtime error: the assigned array has a different length than the slice or the index array\n",
-                    b"runtime error: cannot read the file\n"]
+                    b"runtime error: cannot read the file\n",
+                    b"runtime error: bad character code\n",
+                    b"runtime error: a byte value must be from 0 to 255\n",
+                    b"runtime error: strings of different lengths in a bit operation\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -753,6 +756,11 @@ class Parser:
       if comp:
         names[t1[0]] = self.hidden(line)
         t1 = (names[t1[0]], None, t1[2])
+        count = None
+        if hi is not None:                                 # the number of steps: hi - lo (+ 1 if hi is included); negative means none
+          count = ("bin", "-", hv(h), hv(c))
+          if dots == "...":
+            count = ("bin", "+", count, ("num", 1))
       pre = [self.assign_node(t1[0], t1[1], t1[2], hv(c))]
     else:                                                  # for s::array   for i,s::array
       t2 = None
@@ -772,6 +780,7 @@ class Parser:
         body = self.block()
         self.loop_depth -= 1
       names = {}
+      count = hv(n)
       if comp:
         if t2 is not None and t2[1] is not None:
           raise CompileError(f"line {line}: a variable of a list comprehension has no ^ or @")
@@ -788,7 +797,7 @@ class Parser:
       pre.append(self.assign_node(te[0], te[1], te[2], ("index", hv(ar), hv(c), line)))
     step = [hset(c, ("bin", "+", hv(c), ("num", 1)))]
     if comp:
-      return init, cond, pre, step, names
+      return init, cond, pre, step, names, count
     return ("loop", init, cond, pre + body, step, line)
 
   def find_for(self):
@@ -812,11 +821,12 @@ class Parser:
   def comprehension(self, line, j):
     """[e for header] and [e for header if c]: the element `e` (and `c`) come first in the text, but the header is read first: the loop variables are
     local to the comprehension (hidden variables, the names are renamed while `e` and `c` are read). ->
-    (\"comp\", [loop], line); the loop adds the value of `e` to a new array with the statement (\"cpush\", e, line)."""
+    (\"comp\", init, count, [loop], line): the statements of the header, the number of steps (an expression, None with an `if`: then the array grows),
+    and the loop that adds the value of `e` to a new array with the statement (\"cpush\", e, line)."""
     start = self.i
     self.ctx.append("(")
     self.i = j + 1
-    init, cond, pre, step, names = self.for_stmt(line, comp=True)
+    init, cond, pre, step, names, count = self.for_stmt(line, comp=True)
     if cond is None:
       raise CompileError(f"line {line}: a list comprehension needs an end: 'for i=a..b', 'for i=a...b', 'for x::array'")
     self.renames.append(names)
@@ -835,7 +845,7 @@ class Parser:
     self.ctx.pop()
     push = ("cpush", elem, line)
     body = [("if", keep, [push], [], line)] if keep is not None else [push]
-    return ("comp", [("loop", init, cond, pre + body, step, line)], line)
+    return ("comp", init, count if keep is None else None, [("loop", [], cond, pre + body, step, line)], line)
 
   def multi_targets(self):
     """`a, ^b, @c = ...` ahead (two or more names, each with an optional ^ or @, then a plain `=`): return ([(name, mode, line)...], index after the `=`), else None"""
@@ -1298,9 +1308,10 @@ class Parser:
       l = ("and", l, self.eq())
     return l
 
-  def chain(self, ops, operand):
+  def chain(self, ops, operand, first=None):
     """a < b <= c ...  -> one 'cmp' node; a single comparison stays a 'bin' node"""
-    first = operand()
+    if first is None:
+      first = operand()
     names, xs = [], [first]
     while self.peek()[0] == "op" and self.peek()[1] in ops:
       names.append(self.next()[1])
@@ -1319,7 +1330,12 @@ class Parser:
     return l
 
   def eq(self):
-    return self.chain(("==", "!="), self.cmp)
+    first = self.cmp()
+    tok = self.peek()
+    if tok[0] == "op" and tok[1] == "===":              # a === b: the arrays are the same (the whole arrays are compared, not item by item)
+      self.next()
+      return ("aeq", first, self.cmp(), tok[2])
+    return self.chain(("==", "!="), self.cmp, first)
 
   def cmp(self):
     return self.chain(("<", "<=", ">", ">="), self.bor)
@@ -1622,14 +1638,14 @@ def unify_raw(a, b, seen=None):
     unify_raw(a.ret, b.ret, seen)
 
 
-FORMAT_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegst])?")
+FORMAT_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegstc])?")
 
 
 def format_error(spec, kind):
   """None if `spec` is a good format for a value of this kind ("int", "float", "str" or "text"); else the reason (compile time check of a literal format)"""
   m = FORMAT_RE.fullmatch(spec)
   if not m:
-    return "the format is [0][width][,|_][.precision][type] with a type d x X b f e g s t"
+    return "the format is [0][width][,|_][.precision][type] with a type d x X b f e g s t c"
   zero, width, comma, prec, typ = bool(m.group(1)), int(m.group(2) or 0), m.group(3), m.group(4), m.group(5)
   if width > 2000:
     return "the width is at most 2000"
@@ -1637,6 +1653,12 @@ def format_error(spec, kind):
     return "the precision is at most 99"
   if kind == "int" and typ in ("f", "e", "g"):
     kind = "float"
+  if typ == "c":                       # c: the character with the code of an int (a str: 0 to 255, a text: any Unicode code point)
+    if kind != "int":
+      return "the type 'c' is for an int"
+    if zero or comma:
+      return "a character has no zero flag and no separator (, or _)"
+    return None
   if kind in ("str", "text"):
     if typ == "s" and kind == "text":
       return "the type 's' is for a str"
@@ -1851,6 +1873,26 @@ class Checker(Resolver):
         self.err(line, f"type mismatch in a slice: expected an array, a str or a text, found {show(t)}")
       self.unify(res, t, line, "in a slice")
       return True
+    if kind == "bits":                  # a & b, a | b, a ~ b: ints give an int; a str with a str or an int (a byte, 0 to 255) gives a str
+      _, res, a, b, line, op = c
+      a, b = prune(a), prune(b)
+      for t, side in ((a, "left"), (b, "right")):
+        if t.kind not in ("var", "int", "str"):
+          self.err(line, f"type mismatch in {side} operand of '{op}': expected an int or a str, found {show(t)}")
+      if a.kind == "var" or b.kind == "var":
+        return False
+      self.unify(res, STR if "str" in (a.kind, b.kind) else INT, line, "")
+      return True
+    if kind == "aeq":                   # a === b: both are arrays of the same type
+      _, ta, tb, line = c
+      ta, tb = prune(ta), prune(tb)
+      for t in (ta, tb):
+        if t.kind not in ("var", "array"):
+          self.err(line, f"type mismatch in '===': expected an array, found {show(t)} (=== compares whole arrays; use == for numbers and strings)")
+      if ta.kind == "var" or tb.kind == "var":
+        return False
+      self.unify(ta, tb, line, "in '===' (the arrays must have the same type)")
+      return True
     if kind == "istore":                # a[idx] = v, a[i..j] = v: ta the array, ti the type of the index (an int or an array of ints), tv the value (an item, or an array of items)
       _, ta, ti, tv, line = c
       ti, tv = prune(ti), prune(tv)
@@ -2007,6 +2049,16 @@ class Checker(Resolver):
         if c[0] in ("index", "slice") and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
           continue
+        if c[0] == "bits":                                      # an operand of & | ~ of an unknown type: an int
+          for t in (c[2], c[3]):
+            if prune(t).kind == "var":
+              unify_raw(prune(t), INT)
+          continue
+        if c[0] == "aeq":                                       # an operand of === of an unknown type: an array of ints
+          for t in (c[1], c[2]):
+            if prune(t).kind == "var":
+              unify_raw(prune(t), Ty("array", [Ty("var")]))
+          continue
         if c[0] == "dollar" and prune(c[2]).kind == "var":      # the left operand of $ of an unknown type: an int (reshape)
           unify_raw(prune(c[2]), INT)
           continue
@@ -2110,8 +2162,9 @@ class Checker(Resolver):
       return Ty("array", [FLOAT if e[1] == "float" else INT])
     if k == "comp":                     # [e for header]: an array of the values of e
       res = Ty("array", [Ty("var")])
-      self.comp_stack.append(res)
       self.stmts(e[1], sc)
+      self.comp_stack.append(res)
+      self.stmts(e[3], sc)
       self.comp_stack.pop()
       return res
     if k == "alit":                     # [a, b, c]
@@ -2249,9 +2302,18 @@ class Checker(Resolver):
         self.constrain(("eq", ta, tb, line, f"in '{op}' (both sides must have the same type, or both be numbers)"))
       elif op in ("<", "<=", ">", ">="):
         self.constrain(("order", self.expr(e[2], sc, line), self.expr(e[3], sc, line), line, op))
-      else:                             # bitwise operators and shifts: integers only
+      elif op in ("&", "|", "~"):         # bitwise operators: ints, or strs (byte by byte): the result is a str if one side is a str
+        ta, tb = self.expr(e[2], sc, line), self.expr(e[3], sc, line)
+        res = Ty("var")
+        self.constrain(("bits", res, ta, tb, line, op))
+        return res
+      else:                             # shifts: integers only
         self.operand(e[2], sc, line, f"left operand of '{op}'")
         self.operand(e[3], sc, line, f"right operand of '{op}'")
+      return INT
+    if k == "aeq":                      # a === b: two arrays of the same type; the result is an int (0 or 1)
+      ta, tb = self.expr(e[1], sc, e[3]), self.expr(e[2], sc, e[3])
+      self.constrain(("aeq", ta, tb, e[3]))
       return INT
     if k == "cmp":
       ops, xs = e[1], e[2]
@@ -2297,7 +2359,9 @@ class Checker(Resolver):
       return INT
     if k == "bnot":                     # ~x has the type of x: int (bitwise not), float (rounded)
       t = self.expr(e[1], sc, line)
-      self.need_num(t, line, "in operand of '~'")
+      self.need_num(t, line, "in operand of '~'", True)
+      if prune(t).kind == "text":
+        self.err(line, "type mismatch in operand of '~': expected a number or a str, found text (a text has no bytes to negate)")
       return t
     if k == "prime":                    # %n: an int, the result is an int (0 or 1); %s: the words of a str or a text, an array of the same type
       t = prune(self.expr(e[1], sc, line))
@@ -2624,7 +2688,7 @@ class InitCheck(Resolver):
     elif k in ("tuple", "alit"):          # return a, b   [a, b]
       for x in e[1]:
         self.expr(x,st)
-    elif k in ("index", "reshape"):
+    elif k in ("index", "reshape", "aeq"):
       self.expr(e[1],st)
       self.expr(e[2],st)
     elif k in ("slice", "sstore"):
@@ -2638,8 +2702,11 @@ class InitCheck(Resolver):
     elif k == "istore":
       for x in e[1:4]:
         self.expr(x,st)
-    elif k == "comp":                     # [e for header]: the loop (its hidden variables are assigned inside)
+    elif k == "comp":                     # [e for header]: the header, then the loop
       self.stmts(e[1],st)
+      if e[2] is not None:
+        self.expr(e[2],st)
+      self.stmts(e[3],st)
     elif k == "rest":                     # a value of the call that `first` has already walked
       return
     else:                                 # neg, not, bnot, rand, first
@@ -2824,16 +2891,16 @@ INT_RT = {
     "5d415c5bc331c0ba01000000415e415d415c5bc3"
   ),
   "rt_fmt_spec": bytes.fromhex(
-    "48c7070000000048c747080000000048c747100000000048c74718ffffffff48c74720000000004885c90f84af0100004183"
-    "f8010f85080000000fb606e9020000008b0683f8300f850d00000048c707010000004c01c648ffc94885c90f847c01000041"
+    "48c7070000000048c747080000000048c747100000000048c74718ffffffff48c74720000000004885c90f84b80100004183"
+    "f8010f85080000000fb606e9020000008b0683f8300f850d00000048c707010000004c01c648ffc94885c90f848501000041"
     "83f8010f85080000000fb606e9020000008b068d50d083fa090f87270000004c8b4f084d6bc90a4901d14981f9d00700000f"
-    "87470100004c894f084c01c648ffc9e9b0ffffff83f82c0f840900000083f85f0f8527000000488947104c01c648ffc94885"
-    "c90f84100100004183f8010f85080000000fb606e9020000008b0683f82e0f858a0000004c01c648ffc948c7471800000000"
+    "87500100004c894f084c01c648ffc9e9b0ffffff83f82c0f840900000083f85f0f8527000000488947104c01c648ffc94885"
+    "c90f84190100004183f8010f85080000000fb606e9020000008b0683f82e0f858a0000004c01c648ffc948c7471800000000"
     "4531db4885c90f844a0000004183f8010f85080000000fb606e9020000008b068d50d083fa090f872a0000004c8b4f184d6b"
-    "c90a4901d14983f9630f87a70000004c894f1841bb010000004c01c648ffc9e9adffffff4585db0f84890000004885c90f84"
-    "7d0000004183f8010f85080000000fb606e9020000008b0683f8640f844d00000083f8780f844400000083f8580f843b0000"
-    "0083f8620f843200000083f8660f842900000083f8650f842000000083f8670f841700000083f8730f840e00000083f8740f"
-    "8405000000e916000000488947204c01c648ffc94885c90f850300000031c0c3b801000000c3"
+    "c90a4901d14983f9630f87b00000004c894f1841bb010000004c01c648ffc9e9adffffff4585db0f84920000004885c90f84"
+    "860000004183f8010f85080000000fb606e9020000008b0683f8640f845600000083f8780f844d00000083f8580f84440000"
+    "0083f8620f843b00000083f8660f843200000083f8650f842900000083f8670f842000000083f8730f841700000083f8740f"
+    "840e00000083f8630f8405000000e916000000488947204c01c648ffc94885c90f850300000031c0c3b801000000c3"
   ),
   "rt_fmt_str": bytes.fromhex(
     "48833e000f858300000048837e10000f8578000000488b4e204885c90f840a0000004883f9730f8561000000488b4e184883"
@@ -2949,6 +3016,10 @@ INT_RT = {
     "89f231d24c01c648ffc948ffc24885c90f841d0000004183f8010f85080000000fb606e9020000008b0683f8200f87d1ffff"
     "ff4c89d0c331c0c3"
   ),
+  "rt_str_bits_fill": bytes.fromhex(
+    "4c8b18488d78084531d24c89d04983f8010f850200000031c00fb61c064c89d04983f9010f850200000031c00fb6040283f9"
+    "010f840d0000000f820e00000031d8e90900000009d8e90200000021d84288041749ffc24d39da0f82abffffffc3"
+  ),
 }
 # ---- END INT_RT
 
@@ -3042,11 +3113,14 @@ class CodeGen(Resolver):
     elif k in ("tuple", "alit"):
       for x in e[1]:
         self.a_expr(x, sc)
-    elif k in ("index", "reshape"):
+    elif k in ("index", "reshape", "aeq"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
     elif k == "comp":
       self.analyze(e[1], sc)
+      if e[2] is not None:
+        self.a_expr(e[2], sc)
+      self.analyze(e[3], sc)
     elif k in ("slice", "sstore"):
       for x in (e[1:4] if k == "slice" else e[1:5]):
         if x is not None:
@@ -3508,13 +3582,39 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "aeq":                                     # a === b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content)
+      kind = self.elem_kind(e[1])
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (a)
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (b)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)               # mov rax,[rsp+8]
+      a.emit(0x41, 0xB8, struct.pack("<I", {"int": 0, "float": 1, "str": 2, "text": 3, "fn": 4}[kind]))   # mov r8d,kind of the items
+      a.call("rt_arr_eq")
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(8)                               # b
+      self.release_slot(16)                              # a
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
     elif k == "comp":                                    # [e for header]: a new array that the loop fills (cpush); the array is held in a slot of the stack
       objs = self.elem_kind(e) in PTR_KINDS
-      a.emit(0xB9, struct.pack("<I", 8))                 # mov ecx,8   (the first capacity)
+      self.stmts(e[1])                                   # the header: the bounds, the array
+      if e[2] is not None:                               # no `if`: the number of steps is the size of the result (it is made once)
+        self.expr(e[2])
+        a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
+        a.emit(0x79, 0x02)                               # jns +2
+        a.emit(0x31, 0xC0)                               # xor eax,eax   (a negative count: no steps)
+        a.emit(0x48, 0xB9, struct.pack("<q", 1 << 40))   # mov rcx,2^40
+        a.emit(0x48, 0x39, 0xC8)                         # cmp rax,rcx
+        a.jcc(7, "rt_nomem")                             # ja
+        a.emit(0x48, 0x89, 0xC1)                         # mov rcx,rax
+      else:                                              # with an `if` the size is not known: it grows
+        a.emit(0xB9, struct.pack("<I", 8))               # mov ecx,8   (the first capacity)
       self.new_array_n(objs)
-      a.emit(0x48, 0xC7, 0x00, 0, 0, 0, 0)               # mov qword [rax],0   (nothing in it yet)
+      a.emit(0x48, 0xC7, 0x00, 0, 0, 0, 0)               # mov qword [rax],0   (nothing in it yet; cpush adds the items)
       a.emit(0x50)                                       # push rax
-      self.stmts(e[1])
+      self.stmts(e[3])
       a.emit(0x58)                                       # pop rax
     elif k == "range":                                   # ..n  ...n  m..n  m...n: a new int array
       if e[1] is not None:
@@ -3919,6 +4019,35 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x0F, 0xBA, 0xF8, 0x3F)           # btc rax,63   (flip the sign bit)
       else:
         a.emit(0x48, 0xF7, 0xD8)                       # neg rax
+    elif k == "bnot" and self.tk(e[1]) == "str":         # ~s: every byte inverted (a new str)
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the string, owned)
+      a.emit(0xBA, struct.pack("<I", 255))               # mov edx,255   (xor with a byte of ones)
+      a.emit(0x41, 0xB8, struct.pack("<I", 2))           # mov r8d,2     (b is an int)
+      a.emit(0x41, 0xB9, struct.pack("<I", 2))           # mov r9d,2     (xor)
+      a.call("rt_str_bits")
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(8)
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "bin" and e[1] in ("&", "|", "~") and "str" in (self.tk(e[2]), self.tk(e[3])):   # a & b, a | b, a ~ b with strs: byte by byte (a new str); an int is one byte
+      tl, tr = self.tk(e[2]), self.tk(e[3])
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (a)
+      self.expr(e[3])
+      a.emit(0x50)                                       # push rax   (b)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)               # mov rax,[rsp+8]
+      a.emit(0x41, 0xB8, struct.pack("<I", (1 if tl == "int" else 0) | (2 if tr == "int" else 0)))   # mov r8d,flags: which side is an int
+      a.emit(0x41, 0xB9, struct.pack("<I", {"&": 0, "|": 1, "~": 2}[e[1]]))                          # mov r9d,operation
+      a.call("rt_str_bits")
+      a.emit(0x50)                                       # push rax   (result)
+      if tr == "str":
+        self.release_slot(8)                             # b
+      if tl == "str":
+        self.release_slot(16)                            # a
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
     elif k == "bnot":                                    # ~x: int: bitwise not; float: rounded (to nearest, a tie goes to the even number)
       self.expr(e[1])
       if self.tk(e[1]) == "float":
@@ -4696,7 +4825,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
@@ -5076,8 +5205,39 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x85, 0xC0)  # test rax, rax
     a.jcc(0x5, L_fv_bad)  # jnz fv_bad
     L_fv_k, L_fv_k2, L_fv_go = a.new_label("fv_k"), a.new_label("fv_k2"), a.new_label("fv_go")
+    L_fv_nc, L_fv_ct, L_fv_cok, L_fv_cd, L_fv_cw = (a.new_label(n) for n in ("fv_nc", "fv_ct", "fv_cok", "fv_cd", "fv_cw"))
     a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, [rbp-16]       the kind of the value
     a.emit(0x48, 0x8B, 0x55, 0xB0)  # mov rdx, [rbp-0x70+32]  the type letter
+    a.emit(0x48, 0x83, 0xFA, 0x63)  # cmp rdx, 'c'            c: the character with the code of an int; formatted as a string of one character
+    a.jcc(0x5, L_fv_nc)  # jne fv_nc
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax                   only for an int
+    a.jcc(0x5, L_fv_bad)  # jnz fv_bad
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]        the code
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x5, L_fv_ct)  # jne fv_ct                         a text format
+    a.emit(0x48, 0x3D, 0xFF, 0x00, 0x00, 0x00)  # cmp rax, 255
+    a.jcc(0x7, "rt_badchar")  # ja rt_badchar              a str: a byte
+    a.jmp(L_fv_cok)  # jmp fv_cok
+    a.label(L_fv_ct)
+    a.emit(0x48, 0x3D, 0xFF, 0xFF, 0x10, 0x00)  # cmp rax, 0x10FFFF
+    a.jcc(0x7, "rt_badchar")  # ja rt_badchar
+    a.emit(0x48, 0x3D, 0x00, 0xD8, 0x00, 0x00)  # cmp rax, 0xD800
+    a.jcc(0x2, L_fv_cok)  # jb fv_cok
+    a.emit(0x48, 0x3D, 0xFF, 0xDF, 0x00, 0x00)  # cmp rax, 0xDFFF
+    a.jcc(0x6, "rt_badchar")  # jbe rt_badchar              a surrogate is no character
+    a.label(L_fv_cok)
+    a.emit(0x48, 0xC7, 0x45, 0xB8, 0x01, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-72], 1      a string object of one character on the stack: length 1,
+    a.emit(0x48, 0x89, 0x45, 0xC0)  # mov [rbp-64], rax                                      then the character
+    a.emit(0x48, 0x8D, 0x45, 0xB8)  # lea rax, [rbp-72]
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax        the value is now that string
+    a.emit(0x48, 0xC7, 0x45, 0xF0, 0x02, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-16], 2      the kind: a str
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x00)  # cmp qword ptr [rbp-24], 0
+    a.jcc(0x4, L_fv_cd)  # je fv_cd
+    a.emit(0x48, 0xC7, 0x45, 0xF0, 0x03, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-16], 3      a text
+    a.label(L_fv_cd)
+    a.emit(0x48, 0xC7, 0x45, 0xB0, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-0x70+32], 0 no type letter: the rules of a string
+    a.jmp(L_fv_go)  # jmp fv_go
+    a.label(L_fv_nc)
     a.emit(0x48, 0x83, 0xF8, 0x02)  # cmp rax, 2
     a.jcc(0x3, L_fv_k)  # jae fv_k
     a.emit(0x48, 0x83, 0xFA, 0x73)  # cmp rdx, 's'            a number: no s, no t
@@ -5428,6 +5588,169 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
+    # ---- version 9.3: rt_arr_eq: rax = array a, rdx = array b (0 = empty), r8d = kind of the items (0 int, 1 float, 2 str, 3 text, 4 fn) -> rax = 1 if they are the same, else 0
+    a.label("rt_arr_eq")
+    L_ae = {n: a.new_label("ae_" + n) for n in ("la", "lb", "loop", "float", "ge2", "text", "cmpd", "fn", "next", "true", "false", "end")}
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x40)  # sub rsp, 0x40
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x48, 0x89, 0x55, 0xF0)  # mov [rbp-16], rdx
+    a.emit(0x4C, 0x89, 0x45, 0xE8)  # mov [rbp-24], r8
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, L_ae["la"])  # jz la
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.label(L_ae["la"])
+    a.emit(0x31, 0xF6)  # xor esi, esi
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(4, L_ae["lb"])  # jz lb
+    a.emit(0x48, 0x8B, 0x32)  # mov rsi, [rdx]
+    a.label(L_ae["lb"])
+    a.emit(0x48, 0x39, 0xF1)  # cmp rcx, rsi
+    a.jcc(5, L_ae["false"])  # jne false
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(4, L_ae["true"])  # jz true
+    a.emit(0x48, 0x89, 0x4D, 0xE0)  # mov [rbp-32], rcx     n
+    a.emit(0x48, 0xC7, 0x45, 0xD8, 0, 0, 0, 0)  # mov qword [rbp-40], 0     i
+    a.label(L_ae["loop"])
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x40, 0x10)  # mov rax, [rax+16]
+    a.emit(0x48, 0x8B, 0x4D, 0xD8)  # mov rcx, [rbp-40]
+    a.emit(0x48, 0x8B, 0x04, 0xC8)  # mov rax, [rax+rcx*8]  item of a
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, [rbp-16]
+    a.emit(0x48, 0x8B, 0x52, 0x10)  # mov rdx, [rdx+16]
+    a.emit(0x48, 0x8B, 0x14, 0xCA)  # mov rdx, [rdx+rcx*8]  item of b
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x01)  # cmp qword [rbp-24], 1
+    a.jcc(4, L_ae["float"])  # je float
+    a.jcc(7, L_ae["ge2"])  # ja ge2
+    a.emit(0x48, 0x39, 0xD0)  # cmp rax, rdx              ints
+    a.jcc(5, L_ae["false"])  # jne false
+    a.jmp(L_ae["next"])
+    a.label(L_ae["float"])
+    a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)  # movq xmm0, rax
+    a.emit(0x66, 0x48, 0x0F, 0x6E, 0xCA)  # movq xmm1, rdx
+    a.emit(0x66, 0x0F, 0x2E, 0xC1)  # ucomisd xmm0, xmm1
+    a.jcc(0xA, L_ae["false"])  # jp false (NaN)
+    a.jcc(5, L_ae["false"])  # jne false
+    a.jmp(L_ae["next"])
+    a.label(L_ae["ge2"])
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x04)  # cmp qword [rbp-24], 4
+    a.jcc(4, L_ae["fn"])  # je fn
+    a.emit(0x48, 0x89, 0xD1)  # mov rcx, rdx
+    a.emit(0x48, 0x83, 0x7D, 0xE8, 0x03)  # cmp qword [rbp-24], 3
+    a.jcc(4, L_ae["text"])  # je text
+    a.call("rt_strcmp")                                  # rax = -1, 0, 1
+    a.jmp(L_ae["cmpd"])
+    a.label(L_ae["text"])
+    a.call("rt_textcmp")
+    a.label(L_ae["cmpd"])
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(5, L_ae["false"])  # jne false
+    a.jmp(L_ae["next"])
+    a.label(L_ae["fn"])
+    a.emit(0x48, 0x39, 0xD0)  # cmp rax, rdx
+    a.jcc(5, L_ae["false"])  # jne false
+    a.label(L_ae["next"])
+    a.emit(0x48, 0xFF, 0x45, 0xD8)  # inc qword [rbp-40]
+    a.emit(0x48, 0x8B, 0x4D, 0xD8)  # mov rcx, [rbp-40]
+    a.emit(0x48, 0x3B, 0x4D, 0xE0)  # cmp rcx, [rbp-32]
+    a.jcc(2, L_ae["loop"])  # jb loop
+    a.label(L_ae["true"])
+    a.emit(0xB8, 1, 0, 0, 0)  # mov eax, 1
+    a.jmp(L_ae["end"])
+    a.label(L_ae["false"])
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label(L_ae["end"])
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+
+    # ---- version 9.3: rt_str_bits: rax = a, rdx = b (a str, 0 = empty; or an int that is one byte), r8d = flags (1: a is an int, 2: b is an int), r9d = operation (0 and, 1 or, 2 xor) -> rax = a new str (0 if empty).
+    # The lengths must be equal, or one of them is 1. An int must be 0 to 255. Locals: [rbp-8] bytes of a, -16 length of a, -24 bytes of b, -32 length of b, -40 operation, -48 n, -56 the result, -64 and -72 one byte of an int.
+    a.label("rt_str_bits")
+    L_sb = {n: a.new_label("sb_" + n) for n in ("a_int", "a_set", "a_done", "b_int", "b_set", "b_done", "n_a", "n_ok", "empty", "end", "bad")}
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)  # sub rsp, 0x80
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x4C, 0x89, 0x4D, 0xD8)  # mov [rbp-40], r9
+    a.emit(0x41, 0xF6, 0xC0, 0x01)  # test r8b, 1
+    a.jcc(5, L_sb["a_int"])  # jnz a_int
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x31, 0xF6)  # xor esi, esi
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, L_sb["a_set"])  # jz a_set
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
+    a.label(L_sb["a_set"])
+    a.emit(0x48, 0x89, 0x75, 0xF8)  # mov [rbp-8], rsi
+    a.emit(0x48, 0x89, 0x4D, 0xF0)  # mov [rbp-16], rcx
+    a.jmp(L_sb["a_done"])
+    a.label(L_sb["a_int"])
+    a.emit(0x48, 0x3D, 0xFF, 0x00, 0x00, 0x00)  # cmp rax, 255
+    a.jcc(7, "rt_badbyte")  # ja rt_badbyte
+    a.emit(0x48, 0x89, 0x45, 0xB8)  # mov [rbp-72], rax
+    a.emit(0x48, 0x8D, 0x75, 0xB8)  # lea rsi, [rbp-72]
+    a.emit(0x48, 0x89, 0x75, 0xF8)  # mov [rbp-8], rsi
+    a.emit(0x48, 0xC7, 0x45, 0xF0, 0x01, 0x00, 0x00, 0x00)  # mov qword [rbp-16], 1
+    a.label(L_sb["a_done"])
+    a.emit(0x41, 0xF6, 0xC0, 0x02)  # test r8b, 2
+    a.jcc(5, L_sb["b_int"])  # jnz b_int
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x31, 0xF6)  # xor esi, esi
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(4, L_sb["b_set"])  # jz b_set
+    a.emit(0x48, 0x8B, 0x0A)  # mov rcx, [rdx]
+    a.emit(0x48, 0x8D, 0x72, 0x08)  # lea rsi, [rdx+8]
+    a.label(L_sb["b_set"])
+    a.emit(0x48, 0x89, 0x75, 0xE8)  # mov [rbp-24], rsi
+    a.emit(0x48, 0x89, 0x4D, 0xE0)  # mov [rbp-32], rcx
+    a.jmp(L_sb["b_done"])
+    a.label(L_sb["b_int"])
+    a.emit(0x48, 0x81, 0xFA, 0xFF, 0x00, 0x00, 0x00)  # cmp rdx, 255
+    a.jcc(7, "rt_badbyte")  # ja rt_badbyte
+    a.emit(0x48, 0x89, 0x55, 0xC0)  # mov [rbp-64], rdx
+    a.emit(0x48, 0x8D, 0x75, 0xC0)  # lea rsi, [rbp-64]
+    a.emit(0x48, 0x89, 0x75, 0xE8)  # mov [rbp-24], rsi
+    a.emit(0x48, 0xC7, 0x45, 0xE0, 0x01, 0x00, 0x00, 0x00)  # mov qword [rbp-32], 1
+    a.label(L_sb["b_done"])
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)  # mov rcx, [rbp-16]     length of a
+    a.emit(0x48, 0x8B, 0x55, 0xE0)  # mov rdx, [rbp-32]     length of b
+    a.emit(0x48, 0x39, 0xD1)  # cmp rcx, rdx
+    a.jcc(4, L_sb["n_ok"])  # je n_ok
+    a.emit(0x48, 0x83, 0xFA, 0x01)  # cmp rdx, 1
+    a.jcc(4, L_sb["n_ok"])  # je n_ok               b has one byte: n = length of a (rcx)
+    a.emit(0x48, 0x83, 0xF9, 0x01)  # cmp rcx, 1
+    a.jcc(5, L_sb["bad"])  # jne bad
+    a.emit(0x48, 0x89, 0xD1)  # mov rcx, rdx          a has one byte: n = length of b
+    a.label(L_sb["n_ok"])
+    a.emit(0x48, 0x89, 0x4D, 0xD0)  # mov [rbp-48], rcx
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(4, L_sb["empty"])  # jz empty
+    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
+    a.call("rt_alloc")
+    a.emit(0x48, 0x89, 0x45, 0xC8)  # mov [rbp-56], rax
+    a.emit(0x48, 0x8B, 0x4D, 0xD0)  # mov rcx, [rbp-48]
+    a.emit(0x48, 0x89, 0x08)  # mov [rax], rcx
+    a.emit(0x48, 0x8B, 0x75, 0xF8)  # mov rsi, [rbp-8]
+    a.emit(0x4C, 0x8B, 0x45, 0xF0)  # mov r8, [rbp-16]
+    a.emit(0x48, 0x8B, 0x55, 0xE8)  # mov rdx, [rbp-24]
+    a.emit(0x4C, 0x8B, 0x4D, 0xE0)  # mov r9, [rbp-32]
+    a.emit(0x8B, 0x4D, 0xD8)  # mov ecx, [rbp-40]
+    a.call("rt_str_bits_fill")
+    a.emit(0x48, 0x8B, 0x45, 0xC8)  # mov rax, [rbp-56]
+    a.jmp(L_sb["end"])
+    a.label(L_sb["empty"])
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label(L_sb["end"])
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    a.label(L_sb["bad"])
+    a.jmp("rt_badbitlen")
+
     # ---- reference counting (version 8.0): rt_release, rt_release_keep, rt_free_obj; arrays: rt_print_array
     # The kind (low 3 bits of the header): 0 string / text / static, 1 closure (children: the boxes, their number is at [obj+8]),
     # 2 box of a plain value, 3 box of an object (the content is released), 4 array of plain items, 5 array of objects.

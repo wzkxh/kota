@@ -1,0 +1,1 @@
+print 1 === 1  -- ERROR: line 1: type mismatch in '===': expected an array, found int (=== compares whole arrays; use == for numbers and strings)

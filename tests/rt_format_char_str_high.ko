@@ -1,0 +1,3 @@
+print 'before'  -- => before
+print 'c'$256  -- => runtime error: bad character code (exit code 1)
+print 'not reached'

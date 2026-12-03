@@ -1,0 +1,13 @@
+-- the objects of string bit operations, === and the c format are released (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  s = 'hello world'
+  t = s & 'z'
+  u = ~s
+  v = (s ~ u) | 'a'
+  w = [x & 'y' for x::[s, t, u]]
+  e = [x for x::w] === w
+  c = 'c'$(n + 60)
+  return |t + |u + |v + $w + e + |c
+r = 0
+for i=1...30: r += work(i)
+print r

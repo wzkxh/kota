@@ -1,0 +1,2 @@
+before
+runtime error: strings of different lengths in a bit operation

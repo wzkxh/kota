@@ -1,0 +1,14 @@
+-- the type c of a format: the character with the code of an int (a str format: 0 to 255, a text format: any Unicode code point); the width works as for strings
+print 'c'$97, "c"$1103, 'c'$65 + 'c'$66  -- => aяAB
+print '3c'$97 + '|', "3c"$1103 + "|"  -- => a  |я  |
+print |("c"$1103), |('c'$200), |("c"$#1F600)  -- => 111
+n = 100
+print 'c'$n + 'c'$(n + 1)  -- => de
+f = 'c'
+print f$104 + f$105  -- => hi
+print ('c'$10) == '^n', ('c'$0) == '^00', "c"$#10FFFF == "c"$1114111  -- => 111
+-- a word made from codes, with a comprehension
+codes = [72, 101, 108, 108, 111]
+word = ''
+for k::codes: word = word + 'c'$k
+print word  -- => Hello

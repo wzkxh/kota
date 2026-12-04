@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.3"            # see RELEASE_NOTES.md
+VERSION = "9.4"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -1180,23 +1180,11 @@ class Parser:
     return ("return", e, line)
 
   def string_item(self):
-    """a print item that is a string: '...' / "..." literals written one after another,
-        possibly inside parentheses (which may span lines). None if the item is not a string."""
+    """a print item that is a string: one '...' / "..." literal, possibly inside parentheses.
+        None if the item is not a string."""
     k = self.peek()[0]
     if k == "str":
-      j = self.i
-      while self.t[j][0] == "str":
-        j += 1
-      if self.t[j][0] == "op" and self.t[j][1] == "(":     # '08d'(x): a format applied to a value is an expression, not a string
-        return None
-      first = self.next()
-      data, kind = first[1]
-      while self.peek()[0] == "str":
-        tok = self.next()
-        if tok[1][1] != kind:
-          raise CompileError(f"line {tok[2]}: cannot join '...' and \"...\" strings")
-        data += tok[1][0]
-      return data
+      return self.next()[1][0]
     if self.is_("("):
       j = self.i
       while self.t[j][0] == "op" and self.t[j][1] == "(":
@@ -1483,11 +1471,6 @@ class Parser:
       return ("fnlit", self.parse_function(None, line, literal=True))
     if k == "str":
       data, kind = v
-      while self.peek()[0] == "str":                  # literals written one after another are joined
-        tok = self.next()
-        if tok[1][1] != kind:
-          raise CompileError(f"line {tok[2]}: cannot join '...' and \"...\" strings")
-        data += tok[1][0]
       if kind == "b":
         self.byte_strings.append(data)
         return ("bstr", len(self.byte_strings) - 1)
@@ -1784,6 +1767,42 @@ class Checker(Resolver):
         self.err(line, err(kind, t))
     return ty
 
+  def separator_op(self, res, a, b, line):
+    """`array % sep` joins the items (an array of str or text, and a separator of the same type) into a string; `s % sep` splits a str or a text at the
+        separator into an array of the same type. Both sides must have the same string type. True when settled, False while the types are not known."""
+    def bad(k, t):
+      return f"type mismatch in {'left' if t is a else 'right'} operand of '%': " + \
+             (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
+    if a.kind == "array":
+      elem = prune(a.params[0])
+      if elem.kind not in ("var", "str", "text"):
+        self.err(line, f"type mismatch in left operand of '%': expected an array of str or of text, found {show(a)}")
+      if elem.kind == "var":
+        if b.kind not in ("str", "text"):
+          if b.kind != "var":
+            self.err(line, f"type mismatch in right operand of '%': expected a str or a text (the separator), found {show(b)}")
+          return False
+        unify_raw(elem, b)
+        elem = b
+      if b.kind == "var":
+        self.unify(b, elem, line, "in right operand of '%'")
+      elif b.kind != elem.kind:
+        self.err(line, bad(elem.kind, b))
+      self.result(res, elem, line, "%")
+      return True
+    if a.kind in ("str", "text"):
+      if b.kind == "array":
+        self.err(line, f"type mismatch in right operand of '%': expected {a.kind} (the separator), found {show(b)}")
+      ty = self.same_string(a, b, line, bad)
+      self.result(res, Ty("array", [ty]), line, "%")
+      return True
+    if b.kind in ("str", "text"):       # the left side is a number, a function or not known yet
+      if a.kind == "var":
+        return False
+      self.err(line, f"type mismatch in left operand of '%': expected an array of {b.kind} or a {b.kind}, found {show(a)}")
+    # an array on the right only
+    self.err(line, f"type mismatch in right operand of '%': expected a number, found {show(b)}")
+
   def constrain(self, c):
     if not self.step(c):
       self.pending.append(c)
@@ -1959,6 +1978,8 @@ class Checker(Resolver):
                  (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
         self.result(res, self.same_string(a, b, line, bad), line, op)
         return True
+      if op == "%" and (a.kind in ("array", "str", "text") or b.kind in ("array", "str", "text")):   # array % sep: join; s % sep: split
+        return self.separator_op(res, a, b, line)
       if op == "*" and (a.kind in ("str", "text") or b.kind in ("str", "text")):     # s * n and n * s: the string repeated n times
         s_, n_ = (a, b) if a.kind in ("str", "text") else (b, a)
         if n_.kind == "var":
@@ -2045,6 +2066,10 @@ class Checker(Resolver):
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
+      undecided = [c for c in self.pending if c[0] == "arith" and c[5] == "%" and prune(c[2]).kind == "var" and prune(c[3]).kind in ("str", "text")]
+      if undecided:                                           # `a % ','` where nothing says what a is (a function that is never called): stays undecided
+        self.pending = [c for c in self.pending if not any(c is u for u in undecided)]
+        continue
       for c in self.pending:
         if c[0] in ("index", "slice") and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
@@ -3019,6 +3044,20 @@ INT_RT = {
   "rt_str_bits_fill": bytes.fromhex(
     "4c8b18488d78084531d24c89d04983f8010f850200000031c00fb61c064c89d04983f9010f850200000031c00fb6040283f9"
     "010f840d0000000f820e00000031d8e90900000009d8e90200000021d84288041749ffc24d39da0f82abffffffc3"
+  ),
+  "rt_sep_next": bytes.fromhex(
+    "4989f231d24d85c90f8516000000ba010000004c01c648ffc94531db4885c9410f95c3c34c39c90f823a0000004c89c8490f"
+    "afc05657514889c1f3a6595f5e0f840e0000004c01c648ffc948ffc2e9d1ffffff4c89c8490fafc04801c64c29c941bb0100"
+    "0000c34801ca4889c8490fafc04801c631c94531dbc3"
+  ),
+  "rt_join_len": bytes.fromhex(
+    "31c94885c00f84540000004c8b084d85c90f84480000004c8b50104531db4885d20f84030000004c8b1a4c89c848ffc8490f"
+    "afc30f80290000004889c1498b024983c2084885c00f84090000004803080f800d00000049ffc90f85deffffff4889c8c348"
+    "b80000000000000040c3"
+  ),
+  "rt_join_fill": bytes.fromhex(
+    "4c8b084c8b50104531db4885d20f840b0000004c8b1a4d0fafd84883c208498b324983c2084885f60f840d000000488b0e49"
+    "0fafc84883c608f3a449ffc90f840d0000004889d64c89d9f3a4e9cdffffffc3"
   ),
 }
 # ---- END INT_RT
@@ -4268,6 +4307,21 @@ class CodeGen(Resolver):
       a.label(done)
       a.emit(0x50)                                     # push rax   (result)
       self.release_slot(s_off + 8)                     # the string operand
+      a.emit(0x58)                                     # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
+    elif k == "bin" and e[1] == "%" and self.tk(e[2]) in ("str", "text", "array"):   # array % sep: join into a string; s % sep: split into an array (both operands are owned temporaries)
+      join = self.tk(e[2]) == "array"
+      self.expr(e[2])
+      a.emit(0x50)                                     # push rax   (left)
+      self.expr(e[3])
+      a.emit(0x50)                                     # push rax   (right: the separator)
+      a.emit(0x48, 0x89, 0xC2)                         # mov rdx,rax
+      a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)             # mov rax,[rsp+8]
+      a.emit(0x41, 0xB8, struct.pack("<I", 4 if self.tk(e[3]) == "text" else 1))   # mov r8d,size of a character
+      a.call("rt_join" if join else "rt_split_sep")    # rax = the new string / the new array
+      a.emit(0x50)                                     # push rax   (result)
+      self.release_slot(8)                             # right
+      self.release_slot(16)                            # left
       a.emit(0x58)                                     # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
     elif k == "bin" and self.tk(e[2]) in PTR_KINDS:      # str / text: + and comparisons; fn: == and !=   (both operands are owned temporaries)
@@ -5546,6 +5600,144 @@ class CodeGen(Resolver):
     a.jmp(L_sp_fill)  # jmp sp_fill
     a.label(L_sp_done)
     a.emit(0x48, 0x8B, 0x45, 0xE0)  # mov rax, [rbp-32]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+
+    # ---- version 9.4: rt_split_sep: rax = a str or a text (0 = empty), rdx = the separator (a str or a text, 0 = empty), r8d = size of a character (1 or 4) -> rax = a new array of the pieces (str or text objects; an empty piece is 0).
+    # The empty separator splits into characters (the empty string gives no pieces). Two passes: count the pieces, then make them (like rt_split). Locals: [rbp-8] the string, -16 size, -24 count, -32 the array, -40 position, -48 remaining, -56 index, -64 start of the piece, -72 its length, -80 the separator.
+    a.label("rt_split_sep")
+    L_sps_sepok, L_sps_have, L_sps_count, L_sps_counted, L_sps_h2, L_sps_fill, L_sps_next, L_sps_done = a.new_label("sps_sepok"), a.new_label("sps_have"), a.new_label("sps_count"), a.new_label("sps_counted"), a.new_label("sps_h2"), a.new_label("sps_fill"), a.new_label("sps_next"), a.new_label("sps_done")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00)  # sub rsp, 0x90
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x4C, 0x89, 0x45, 0xF0)  # mov [rbp-16], r8
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(5, L_sps_sepok)  # jnz sepok
+    a.emit(0x48, 0x8D, 0x55, 0xA8)  # lea rdx, [rbp-88]
+    a.emit(0x48, 0xC7, 0x45, 0xA8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-88], 0
+    a.label(L_sps_sepok)
+    a.emit(0x48, 0x89, 0x55, 0xB0)  # mov [rbp-80], rdx
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x31, 0xF6)  # xor esi, esi
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, L_sps_have)  # jz have
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
+    a.label(L_sps_have)
+    a.emit(0x48, 0x89, 0x75, 0xD8)  # mov [rbp-40], rsi
+    a.emit(0x48, 0x89, 0x4D, 0xD0)  # mov [rbp-48], rcx
+    a.emit(0x48, 0xC7, 0x45, 0xE8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-24], 0
+    a.emit(0x48, 0x8B, 0x7D, 0xB0)  # mov rdi, [rbp-80]
+    a.emit(0x48, 0x83, 0x3F, 0x00)  # cmp qword ptr [rdi], 0
+    a.jcc(5, L_sps_count)  # jne count
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(4, L_sps_counted)  # jz counted
+    a.label(L_sps_count)
+    a.emit(0x48, 0x8B, 0x75, 0xD8)  # mov rsi, [rbp-40]
+    a.emit(0x48, 0x8B, 0x4D, 0xD0)  # mov rcx, [rbp-48]
+    a.emit(0x4C, 0x8B, 0x45, 0xF0)  # mov r8, [rbp-16]
+    a.emit(0x48, 0x8B, 0x7D, 0xB0)  # mov rdi, [rbp-80]
+    a.emit(0x4C, 0x8B, 0x0F)  # mov r9, [rdi]
+    a.emit(0x48, 0x83, 0xC7, 0x08)  # add rdi, 8
+    a.call("rt_sep_next")  # call rt_sep_next
+    a.emit(0x48, 0x89, 0x75, 0xD8)  # mov [rbp-40], rsi
+    a.emit(0x48, 0x89, 0x4D, 0xD0)  # mov [rbp-48], rcx
+    a.emit(0x48, 0xFF, 0x45, 0xE8)  # inc qword ptr [rbp-24]
+    a.emit(0x4D, 0x85, 0xDB)  # test r11, r11
+    a.jcc(5, L_sps_count)  # jnz count
+    a.label(L_sps_counted)
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)  # mov rcx, [rbp-24]
+    self.new_array_n(True)                               # rax = the array (the items are zero)
+    a.emit(0x48, 0x89, 0x45, 0xE0)  # mov [rbp-32], rax
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x31, 0xC9)  # xor ecx, ecx
+    a.emit(0x31, 0xF6)  # xor esi, esi
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, L_sps_h2)  # jz h2
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
+    a.label(L_sps_h2)
+    a.emit(0x48, 0x89, 0x75, 0xD8)  # mov [rbp-40], rsi
+    a.emit(0x48, 0x89, 0x4D, 0xD0)  # mov [rbp-48], rcx
+    a.emit(0x48, 0xC7, 0x45, 0xC8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-56], 0
+    a.label(L_sps_fill)
+    a.emit(0x48, 0x8B, 0x45, 0xC8)  # mov rax, [rbp-56]
+    a.emit(0x48, 0x3B, 0x45, 0xE8)  # cmp rax, [rbp-24]
+    a.jcc(3, L_sps_done)  # jae done
+    a.emit(0x48, 0x8B, 0x75, 0xD8)  # mov rsi, [rbp-40]
+    a.emit(0x48, 0x8B, 0x4D, 0xD0)  # mov rcx, [rbp-48]
+    a.emit(0x4C, 0x8B, 0x45, 0xF0)  # mov r8, [rbp-16]
+    a.emit(0x48, 0x8B, 0x7D, 0xB0)  # mov rdi, [rbp-80]
+    a.emit(0x4C, 0x8B, 0x0F)  # mov r9, [rdi]
+    a.emit(0x48, 0x83, 0xC7, 0x08)  # add rdi, 8
+    a.call("rt_sep_next")  # call rt_sep_next
+    a.emit(0x48, 0x89, 0x75, 0xD8)  # mov [rbp-40], rsi
+    a.emit(0x48, 0x89, 0x4D, 0xD0)  # mov [rbp-48], rcx
+    a.emit(0x4C, 0x89, 0x55, 0xC0)  # mov [rbp-64], r10
+    a.emit(0x48, 0x89, 0x55, 0xB8)  # mov [rbp-72], rdx
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(4, L_sps_next)  # jz next
+    a.emit(0x48, 0x89, 0xD1)  # mov rcx, rdx
+    a.emit(0x48, 0x0F, 0xAF, 0x4D, 0xF0)  # imul rcx, [rbp-16]
+    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x8B, 0x55, 0xB8)  # mov rdx, [rbp-72]
+    a.emit(0x48, 0x89, 0x10)  # mov [rax], rdx
+    a.emit(0x48, 0x8B, 0x7D, 0xE0)  # mov rdi, [rbp-32]
+    a.emit(0x48, 0x8B, 0x7F, 0x10)  # mov rdi, [rdi+16]
+    a.emit(0x48, 0x8B, 0x4D, 0xC8)  # mov rcx, [rbp-56]
+    a.emit(0x48, 0x89, 0x04, 0xCF)  # mov [rdi+rcx*8], rax
+    a.emit(0x48, 0x8B, 0x75, 0xC0)  # mov rsi, [rbp-64]
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax+8]
+    a.emit(0x48, 0x8B, 0x4D, 0xB8)  # mov rcx, [rbp-72]
+    a.emit(0x48, 0x0F, 0xAF, 0x4D, 0xF0)  # imul rcx, [rbp-16]
+    a.emit(0xF3, 0xA4)  # rep movsb
+    a.label(L_sps_next)
+    a.emit(0x48, 0xFF, 0x45, 0xC8)  # inc qword ptr [rbp-56]
+    a.jmp(L_sps_fill)  # jmp fill
+    a.label(L_sps_done)
+    a.emit(0x48, 0x8B, 0x45, 0xE0)  # mov rax, [rbp-32]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_join: rax = an array of str or text (0 = empty), rdx = the separator (0 = empty), r8d = size of a character (1 or 4) -> rax = a new string of the items with the separator between them (0 if empty).
+    # # Locals: [rbp-8] the array, -16 the separator, -24 size, -32 length, -40 the result.
+    a.label("rt_join")
+    L_jn_zero, L_jn_end = a.new_label("jn_zero"), a.new_label("jn_end")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x40)  # sub rsp, 0x40
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
+    a.emit(0x48, 0x89, 0x55, 0xF0)  # mov [rbp-16], rdx
+    a.emit(0x4C, 0x89, 0x45, 0xE8)  # mov [rbp-24], r8
+    a.call("rt_join_len")  # call rt_join_len
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, L_jn_zero)  # jz zero
+    a.emit(0x48, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00)  # mov rcx, 0x1000000000
+    a.emit(0x48, 0x39, 0xC8)  # cmp rax, rcx
+    a.jcc(7, "rt_nomem")  # ja rt_nomem
+    a.emit(0x48, 0x89, 0x45, 0xE0)  # mov [rbp-32], rax
+    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
+    a.emit(0x48, 0x0F, 0xAF, 0x4D, 0xE8)  # imul rcx, [rbp-24]
+    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x8B, 0x55, 0xE0)  # mov rdx, [rbp-32]
+    a.emit(0x48, 0x89, 0x10)  # mov [rax], rdx
+    a.emit(0x48, 0x89, 0x45, 0xD8)  # mov [rbp-40], rax
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax+8]
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, [rbp-16]
+    a.emit(0x4C, 0x8B, 0x45, 0xE8)  # mov r8, [rbp-24]
+    a.call("rt_join_fill")  # call rt_join_fill
+    a.emit(0x48, 0x8B, 0x45, 0xD8)  # mov rax, [rbp-40]
+    a.jmp(L_jn_end)  # jmp end
+    a.label(L_jn_zero)
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label(L_jn_end)
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret

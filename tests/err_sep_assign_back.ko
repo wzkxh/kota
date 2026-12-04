@@ -1,0 +1,2 @@
+s = 'a b'
+s %= ' '  -- ERROR: expected str, found array(str)

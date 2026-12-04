@@ -1,9 +1,9 @@
 print 'single', " ", "double"    -- => single double
-print 'a' 'b' 'c'
-print "x" "y",
+print 'a', 'b', 'c'
+print "x", "y",
   "z"
-print ("one"
-    "two")
+print "one",
+    "two"
 print 'tab[^t] caret ^^ dq ^" sq ^''
 print "q: ^" and ^' and ^^"      -- => q: " and ' and ^
 print 'AB^43^44'                 -- => ABCD

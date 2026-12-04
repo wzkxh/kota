@@ -6,7 +6,7 @@ empty = ''
 print '[', empty, ']'            -- => []
 binary = 'A^00B^ff'
 print binary                    -- raw bytes: 41 00 42 ff
-joined = 'joined ' 'literals'
+joined = 'joined ' + 'literals'
 print joined                    -- => joined literals
 function show(x): print x
 show(t)                         -- => hello

@@ -1,1 +1,1 @@
-print 'a' "b"  -- ERROR: cannot join
+print 'a' "b"  -- ERROR: expected end of statement, found a string

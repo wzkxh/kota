@@ -515,3 +515,51 @@ double  abs_float(double x)  { return bits_to_double(bits(x) & ~(1ULL << 63)); }
 int64_t length(void *s)      { return s ? *(int64_t *)s : 0; }                // |s| for a str (bytes) or a text (characters): the first word of the object
 
 // assert c, r  is rewritten by the parser: if (!c) { print("assertion failed (line N): " r); exit(1); }   (nothing is called)
+
+// ---- version 9.4: `s % sep` (split) and `array % sep` (join) for str (size 1) and text (size 4); both sides are owned temporaries, released by the caller
+// String object: [uint64 length in characters][characters]; the empty string is 0 (null). Array object: [length][capacity][items][...]; an empty piece is stored as 0.
+// rt_sep_next: the next piece. The separator is searched from left to right, matches do not overlap; the empty separator (len 0) gives one character per piece.
+// in: p = position, n = characters left (not 0 for the empty separator), sep, seplen, size  out: *start, *len, new p and n, return 1 if a separator ended the piece (more follow)
+int rt_sep_next(const char **p, uint64_t *n, const char *sep, uint64_t seplen, int size, const char **start, uint64_t *len)
+{
+  *start = *p; *len = 0;
+  if (seplen == 0) { *len = 1; *p += size; *n -= 1; return *n != 0; }
+  while (*n >= seplen) {
+    if (memcmp(*p, sep, seplen * size) == 0) { *p += seplen * size; *n -= seplen; return 1; }
+    *p += size; *n -= 1; *len += 1;
+  }
+  *len += *n; *p += *n * size; *n = 0;
+  return 0;                                             // the piece is the rest of the string
+}
+
+array *rt_split_sep(string *s, string *sep, int size)  // s % sep: an array of pieces (the empty string with a non-empty separator has one empty piece, with the empty separator none)
+{
+  uint64_t slen = s ? s->length : 0, seplen = sep ? sep->length : 0, count = 0;
+  const char *p = s ? s->chars : 0, *start; uint64_t n = slen, len;
+  if (seplen != 0 || slen != 0)
+    do count++; while (rt_sep_next(&p, &n, sep ? sep->chars : 0, seplen, size, &start, &len));   // pass 1: count the pieces
+  array *r = new_array_n(count, /*objects*/ 1);                                                  // the items start as 0
+  p = s ? s->chars : 0; n = slen;
+  for (uint64_t i = 0; i < count; i++) {                                                         // pass 2: make the non-empty pieces
+    rt_sep_next(&p, &n, sep ? sep->chars : 0, seplen, size, &start, &len);
+    if (len) { string *x = rt_alloc(8 + len * size); x->length = len; memcpy(x->chars, start, len * size); r->items[i] = x; }
+  }
+  return r;
+}
+
+string *rt_join(array *a, string *sep, int size)       // a % sep: the items with the separator between them; no items or only empty ones: 0
+{
+  uint64_t n = a ? a->length : 0, seplen = sep ? sep->length : 0, total = 0;
+  if (n == 0) return 0;
+  total = (n - 1) * seplen;                             // rt_join_len: (an overflow gives 2^62)
+  for (uint64_t i = 0; i < n; i++) if (a->items[i]) total += a->items[i]->length;
+  if (total == 0) return 0;
+  if (total > (1ULL << 36)) rt_nomem();
+  string *r = rt_alloc(8 + total * size); r->length = total;
+  char *d = r->chars;                                    // rt_join_fill
+  for (uint64_t i = 0; i < n; i++) {
+    if (a->items[i]) { memcpy(d, a->items[i]->chars, a->items[i]->length * size); d += a->items[i]->length * size; }
+    if (i + 1 < n && seplen) { memcpy(d, sep->chars, seplen * size); d += seplen * size; }
+  }
+  return r;
+}

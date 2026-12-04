@@ -1,0 +1,49 @@
+-- binary %: array % sep joins an array of str or text, s % sep splits a str or a text (as in Python)
+print ['a','bb','c'] % ','                       -- => a,bb,c
+print "a, b, ccc, dd" % ", "                     -- => a b ccc dd
+words = "a, b, ccc, dd" % ", "
+print $words, |words[2], words[3]                -- => 43dd
+print ['a','b','c'] % ''                         -- => abc
+print ['one'] % ', '                             -- => one
+print |((0$'x') % ',')                           -- => 0  (no items: the empty string)
+print ['', '', ''] % '-'                         -- => --
+print ["я","бв","г"] % " → "                     -- => я → бв → г
+print |(["я","бв"] % "→"), |(['я','бв'] % '→')   -- => 49  (4 characters, 9 bytes)
+
+-- split: the pieces between the separators; empty pieces stay
+print $("a,b,,c," % ",")                         -- => 5
+print $('' % ','), $(',' % ','), $('abc' % 'x')  -- => 121
+print ("a,b,,c," % ",")[2] == "", ("a,b,,c," % ",")[4] == ""   -- => 11
+print |("a,b,,c," % ",")[2]                      -- => 0  (an empty piece is the empty string)
+
+-- a separator of several characters; the matches do not overlap
+print $('aaa' % 'aa'), ('aaa' % 'aa')[0] == '', ('aaa' % 'aa')[1]   -- => 21a
+print $('abc' % 'abc'), $('abc' % 'abcd'), ('abc' % 'abcd')[0]       -- => 21abc
+print $('a--b--c' % '--'), ('a--b--c' % '--')[2]  -- => 3c
+print ("héllo wörld" % "ö")[1]                    -- => rld
+print $("日本語、中文、한국어" % "、")             -- => 3
+
+-- the types: str with str, text with text; the result of a split has the type of the string
+t = "x;y;z" % ";"
+print t[1] == "y", |t[1]                         -- => 11
+u = 'x;y;z' % ';'
+print u[2], ' ', u % '+'                          -- => z x+y+z
+
+-- the empty separator splits into characters
+print 'abc' % ''                                  -- => a b c
+print $('abc' % ''), $("" % ""), $('x' % '')     -- => 301
+print "héj→" % ""                                -- => h é j →
+print $("héj→" % ""), $('héj' % '')              -- => 44
+print (['a','b'] % '') % ''                      -- => a b
+
+-- a function that is never called may leave the type of its parameter undecided
+\f(a):=a % ','
+\g(a):=a % ','
+print g(['p','q']), ' ', g(['r'])                -- => p,q r
+
+-- round trip, chains, expressions
+data = 'k1=v1&k2=v2&k3=v3'
+pairs = data % '&'
+print pairs[1], ' ', pairs % ' '                 -- => k2=v2 k1=v1 k2=v2 k3=v3
+print (data % '&') % '|'                         -- => k1=v1|k2=v2|k3=v3
+print |(data % '&' % '|')                        -- => 17  (`%` groups to the left: (data % '&') % '|')

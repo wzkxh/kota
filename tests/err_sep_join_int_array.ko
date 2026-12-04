@@ -1,0 +1,1 @@
+x = [1, 2] % ','  -- ERROR: expected an array of str or of text

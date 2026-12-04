@@ -1912,3 +1912,119 @@ sb_store:
   cmp r10, r11
   jb sb_loop
   ret
+;;; rt_sep_next
+;;; (version 9.4) the next piece of a string split at a separator (`s % sep`).
+;;;   in: rsi = the characters, rcx = how many remain (not 0 for the empty separator), rdi = the characters of the separator, r9 = its length (0: the piece is one character), r8 = size of a character (1 or 4)
+;;;   out: r10 = the first character of the piece, rdx = its length (may be 0), rsi and rcx: after the separator,
+;;;        r11 = 1 if a separator ended the piece (more pieces follow), 0 if the piece is the rest of the string
+;;;   Plain search from left to right: the separators do not overlap (`'aaa' % 'aa'` is `['', 'a']`, as in Python).
+  mov r10, rsi
+  xor edx, edx
+  test r9, r9
+  jnz sn_try
+  mov edx, 1
+  add rsi, r8
+  dec rcx
+  xor r11d, r11d
+  test rcx, rcx
+  setnz r11b
+  ret
+sn_try:
+  cmp rcx, r9
+  jb sn_rest
+  mov rax, r9
+  imul rax, r8
+  push rsi
+  push rdi
+  push rcx
+  mov rcx, rax
+  repe cmpsb
+  pop rcx
+  pop rdi
+  pop rsi
+  je sn_found
+  add rsi, r8
+  dec rcx
+  inc rdx
+  jmp sn_try
+sn_found:
+  mov rax, r9
+  imul rax, r8
+  add rsi, rax
+  sub rcx, r9
+  mov r11d, 1
+  ret
+sn_rest:
+  add rdx, rcx
+  mov rax, rcx
+  imul rax, r8
+  add rsi, rax
+  xor ecx, ecx
+  xor r11d, r11d
+  ret
+;;; rt_join_len
+;;; (version 9.4) the length of the string made by `array % sep`: all the items and the separators between them.
+;;;   in: rax = the array of str or text (0 = empty), rdx = the separator (0 = empty), r8 = size of a character (not used)
+;;;   out: rax = the length in characters (0 for no items); a length that cannot fit is returned as 2^62 (the caller reports `out of memory`)
+  xor ecx, ecx
+  test rax, rax
+  jz jl_done
+  mov r9, [rax]
+  test r9, r9
+  jz jl_done
+  mov r10, [rax + 16]
+  xor r11d, r11d
+  test rdx, rdx
+  jz jl_nosep
+  mov r11, [rdx]
+jl_nosep:
+  mov rax, r9
+  dec rax
+  imul rax, r11
+  jo jl_big
+  mov rcx, rax
+jl_loop:
+  mov rax, [r10]
+  add r10, 8
+  test rax, rax
+  jz jl_next
+  add rcx, [rax]
+  jo jl_big
+jl_next:
+  dec r9
+  jnz jl_loop
+jl_done:
+  mov rax, rcx
+  ret
+jl_big:
+  mov rax, 0x4000000000000000
+  ret
+;;; rt_join_fill
+;;; (version 9.4) writes the string of `array % sep` (the length is known from rt_join_len and not 0).
+;;;   in: rax = the array (not empty), rdx = the separator (0 = empty), r8 = size of a character (1 or 4), rdi = where to write the characters
+  mov r9, [rax]
+  mov r10, [rax + 16]
+  xor r11d, r11d
+  test rdx, rdx
+  jz jf_loop
+  mov r11, [rdx]
+  imul r11, r8
+  add rdx, 8
+jf_loop:
+  mov rsi, [r10]
+  add r10, 8
+  test rsi, rsi
+  jz jf_item_done
+  mov rcx, [rsi]
+  imul rcx, r8
+  add rsi, 8
+  rep movsb
+jf_item_done:
+  dec r9
+  jz jf_end
+  mov rsi, rdx
+  mov rcx, r11
+  rep movsb
+  jmp jf_loop
+jf_end:
+  ret

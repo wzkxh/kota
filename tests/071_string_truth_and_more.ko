@@ -46,7 +46,7 @@ c(); c()
 print c()                                         -- => ###
 -- printing expressions with several parts
 print 'a' + 'b', ' ', "c" + "d"                    -- => ab cd
-print ('x' 'y') + 'z'                              -- => xyz
+print ('x' + 'y') + 'z'                              -- => xyz
 -- unicode text: code points, not bytes
 u = "añ€😀"
 print u, ' ', u == "añ€😀", ' ', u < "añ€😁"        -- => añ€😀 1 1

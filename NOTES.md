@@ -60,8 +60,8 @@ Reasons behind decisions: IMPLEMENTATION.txt. History and state: RELEASE_NOTES.m
   comparisons of one level. `power()` = `unary ['^' power]`; `-5`/`-1.5` are folded into literals. `unary()` takes the prefix operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`; `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`); `?x`, `|x` and `*x` become `("rand", e)`, `("abs", e)`, `("prime", e)`
   (after an operand `?`, `|` and `*` are the conditional, bitwise or and multiplication; `+`, `|` and `*` also start an expression statement).
 - Chained assignment: `assign()` collects `a = b = c = e` (`chain_target()`), builds `c = e; b = c; a = b` as a `("block", [...])`; `assign_node()` makes one assignment (constants, declare).
-- Print items: `string_item()` collects adjacent literals or a parenthesised group of them; if more follows (`'a' + 'b'`) the parser goes back and parses an expression. A string literal elsewhere is a value:
-  `("bstr", i)` / `("btext", i)` indexing `Parser.byte_strings` (bytes) / `Parser.text_strings` (lists of code points); adjacent literals are joined in `primary`.
+- Print items: `string_item()` takes one literal or a parenthesised one; if more follows (`'a' + 'b'`) the parser goes back and parses an expression. A string literal elsewhere is a value:
+  `("bstr", i)` / `("btext", i)` indexing `Parser.byte_strings` (bytes) / `Parser.text_strings` (lists of code points).
 - AST (line last): statements `("assign",name,expr,line,mode[,True])` (6th element = constant definition) `("print",items,line) ("if",c,then,else,line) ("while",c,body,line) ("exit",e,line)
   ("exprstmt",e,line) ("return",e|None,line) ("fn",Scope) ("block",stmts) ("skip",) ("break",) ("continue",)`; expressions `("num",n) ("flt",x) ("var",name,line,mode) ("call",callee,args,line)
   ("fnlit",Scope) ("bin",op,l,r) ("cmp",ops,xs) ("cond",c,a,b) ("and"|"or",l,r) ("pos"|"neg"|"not"|"bnot"|"rand"|"abs"|"prime",e) ("bstr"|"btext",i)`;
@@ -147,7 +147,7 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
   `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py` (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..103 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..119 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.
@@ -164,3 +164,4 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
   Not done yet: arrays of arrays, growing, operators on arrays, `else` of loops. Type names in the language (`T[]`, `[T]`, ...) are postponed; messages use `array(T)`.
 - Arrays are values (8.7, copy on write, owner's decision: watch where a whole array vs a reference is passed). Loops (8.7): `until`, `for` become the statement `loop` (IMPLEMENTATION.txt 25).
 - Style of tests (owner): never `{`, `[` or `(` at the end of a line for a vertical block; indented blocks for many lines; braces mainly for one line (a vertical brace block needs a statement after the `{`); block forms are collected in tests like `39_blocks_as_statements` and `103_loop_blocks`.
+- `%` for strings (9.4): the checker's `separator_op` types it, the code generator calls `rt_split_sep` / `rt_join` (kota.py) that use `rt_sep_next`, `rt_join_len`, `rt_join_fill` (tools/int_rt.asm); details in IMPLEMENTATION.txt section 33. Adjacent string literals are not joined.

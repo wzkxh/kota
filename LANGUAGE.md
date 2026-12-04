@@ -41,8 +41,7 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   - `^uXXXX` (4 hex digits), `^UXXXXXX` (6 hex digits): a Unicode character (to 10FFFF, no surrogates); in a byte string its UTF-8 bytes.
   - Other characters stand for themselves; non-ASCII source text becomes UTF-8 bytes in a `str`, code points in a `text`. Any other escape is an error.
   - A string may contain the byte 0 (a `text` may contain U+0000).
-  - String literals written one after another are joined: `'a' 'b' 'c'`. A string over several lines is written in parentheses
-    (`print ("one" NEWLINE "two")`) or with a line ending in `,`. `'...'` and `"..."` cannot be joined.
+  - String literals are not joined by writing them one after another: `'a' 'b'` is an error. Use `+` (a line may end with it), or a comma between the items of `print`.
   - A literal is a value: `s = 'abc'`, `NAME = "text"`, `f('x')`. `''` and `""` are the empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of existing sources and programs from other languages, and for the
@@ -73,7 +72,7 @@ Types are checked at compile time, never written, and inferred:
 - **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`, `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`.
   **Ints only** are accepted by the binary `<< >> +> <* *>`, unary `%` (but see the words, `%s`) and `exit`; `& | ~` take ints, or strs (see the bit operators).
   Functions are accepted by `==` and `!=` (equal if they are the same function; same signature).
-- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `s * n` and `n * s` (repetition: the string `n` times, an int `n`; 0 gives the empty string of the same type, a negative `n` is the runtime error `negative repeat count`), `*=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
+- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case), unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `%` (split at a separator), `s * n` and `n * s` (repetition: the string `n` times, an int `n`; 0 gives the empty string of the same type, a negative `n` is the runtime error `negative repeat count`), `*=`, `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work too),
   `&& || !`, conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type: `str` and `text` do not mix and do not convert.
   Assignment, passing, returning and closures share the string; strings never change, `+` makes a new one. Strings, closures, boxes and arrays are reference counted: an object is freed when nothing refers to it any more (see 7 for the cycles that are not).
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the other side is converted), else an int.
@@ -82,7 +81,7 @@ Types are checked at compile time, never written, and inferred:
 - There is no other implicit conversion: assigning, passing or returning a float where an int is expected is an error, and vice versa
   (`x = 0` then `x = 0.5` is an error; `f(1)` and `f(1.5)` cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and `text` branches must match exactly.
-- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`. Nothing else yet (no other operators, no comparison).
+- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, and an array of str or of text by binary `%` (join). Nothing else yet (no other operators, no comparison).
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is false, any other string is true; an array is true if its length is not 0; a function is true (only an unset function, see 8, is false:
   `if f`, `while f`, `!f`, `f && g`, `f ? a ! b`, `assert f`). Comparisons and logical operators give the int `0` or `1`.
 
@@ -166,6 +165,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   for a `str` the number of bytes, for a `text` the number of characters, an int (0 for the empty string). `|x + 1` is `(|x) + 1`, `|(a - b)` needs the parentheses. Not for functions.
 - **Prime test**, unary `%n` (after an operand `%` is the remainder): for an int `n` the int 1 if `n` is a prime number, else 0 (`%-3`, `%0`, `%1` are 0, `%2` is 1).
 - **Words**, unary `%s` of a `str` or a `text`: the array of its words, of the same type: `%'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are separated by one or more blanks or control characters (all characters from 0 to 32); a string without words (also the empty one) gives the empty array.
+- **Join and split**, binary `%` with a string or an array of strings on the left (after an operand `%` is the remainder; before an operand it is the prime test or the words): as in Python. `array % sep` joins the items, with the separator between them: `['a','bb','c'] % ','` is `'a,bb,c'`; `s % sep` splits the string at the separator: `"a, b, ccc, dd" % ", "` is `["a","b","ccc","dd"]`. The array and the separator have the same string type (an array of `str` with a `str`, an array of `text` with a `text`), a split gives an array of the type of the string; `str` and `text` do not mix. Details of a split: the separator may be longer than one character; the pieces between the separators stay when they are empty (`'a,,b' % ','` has 3 pieces, `',' % ','` has 2); the empty string has one piece, an empty one (`'' % ','` is `['']`); the search goes from left to right and the separators do not overlap (`'aaa' % 'aa'` is `['', 'a']`). The empty separator joins without anything between the items (`['a','b'] % ''` is `'ab'`) and splits into characters (`'abc' % ''` is `['a','b','c']`, the empty string gives an empty array). The join of an empty array is the empty string. `%=` cannot be used (the result has another type).
 - **Read a file**, unary `>s` (after an operand `>` is the comparison) of a `str` or a `text`, a file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF stays); an empty file gives the empty string. The name is relative to the current directory, at most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the runtime error `cannot read the file`. `%>'f.txt'` are the words of a file.
 - **Round**, unary `~x` of a float: the nearest whole number as a float, a tie goes to the even one (`~2.5` is `2.0`, `~3.5` is `4.0`, `~-2.5` is `-2.0`, `~-0.5` is `-0.0`); `inf`, `-inf` and NaN stay as they are. Of an int `~x` is the bitwise not.
 - **Square root**, unary `/x` (after an operand `/` is the division): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN,
@@ -334,7 +334,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message`. The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
-- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`, `'[...k]' is not allowed`, `a range in an expression needs its end`, `a list comprehension needs an end`, `type mismatch in '===': expected an array`, `bad format 'c' for a float: the type 'c' is for an int`, `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`, `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`, `bad format 's' for a text: the type 's' is for a str`, `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`, `cannot join '...' and "..." strings`,
+- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`, `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`, `'[...k]' is not allowed`, `a range in an expression needs its end`, `a list comprehension needs an end`, `type mismatch in '===': expected an array`, `bad format 'c' for a float: the type 'c' is for an int`, `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`, `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`, `bad format 's' for a text: the type 's' is for a str`, `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`, `the array of an item assignment must be a variable` (the character is written with the escapes of strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`, `bad escape ^q`, `bad unicode escape`,
   `comment '--[[' is never closed`, `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`, `float literal too large`, `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`, `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
@@ -355,7 +355,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
   `the result is float, expected int`, `wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or `a float ...`),
   `expected a number, found fn()`, `expected int, found float` (the operand of `~`, `*`), `cannot mix text and str`, `cannot compare str and int`,
   `in item 2 of the array` (`expected a number, found str`; `expected str, found text`; `an item cannot be an array`), `in indexing` / `in the index of an array` / `in assignment to an array item`,
-  `in operand of '$' (only an array has a shape)`, `in the left operand of '$' (the size)`, `an array of functions cannot be printed`, `an array in [ ] needs at least one item`,
+  `in operand of '$' (only an array has a shape)`, `in left operand of '%': expected an array of str or of text` / `in right operand of '%': expected str (or text)`, `in the left operand of '$' (the size)`, `an array of functions cannot be printed`, `an array in [ ] needs at least one item`,
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`, `in '?!' (both branches must have the same type, or both be numbers)`, `in the condition of '?'`.
 
 
@@ -368,7 +368,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠ |
 | ? | random and time, conditional `c ? a ! b` |
 | / | square root/parse float, float division; `/=` |
-| % | prime test, modulo (floored); `%=` |
+| % | prime test/words, modulo (floored), join/split; `%=` |
 | & | unary - nothing, bitwise and; `&&` logical and; `&=` `&&=` |
 | \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
 | ~ | bitwise not/round, xor; `~=` |

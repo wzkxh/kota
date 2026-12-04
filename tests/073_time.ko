@@ -23,7 +23,7 @@ print x == "1 Mo Mon" || x == "2 Tu Tue" || x == "3 We Wed" || x == "4 Th Thu" |
 f = 'H2'
 function stamp(fmt): return ?fmt
 print ?f <= '23', ' ', stamp('S2') <= '60', ' ', stamp('x1') == 'x1'   -- => 1 1 1
-print ?('y' 'z') + '!'                                  -- => yz!
+print ?('y' + 'z') + '!'                                  -- => yz!
 -- the result is at most 64 characters: a code that does not fit ends it
 print ?'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' == 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'   -- => 1  (70 a give 64)
 print ?"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaay4" == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"   -- => 1  (63 a, and y4 does not fit)

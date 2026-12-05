@@ -1,11 +1,14 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.5)
+## Current state (version 9.6)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 531 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 534 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.6
+- `a op= x`, `a op= b` and `a = a op x` for an array of ints or floats change the items of `a` in place (a loop on the items): no new array is allocated; an array that is shared with another variable is copied first, as for `a[i] = v`. Other cases (arrays of strings, `a = x op a`) work as before.
 
 ## Version 9.5
 - Scalar operators on arrays, as in APL/J: `a + 1`, `1 + a`, `a + b` (the same length) give a new array; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give 0/1 arrays), for the unary `+ - ~ / | ? << >> %` and `>`, and for arrays of str/text (`w + '!'`, `w * 2`, `-w`, `|w`). Arrays of different lengths: `runtime error: arrays of different lengths in an operation`. `a op= x` works when the result has the type of `a`.

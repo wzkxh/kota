@@ -1,0 +1,15 @@
+-- `a op= x` and `a = a op x` on an array of numbers change the items of a in place: no new array for each of the 100 steps (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  a = [n, 2, 3, 4]
+  for i=1...100: a += i
+  f = 0.5 1.5
+  for i=1...20: f *= 1.5
+  b = a
+  a -= 1
+  a = a + a
+  c = 3 $ 5
+  for i=1...20: c += [a[0], 0, 1]
+  return a[0] + b[0] + c[1] + $f
+total = 0
+for k=1...10: total += work(k)
+print total

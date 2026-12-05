@@ -1,0 +1,4 @@
+a = 1 2 3
+print "before"
+a += 1 2
+print "not reached"

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.5"            # see RELEASE_NOTES.md
+VERSION = "9.6"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -1819,6 +1819,21 @@ class Checker(Resolver):
   def step(self, c):
     """try to settle one constraint; False if its operand types are still unknown"""
     kind = c[0]
+    if kind == "inplace":               # a = a op x with an array a: a loop that changes the items of a (version 9.6)
+      _, st, sc = c
+      v = st[2]
+      if ("lifted", id(v)) not in self.types:
+        return prune(self.types[id(v)]).kind != "var"        # not an operation on arrays (or not known yet)
+      ta = prune(self.var_ty(st[1], sc, st[3], st[4]))
+      tx = prune(self.types[id(v[3])])
+      if ta.kind == "var" or ta.kind == "array" and prune(ta.params[0]).kind == "var":
+        return False
+      if ta.kind == "array" and prune(ta.params[0]).kind in ("int", "float"):
+        if tx.kind == "var" or tx.kind == "array" and prune(tx.params[0]).kind == "var":
+          return False
+        if prune(tx.params[0] if tx.kind == "array" else tx).kind in ("int", "float"):
+          self.inplace(st, sc, v, tx.kind == "array")
+      return True
     if kind == "lift":                  # an operation whose operand types were not known (see lift_hook)
       _, e, sc, line, ts, res = c
       d = self.lift_decision(e, [prune(t) for t in ts])
@@ -2084,6 +2099,9 @@ class Checker(Resolver):
           d = self.lift_decision(e, [p if p.kind != "var" else INT for p in ps])
           self.result_of_lift(e, sc, line, res, d)
         continue
+      if any(c[0] == "inplace" for c in self.pending):           # never decided: the plain assignment stays
+        self.pending = [c for c in self.pending if c[0] != "inplace"]
+        continue
       undecided = [c for c in self.pending if c[0] == "arith" and c[5] == "%" and prune(c[2]).kind == "var" and prune(c[3]).kind in ("str", "text")]
       if undecided:                                           # `a % ','` where nothing says what a is (a function that is never called): stays undecided
         self.pending = [c for c in self.pending if not any(c is u for u in undecided)]
@@ -2141,6 +2159,9 @@ class Checker(Resolver):
       if any(f.name == s[1] for f in (self.g if r[0] == "g" else r[1]).named_fns):
         self.err(s[3], f"'{s[1]}' is a function (defined with 'function') and cannot be assigned")
       self.unify(self.var_ty(s[1], sc, s[3], s[4]), t, s[3], f"in assignment to '{s[1]}'")
+      v = s[2]
+      if v[0] == "bin" and v[2][0] == "var" and v[2][1] == s[1] and v[2][3] == s[4]:     # a = a op x, a op= x: in place when a is an array of numbers
+        self.constrain(("inplace", s, sc))
     elif k == "print":
       for kind, v in s[1]:
         if kind == "expr":
@@ -2244,6 +2265,24 @@ class Checker(Resolver):
       unify_raw(res, t)
     except Mismatch:
       self.err(line, f"type mismatch in an operation: the result is {show(t)}, expected {show(res)}")
+
+  def inplace(self, st, sc, v, x_array):
+    """the assignment st, `a = a op x` (v is the operation), as a loop that stores into the items of a: a[i] = a[i] op x[i] (or op x); the array
+        is not allocated again unless it is shared (an item store copies a shared array first, as everywhere)"""
+    line = st[3]
+    def hv(name):
+      return ("var", name, line, None)
+    av = ("var", st[1], line, st[4])
+    t, n, c = self.hidden_var(sc), self.hidden_var(sc), self.hidden_var(sc)
+    cnt = ("elemlen", ("size", av, line, ""), ("size", hv(t), line, ""), line) if x_array else ("size", av, line, "")
+    init = [("assign", t, ("typed", v[3]), line, None), ("assign", n, cnt, line, None), ("assign", c, ("num", 0), line, None)]
+    x = ("index", hv(t), hv(c), line) if x_array else hv(t)
+    item = ("bin", v[1], ("index", av, hv(c), line), x) + v[4:]
+    loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("exprstmt", ("istore", av, hv(c), item, line), line)],
+            [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+    stmts = init + [loop]
+    self.stmts(stmts, sc)
+    self.types[("inplace", id(st))] = stmts
 
   def hidden_var(self, sc):
     name = f"%e{self.nelem}"
@@ -4640,8 +4679,12 @@ class CodeGen(Resolver):
       a.emit(0x48, 0xFF, 0xC1)                           # inc rcx
       a.emit(0x48, 0x89, 0x0A)                           # mov [rdx],rcx
     elif k == "assign":
-      self.expr(s[2])
-      self.var_store(s[1], s[3], s[4], self.tk(s[2]))
+      inplace = self.types.get(("inplace", id(s)))        # a = a op x on an array of numbers: a loop on the items (the checker made it)
+      if inplace is not None:
+        self.stmts(inplace)
+      else:
+        self.expr(s[2])
+        self.var_store(s[1], s[3], s[4], self.tk(s[2]))
     elif k == "fn":
       pass                                             # created on scope entry (hoisted)
     elif k == "return":

@@ -1,11 +1,16 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.6)
+## Current state (version 9.7)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 534 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 543 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.7
+- `a ++ b`, as `,` in J: joins two arrays of the same type, or appends an item (`1 2 ++ 3 4`, `1 2 ++ 3`); a new array. Precedence: below `+ -`, above the shifts (`a ++ 1 + 1` is `a ++ (1 + 1)`). `a ++= x` appends to the array of the variable when nobody else holds it, otherwise it is `a = a ++ x`.
+- `++` is one token now: `2++3` (which was `2 + +3`) is an error, write `2 + +3` (test `079_unary_plus` changed).
+- New tests: `123_slice_copy` (`a === a[:]`, `a === a[..]`), `124_array_join`, `125_array_append_in_place`, `heap_21_array_join`, `err_cat_*`.
 
 ## Version 9.6
 - `a op= x`, `a op= b` and `a = a op x` for an array of ints or floats change the items of `a` in place (a loop on the items): no new array is allocated; an array that is shared with another variable is copied first, as for `a[i] = v`. Other cases (arrays of strings, `a = x op a`) work as before.

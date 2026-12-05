@@ -1,0 +1,38 @@
+-- a ++ b joins two arrays of the same type, a ++ x appends an item (below + -, above the shifts); the operands are not changed
+a = 1 2 3
+b = 4 5
+print a ++ b                                -- => 1 2 3 4 5
+print a ++ 9                                -- => 1 2 3 9
+print a ++ b ++ 6                           -- => 1 2 3 4 5 6
+print a ++ b ++ a                           -- => 1 2 3 4 5 1 2 3
+print a, ' ', b                             -- => 1 2 3 4 5
+print $(a ++ b), $(a ++ 7), $(a ++ a ++ a)   -- => 549
+print (a ++ b)[3], (a ++ 9)[3]              -- => 49
+
+-- the precedence: `++` is below + - and above the shifts and bit operations
+print a ++ 1 + 1                            -- => 1 2 3 2
+print a ++ 2 * 3                            -- => 1 2 3 6
+print a + 1 ++ 5                            -- => 2 3 4 5
+print a ++ 1 << 1                           -- => 2 4 6 2
+print a ++ b + 1                            -- => 1 2 3 5 6
+
+-- the empty array, floats, strings, text
+e = 0 $ 1
+print $(e ++ e), $(e ++ 5), $(a ++ e), $(e ++ a)    -- => 0133
+print 1.5 2.5 ++ 3.5                        -- => 1.5 2.5 3.5
+w = ['a', 'bb']
+print w ++ 'c' ++ ['d', 'e']                -- => a bb c d e
+print ["é", "x"] ++ "z"                     -- => é x z
+print |(w ++ w)[3]                          -- => 2
+x = w ++ w
+x[0] = 'z'
+print w, ' ', x                             -- => a bb z bb a bb
+
+-- item by item operators and ++ together; ++ in functions (the types come from the calls)
+print (a ++ b) * 2                          -- => 2 4 6 8 10
+function plus(x, y): return x ++ y
+function item(x, y): return x ++ y
+print plus(1 2, 3 4)                        -- => 1 2 3 4
+print item(['a'], 'b')                      -- => a b
+-- the chain: ++ is left-associative
+print a ++ (b ++ 7) === a ++ b ++ 7         -- => 1

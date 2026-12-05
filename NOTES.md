@@ -147,7 +147,7 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
 - Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the three machine-code blocks), `fuzz_float.py [count]`,
   `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py` (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..122 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..125 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
 1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.
@@ -168,3 +168,4 @@ that starts a program (Windows only); `python tools/test_cli.py` replaces it by 
 - Operators on arrays (9.5): the checker's `lift` rewrites an operator with an array operand into a list comprehension (hidden variables `%e<n>`); the code generator follows `types[("lifted", id(node))]`; details in IMPLEMENTATION.txt section 34.
 - RELEASE_NOTES.md: keep the owner's sentence about the tests (checked with the emulator on Linux and on real Windows 10 & 11, all tests pass); change only the number of tests, so the owner can push the file without editing it.
 - In place `a op= x` (9.6): the checker's constraint `inplace` / `Checker.inplace` makes a loop of item stores, kept in `types[("inplace", id(stmt))]`; the code generator follows it in `assign`; details in IMPLEMENTATION.txt section 35.
+- `++` (9.7): the checker's constraint `cat` / `cat_lift` (a comprehension), the statement `append` for `a ++= x` (made by `inplace_cat`); `++` is one token (`2++3` is an error); details in IMPLEMENTATION.txt section 36.

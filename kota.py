@@ -18,7 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.6"            # see RELEASE_NOTES.md
+VERSION = "9.7"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.05"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -102,7 +103,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>&&=|\|\|=|<<=|>>=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 SIMPLE_ESC = {"n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
@@ -110,11 +111,11 @@ HEX = "0123456789abcdefABCDEF"
 
 # compound assignment:  x op= e   means   x = x op e
 COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&=": "&", "|=": "|", "~=": "~",
-            "&&=": "&&", "||=": "||", "<<=": "<<", ">>=": ">>", "+>=": "+>", "<*=": "<*", "*>=": "*>", "\\=": "\\"}
+            "&&=": "&&", "||=": "||", "<<=": "<<", ">>=": ">>", "++=": "++", "+>=": "+>", "<*=": "<*", "*>=": "*>", "\\=": "\\"}
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues
-CONT_OPS = {"+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
+CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
@@ -1339,7 +1340,10 @@ class Parser:
     return self.left(("&",), self.shift)
 
   def shift(self):
-    return self.left(SHIFT_OPS, self.add)
+    return self.left(SHIFT_OPS, self.cat)
+
+  def cat(self):                                      # a ++ b: join two arrays, or append an item (below + -: `a ++ n + 1` appends n + 1)
+    return self.left(("++",), self.add)
 
   def add(self):
     return self.left(("+", "-"), self.mul)
@@ -1819,6 +1823,21 @@ class Checker(Resolver):
   def step(self, c):
     """try to settle one constraint; False if its operand types are still unknown"""
     kind = c[0]
+    if kind == "cat":                   # a ++ b (see expr_): the types decide between a join and an append
+      _, e, sc, line, ta, tb, res = c
+      pa, pb = prune(ta), prune(tb)
+      if pa.kind == "var":
+        if pb.kind == "var":
+          return False
+        self.need_value(pb, line, "in an operand of '++'") if pb.kind != "array" else None
+        self.unify(pa, pb if pb.kind == "array" else Ty("array", [pb]), line, "in left operand of '++'")
+        pa = prune(ta)
+      if pa.kind != "array":
+        self.err(line, f"type mismatch in left operand of '++': expected an array, found {show(pa)}")
+      if pb.kind == "var":
+        return False
+      self.cat_lift(e, sc, line, res, pa, pb)
+      return True
     if kind == "inplace":               # a = a op x with an array a: a loop that changes the items of a (version 9.6)
       _, st, sc = c
       v = st[2]
@@ -1826,6 +1845,10 @@ class Checker(Resolver):
         return prune(self.types[id(v)]).kind != "var"        # not an operation on arrays (or not known yet)
       ta = prune(self.var_ty(st[1], sc, st[3], st[4]))
       tx = prune(self.types[id(v[3])])
+      if v[1] == "++":                                        # a ++= x: append in place
+        if ta.kind == "array":
+          self.inplace_cat(st, sc, v, tx.kind == "array")
+        return True
       if ta.kind == "var" or ta.kind == "array" and prune(ta.params[0]).kind == "var":
         return False
       if ta.kind == "array" and prune(ta.params[0]).kind in ("int", "float"):
@@ -2091,6 +2114,16 @@ class Checker(Resolver):
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
+      cats = [c for c in self.pending if c[0] == "cat"]
+      if cats:                                                # `a ++ b` with an unknown type of b: b is an item
+        self.pending = [c for c in self.pending if c[0] != "cat"]
+        for _, e, sc, line, ta, tb, res in cats:
+          pa = prune(ta)
+          unify_raw(tb, prune(pa.params[0]) if pa.kind == "array" else INT)
+          if pa.kind == "var":
+            unify_raw(pa, Ty("array", [INT]))
+          self.step(("cat", e, sc, line, ta, tb, res))
+        continue
       lifts = [c for c in self.pending if c[0] == "lift"]
       if lifts:                                               # operand types that stayed unknown: an unknown operand next to an array is one value
         self.pending = [c for c in self.pending if c[0] != "lift"]
@@ -2162,6 +2195,9 @@ class Checker(Resolver):
       v = s[2]
       if v[0] == "bin" and v[2][0] == "var" and v[2][1] == s[1] and v[2][3] == s[4]:     # a = a op x, a op= x: in place when a is an array of numbers
         self.constrain(("inplace", s, sc))
+    elif k == "append":                 # a ++= x made by inplace_cat: s = ("append", the variable, the item, line)
+      self.expr(s[1], sc, s[3])
+      self.expr(s[2], sc, s[3])
     elif k == "print":
       for kind, v in s[1]:
         if kind == "expr":
@@ -2230,6 +2266,8 @@ class Checker(Resolver):
         that exists already (`array % sep`: join, `s % sep`: split, `%s`: the words)"""
     k = e[0]
     op = e[1] if k == "bin" else e[1][0] if k == "cmp" else None
+    if op == "++":
+      return "normal"
     if k == "bin" and op == "%" and (any(p.kind in ("str", "text") for p in ps) or (ps[0].kind == "array" and prune(ps[0].params[0]).kind in ("str", "text"))):
       return "normal"
     if k == "prime" and ps[0].kind in ("str", "text"):
@@ -2254,6 +2292,46 @@ class Checker(Resolver):
       self.pending.append(("lift", e, sc, line, [self.types[id(x)] for x in xs], res))
       return res
     return None
+
+  def cat_lift(self, e, sc, line, res, pa, pb):
+    """a ++ b as the list comprehension [c < na ? a[c] ! b[c - na] for c in ..na + nb] (b an array), or [c < na ? a[c] ! b for c in ..na + 1] (b an item):
+        the operands are computed once into hidden variables; the type of the items is the same for a and b (an int is not turned into a float)"""
+    item = prune(pb.params[0]) if pb.kind == "array" else pb
+    self.unify(pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
+    self.need_value(item, line, "in an operand of '++'")
+    def hv(name):
+      return ("var", name, line, None)
+    t1, t2, na, n, c = (self.hidden_var(sc) for _ in range(5))
+    more = ("size", hv(t2), line, "") if pb.kind == "array" else ("num", 1)
+    init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+            ("assign", na, ("size", hv(t1), line, ""), line, None), ("assign", n, ("bin", "+", hv(na), more), line, None),
+            ("assign", c, ("num", 0), line, None)]
+    second = ("index", hv(t2), ("bin", "-", hv(c), hv(na)), line) if pb.kind == "array" else hv(t2)
+    val = ("cond", ("bin", "<", hv(c), hv(na)), ("index", hv(t1), hv(c), line), second)
+    loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("cpush", val, line)],
+            [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+    comp = ("comp", init, hv(n), [loop], line)
+    self.types[("lifted", id(e))] = comp
+    try:
+      unify_raw(res, self.expr(comp, sc, line))
+    except Mismatch:
+      self.err(line, "type mismatch in '++'")
+
+  def inplace_cat(self, st, sc, v, x_array):
+    """`a ++= x` (a = a ++ x): the items are appended to the array of the variable (the statement `append`: a shared array is copied first, a full
+        one grows); x an array: one append for each of its items"""
+    line = st[3]
+    def hv(name):
+      return ("var", name, line, None)
+    if not x_array:
+      stmts = [("append", v[2], ("typed", v[3]), line)]
+    else:
+      t, n, c = self.hidden_var(sc), self.hidden_var(sc), self.hidden_var(sc)
+      stmts = [("assign", t, ("typed", v[3]), line, None), ("assign", n, ("size", hv(t), line, ""), line, None), ("assign", c, ("num", 0), line, None),
+               ("loop", [], ("bin", "<", hv(c), hv(n)), [("append", v[2], ("index", hv(t), hv(c), line), line)],
+                [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)]
+    self.stmts(stmts, sc)
+    self.types[("inplace", id(st))] = stmts
 
   def result_of_lift(self, e, sc, line, res, d):
     if d == "lift":
@@ -2324,6 +2402,12 @@ class Checker(Resolver):
       r = self.lift_hook(e, sc, line)
       if r is not None:
         return r
+    if k == "bin" and e[1] == "++":     # a ++ b: join two arrays of the same type, or append an item (version 9.7)
+      ta = self.expr(e[2], sc, line)
+      tb = self.expr(e[3], sc, line)
+      res = Ty("var")
+      self.constrain(("cat", e, sc, line, ta, tb, res))
+      return res
     if k == "typed":                    # an operand that was checked already (version 9.5)
       return self.types[id(e[1])]
     if k == "elemlen":                  # the common length of the two arrays of an operation (version 9.5)
@@ -4678,6 +4762,31 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x89, 0x04, 0xCE)                     # mov [rsi+rcx*8],rax
       a.emit(0x48, 0xFF, 0xC1)                           # inc rcx
       a.emit(0x48, 0x89, 0x0A)                           # mov [rdx],rcx
+    elif k == "append":                                  # a ++= x: one item at the end of the array of the variable (s[1]); a shared array is copied first, a full one grows
+      base = s[1]
+      objs = self.elem_kind(base) in PTR_KINDS
+      room = a.new_label("ap_room")
+      self.expr(s[2])
+      a.emit(0x50)                                       # push rax   (the item: owned, it moves into the array)
+      self.cow_array(base, objs)                         # the variable holds its own array
+      self.var_load(base[1], base[2], base[3], False)    # rax = the array (not a new reference)
+      a.emit(0x48, 0x89, 0xC2)                           # mov rdx,rax
+      a.emit(0x48, 0x8B, 0x0A)                           # mov rcx,[rdx]     (the length)
+      a.emit(0x48, 0x3B, 0x4A, 0x08)                     # cmp rcx,[rdx+8]   (the capacity)
+      a.jcc(2, room)                                     # jb: there is room
+      a.emit(0x48, 0x83, 0x40, 0xF8, 0x08)               # add qword [rax-8],8   (one more reference: the variable store below releases the old array)
+      a.emit(0x41, 0xB8, struct.pack("<I", 1 if objs else 0))   # mov r8d,objects
+      a.call("rt_comp_grow")                             # rax = a bigger array (the items moved, the old one is empty)
+      self.var_store(base[1], base[2], base[3], "array")
+      self.var_load(base[1], base[2], base[3], False)    # rax = the new array
+      a.emit(0x48, 0x89, 0xC2)                           # mov rdx,rax
+      a.emit(0x48, 0x8B, 0x0A)                           # mov rcx,[rdx]
+      a.label(room)
+      a.emit(0x48, 0x8B, 0x72, 0x10)                     # mov rsi,[rdx+16]  (the items)
+      a.emit(0x58)                                       # pop rax   (the item)
+      a.emit(0x48, 0x89, 0x04, 0xCE)                     # mov [rsi+rcx*8],rax
+      a.emit(0x48, 0xFF, 0xC1)                           # inc rcx
+      a.emit(0x48, 0x89, 0x0A)                           # mov [rdx],rcx
     elif k == "assign":
       inplace = self.types.get(("inplace", id(s)))        # a = a op x on an array of numbers: a loop on the items (the checker made it)
       if inplace is not None:
@@ -5921,6 +6030,9 @@ class CodeGen(Resolver):
     a.emit(0x4C, 0x89, 0x45, 0xF0)  # mov [rbp-16], r8      objects
     a.emit(0x48, 0x8B, 0x48, 0x08)  # mov rcx, [rax+8]      capacity
     a.emit(0x48, 0xD1, 0xE1)  # shl rcx, 1
+    a.emit(0x48, 0x83, 0xF9, 0x08)  # cmp rcx, 8            (a new capacity of at least 8: a full array of capacity 0, 1, 2 or 3)
+    a.emit(0x73, 0x05)  # jae +5
+    a.emit(0xB9, struct.pack("<I", 8))  # mov ecx, 8
     a.emit(0x48, 0x89, 0x4D, 0xE8)  # mov [rbp-24], rcx     new capacity
     a.emit(0x48, 0x8D, 0x0C, 0xCD, struct.pack("<I", 24))  # lea rcx, [rcx*8+24]
     a.call("rt_alloc")
@@ -6617,7 +6729,7 @@ def main():
   ap.add_argument( "-c", "--command", metavar="TEXT",
                    help="Kota source text instead of a file: compile, run, delete (like python -c)" )
   ap.add_argument("-v", "--version", action="version",
-                   version=f"Kota Compiler Version {VERSION} (2026.12.04)")
+                   version=f"Kota Compiler Version {VERSION} {VERS_DATE}")
   args = ap.parse_args()
   if args.command is not None and args.source:
     ap.error("a source file and -c cannot be used together")

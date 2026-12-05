@@ -1,0 +1,43 @@
+-- a ++= x (a = a ++ x) appends to the array of the variable; a copy that is shared is not changed
+a = 1 2 3
+b = a
+a ++= 4
+a ++= 5 6
+print a, ' ', b                             -- => 1 2 3 4 5 6 1 2 3
+a ++= a
+print a                                     -- => 1 2 3 4 5 6 1 2 3 4 5 6
+c = 1 2
+d = c
+c ++= c
+print c, ' ', d                             -- => 1 2 1 2 1 2
+e = 0 $ 1
+for i=1...20: e ++= i
+print $e, ' ', e[0], ' ', e[19]             -- => 20 1 20
+w = ['x']
+for i=1...5: w ++= 'k' + ('d' $ i)
+print w                                     -- => x k1 k2 k3 k4 k5
+w ++= ['p', 'q']
+v = w
+w ++= 'r'
+print $w, ' ', $v                           -- => 9 8
+f = 1.5 2.5
+f ++= 3.5
+print f                                     -- => 1.5 2.5 3.5
+t = ["a", "b"]
+t ++= "c"
+print t                                     -- => a b c
+
+-- in functions, and with other operators
+function grow(x):
+  for i=1...10: x ++= i
+  return x
+print grow(1 2)                             -- => 1 2 1 2 3 4 5 6 7 8 9 10
+function add(x, y):
+  x ++= y
+  return x
+print add(['a'], 'b')                       -- => a b
+g = 1 2
+g ++= 3 + 1
+print g                                     -- => 1 2 4
+g ++= g * 2
+print g                                     -- => 1 2 4 2 4 8

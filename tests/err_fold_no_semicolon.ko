@@ -1,0 +1,1 @@
+print [s=0 s+x for x::1 2]  -- ERROR: a fold needs ; after the start value

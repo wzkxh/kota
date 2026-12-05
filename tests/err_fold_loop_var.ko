@@ -1,0 +1,1 @@
+print [x=0; x+x for x::1 2]  -- ERROR: the variable of the fold is also a variable of its for

@@ -1,0 +1,8 @@
+-- the default: `~x` of a float rounds a tie to the even number (compare 127_round_half_up)
+print ~0.5 1.5 2.5 3.5 4.5                  -- => 0.0 2.0 2.0 4.0 4.0
+print ~(_0.5 _1.5 _2.5 _3.5)                -- => -0.0 -2.0 -2.0 -4.0
+print ~0.4 0.6 1.4 1.6                      -- => 0.0 1.0 1.0 2.0
+x = 0.49999999999999994
+print ~x                                    -- => 0.0
+z = 2.5
+print ~z, ' ', ~(z + 1), ' ', ~(0.0 - z)    -- => 2.0 4.0 -2.0

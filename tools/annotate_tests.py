@@ -58,14 +58,16 @@ def has_semicolon(code):
   return False
 
 
-def run_src(src, heap=False):
+def run_src(src, heap=False, half_up=False):
   with tempfile.TemporaryDirectory() as d:
     exe = os.path.join(d, "t.exe")
     kota.DEBUG_HEAP = heap                                 # heap_*.ko: the program prints its allocation counters
+    kota.ROUND_HALF_UP = half_up                           # *half_up*.ko: compiled with --round-half-up
     try:
       open(exe, "wb").write(kota.compile_source(src))
     finally:
       kota.DEBUG_HEAP = False
+      kota.ROUND_HALF_UP = False
     return emu.run_pe(exe)
 
 
@@ -91,7 +93,7 @@ def annotate_runtime_test(name, whole_output, wrong=None):
   for n, (i, code) in enumerate(cands):                  # mark every candidate print with a unique marker in the output
     args = code[5:].strip()
     inst[i] = f"print '^01', '{n}', '^02'" + (f", {args}" if args else "")
-  out, _, _ = run_src("\n".join(inst), name.startswith("heap_"))
+  out, _, _ = run_src("\n".join(inst), name.startswith("heap_"), "half_up" in name)
   parts = re.split(rb"\x01(\d+)\x02", out)
   segs, counts = {}, {}
   for k in range(1, len(parts), 2):

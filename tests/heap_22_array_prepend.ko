@@ -1,0 +1,12 @@
+-- the arrays, the strings and the items of `x ++ a` are released (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  a = [n, 2]
+  w = ['x', 'y']
+  b = 0 ++ a
+  v = 'z' ++ w
+  u = 'q' ++ (v ++ 'r')
+  c = b ++ (7 ++ b)
+  return $b + $v + $u + $c + |u[0]
+total = 0
+for i=1...10: total += work(i)
+print total

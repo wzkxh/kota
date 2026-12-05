@@ -1,1 +1,0 @@
-line 1: type mismatch in operand of '>' (a file name): expected a str or a text, found array(str)

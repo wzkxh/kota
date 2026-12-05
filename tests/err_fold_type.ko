@@ -1,0 +1,1 @@
+print [s=0; s+x for x::1.5 2.5]  -- ERROR: the step has the type of the start value

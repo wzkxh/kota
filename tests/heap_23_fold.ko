@@ -1,0 +1,11 @@
+-- the values of folds and of comprehensions with clauses are released (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  w = ['a', 'bb', 'c']
+  s = [t=''; t + x for x::w]
+  r = [q=0 $ 'a'; q ++ x for x::w until |x > 1]
+  u = [x + 'k' for x::w if |x < 2 while x != 'zz']
+  v = [z=['p']; z ++ 'q' for i=1...n]
+  return |s + $r + $u + $v
+total = 0
+for i=1...10: total += work(i)
+print total

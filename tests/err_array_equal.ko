@@ -1,2 +1,0 @@
-a = 1 2 3
-if a == a: print 1  -- ERROR: line 2: type mismatch in '==' (both sides must have the same type, or both be numbers): arrays cannot be compared yet, found array(int)

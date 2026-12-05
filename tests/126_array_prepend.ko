@@ -1,0 +1,30 @@
+-- x ++ a with an item x on the left puts the item at the front (a new array; `x ++= a` does not exist: the result is an array, x is not)
+a = 1 2 3
+print 0 ++ a                                -- => 0 1 2 3
+print 0 ++ (5 ++ a)                         -- => 0 5 1 2 3
+print 9 ++ a ++ 8                           -- => 9 1 2 3 8
+print 1 + 1 ++ a                            -- => 2 1 2 3
+print 1 ++ a * 2                            -- => 1 2 4 6
+print $(0 ++ a), (0 ++ a)[0], (0 ++ a)[3]   -- => 403
+print 'x' ++ ['y', 'z']                     -- => x y z
+print "é" ++ ["x"]                          -- => é x
+print 1.5 ++ (2.5 3.5)                      -- => 1.5 2.5 3.5
+e = 0 $ 1
+print $(7 ++ e), (7 ++ e)[0]                -- => 17
+b = 0 ++ a
+b[0] = 99
+print a, ' ', b                             -- => 1 2 3 99 1 2 3
+-- in functions (the types come from the calls): an item and an array prepend, two arrays join
+function pre(x, y): return x ++ y
+function join(x, y): return x ++ y
+print pre(0, 1 2)                           -- => 0 1 2
+print join(1 2, 3 4)                        -- => 1 2 3 4
+
+-- two items make an array of two, so the chains work in the usual way (++ is left-associative: (0 ++ 1) ++ a)
+print 1 ++ 2                                -- => 1 2
+print 0 ++ 1 ++ a                           -- => 0 1 1 2 3
+print 0 ++ 1 ++ a ++ 8 ++ 9                 -- => 0 1 1 2 3 8 9
+print 'x' ++ 'y' ++ ['z']                   -- => x y z
+print $(1 ++ 2), (1.5 ++ 2.5)[1]            -- => 22.5
+function two(x, y): return x ++ y
+print two(1, 2)                             -- => 1 2

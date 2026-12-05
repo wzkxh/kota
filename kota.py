@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.7"            # see RELEASE_NOTES.md
+VERSION = "9.9"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.05"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -27,6 +27,7 @@ CHECK_ASSERTS = True       # `assert` statements are checked at run time;
                            # False: they are parsed and dropped (no code, nothing evaluated)
 WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
 
+ROUND_HALF_UP = False       # True: `~x` of a float rounds a tie up (2.5 -> 3.0, -2.5 -> -2.0), not to the even number (2.5 -> 2.0)
 DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
 
@@ -821,33 +822,68 @@ class Parser:
     return None
 
   def comprehension(self, line, j):
-    """[e for header] and [e for header if c]: the element `e` (and `c`) come first in the text, but the header is read first: the loop variables are
-    local to the comprehension (hidden variables, the names are renamed while `e` and `c` are read). ->
-    (\"comp\", init, count, [loop], line): the statements of the header, the number of steps (an expression, None with an `if`: then the array grows),
-    and the loop that adds the value of `e` to a new array with the statement (\"cpush\", e, line)."""
+    """[e for header clauses] and the fold [v=init; e for header clauses]. The clauses after the header: `if c` (only the steps where c is true),
+    `while c` (the loop ends at the first step where c is false) and `until c` (the loop ends after the first step where c is true); the `if` and `while`
+    are tested in the order of the text before `e`, the `until` after it. The element `e` (and the clauses) come first in the text, but the header
+    is read first: the loop variables (and the variable of a fold) are local to the construction (hidden variables, the names are renamed while `e` and
+    the clauses are read). ->
+    (\"comp\", init, count, [loop], line): the statements of the header, the number of steps (an expression, None with a clause: then the array grows),
+    and the loop that adds the value of `e` to a new array with the statement (\"cpush\", e, line);
+    (\"fold\", init, [loop], var, line): the loop assigns `e` to the hidden variable; the value of the fold is that variable (the node `var`)."""
     start = self.i
     self.ctx.append("(")
+    fold = None                                   # [v=init; e for ...]: (the name of v, the start of init, the index of `;`)
+    if self.t[start][0] == "id" and self.t[start + 1][0] == "op" and self.t[start + 1][1] == "=":
+      depth, k = 0, start + 2
+      while k < j:
+        tk = self.t[k]
+        if tk[0] == "op" and tk[1] in ("(", "[", "{"):
+          depth += 1
+        elif tk[0] == "op" and tk[1] in (")", "]", "}"):
+          depth -= 1
+        elif tk[0] == "op" and tk[1] == ";" and depth == 0:
+          fold = (self.t[start][1], start + 2, k)
+          break
+        k += 1
     self.i = j + 1
     init, cond, pre, step, names, count = self.for_stmt(line, comp=True)
     if cond is None:
       raise CompileError(f"line {line}: a list comprehension needs an end: 'for i=a..b', 'for i=a...b', 'for x::array'")
+    hname = init_expr = None
+    if fold is not None:
+      if fold[0] in names:
+        raise CompileError(f"line {line}: the variable '{fold[0]}' of the fold is also a variable of its 'for'")
+      after = self.i
+      self.i = fold[1]
+      init_expr = self.expr()                     # read before the renames: it is computed outside, before the loop
+      if self.i != fold[2]:
+        raise CompileError(f"line {line}: expected ';' after the start value of a fold, found {describe(self.peek())}")
+      self.i = after
+      hname = self.hidden(line)
+      names[fold[0]] = hname
     self.renames.append(names)
-    keep = None
-    if self.peek()[0] == "kw" and self.peek()[1] == "if":
-      self.next()
-      keep = self.expr()
+    tests, untils = [], []
+    while self.peek()[0] == "kw" and self.peek()[1] in ("if", "while", "until"):
+      word = self.next()[1]
+      c = self.expr()
+      (untils if word == "until" else tests).append((word, c))
     self.expect("]")
     end = self.i
-    self.i = start
+    self.i = start if fold is None else fold[2] + 1
     elem = self.expr()
     if self.i != j:
       raise CompileError(f"line {line}: expected 'for' after the expression of a list comprehension, found {describe(self.peek())}")
     self.renames.pop()
     self.i = end
     self.ctx.pop()
-    push = ("cpush", elem, line)
-    body = [("if", keep, [push], [], line)] if keep is not None else [push]
-    return ("comp", init, count if keep is None else None, [("loop", [], cond, pre + body, step, line)], line)
+    body = [("cpush", elem, line) if fold is None else ("assign", hname, elem, line, None)]
+    body += [("if", c, [("break",)], [], line) for _, c in untils]
+    for word, c in reversed(tests):
+      body = [("if", c, body, [], line)] if word == "if" else [("if", c, body, [("break",)], line)]
+    loop = ("loop", [], cond, pre + body, step, line)
+    if fold is not None:
+      return ("fold", [("assign", hname, init_expr, line, None)] + init, [loop], ("var", hname, line, None), line)
+    return ("comp", init, count if not tests and not untils else None, [loop], line)
 
   def multi_targets(self):
     """`a, ^b, @c = ...` ahead (two or more names, each with an optional ^ or @, then a plain `=`): return ([(name, mode, line)...], index after the `=`), else None"""
@@ -1823,18 +1859,10 @@ class Checker(Resolver):
   def step(self, c):
     """try to settle one constraint; False if its operand types are still unknown"""
     kind = c[0]
-    if kind == "cat":                   # a ++ b (see expr_): the types decide between a join and an append
+    if kind == "cat":                   # a ++ b (see expr_): the types decide: a join (two arrays), an append (an item on the right), a prepend (an item on the left), a pair (two items)
       _, e, sc, line, ta, tb, res = c
       pa, pb = prune(ta), prune(tb)
-      if pa.kind == "var":
-        if pb.kind == "var":
-          return False
-        self.need_value(pb, line, "in an operand of '++'") if pb.kind != "array" else None
-        self.unify(pa, pb if pb.kind == "array" else Ty("array", [pb]), line, "in left operand of '++'")
-        pa = prune(ta)
-      if pa.kind != "array":
-        self.err(line, f"type mismatch in left operand of '++': expected an array, found {show(pa)}")
-      if pb.kind == "var":
+      if pa.kind == "var" or pb.kind == "var":      # an unknown side: the calls decide (see finish for the default)
         return False
       self.cat_lift(e, sc, line, res, pa, pb)
       return True
@@ -2115,14 +2143,17 @@ class Checker(Resolver):
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
       cats = [c for c in self.pending if c[0] == "cat"]
-      if cats:                                                # `a ++ b` with an unknown type of b: b is an item
+      if cats:                                                # `a ++ b` with a type that stayed unknown: the default is an array on the left (a join or an append), two items when the left side is an item
         self.pending = [c for c in self.pending if c[0] != "cat"]
-        for _, e, sc, line, ta, tb, res in cats:
-          pa = prune(ta)
-          unify_raw(tb, prune(pa.params[0]) if pa.kind == "array" else INT)
+        for c in cats:
+          _, e, sc, line, ta, tb, res = c
+          pa, pb = prune(ta), prune(tb)
+          if pb.kind == "var":
+            unify_raw(tb, prune(pa.params[0]) if pa.kind == "array" else INT if pa.kind == "var" else pa)
+            pb = prune(tb)
           if pa.kind == "var":
-            unify_raw(pa, Ty("array", [INT]))
-          self.step(("cat", e, sc, line, ta, tb, res))
+            unify_raw(pa, pb if pb.kind == "array" else Ty("array", [pb]))
+          self.step(c)
         continue
       lifts = [c for c in self.pending if c[0] == "lift"]
       if lifts:                                               # operand types that stayed unknown: an unknown operand next to an array is one value
@@ -2191,7 +2222,8 @@ class Checker(Resolver):
       r = self.lookup(s[1], sc, s[3], s[4])
       if any(f.name == s[1] for f in (self.g if r[0] == "g" else r[1]).named_fns):
         self.err(s[3], f"'{s[1]}' is a function (defined with 'function') and cannot be assigned")
-      self.unify(self.var_ty(s[1], sc, s[3], s[4]), t, s[3], f"in assignment to '{s[1]}'")
+      self.unify(self.var_ty(s[1], sc, s[3], s[4]), t, s[3],
+                 f"in assignment to '{s[1]}'" if not s[1].startswith("%") else "in the step of a fold (it has the type of the start value)")
       v = s[2]
       if v[0] == "bin" and v[2][0] == "var" and v[2][1] == s[1] and v[2][3] == s[4]:     # a = a op x, a op= x: in place when a is an array of numbers
         self.constrain(("inplace", s, sc))
@@ -2294,28 +2326,38 @@ class Checker(Resolver):
     return None
 
   def cat_lift(self, e, sc, line, res, pa, pb):
-    """a ++ b as the list comprehension [c < na ? a[c] ! b[c - na] for c in ..na + nb] (b an array), or [c < na ? a[c] ! b for c in ..na + 1] (b an item):
-        the operands are computed once into hidden variables; the type of the items is the same for a and b (an int is not turned into a float)"""
-    item = prune(pb.params[0]) if pb.kind == "array" else pb
-    self.unify(pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
+    """a ++ b as the list comprehension [c < na ? a[c] ! b[c - na] for c in ..na + nb] (b an array), or [c < na ? a[c] ! b for c in ..na + 1] (b an item),
+        or, when a is an item, [c < 1 ? a ! b[c - 1] for c in ..1 + nb]: the operands are computed once into hidden variables; the type of the items is
+        the same for both sides (an int is not turned into a float)"""
+    prepend = pa.kind != "array"
+    pair = prepend and pb.kind != "array"
+    item = pa if prepend else prune(pb.params[0]) if pb.kind == "array" else pb
+    self.unify(pb if pair else pb.params[0] if prepend else pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
     self.need_value(item, line, "in an operand of '++'")
     def hv(name):
       return ("var", name, line, None)
     t1, t2, na, n, c = (self.hidden_var(sc) for _ in range(5))
-    more = ("size", hv(t2), line, "") if pb.kind == "array" else ("num", 1)
-    init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
-            ("assign", na, ("size", hv(t1), line, ""), line, None), ("assign", n, ("bin", "+", hv(na), more), line, None),
-            ("assign", c, ("num", 0), line, None)]
-    second = ("index", hv(t2), ("bin", "-", hv(c), hv(na)), line) if pb.kind == "array" else hv(t2)
-    val = ("cond", ("bin", "<", hv(c), hv(na)), ("index", hv(t1), hv(c), line), second)
+    if pair:                            # two items: an array of two
+      init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+              ("assign", na, ("num", 1), line, None), ("assign", n, ("num", 2), line, None), ("assign", c, ("num", 0), line, None)]
+      val = ("cond", ("bin", "<", hv(c), hv(na)), hv(t1), hv(t2))
+    elif prepend:
+      init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+              ("assign", na, ("num", 1), line, None), ("assign", n, ("bin", "+", ("size", hv(t2), line, ""), hv(na)), line, None),
+              ("assign", c, ("num", 0), line, None)]
+      val = ("cond", ("bin", "<", hv(c), hv(na)), hv(t1), ("index", hv(t2), ("bin", "-", hv(c), hv(na)), line))
+    else:
+      more = ("size", hv(t2), line, "") if pb.kind == "array" else ("num", 1)
+      init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+              ("assign", na, ("size", hv(t1), line, ""), line, None), ("assign", n, ("bin", "+", hv(na), more), line, None),
+              ("assign", c, ("num", 0), line, None)]
+      second = ("index", hv(t2), ("bin", "-", hv(c), hv(na)), line) if pb.kind == "array" else hv(t2)
+      val = ("cond", ("bin", "<", hv(c), hv(na)), ("index", hv(t1), hv(c), line), second)
     loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("cpush", val, line)],
             [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
     comp = ("comp", init, hv(n), [loop], line)
     self.types[("lifted", id(e))] = comp
-    try:
-      unify_raw(res, self.expr(comp, sc, line))
-    except Mismatch:
-      self.err(line, "type mismatch in '++'")
+    self.result(res, self.expr(comp, sc, line), line, "++")
 
   def inplace_cat(self, st, sc, v, x_array):
     """`a ++= x` (a = a ++ x): the items are appended to the array of the variable (the statement `append`: a shared array is copied first, a full
@@ -2420,6 +2462,10 @@ class Checker(Resolver):
       return FLOAT
     if k == "arr":
       return Ty("array", [FLOAT if e[1] == "float" else INT])
+    if k == "fold":                     # [v=init; e for header]: the value of v after the loop
+      self.stmts(e[1], sc)
+      self.stmts(e[2], sc)
+      return self.expr(e[3], sc, e[4])
     if k == "comp":                     # [e for header]: an array of the values of e
       res = Ty("array", [Ty("var")])
       self.stmts(e[1], sc)
@@ -2962,6 +3008,10 @@ class InitCheck(Resolver):
     elif k == "istore":
       for x in e[1:4]:
         self.expr(x,st)
+    elif k == "fold":                     # [v=init; e for header]: the start value and the header, then the loop
+      self.stmts(e[1],st)
+      self.stmts(e[2],st)
+      self.expr(e[3],st)
     elif k == "comp":                     # [e for header]: the header, then the loop
       self.stmts(e[1],st)
       if e[2] is not None:
@@ -3390,6 +3440,10 @@ class CodeGen(Resolver):
     elif k in ("index", "reshape", "aeq"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
+    elif k == "fold":
+      self.analyze(e[1], sc)
+      self.analyze(e[2], sc)
+      self.a_expr(e[3], sc)
     elif k == "comp":
       self.analyze(e[1], sc)
       if e[2] is not None:
@@ -3883,6 +3937,10 @@ class CodeGen(Resolver):
       self.release_slot(16)                              # a
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+    elif k == "fold":                                    # [v=init; e for header]: the loop assigns to the hidden variable; the value is the variable
+      self.stmts(e[1])
+      self.stmts(e[2])
+      self.expr(e[3])
     elif k == "comp":                                    # [e for header]: a new array that the loop fills (cpush); the array is held in a slot of the stack
       objs = self.elem_kind(e) in PTR_KINDS
       self.stmts(e[1])                                   # the header: the bounds, the array
@@ -4336,7 +4394,20 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
     elif k == "bnot":                                    # ~x: int: bitwise not; float: rounded (to nearest, a tie goes to the even number)
       self.expr(e[1])
-      if self.tk(e[1]) == "float":
+      if self.tk(e[1]) == "float" and ROUND_HALF_UP:      # floor(x), plus 1 when the rest x - floor(x) is at least 0.5 (x + 0.5 would be wrong for 0.49999999999999994 and for the odd integers above 2^52)
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC8, 0x09)       # roundsd xmm1,xmm0,9    xmm1 = floor(x)
+        a.emit(0x66, 0x0F, 0x28, 0xD0)                   # movapd xmm2,xmm0
+        a.emit(0xF2, 0x0F, 0x5C, 0xD1)                   # subsd xmm2,xmm1        xmm2 = x - floor(x)   (exact; nan for inf and nan: then nothing is added)
+        self.mov_rax_imm(0x3FE0000000000000)             # 0.5
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xD8)             # movq xmm3,rax
+        a.emit(0xF2, 0x0F, 0xC2, 0xDA, 0x02)             # cmplesd xmm3,xmm2,2    xmm3 = all ones when 0.5 <= x - floor(x)
+        self.mov_rax_imm(0x3FF0000000000000)             # 1.0
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xE0)             # movq xmm4,rax
+        a.emit(0x66, 0x0F, 0x54, 0xDC)                   # andpd xmm3,xmm4        1.0 or 0.0
+        a.emit(0xF2, 0x0F, 0x58, 0xCB)                   # addsd xmm1,xmm3
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC8)             # movq rax,xmm1
+      elif self.tk(e[1]) == "float":
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
         a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x00)       # roundsd xmm0,xmm0,0
         a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0

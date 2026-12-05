@@ -1,1 +1,0 @@
-x = 1 ++ 2  -- ERROR: the left side must be an array

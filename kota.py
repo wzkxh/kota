@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.9"            # see RELEASE_NOTES.md
+VERSION = "9.9.2"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.05"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -707,6 +707,34 @@ class Parser:
       raise CompileError(f"line {t[2]}: constant '{t[1]}' cannot be the variable of 'for'")
     return (t[1], mode, t[2])
 
+  def clauses(self):
+    """after the header of a `for` or of a list comprehension: `if c`, `while c`, `until c`, each at most once (a second one is left for the caller, which
+        reports it) -> ([("if" or "while", c)...] in the order of the text, until c or None)"""
+    tests, until, seen = [], None, set()
+    while self.peek()[0] == "kw" and self.peek()[1] in ("if", "while", "until") and self.peek()[1] not in seen:
+      word = self.next()[1]
+      seen.add(word)
+      c = self.expr()
+      if word == "until":
+        until = c
+      else:
+        tests.append((word, c))
+    return tests, until
+
+  def wrap_clauses(self, body, tests, until, line, init):
+    """the body of a `for` with clauses: `if c`: the steps where c is false are skipped (the step and the `until` test of the next ones still run);
+        `while c`: the loop ends at the first step where c is false; `until c`: after a step whose body has run (also by `continue`) the loop ends when c is
+        true (a hidden flag says that the body has run). -> (the new body, the statements to put in front of the step)"""
+    before_step = []
+    if until is not None:
+      r = self.hidden(line)
+      init.append(("assign", r, ("num", 0), line, None))
+      body = [("assign", r, ("num", 1), line, None)] + body
+      before_step = [("if", ("var", r, line, None), [("assign", r, ("num", 0), line, None), ("if", until, [("break",)], [], line)], [], line)]
+    for word, c in reversed(tests):
+      body = [("if", c, body, [], line)] if word == "if" else [("if", c, body, [("break",)], line)]
+    return body, before_step
+
   def for_stmt(self, line, comp=False):
     """for {..} | for: .. | for i=a...b | for i=a..b | for s::array | for i,s::array  ->  a ("loop", init, cond, body, step, line) with a hidden counter"""
     def hv(name, line_=line):
@@ -718,6 +746,7 @@ class Parser:
       body = self.block()
       self.loop_depth -= 1
       return ("loop", [], None, body, [], line)
+    before_step = []
     t1 = self.loop_target()
     if comp and t1[1] is not None:
       raise CompileError(f"line {line}: a variable of a list comprehension has no ^ or @")
@@ -739,7 +768,7 @@ class Parser:
         else:
           raise CompileError(f"line {line}: expected '...', '..' or ':' after the first bound of 'for', found {describe(self.peek())}")
       hi = None
-      if not (self.is_(":") or self.is_("{") or self.at_end()):
+      if not (self.is_(":") or self.is_("{") or self.at_end() or (self.peek()[0] == "kw" and self.peek()[1] in ("if", "while", "until"))):
         hi = self.cond()
       if lo is None and hi is None:
         raise CompileError(f"line {line}: 'for' needs at least one bound")
@@ -752,9 +781,11 @@ class Parser:
         cond = ("bin", "<=" if dots == "..." else "<", hv(c), hv(h))
       body = []
       if not comp:
+        tests, until = self.clauses()
         self.loop_depth += 1
         body = self.block()
         self.loop_depth -= 1
+        body, before_step = self.wrap_clauses(body, tests, until, line, init)
       names = {}
       if comp:
         names[t1[0]] = self.hidden(line)
@@ -779,9 +810,11 @@ class Parser:
       cond = ("bin", "<", hv(c), hv(n))
       body = []
       if not comp:
+        tests, until = self.clauses()
         self.loop_depth += 1
         body = self.block()
         self.loop_depth -= 1
+        body, before_step = self.wrap_clauses(body, tests, until, line, init)
       names = {}
       count = hv(n)
       if comp:
@@ -798,7 +831,7 @@ class Parser:
         pre.append(self.assign_node(t1[0], t1[1], t1[2], hv(c)))
       te = t2 if t2 is not None else t1
       pre.append(self.assign_node(te[0], te[1], te[2], ("index", hv(ar), hv(c), line)))
-    step = [hset(c, ("bin", "+", hv(c), ("num", 1)))]
+    step = before_step + [hset(c, ("bin", "+", hv(c), ("num", 1)))]
     if comp:
       return init, cond, pre, step, names, count
     return ("loop", init, cond, pre + body, step, line)
@@ -862,11 +895,7 @@ class Parser:
       hname = self.hidden(line)
       names[fold[0]] = hname
     self.renames.append(names)
-    tests, untils = [], []
-    while self.peek()[0] == "kw" and self.peek()[1] in ("if", "while", "until"):
-      word = self.next()[1]
-      c = self.expr()
-      (untils if word == "until" else tests).append((word, c))
+    tests, until = self.clauses()
     self.expect("]")
     end = self.i
     self.i = start if fold is None else fold[2] + 1
@@ -877,13 +906,14 @@ class Parser:
     self.i = end
     self.ctx.pop()
     body = [("cpush", elem, line) if fold is None else ("assign", hname, elem, line, None)]
-    body += [("if", c, [("break",)], [], line) for _, c in untils]
+    if until is not None:
+      body.append(("if", until, [("break",)], [], line))
     for word, c in reversed(tests):
       body = [("if", c, body, [], line)] if word == "if" else [("if", c, body, [("break",)], line)]
     loop = ("loop", [], cond, pre + body, step, line)
     if fold is not None:
       return ("fold", [("assign", hname, init_expr, line, None)] + init, [loop], ("var", hname, line, None), line)
-    return ("comp", init, count if not tests and not untils else None, [loop], line)
+    return ("comp", init, count if not tests and until is None else None, [loop], line)
 
   def multi_targets(self):
     """`a, ^b, @c = ...` ahead (two or more names, each with an optional ^ or @, then a plain `=`): return ([(name, mode, line)...], index after the `=`), else None"""
@@ -1364,28 +1394,13 @@ class Parser:
     return self.chain(("==", "!="), self.cmp, first)
 
   def cmp(self):
-    return self.chain(("<", "<=", ">", ">="), self.bor)
+    return self.chain(("<", "<=", ">", ">="), self.add)
 
-  def bor(self):
-    return self.left(("|",), self.bxor)
+  def add(self):                                      # the additive level: + - ~ (xor) | (or) ++ (join and append)
+    return self.left(("+", "-", "~", "|", "++"), self.mul)
 
-  def bxor(self):
-    return self.left(("~",), self.band)
-
-  def band(self):
-    return self.left(("&",), self.shift)
-
-  def shift(self):
-    return self.left(SHIFT_OPS, self.cat)
-
-  def cat(self):                                      # a ++ b: join two arrays, or append an item (below + -: `a ++ n + 1` appends n + 1)
-    return self.left(("++",), self.add)
-
-  def add(self):
-    return self.left(("+", "-"), self.mul)
-
-  def mul(self):
-    return self.left(("*", "/", "%", "\\"), self.power)
+  def mul(self):                                      # the multiplicative level: * / \\ % the shifts and rotations, & (and)
+    return self.left(("*", "/", "%", "\\") + SHIFT_OPS + ("&",), self.power)
 
   def power(self):                                    # a^b^c = a^(b^c); unary operators bind tighter: -2^2 = (-2)^2
     e = self.unary()
@@ -4394,18 +4409,16 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
     elif k == "bnot":                                    # ~x: int: bitwise not; float: rounded (to nearest, a tie goes to the even number)
       self.expr(e[1])
-      if self.tk(e[1]) == "float" and ROUND_HALF_UP:      # floor(x), plus 1 when the rest x - floor(x) is at least 0.5 (x + 0.5 would be wrong for 0.49999999999999994 and for the odd integers above 2^52)
+      if self.tk(e[1]) == "float" and ROUND_HALF_UP:      # floor(x) - ceil(2 * (floor(x) - x)) limited to 0 at the top: floor(x), plus 1 when x - floor(x) >= 0.5 (not floor(x + 0.5): x + 0.5 is rounded)
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
         a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC8, 0x09)       # roundsd xmm1,xmm0,9    xmm1 = floor(x)
-        a.emit(0x66, 0x0F, 0x28, 0xD0)                   # movapd xmm2,xmm0
-        a.emit(0xF2, 0x0F, 0x5C, 0xD1)                   # subsd xmm2,xmm1        xmm2 = x - floor(x)   (exact; nan for inf and nan: then nothing is added)
-        self.mov_rax_imm(0x3FE0000000000000)             # 0.5
-        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xD8)             # movq xmm3,rax
-        a.emit(0xF2, 0x0F, 0xC2, 0xDA, 0x02)             # cmplesd xmm3,xmm2,2    xmm3 = all ones when 0.5 <= x - floor(x)
-        self.mov_rax_imm(0x3FF0000000000000)             # 1.0
-        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xE0)             # movq xmm4,rax
-        a.emit(0x66, 0x0F, 0x54, 0xDC)                   # andpd xmm3,xmm4        1.0 or 0.0
-        a.emit(0xF2, 0x0F, 0x58, 0xCB)                   # addsd xmm1,xmm3
+        a.emit(0x66, 0x0F, 0x28, 0xD1)                   # movapd xmm2,xmm1
+        a.emit(0xF2, 0x0F, 0x5C, 0xD0)                   # subsd xmm2,xmm0        floor(x) - x   (exact; nan for inf)
+        a.emit(0xF2, 0x0F, 0x58, 0xD2)                   # addsd xmm2,xmm2        twice that      (exact)
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xD2, 0x0A)       # roundsd xmm2,xmm2,10   ceil: -1 for a rest of 0.5 or more, else -0.0
+        a.emit(0x66, 0x0F, 0x57, 0xDB)                   # xorpd xmm3,xmm3
+        a.emit(0xF2, 0x0F, 0x5D, 0xD3)                   # minsd xmm2,xmm3        -1 or +0.0 (a nan or a -0.0 gives +0.0, the second operand)
+        a.emit(0xF2, 0x0F, 0x5C, 0xCA)                   # subsd xmm1,xmm2        floor(x) + 1, or floor(x) (also -0.0, inf and nan)
         a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC8)             # movq rax,xmm1
       elif self.tk(e[1]) == "float":
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax

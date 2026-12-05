@@ -1,15 +1,23 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.9)
+## Current state (version 9.9.2)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 552 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 557 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.9.2
+- Two binary levels only: multiplicative `* / \ % << >> +> <* *> &` and additive `+ - ~ | ++`; the levels are numbered 1 to 10. Changed: `1 | 1 + 1` is `(1 | 1) + 1`, `1 << 2 + 1` is 5, `a & 1 + 1` is `(a & 1) + 1`, `a ++ 1 + 1` is `(a ++ 1) + 1`. Tests `022_bitwise`, `043_shifts`, `124_array_join` changed; new `132_precedence`: for every combination of the two levels (and three operators, comparisons, `++`) the lines show X op1 Y op2 Z, (X op1 Y) op2 Z and X op1 (Y op2 Z).
+
+## Version 9.9.1
+- `if`, `while` and `until` after the header of the `for` statement too (`for x::a if x % 2: ...`, `for i=1.. while i*i < 50: ...`, `for x::a until x > 2: ...`); at most one of each after any header, also in comprehensions and folds: a second `if` is an error again (`err_comp_two_if`, `err_for_two_if`, `err_comp_two_while`).
+- The code of the round half up is shorter (10 instructions, no constants) and keeps `-0.0`.
+- New tests: `131_for_clauses`; `127_round_half_up` and `128_round_half_even` also check `-0.0`, inf and nan.
 
 ## Version 9.9
 - `1 ++ 2` (two items) is legal: the array `1 2`; chains work in the usual way: `0 ++ 1 ++ a`.
-- The compiler switch `--round-half-up`: `~x` of a float rounds a tie up (`~2.5` is `3.0`, `~-2.5` is `-2.0`); the default stays round half to even. Tests `127_round_half_up` (compiled with the switch: the name of the test has `half_up`), `128_round_half_even`.
+- `~x` of a float can round a tie up (`~2.5` is `3.0`, `~-2.5` is `-2.0`) when the compiler is built with `ROUND_HALF_UP = True` (a constant inside `kota.py`, no command-line option); the default stays round half to even. Tests `127_round_half_up` (compiled with it: the name of the test has `half_up`), `128_round_half_even`.
 - The fold `[v=start; e for header]`: `v = start`, then `v = e` for every step; the value is `v` (`[s=0; s+x for x::a]` is the sum). `v` is local to the fold.
 - `if`, `while` and `until` clauses after the header of a list comprehension and of a fold (`[x for x::a if x % 2 while x < 9 until x > 5]`); a second `if` is allowed now.
 - New tests: `129_fold`, `130_comprehension_clauses`, `heap_23_fold`, `err_fold_*`; the test `err_comp_two_if` was removed (a second `if` is valid now).
@@ -157,7 +165,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 - Command line: `-e` (compile, run, delete the .exe), `-k` (keep .exe), `-c "text"` (compile source text from the command line, run & delete .exe).
 - Dev test `tools/test_cli.py`.
 
-## Version 7.0
+## Version 7.0 - Kota
 - The language is renamed Ka -> Kota: files `.ko`, compiler `kota.py`, module `kota`; docs, sources, tools, tests and benchmarks renamed. Nothing else changed.
 
 ## Version 6.9

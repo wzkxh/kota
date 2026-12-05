@@ -1,0 +1,48 @@
+-- `if c`, `while c` and `until c` after the header of `for`, before the colon (at most one of each):
+-- `if` skips the steps where c is false, `while` ends the loop at the first step where c is false, `until` ends it after a step whose body has run
+-- when c is true (`continue` goes to that test, as in the `until` loop); a step that `if` skipped does not test `until`.
+a = 1 2 3 4 5 6
+s = ''
+for x::a if x % 2: s += 'd' $ x
+print s                                     -- => 135
+s = ''
+for x::a while x < 4: s += 'd' $ x
+print s                                     -- => 123
+s = ''
+for x::a until x == 3: s += 'd' $ x
+print s                                     -- => 123
+s = ''
+for i=1...10 if i > 2 while i < 7: s += 'd' $ i
+print s                                     -- => 3456
+s = ''
+for i=1.. while i * i < 30: s += 'd' $ i
+print s                                     -- => 12345
+s = ''
+for x::a if x % 2 until x > 2: s += 'd' $ x
+print s                                     -- => 13
+s = ''
+for x::a until x > 2:
+  if x == 2: continue
+  s += 'd' $ x
+print s                                     -- => 13
+s = ''
+for x::a if x > 1 until x == 1: s += 'd' $ x
+print s                                     -- => 23456
+n = 0
+for i=0.. until i > 3: n += 1
+print n                                     -- => 5
+s = ''
+for i,x::a if i % 2: s += 'd' $ x
+print s                                     -- => 246
+s = ''
+for x::a if x > 1:
+  if x == 4: break
+  s += 'd' $ x
+print s                                     -- => 23
+s = ''
+for x::a while 0: s += 'd' $ x
+print |s                                    -- => 0
+s = ''
+for x::1 2 3 if x > 1:
+  for y::1 2 3 while y < x: s += 'd' $ (x * 10 + y)
+print s                                     -- => 213132

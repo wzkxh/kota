@@ -62,7 +62,7 @@ def run_src(src, heap=False, half_up=False):
   with tempfile.TemporaryDirectory() as d:
     exe = os.path.join(d, "t.exe")
     kota.DEBUG_HEAP = heap                                 # heap_*.ko: the program prints its allocation counters
-    kota.ROUND_HALF_UP = half_up                           # *half_up*.ko: compiled with --round-half-up
+    kota.ROUND_HALF_UP = half_up                           # *half_up*.ko: compiled with ROUND_HALF_UP
     try:
       open(exe, "wb").write(kota.compile_source(src))
     finally:

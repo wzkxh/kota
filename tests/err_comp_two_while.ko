@@ -1,0 +1,1 @@
+print [x for x::1 2 3 while x > 0 while x < 3]  -- ERROR: a second 'while' after the header

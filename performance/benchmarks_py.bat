@@ -3,7 +3,8 @@ if "%~1"=="" goto run_sequence
 
 REM Executed when an argument is provided
 
-timer python %1.py
+timer python %1.py | grep -v exit
+echo.
 goto :eof
 
 :run_sequence

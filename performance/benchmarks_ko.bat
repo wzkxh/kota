@@ -2,9 +2,10 @@
 if "%~1"=="" goto run_sequence
 
 REM Executed when an argument is provided
-kota.py %1.ko
-timer %1.exe
+kota.py %1.ko | grep -v wrote
+timer %1.exe | grep -v exit
 del %1.exe
+echo.
 goto :eof
 
 :run_sequence

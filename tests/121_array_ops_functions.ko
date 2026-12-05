@@ -1,0 +1,41 @@
+-- operations on arrays in functions: the types of the parameters come from the calls
+function dbl(x): return x * 2
+function add(a, b): return a + b
+function neg(x): return -x
+function shout(w): return w + '!'
+function scale(a, k): return a * k
+print dbl(..4)                              -- => 0 2 4 6
+print add(1 2 3, 10 20 30)                  -- => 11 22 33
+print neg(1 2 3)                            -- => -1 -2 -3
+print shout(['a','b'])                      -- => a! b!
+print scale(1 2 3, 0.5)                     -- => 0.5 1.0 1.5
+
+-- the same function for scalars (separate functions: a parameter has one type)
+function dbl1(x): return x * 2
+function shout1(w): return w + '!'
+print dbl1(21)                              -- => 42
+print shout1('hi')                          -- => hi!
+
+-- a function that is never called may leave the types undecided
+function unused(a, b): return a + b
+
+-- inside comprehensions, loops and expressions
+a = 1 2 3
+print [y + 1 for y :: a + a]                -- => 3 5 7
+total = 0
+for x :: a * 10: total += x
+print total                                 -- => 60
+print (a + 1)[1], ' ', |(a * a)             -- => 3 1 4 9
+print $(a + a) + 1                          -- => 4
+
+-- in place
+a += 10
+print a                                     -- => 11 12 13
+a *= 2
+print a                                     -- => 22 24 26
+a -= a
+print a                                     -- => 0 0 0
+
+-- the length of the arrays
+e = 0 $ 1
+print $(e + 1), $(e * e), $(-e)             -- => 000

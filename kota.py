@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "9.4"            # see RELEASE_NOTES.md
+VERSION = "9.5"            # see RELEASE_NOTES.md
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
@@ -439,7 +439,7 @@ class Parser:
     self.ntemp = 0                      # hidden variables of the multiple assignments (%0, %1, ...)
     self.nfuncs = 0
     self.closed_at = -1                 # token index right after a consumed line end / dedent
-    # strings 0..21 are used by the runtime
+    # strings 0..22 are used by the runtime
     self.strings = [b"\n", b"runtime error: division by zero\n",
                     b"runtime error: call of an unset function\n",
                     b"runtime error: negative exponent\n",
@@ -459,7 +459,8 @@ class Parser:
                     b"runtime error: cannot read the file\n",
                     b"runtime error: bad character code\n",
                     b"runtime error: a byte value must be from 0 to 255\n",
-                    b"runtime error: strings of different lengths in a bit operation\n"]
+                    b"runtime error: strings of different lengths in a bit operation\n",
+                    b"runtime error: arrays of different lengths in an operation\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1675,6 +1676,8 @@ class Checker(Resolver):
     self.types = {}                     # id(expression node) -> Ty   (the code generator reads this)
     self.pending = []                   # constraints whose operand types are not known yet
     self.comp_stack = []                # the array types of the list comprehensions being checked
+    self.nelem = 0                      # numbers the hidden variables of the operations on arrays (version 9.5)
+    self.normal_ok = set()              # ids of the operations that are scalar after all (see lift_decision)
     self.print_checks = []              # (type, line) of the arrays that are printed: an array of functions cannot be
 
   def format_literal(self, callee):
@@ -1816,6 +1819,13 @@ class Checker(Resolver):
   def step(self, c):
     """try to settle one constraint; False if its operand types are still unknown"""
     kind = c[0]
+    if kind == "lift":                  # an operation whose operand types were not known (see lift_hook)
+      _, e, sc, line, ts, res = c
+      d = self.lift_decision(e, [prune(t) for t in ts])
+      if d == "wait":
+        return False
+      self.result_of_lift(e, sc, line, res, d)
+      return True
     if kind == "num":
       t = prune(c[1])
       if t.kind == "var":
@@ -2066,6 +2076,14 @@ class Checker(Resolver):
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
+      lifts = [c for c in self.pending if c[0] == "lift"]
+      if lifts:                                               # operand types that stayed unknown: an unknown operand next to an array is one value
+        self.pending = [c for c in self.pending if c[0] != "lift"]
+        for _, e, sc, line, ts, res in lifts:
+          ps = [prune(t) for t in ts]
+          d = self.lift_decision(e, [p if p.kind != "var" else INT for p in ps])
+          self.result_of_lift(e, sc, line, res, d)
+        continue
       undecided = [c for c in self.pending if c[0] == "arith" and c[5] == "%" and prune(c[2]).kind == "var" and prune(c[3]).kind in ("str", "text")]
       if undecided:                                           # `a % ','` where nothing says what a is (a function that is never called): stays undecided
         self.pending = [c for c in self.pending if not any(c is u for u in undecided)]
@@ -2171,14 +2189,108 @@ class Checker(Resolver):
     self.unify(INT, self.expr(e, sc, line), line, f"in {what}")
 
   def expr(self, e, sc, line, tuple_ok=False):
+    if id(e) in self.types:             # a node that was checked already (the operands of an operation that waited, see lift_hook)
+      return self.types[id(e)]
     t = self.expr_(e, sc, line)
     self.types[id(e)] = t               # the code generator needs the type of every expression
     if not tuple_ok and prune(t).kind == "tuple":
       self.err(line, "a function that returns several values can only be used in `a, b = f()` or as a statement")
     return t
 
+  # -- operations on arrays (version 9.5): `a + 1`, `1 + a`, `a + b`, `-a`, `a < 3` ... apply the scalar operation to every item and give a new array.
+  # The checker rewrites such an operation into a list comprehension over hidden variables (`lift`): the code generator then compiles that.
+  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "rand", "bnot", "prime", "rfile", "abs")
+
+  def lift_operands(self, e):
+    return [e[2], e[3]] if e[0] == "bin" else e[2] if e[0] == "cmp" else [e[1]]
+
+  def lift_decision(self, e, ps):
+    """'lift': an operand is an array, the operation goes item by item; 'wait': an operand type is not known yet; 'normal': scalars, or a use of arrays
+        that exists already (`array % sep`: join, `s % sep`: split, `%s`: the words)"""
+    k = e[0]
+    op = e[1] if k == "bin" else e[1][0] if k == "cmp" else None
+    if k == "bin" and op == "%" and (any(p.kind in ("str", "text") for p in ps) or (ps[0].kind == "array" and prune(ps[0].params[0]).kind in ("str", "text"))):
+      return "normal"
+    if k == "prime" and ps[0].kind in ("str", "text"):
+      return "normal"
+    var = any(p.kind == "var" for p in ps)
+    if any(p.kind == "array" for p in ps):
+      return "wait" if var else "lift"
+    if var and op not in ("==", "!="):         # == and != settle the type of an unknown operand at once
+      return "wait"
+    return "normal"
+
+  def lift_hook(self, e, sc, line):
+    xs = self.lift_operands(e)
+    if e[0] == "cmp" and len(xs) != 2:           # a chain `a < b <= c` is for scalars only
+      return None
+    ps = [prune(self.expr(x, sc, line)) for x in xs]
+    d = self.lift_decision(e, ps)
+    if d == "lift":
+      return self.lift(e, sc, line)
+    if d == "wait":                              # the types come later (a parameter of a function): the constraint decides
+      res = Ty("var")
+      self.pending.append(("lift", e, sc, line, [self.types[id(x)] for x in xs], res))
+      return res
+    return None
+
+  def result_of_lift(self, e, sc, line, res, d):
+    if d == "lift":
+      t = self.lift(e, sc, line)
+    else:
+      self.normal_ok.add(id(e))
+      t = self.expr_(e, sc, line)
+    try:
+      unify_raw(res, t)
+    except Mismatch:
+      self.err(line, f"type mismatch in an operation: the result is {show(t)}, expected {show(res)}")
+
+  def hidden_var(self, sc):
+    name = f"%e{self.nelem}"
+    self.nelem += 1
+    if sc.parent is None:
+      sc.slots.setdefault(name, len(sc.slots))
+    else:
+      sc.nlocals += 1
+      sc.slots[name] = -8 * sc.nlocals
+    return name
+
+  def lift(self, e, sc, line):
+    """the operation e (an operator with an array operand) as the list comprehension [x[i] op y[i] for i in ..n]: the operands are computed once
+        into hidden variables; an operand that is not an array is used for every item; two arrays must have the same length (a runtime error else)"""
+    k = e[0]
+    xs = self.lift_operands(e)
+    def hv(name):
+      return ("var", name, line, None)
+    names = [self.hidden_var(sc) for _ in xs]
+    init = [("assign", n, ("typed", x), line, None) for n, x in zip(names, xs)]
+    arrs = [n for n, x in zip(names, xs) if prune(self.types[id(x)]).kind == "array"]
+    if len(arrs) == 2:
+      cnt = ("elemlen", ("size", hv(arrs[0]), line, ""), ("size", hv(arrs[1]), line, ""), line)
+    else:
+      cnt = ("size", hv(arrs[0]), line, "")
+    n, c = self.hidden_var(sc), self.hidden_var(sc)
+    init += [("assign", n, cnt, line, None), ("assign", c, ("num", 0), line, None)]
+    its = [("index", hv(nm), hv(c), line) if nm in arrs else hv(nm) for nm in names]
+    item = ("bin", e[1], its[0], its[1]) + e[4:] if k == "bin" else ("cmp", e[1], its) + e[3:] if k == "cmp" else (k, its[0]) + e[2:]
+    loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("cpush", item, line)],
+            [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+    comp = ("comp", init, hv(n), [loop], line)
+    self.types[("lifted", id(e))] = comp         # the code generator compiles this instead of e
+    return self.expr(comp, sc, line)
+
   def expr_(self, e, sc, line):
     k = e[0]
+    if k in self.LIFT_KINDS and id(e) not in self.normal_ok:
+      r = self.lift_hook(e, sc, line)
+      if r is not None:
+        return r
+    if k == "typed":                    # an operand that was checked already (version 9.5)
+      return self.types[id(e[1])]
+    if k == "elemlen":                  # the common length of the two arrays of an operation (version 9.5)
+      self.expr(e[1], sc, e[3])
+      self.expr(e[2], sc, e[3])
+      return INT
     if k == "num":
       return INT
     if k == "flt":
@@ -3580,8 +3692,20 @@ class CodeGen(Resolver):
       a.emit(0x48, 0xB8, struct.pack("<q", n))
 
   def expr(self, e):
+    lifted = self.types.get(("lifted", id(e)))           # an operation on arrays: the checker made a list comprehension of it (version 9.5)
+    if lifted is not None:
+      return self.expr(lifted)
     a, k = self.a, e[0]
-    if k == "num":
+    if k == "typed":                                     # an operand that the checker saw already
+      self.expr(e[1])
+    elif k == "elemlen":                                 # the length of two arrays that an operation needs to be the same
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax
+      self.expr(e[2])
+      a.emit(0x59)                                       # pop rcx
+      a.emit(0x48, 0x39, 0xC8)                           # cmp rax,rcx
+      a.jcc(5, "rt_badelemlen")                          # jne
+    elif k == "num":
       self.mov_rax_imm(e[1])
     elif k == "flt":
       self.mov_rax_imm(struct.unpack("<q", struct.pack("<d", e[1]))[0])
@@ -4879,7 +5003,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

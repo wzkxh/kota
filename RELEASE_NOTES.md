@@ -1,11 +1,16 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.4)
+## Current state (version 9.5)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 533 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 531 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 9.5
+- Scalar operators on arrays, as in APL/J: `a + 1`, `1 + a`, `a + b` (the same length) give a new array; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give 0/1 arrays), for the unary `+ - ~ / | ? << >> %` and `>`, and for arrays of str/text (`w + '!'`, `w * 2`, `-w`, `|w`). Arrays of different lengths: `runtime error: arrays of different lengths in an operation`. `a op= x` works when the result has the type of `a`.
+- Not item by item: `!a`, `&&`, `||`, `?!`, `$`, `===`, and `%` as join/split. A parameter used only in `x + 1` is not decided by that use any more (it can be an array): the calls decide, so a few compile errors of the mistakes in the types of parameters are reported at another place.
+- Tests: the old error tests of operators on arrays were removed (those programs are valid now); new `120_array_ops`, `121_array_ops_functions`, `heap_19_array_ops`, `rt_array_ops_length`, `err_array_op_*`.
 
 ## Version 9.4
 - Binary `%` for strings: `array % sep` joins an array of str (or text) into a string, `s % sep` splits a str or a text into an array of pieces, as in Python: `['a','bb','c'] % ','` is `'a,bb,c'`, `"a, b, ccc, dd" % ", "` is `["a","b","ccc","dd"]`. The two sides have the same type (str or text, no mixing). The empty separator splits into characters (`'abc' % ''` is `['a','b','c']`) and joins without a separator.

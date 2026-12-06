@@ -1,4 +1,33 @@
--- Gemini - bigint module
+-- Gemini - bigint module - 2026
+
+--[[
+
+-- Construction & conversion
+int_to_bigint(n) -> b
+str_to_bigint(s) -> b
+bigint_to_str(a) -> s
+-- Normalization, sign & comparison
+is_zero_b(a) -> 0|1
+abs_b(a) -> b
+neg_b(a) -> b
+cmp_b_b(a,b) -> -1|0|1
+-- Arithmetic
+add_b_b(a,b) -> b
+sub_b_b(a,b) -> b
+mul_b_b(a,b) -> b
+div_b_b(a,b) -> b
+mod_b_b(a,b) -> b
+-- Internal
+norm_b(a) -> b: Strips trailing zero limbs and turns empty/all-zero arrays into [0]. Keep it if you build or mutate limb arrays by hand outside bigint.ko (or want canonical zero before calling low-level helpers); otherwise internal-only is fine.
+cmp_mag_b_b(a,b) -> -1|0|1: Compares magnitudes (|a| vs |b|) ignoring signs. Mostly an internal helper—only useful outside if you care about magnitude order rather than signed order (cmp_b_b).
+div_rem_mag_b_b(u,v) -> q,r: Unsigned magnitude division returning both quotient q and remainder r for non-negative u and v. Keep it exported if callers want quotient and remainder in one pass instead of calling div_b_b and mod_b_b separately; otherwise div_b_b and mod_b_b cover standard signed calls.
+-- Bonus
+fact_b(a) -> b
+pow10_b(n) -> b
+calc_e(n) -> s -- e with n digits
+
+--]]
+
 
 BASE = 1000000000
 
@@ -158,6 +187,200 @@ BASE = 1000000000
     i = i + 1
   return norm_b(unify_signs(res))
 
+
+\fact_b(n):
+  b = int_to_bigint(1)
+  for i=1...n:
+     b = mul_b_b(b,int_to_bigint(i))
+  return b
+
+
+-- div/mod
+
+-- Compare non-negative normalized bigints: -1 if |a| < |b|, 0 if equal, 1 if |a| > |b|
+\cmp_mag_b_b(a, b):
+  a = norm_b(a)
+  b = norm_b(b)
+  if $a < $b: return -1
+  if $a > $b: return 1
+  i = $a - 1
+  while i >= 0:
+    if a[i] < b[i]: return -1
+    if a[i] > b[i]: return 1
+    i -= 1
+  return 0
+
+-- Shift normalized non-negative bigint left by k limbs (multiply by BASE^k)
+\shl_limbs_b(a, k):
+  a = norm_b(a)
+  if $a == 1 && a[0] == 0: return [0]
+  if k <= 0: return a
+  out = (k + $a)$0
+  i = 0
+  while i < $a:
+    out[k + i] = a[i]
+    i += 1
+  return norm_b(out)
+
+-- Multiply non-negative normalized bigint by a single limb m in [0, BASE)
+\mul_limb_b(a, m):
+  a = norm_b(a)
+  if m == 0 || ($a == 1 && a[0] == 0): return [0]
+  out = ($a + 1)$0
+  carry = 0
+  i = 0
+  while i < $a:
+    prod = a[i] * m + carry
+    out[i] = prod - (prod \ BASE) * BASE
+    carry = prod \ BASE
+    i += 1
+  out[$a] = carry
+  return norm_b(out)
+
+-- Unsigned division returning q, r for non-negative normalized u and v (v != 0)
+\div_rem_mag_b_b(u, v):
+  u = norm_b(u)
+  v = norm_b(v)
+  c = cmp_mag_b_b(u, v)
+  if c < 0: return [0], u
+  if c == 0: return [1], [0]
+
+  -- Fast path: single-limb divisor
+  if $v == 1:
+    v0 = v[0]
+    q = ($u)$0
+    rem = 0
+    i = $u - 1
+    while i >= 0:
+      acc = rem * BASE + u[i]
+      q[i] = acc \ v0
+      rem = acc - q[i] * v0
+      i -= 1
+    return norm_b(q), norm_b([rem])
+
+  -- Knuth normalization: scale u and v so v[-1] >= BASE \ 2
+  d = BASE \ (v[-1] + 1)
+  u_n = mul_limb_b(u, d)
+  v_n = mul_limb_b(v, d)
+
+  n = $u_n
+  m = $v_n
+  q = (n - m + 1)$0
+  r_b = u_n
+  v_top = v_n[m - 1]
+  v_sec = v_n[m - 2]
+
+  shift = n - m
+  while shift >= 0:
+    idx = m + shift
+    r_hi = 0
+    if idx < $r_b: r_hi = r_b[idx]
+    r_mid = 0
+    if (idx - 1) < $r_b: r_mid = r_b[idx - 1]
+    r_lo = 0
+    if (idx - 2) < $r_b: r_lo = r_b[idx - 2]
+
+    num2 = r_hi * BASE + r_mid
+    q_hat = num2 \ v_top
+    rem_hat = num2 - q_hat * v_top
+    if q_hat >= BASE:
+      rem_hat += (q_hat - (BASE - 1)) * v_top
+      q_hat = BASE - 1
+
+    -- Refine q_hat against second divisor limb (runs at most twice)
+    while rem_hat < BASE && q_hat * v_sec > rem_hat * BASE + r_lo:
+      q_hat -= 1
+      rem_hat += v_top
+
+    if q_hat > 0:
+      sub_val = shl_limbs_b(mul_limb_b(v_n, q_hat), shift)
+      if cmp_mag_b_b(r_b, sub_val) < 0:
+        q_hat -= 1
+        sub_val = shl_limbs_b(mul_limb_b(v_n, q_hat), shift)
+      r_b = sub_b_b(r_b, sub_val)
+
+    q[shift] = q_hat
+    shift -= 1
+
+  -- Unnormalize remainder by dividing r_b by d
+  r_out = ($r_b)$0
+  rem = 0
+  i = $r_b - 1
+  while i >= 0:
+    acc = rem * BASE + r_b[i]
+    r_out[i] = acc \ d
+    rem = acc - r_out[i] * d
+    i -= 1
+
+  return norm_b(q), norm_b(r_out)
+
+\is_zero_b(x):
+  x = norm_b(x)
+  return $x == 1 && x[0] == 0
+
+\abs_b(x):
+  x = norm_b(x)
+  if x[-1] < 0: return neg_b(x)
+  return x
+
+\div_b_b(a, b):
+  a = norm_b(a)
+  b = norm_b(b)
+  assert !is_zero_b(b)
+  if is_zero_b(a): return [0]
+
+  is_neg_a = a[-1] < 0
+  is_neg_b = b[-1] < 0
+  q, _ = div_rem_mag_b_b(abs_b(a), abs_b(b))
+  if !is_zero_b(q) && (is_neg_a != is_neg_b):
+    q = neg_b(q)
+  return norm_b(q)
+
+\mod_b_b(a, b):
+  a = norm_b(a)
+  b = norm_b(b)
+  assert !is_zero_b(b)
+  if is_zero_b(a): return [0]
+
+  is_neg_a = a[-1] < 0
+  _, r = div_rem_mag_b_b(abs_b(a), abs_b(b))
+  if !is_zero_b(r) && is_neg_a:
+    r = neg_b(r)
+  return norm_b(r)
+
+
+
+-- Build 10^exp as a bigint
+\pow10_b(exp):
+  s = '1'
+  i = 0
+  while i < exp:
+    s = s + '0'
+    i += 1
+  return str_to_bigint(s)
+
+-- Compute e to `digits` decimal places (returns string '2.71828...')
+\calc_e(digits):
+  guard = 10
+  scale = pow10_b(digits + guard)
+  term = scale
+  total = scale
+
+  k = 1
+  while !is_zero_b(term):
+    term = div_b_b(term, int_to_bigint(k))
+    total = add_b_b(total, term)
+    k += 1
+
+  -- Strip guard digits
+  scaled_out = div_b_b(total, pow10_b(guard))
+  raw = bigint_to_str(scaled_out)
+
+  -- First char is '2', remaining `digits` chars are fractional part
+  return raw[0] + '.' + raw[1..]
+
+
+
 # Normalization & sign
 assert norm_b([0]) === [0]
 assert norm_b([0,0,0]) === [0]
@@ -286,11 +509,6 @@ assert mul_b_b([0], [123456789]) === [0]
 assert mul_b_b([100000000, 1], [-2]) === [-200000000, -2]
 assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) === str_to_bigint('-121932631112635269')
 
-\fact_b(n):
-  b = int_to_bigint(1)
-  for i=1...n:
-     b = mul_b_b(b,int_to_bigint(i))
-  return b
 
 f50 = '30414093201713378043612608166064768844377641568960512000000000000'
 f100 = '933262154439441526816992388562667004907159682643816214685929' +
@@ -307,4 +525,90 @@ print bigint_to_str(fact_b(50))
 
 assert fact_b(50) === str_to_bigint(f50)
 assert fact_b(100) === str_to_bigint(f100)
+
+
+a = str_to_bigint('-123456789012345678901234567890')
+b = str_to_bigint('9876543210987654321')
+q = div_b_b(a, b)
+r = mod_b_b(a, b)
+
+-- Identity check: a == q * b + r
+rebuilt = add_b_b(mul_b_b(q, b), r)
+assert bigint_to_str(rebuilt) == bigint_to_str(a)
+
+-- 1-5: Zero dividend, |a| < |b|, equal & opposite magnitudes
+assert bigint_to_str(div_b_b(str_to_bigint('0'), str_to_bigint('7'))) == '0'
+assert bigint_to_str(mod_b_b(str_to_bigint('0'), str_to_bigint('-7'))) == '0'
+assert bigint_to_str(div_b_b(str_to_bigint('12345'), str_to_bigint('9876543210'))) == '0'
+assert bigint_to_str(mod_b_b(str_to_bigint('-12345'), str_to_bigint('9876543210'))) == '-12345'
+assert bigint_to_str(div_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('999999999999999999'))) == '-1'
+
+-- 6-10: Unit divisors (+1, -1) and exact multiples
+assert bigint_to_str(mod_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('-999999999999999999'))) == '0'
+assert bigint_to_str(div_b_b(str_to_bigint('-1234567890123456789012345'), str_to_bigint('1'))) == '-1234567890123456789012345'
+assert bigint_to_str(div_b_b(str_to_bigint('1234567890123456789012345'), str_to_bigint('-1'))) == '-1234567890123456789012345'
+assert bigint_to_str(mod_b_b(str_to_bigint('1234567890123456789012345'), str_to_bigint('-1'))) == '0'
+assert bigint_to_str(div_b_b(str_to_bigint('3000000000000000000'), str_to_bigint('1500000000000000000'))) == '2'
+
+-- 11-15: Single-limb divisor fast-path & BASE (10^9) limb boundaries
+assert bigint_to_str(div_b_b(str_to_bigint('999999999999999999999999999'), str_to_bigint('9'))) == '111111111111111111111111111'
+assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000001'), str_to_bigint('9'))) == '-2'
+assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('1000000000'))) == '1000000000'
+assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000123'), str_to_bigint('1000000000'))) == '-123'
+assert bigint_to_str(div_b_b(str_to_bigint('1999999999000000000'), str_to_bigint('1000000000'))) == '1999999999'
+
+-- 16-20: All four sign combinations (++, +-, -+, --)
+assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '14'
+assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '2'
+assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-14'
+assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '2'
+assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-14'
+
+-- 21-25: Remainder sign matches dividend & (-,-) quotient is positive
+assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-2'
+assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '14'
+assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '-2'
+assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
+assert bigint_to_str(mod_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
+
+-- 26-30: Large multi-limb numbers & full a == q * b + r round-trips
+assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000000'), str_to_bigint('999999999999999999'))) == '-1'
+assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')), str_to_bigint('-12345678901234567890123456789')), mod_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')))) == '30414093201713378043612608166064768844377641568960512000000000000'
+assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')), str_to_bigint('9876543210987654321')), mod_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')))) == '-30414093201713378043612608166064768844377641568960512000000000000'
+
+assert 7 % 3 == 1
+assert 8 % 3 == 2
+assert 10 \ 3 == 3
+
+assert bigint_to_str(div_b_b(str_to_bigint('7'), str_to_bigint('3'))) == '2'
+assert bigint_to_str(mod_b_b(str_to_bigint('7'), str_to_bigint('3'))) == '1'
+
+assert bigint_to_str(div_b_b(str_to_bigint('8'), str_to_bigint('3'))) == '2'
+assert bigint_to_str(mod_b_b(str_to_bigint('8'), str_to_bigint('3'))) == '2'
+
+assert bigint_to_str(div_b_b(str_to_bigint('10'), str_to_bigint('3'))) == '3'
+assert bigint_to_str(mod_b_b(str_to_bigint('10'), str_to_bigint('3'))) == '1'
+
+assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('6'))) == '16'
+assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('6'))) == '4'
+
+assert bigint_to_str(div_b_b(str_to_bigint('250'), str_to_bigint('12'))) == '20'
+assert bigint_to_str(mod_b_b(str_to_bigint('250'), str_to_bigint('12'))) == '10'
+
+assert bigint_to_str(div_b_b(str_to_bigint('123456789012345'), str_to_bigint('6789012345'))) == '18184'
+assert bigint_to_str(mod_b_b(str_to_bigint('123456789012345'), str_to_bigint('6789012345'))) == '5388530865'
+
+assert bigint_to_str(div_b_b(str_to_bigint('9876543210987654'), str_to_bigint('123456789012'))) == '80000'
+assert bigint_to_str(mod_b_b(str_to_bigint('9876543210987654'), str_to_bigint('123456789012'))) == '90027654'
+
+assert bigint_to_str(div_b_b(str_to_bigint('555555555555555555'), str_to_bigint('98765432109876'))) == '5624'
+assert bigint_to_str(mod_b_b(str_to_bigint('555555555555555555'), str_to_bigint('98765432109876'))) == '98765369612931'
+
+assert bigint_to_str(div_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '3333333333'
+assert bigint_to_str(mod_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '2222222222'
+
+
+e_100 = calc_e(100)
+print e_100
+assert e_100 == '2.7182818284590452353602874713526624977572470936999595749669676277240766303535475945713821785251664274'
 

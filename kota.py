@@ -18,16 +18,19 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.1"            # see RELEASE_NOTES.md
+VERSION = "10.1.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.06"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
-CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster, a bad index reads or writes other memory)
+CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
+                           # a bad index reads or writes other memory)
 CHECK_ASSERTS = True       # `assert` statements are checked at run time;
                            # False: they are parsed and dropped (no code, nothing evaluated)
 WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
 
-ROUND_HALF_UP = False       # True: `~x` of a float rounds a tie up (2.5 -> 3.0, -2.5 -> -2.0), not to the even number (2.5 -> 2.0)
+UNICODE_ALIASES = True     # experimental (10.1.1): the characters of UNICODE_FORMS are other spellings of
+                           # for, ..., \\, === and :: (False: they are errors like any other character)
+ROUND_HALF_UP = False      # True: `~x` of a float rounds a tie up (2.5 -> 3.0, -2.5 -> -2.0), not to the even number (2.5 -> 2.0)
 DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
 
@@ -106,6 +109,8 @@ TOKEN_RE = re.compile(r"""
   | (?P<id>[A-Za-z_]\w*)
   | (?P<op>\#\[|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
+
+UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::"}     # ∀ … λ ≡ ∈
 
 SIMPLE_ESC = {"n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
@@ -223,13 +228,18 @@ def tokenize(src):
     # _5 _0xff _2#101 _#ff _1.5: a number with the minus sign (version 8.0)
     if neg:
       pos += 1
-    m = TOKEN_RE.match(src, pos)
-    if not m:
-      if src[pos] == "." and src[pos + 1:pos + 2].isdigit():
-        raise CompileError(f"line {line}: bad number '.{src[pos + 1]}...' (a float needs digits before the dot: 0.5)")
-      raise CompileError(f"line {line}: unexpected character '{show_char(src[pos])}'")
-    kind, text = m.lastgroup, m.group()
-    pos = m.end()
+    if UNICODE_ALIASES and src[pos] in UNICODE_FORMS:     # ∀ is `for`, … is `...`, λ is `\`, ≡ is `===`, ∈ is `::`
+      text = UNICODE_FORMS[src[pos]]
+      kind = "id" if text.isalpha() else "op"
+      pos += 1
+    else:
+      m = TOKEN_RE.match(src, pos)
+      if not m:
+        if src[pos] == "." and src[pos + 1:pos + 2].isdigit():
+          raise CompileError(f"line {line}: bad number '.{src[pos + 1]}...' (a float needs digits before the dot: 0.5)")
+        raise CompileError(f"line {line}: unexpected character '{show_char(src[pos])}'")
+      kind, text = m.lastgroup, m.group()
+      pos = m.end()
     ntok = len(toks)
     try:
       if kind == "nl":

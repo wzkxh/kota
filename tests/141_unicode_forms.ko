@@ -1,0 +1,25 @@
+-- experimental (10.1.1):
+-- ∀ is for, … is ..., λ is \, ≡ is ===, ∈ is ::
+-- (the same tokens: they can be mixed with the ASCII forms)
+a = 1 2 3
+∀x∈a: print x
+∀i=1…3: print i
+for i=…2: print i
+f = λx:=x*2
+print f(4)  -- => 8
+g = \x:=x+1
+print g(4)  -- => 5
+print 7 λ 2  -- => 3 -- yes this is so but don't use it
+p = 1 2
+q = 1 3
+print p ≡ p  -- => 1
+print p ≡ q  -- => 0
+print p === p
+d = #[1:2,3:4]
+∀k,v∈d: print k+v
+for k,_::d: print k
+print (s=0; s+x ∀ x∈a)
+print [x*x ∀ x∈a if x>1]  -- => 4 9
+-- inside strings the characters stay as they are indeed
+print 'a∀b…c'  -- => a∀b…c
+print "λ≡∈"  -- => λ≡∈

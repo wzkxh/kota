@@ -681,3 +681,8 @@ at most 17 digits, `'d'(3.4)` is a compile error when it can be seen, else a run
 - **`===`:** the constraint `aeq` accepts two dictionaries of the same type (a dictionary and a variable of unknown type unify). `rt_dict_eq` (tools/dict_rt.asm): the counts are equal, and for every key of `a` the key is found in `b` (`rt_dict_find`) and the values are equal: ints and functions as words, floats as numbers (`ucomisd`: `0.0 == -0.0`, NaN is not equal to NaN, also a dictionary with a NaN is not equal to itself, as for arrays), strs and texts by contents (`rt_dict_keyeq`). The same dictionary is equal to itself at once, except with float values.
 - **`_`:** in the language it is still an ordinary name outside `for`. Where it could be a placeholder later: multiple assignment (`a, _ = f()`), parameters of function literals, a discarded result.
 - **Tests:** `139_dict_for`, `140_dict_equal`, `heap_25_dict_for`, `err_dict_eq_key_types`, `err_dict_eq_array`, `err_for_dict_same_names`; the messages of `err_array_equal_scalar`, `err_array_equal_types`, `err_for_not_array` changed (they name dictionaries / "both sides").
+
+43. Version 10.1.1 (experimental): Unicode forms
+- **Owner's wish:** `∀` for `for`, `…` for `...`, `λ` for `\`, `≡` for `===`, `∈` for `::`.
+- **Lexer:** before `TOKEN_RE` is tried, a character of `UNICODE_FORMS` becomes the token of its ASCII form (`for` is a keyword token, the others are operators), so nothing after the lexer knows about them (the layout rules, `CONT_OPS`, the messages, which show the ASCII forms). Strings and comments are read before, so they keep the characters. Names are ASCII only (`re.A`), so `λ` cannot be part of a name. The constant `UNICODE_ALIASES` (True) switches the forms off.
+- **Test:** `141_unicode_forms`.

@@ -46,6 +46,7 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
   - String literals are not joined by writing them one after another: `'a' 'b'` is an error. Use `+` (a line may end with it), or a comma between the items of `print`.
   - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. `''` and `""` are the empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
+- **Unicode forms (experimental, 10.1.1):** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`, `∈` is `::`; the lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`, `a ≡ b`). Inside strings and comments they are ordinary characters. The compiler constant `UNICODE_ALIASES` (True) set to False makes them errors again.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of existing sources and programs from other languages, and for the
   ease of copying code and constants between them. They are not Kota style and are discouraged in new programs: write `--` comments and `#ff` / `2#...` literals.
 - **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? = ( ) [ ] { } ; , : @ $`
@@ -84,7 +85,8 @@ Types are checked at compile time, never written, and inferred:
 - There is no other implicit conversion: assigning, passing or returning a float where an int is expected is an error, and vice versa
   (`x = 0` then `x = 0.5` is an error; `f(1)` and `f(1.5)` cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and `text` branches must match exactly.
-- **Dictionaries** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and `d[k,w]`, by item assignment `d[k] = v`, and by unary `$` (the number of entries). Nothing else (no comparison, no operators, no slices, no loop over the entries yet). A parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an array if nothing says); a str or text key, and `d[k,w]`, make it a dictionary.
+- **Dictionaries** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and `d[k,w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===` and by `for`. Nothing else (no `==`, no operators, no slices, no deleting). A parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an array if nothing says); a str or text key, and `d[k, w]`, make it a dictionary.
+
 - **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str or of text by binary `%` (join), and every scalar operator, item by item (section 5, operators on arrays). Nothing else yet (no other operators, no comparison).
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is false, any other string is true; an array is true if its length is not 0, a dictionary if it has entries; a function is true (only an unset function, see 8, is false:
   `if f`, `while f`, `!f`, `f && g`, `f ? a ! b`, `assert f`). Comparisons and logical operators give the int `0` or `1`.
@@ -215,7 +217,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   A line may end with `?` or `!` (expression continues on the next line).
 - **Chained comparisons:** `a < b <= c` is `a < b && b <= c` with `b` evaluated once; evaluation stops at the first false link.
   Chains form within `== !=` or within `< <= > >=`; `a < b == c` is `(a < b) == c`.
-- **Array comparison**, `a === b` (the level of `== !=`, no chain): 1 if the two arrays have the same type, the same length and the same items, else 0. It compares whole arrays; the operands must be arrays of the same type (an int, a float or a string is a compile error: use `==`). Items: ints; floats as numbers (`0.0` and `-0.0` are the same, NaN is not equal to anything); strings by contents; functions by identity. Empty arrays of the same type are the same.
+- **Array comparison**, `a === b` (the level of `== !=`, no chain): 1 if the two arrays have the same type, the same length and the same items, else 0. It compares whole arrays; the operands must be arrays of the same type (an int, a float or a string is a compile error: use `==`). Two dictionaries of the same type: 1 if they have the same keys and equal values (in any order), else 0; the values are compared as the items of arrays are (below). Items: ints; floats as numbers (`0.0` and `-0.0` are the same, NaN is not equal to anything); strings by contents; functions by identity. Empty arrays of the same type are the same.
 
 ## 6. Statements
 | statement | meaning |
@@ -232,11 +234,12 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
 | `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
 | `for i=a..b block`, `for i=a:b block` | the same, programmer's range: `b` excluded: `a` ... `b-1` (`:` is the same as `..`; `...` and `..` are a notation of `for`, not the range operators of expressions). The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`10...` and `10..` are the same): the loop goes on (to ∞; actually, to the largest int, and past it the values wrap around to the smallest int; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. `for i=:b: ...` is `for i=..b` and `for i=a:: ...` is `for i=a: : ...` (no end); `::` is the same as two `:` only here. |
 | `for e::array block`, `for i,e::array block` | `e` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `e` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop |
+| `for v::dict block`, `for k,v::dict block` | the same for a dictionary, in the order of the entries: `v` takes the values; with two names `k` is the key and `v` the value. The dictionary is evaluated once and is a value, as the array above. `_` as a name of `for` is a placeholder: nothing is assigned, so `for k,_::d` takes the keys, `for _,v::d` the values (and `for i,_::a` the indexes of an array); the two names must be different, but `_,_` is allowed. Elsewhere `_` is still an ordinary name |
 | `for block` | the endless loop (leave it with `break`) |
 | `for header if c while d until e block` | clauses after the header of any `for` (not of `for block`), before the block; at most one of each, any of them: `if c` skips the steps where `c` is false; `while c` ends the loop at the first step where `c` is false; `until c` ends it after a step whose body has run (also by `continue`) when `c` is true. `if` and `while` are tested in the order of the text. `for i=1.. while i*i < 50 block` needs no end bound |
 | `break`, `continue` | only inside a loop of the same function; `continue` goes to the next value in `for`, to the test in `until` |
 
-The variable of `for` (`i`, `e`; also `^i` and `@i`) is an ordinary variable of the current scope, created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`). It is changed by the loop only when the body is about to run, so after the loop it keeps the last value it had (a loop that does not run leaves it alone). The loop counts with a hidden counter: assigning to the variable in the body does not change which values come next. A closure made in the body sees the one variable (the last value). The loops have no `else`.
+The variable of `for` (`i`, `e`; also `^i` and `@i`) is an ordinary variable of the current scope, created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`; of the keys and the values of a dictionary). It is changed by the loop only when the body is about to run, so after the loop it keeps the last value it had (a loop that does not run leaves it alone). The loop counts with a hidden counter: assigning to the variable in the body does not change which values come next. A closure made in the body sees the one variable (the last value). The loops have no `else`.
 | `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
 | `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
@@ -384,7 +387,7 @@ Very deep recursion overflows the 1 MB stack and crashes.
 | > | greater; `>=` ≥; `>>` ceiling/upper case/next prime, shift right, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
-| : | start block, unary - nothing; loop `for e::a` |
+| : | start block, unary - nothing; loop `for e::a`, `for k,v::d` |
 | ; | separate statements, unary - nothing |
 | \\ | function def/literal (read: λ); integer division (binary); `\\=` |
 | ^ | global variable (prefix), power; `^=` |

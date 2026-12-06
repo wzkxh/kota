@@ -1,24 +1,20 @@
 -- functions as values, and a dictionary as an argument whose keys are strings
-g = #[ 1: \x:=x*2, 2: \x:=x*3 ]
+g = #[1:\x: =x * 2, 2:\x: =x * 3]
 print g[2](5)  -- => 15
 print g[1](5)  -- => 10
-g[3] = \x:=x+1
+g[3] = \x: =x + 1
 print g[3](5)  -- => 6
-h = #['sq':\x:=x*x]
+h = #['sq':\x: =x * x]
 print h['sq'](7)  -- => 49
-
-function apply( table, name, v ): return table[name](v)
-print apply( h, 'sq', 6 )  -- => 36
-
+function apply(table, name, v): return table[name](v)
+print apply(h, 'sq', 6)  -- => 36
 function size_of(table): return $table
-print size_of( #['a':1,'b':2] )  -- => 2
-
-function lookup(table, k): return table[k,-1]
-print lookup( #['a':5], 'a' )  -- => 5
-print lookup( #['a':5], 'b' )  -- => -1
-
+print size_of(#['a':1, 'b':2])  -- => 2
+function lookup(table, k): return table[k, -1]
+print lookup(#['a':5], 'a')  -- => 5
+print lookup(#['a':5], 'b')  -- => -1
 -- a function that stores into its parameter: the call tells that it is a dictionary
-function put(m,k,v):
+function put(m, k, v):
   m[k] = v
   return m
-print put( #[1:'a'], 2, 'b' )  -- => 1:a 2:b
+print put(#[1:'a'], 2, 'b')  -- => 1:a 2:b

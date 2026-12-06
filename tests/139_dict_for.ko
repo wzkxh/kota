@@ -1,0 +1,39 @@
+-- for k,v::d (key and value), for v::d (value), for k,_::d (key), for _,v::d (value); `_` is not assigned; the entries come in the order of insertion
+d = #['a':1, 'b':2, 'c':3]
+for k,v::d: print k + '=' + ('d' $ v)
+for v::d: print v
+for k,_::d: print k
+for _,v::d: print v * 10
+for _,_::d: print 'x'
+-- the loop works on the dictionary as it was at the start: a change inside the loop makes a copy
+e = #[1:'x', 2:'yy']
+for n,w::e:
+  print n, ' ', w
+  e[n + 10] = 'new'
+print $e  -- => 4
+-- the clauses, a comprehension and a fold
+print [k for k,_::d]  -- => a b c
+print [v * 2 for v::d]
+print (s=0; s + v for v::d)
+print (s=0; s + v for k,v::d if k != 'b')
+print [k + k for k,v::d until v > 1]
+-- float values, text keys
+f = #["ä":1.5, "ö":2.5]
+for tk,tv::f: print tk, ' ', tv
+-- two loops inside each other
+m = #[1:10, 2:20]
+for i,x::m:
+  for j,y::m: print i + j, ' ', x + y
+-- the same for an array: i,x is the index and the item
+a = 5 6 7
+for i,x::a: print i, ' ', x
+for i,_::a: print i
+for _,x::a: print x
+-- a function
+function total(t):
+  s = 0
+  for _,v::t: s += v
+  return s
+print total(#[1:5, 2:6, 3:7])  -- => 18
+function keys_of(t): return [k for k,_::t]
+print keys_of(#['p':0, 'q':0])  -- => p q

@@ -1,1 +1,1 @@
-for x::5: skip  -- ERROR: line 1: type mismatch in 'for' (the loop needs an array after '::'): expected an array, found int
+for x::5: skip  -- ERROR: line 1: type mismatch in 'for' (the loop needs an array or a dictionary after '::'): expected an array, found int

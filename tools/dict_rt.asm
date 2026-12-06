@@ -18,6 +18,7 @@
 ;;; rt_dict_set      in: rdi = dictionary (only its owner), rsi = key (owned: the dictionary keeps it or releases it), rdx = value (owned: the dictionary keeps it)   out: nothing
 ;;; rt_dict_copyarr  in: rax = array   out: rax = a copy (the objects get one more reference)
 ;;; rt_dict_copy     in: rdi = dictionary   out: rax = a copy of it, with its own arrays and table
+;;; rt_dict_eq       in: rax = dictionary a, rdx = dictionary b, r8d = kind of the values (0 int, 1 float, 2 str, 3 text, 4 function)   out: rax = 1 if both have the same keys with equal values (in any order), else 0
 ;;; rt_print_dict    in: rax = dictionary, rdx = the routine that prints a key (rax = key), r8 = the routine that prints a value   out: nothing; `k:v k:v`
 ;;; rt_dict_hash
   test edx, edx
@@ -438,4 +439,86 @@ pd_key:
 pd_done:
   mov rsp, rbp
   pop rbp
+  ret
+;;; rt_dict_eq
+  push rbx
+  push r12
+  push r13
+  push r14
+  push r15
+  mov rbx, rax
+  mov r12, rdx
+  mov r13d, r8d
+  cmp r13d, 1
+  je eq_cnt
+  cmp rbx, r12
+  je eq_yes
+eq_cnt:
+  mov rax, qword ptr [rbx]
+  mov rax, qword ptr [rax]
+  mov rdx, qword ptr [r12]
+  mov rdx, qword ptr [rdx]
+  cmp rax, rdx
+  jne eq_no
+  mov r15, rax
+  xor r14d, r14d
+eq_loop:
+  cmp r14, r15
+  jae eq_yes
+  mov rax, qword ptr [rbx]
+  mov rax, qword ptr [rax + 16]
+  mov rsi, qword ptr [rax + r14*8]
+  mov rdi, r12
+  call rt_dict_find
+  test rax, rax
+  js eq_no
+  mov rcx, qword ptr [r12 + 8]
+  mov rcx, qword ptr [rcx + 16]
+  mov rdx, qword ptr [rcx + rax*8]
+  mov rcx, qword ptr [rbx + 8]
+  mov rcx, qword ptr [rcx + 16]
+  mov rsi, qword ptr [rcx + r14*8]
+  cmp r13d, 1
+  je eq_float
+  cmp r13d, 2
+  je eq_str
+  cmp r13d, 3
+  je eq_text
+  cmp rsi, rdx
+  jne eq_no
+  jmp eq_next
+eq_float:
+  movq xmm0, rsi
+  movq xmm1, rdx
+  ucomisd xmm0, xmm1
+  jne eq_no
+  jp eq_no
+  jmp eq_next
+eq_str:
+  mov rdi, rdx
+  mov edx, 1
+  call rt_dict_keyeq
+  test eax, eax
+  jz eq_no
+  jmp eq_next
+eq_text:
+  mov rdi, rdx
+  mov edx, 2
+  call rt_dict_keyeq
+  test eax, eax
+  jz eq_no
+eq_next:
+  inc r14
+  jmp eq_loop
+eq_yes:
+  mov eax, 1
+  jmp eq_end
+eq_no:
+  xor eax, eax
+eq_end:
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
   ret

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10"            # see RELEASE_NOTES.md
+VERSION = "10.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.06"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -803,11 +803,12 @@ class Parser:
         t2 = self.loop_target()
       if not self.accept("::"):
         raise CompileError(f"line {line}: expected '=' or '::' after the variable of 'for', found {describe(self.peek())}")
-      if t2 is not None and (t1[0] == t2[0]):
+      if t2 is not None and (t1[0] == t2[0]) and t1[0] != "_":
         raise CompileError(f"line {line}: the two variables of 'for' must be different")
+      skip1, skip2 = t1[0] == "_", t2 is not None and t2[0] == "_"      # `_` is a placeholder: nothing is assigned
       arr = self.expr()
       ar, n, c = self.hidden(line), self.hidden(line), self.hidden(line)
-      init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array after '::')")), hset(c, ("num", 0))]
+      init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array or a dictionary after '::')")), hset(c, ("num", 0))]
       cond = ("bin", "<", hv(c), hv(n))
       body = []
       if not comp:
@@ -828,10 +829,11 @@ class Parser:
         if t2 is not None:
           t2 = (names[t2[0]], None, t2[2])
       pre = []
-      if t2 is not None:
-        pre.append(self.assign_node(t1[0], t1[1], t1[2], hv(c)))
-      te = t2 if t2 is not None else t1
-      pre.append(self.assign_node(te[0], te[1], te[2], ("index", hv(ar), hv(c), line)))
+      if t2 is not None and not skip1:                     # for i,x::array: the index; for k,v::dictionary: the key
+        pre.append(self.assign_node(t1[0], t1[1], t1[2], ("entry", hv(ar), hv(c), "k", line)))
+      te, skip = (t2, skip2) if t2 is not None else (t1, skip1)
+      if not skip:                                         # the item of the array, the value of the dictionary
+        pre.append(self.assign_node(te[0], te[1], te[2], ("entry", hv(ar), hv(c), "v", line)))
     step = before_step + [hset(c, ("bin", "+", hv(c), ("num", 1)))]
     if comp:
       return init, cond, pre, step, names, count
@@ -2056,15 +2058,38 @@ class Checker(Resolver):
         return False
       self.unify(res, STR if "str" in (a.kind, b.kind) else INT, line, "")
       return True
-    if kind == "aeq":                   # a === b: both are arrays of the same type
+    if kind == "aeq":                   # a === b: both are arrays of the same type, or both are dictionaries of the same type
       _, ta, tb, line = c
       ta, tb = prune(ta), prune(tb)
       for t in (ta, tb):
-        if t.kind not in ("var", "array"):
-          self.err(line, f"type mismatch in '===': expected an array, found {show(t)} (=== compares whole arrays; use == for numbers and strings)")
+        if t.kind not in ("var", "array", "dict"):
+          self.err(line, f"type mismatch in '===': expected an array or a dictionary, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
+      if ta.kind == "dict" and tb.kind == "var":
+        unify_raw(tb, ta)
+      elif tb.kind == "dict" and ta.kind == "var":
+        unify_raw(ta, tb)
       if ta.kind == "var" or tb.kind == "var":
         return False
-      self.unify(ta, tb, line, "in '===' (the arrays must have the same type)")
+      self.unify(ta, tb, line, "in '===' (both sides must have the same type)")
+      return True
+    if kind == "entry":                 # for k,v::d: the key and the value of a dictionary; for i,x::a: the index and the item of an array (the code generator gets the node `index` for it)
+      _, res, tb, node, line = c
+      t = prune(tb)
+      if t.kind == "var":
+        return False
+      if t.kind == "dict":
+        self.unify(res, t.params[0] if node[3] == "k" else t.params[1], line, "in 'for'")
+        return True
+      if t.kind != "array":
+        self.err(line, f"type mismatch in 'for': expected an array or a dictionary after '::', found {show(t)}")
+      if node[3] == "k":
+        self.unify(res, INT, line, "in 'for'")
+        new = node[2]
+      else:
+        self.unify(res, t.params[0], line, "in 'for'")
+        new = ("index", node[1], node[2], line)
+      self.types[id(new)] = res
+      self.types[("lifted", id(node))] = new
       return True
     if kind == "ustore":                # x[i] = v where nothing was known about x: a dictionary or an array
       _, tb, ti, tv, line = c
@@ -2288,6 +2313,9 @@ class Checker(Resolver):
         continue
       for c in self.pending:
         if c[0] in ("index", "slice") and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
+          unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
+          continue
+        if c[0] == "entry":                                     # `for` over something of an unknown type: an array
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
           continue
         if c[0] == "ustore":                                    # x[i] = v where nothing decided what x is: an array
@@ -2603,6 +2631,12 @@ class Checker(Resolver):
         self.need_value(self.expr(x, sc, e[2]), e[2], "in an array item")
       res = Ty("array", [Ty("var")])
       self.constrain(("alit", res, [self.types[id(x)] for x in e[1]], e[2]))
+      return res
+    if k == "entry":                    # the key (or the index) and the value (or the item) number i of the array or dictionary of a `for`
+      self.expr(e[1], sc, e[4])
+      self.expr(e[2], sc, e[4])
+      res = Ty("var")
+      self.constrain(("entry", res, self.types[id(e[1])], e, e[4]))
       return res
     if k == "dlit":                     # #[k:v, k:v]
       kt, vt = Ty("var"), Ty("var")
@@ -3169,7 +3203,7 @@ class InitCheck(Resolver):
     elif k in ("tuple", "alit"):          # return a, b   [a, b]
       for x in e[1]:
         self.expr(x,st)
-    elif k in ("index", "reshape", "aeq"):
+    elif k in ("index", "reshape", "aeq", "entry"):
       self.expr(e[1],st)
       self.expr(e[2],st)
     elif k == "dlit":                     # #[k:v, k:v]
@@ -3589,6 +3623,14 @@ DICT_RT = {
     "f0c645d83a488d4dd8ba01000000e800000000488b45f8488b4de0488b5008488b5210488b04caff55e848ff45e0e989ffff"
     "ff4889ec5dc3"
   ), [(75, 'rt_print_str'), (115, 'rt_print_str')]),
+  "rt_dict_eq": (bytes.fromhex(
+    "5341544155415641574889c34989d44589c54183fd010f84090000004c39e30f84dc000000488b03488b00498b1424488b12"
+    "4839d00f85d00000004989c74531f64d39fe0f83b7000000488b03488b40104a8b34f04c89e7e8000000004885c00f88a500"
+    "0000498b4c2408488b4910488b14c1488b4b08488b49104a8b34f14183fd010f84220000004183fd020f84370000004183fd"
+    "030f84470000004839d60f8565000000e94e00000066480f6ec666480f6eca660f2ec10f854c0000000f8a46000000e92f00"
+    "00004889d7ba01000000e80000000085c00f842c000000e9150000004889d7ba02000000e80000000085c00f841200000049"
+    "ffc6e940ffffffb801000000e90200000031c0415f415e415d415c5bc3"
+  ), [(89, 'rt_dict_find'), (211, 'rt_dict_keyeq'), (237, 'rt_dict_keyeq')]),
 }
 # ---- END DICT_RT
 
@@ -3682,7 +3724,7 @@ class CodeGen(Resolver):
     elif k in ("tuple", "alit"):
       for x in e[1]:
         self.a_expr(x, sc)
-    elif k in ("index", "reshape", "aeq"):
+    elif k in ("index", "reshape", "aeq", "entry"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
     elif k == "dlit":
@@ -4194,6 +4236,25 @@ class CodeGen(Resolver):
         bits = struct.unpack("<q", struct.pack("<d", v))[0] if e[1] == "float" else v
         a.emit(0x48, 0xBA, struct.pack("<q", bits))    # mov rdx,item
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
+    elif k == "entry":                                   # for k,v::d: the key (e[3] "k") or the value ("v") number i of the dictionary d (an array gets the node `index` from the checker)
+      kk, vk = self.dict_kinds(e[1])
+      is_obj = (kk != 0) if e[3] == "k" else vk in PTR_KINDS
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the dictionary)
+      self.expr(e[2])                                    # rax = i
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      if e[3] == "k":
+        a.emit(0x48, 0x8B, 0x12)                         # mov rdx,[rdx]      (the array of keys)
+      else:
+        a.emit(0x48, 0x8B, 0x52, 0x08)                   # mov rdx,[rdx+8]    (the array of values)
+      a.emit(0x48, 0x8B, 0x52, 0x10)                     # mov rdx,[rdx+16]   (its data)
+      a.emit(0x48, 0x8B, 0x04, 0xC2)                     # mov rax,[rdx+rax*8]
+      if is_obj:
+        self.incref()
+      a.emit(0x50)                                       # push rax   (the item)
+      self.release_slot(8)                               # the dictionary
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
     elif k == "dlit":                                    # #[k:v, ...]: a new dictionary, the items are computed (owned) and stored in the order of writing
       kk, vk = self.dict_kinds(e)
       a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
@@ -4284,8 +4345,9 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
-    elif k == "aeq":                                     # a === b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content)
-      kind = self.elem_kind(e[1])
+    elif k == "aeq":                                     # a === b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content); dictionaries: the same pairs
+      isdict = self.tk(e[1]) == "dict"
+      kind = self.dict_kinds(e[1])[1] if isdict else self.elem_kind(e[1])
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (a)
       self.expr(e[2])
@@ -4293,7 +4355,7 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
       a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)               # mov rax,[rsp+8]
       a.emit(0x41, 0xB8, struct.pack("<I", {"int": 0, "float": 1, "str": 2, "text": 3, "fn": 4}[kind]))   # mov r8d,kind of the items
-      a.call("rt_arr_eq")
+      a.call("rt_dict_eq" if isdict else "rt_arr_eq")
       a.emit(0x50)                                       # push rax   (result)
       self.release_slot(8)                               # b
       self.release_slot(16)                              # a

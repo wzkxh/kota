@@ -1,1 +1,1 @@
-line 1: type mismatch in '===' (the arrays must have the same type): expected array(int), found array(float)
+line 1: type mismatch in '===' (both sides must have the same type): expected array(int), found array(float)

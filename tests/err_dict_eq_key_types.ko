@@ -1,0 +1,3 @@
+a = #[1:1]
+b = #['x':1]
+print a === b  -- ERROR: line 3: type mismatch in '===' (both sides must have the same type): expected dict(int,int), found dict(str,int)

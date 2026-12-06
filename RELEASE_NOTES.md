@@ -1,11 +1,16 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10)
+## Current state (version 10.1)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 585 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 591 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.1
+- `for` over a dictionary: `for k,v::d` (key and value), `for v::d` (values), `for k,_::d` (keys), `for _,v::d` (values), in the order of the entries; the dictionary is a value, so changing it in the body does not change the loop. Also in comprehensions and folds (`[k for k,_::d]`, `(s=0; s+v for v::d)`). `_` as a name of `for` is a placeholder: nothing is assigned (also `for i,_::a` for an array); elsewhere `_` is still an ordinary name.
+- `d1 === d2` for dictionaries: 1 if they have the same keys with equal values, in any order (values compared as the items of arrays: floats as numbers, strings by contents, functions by identity).
+- New tests: `139_dict_for`, `140_dict_equal`, `heap_25_dict_for`, `err_dict_eq_*`, `err_for_dict_same_names`; the messages of `err_array_equal_scalar`, `err_array_equal_types`, `err_for_not_array` changed.
 
 ## Version 10
 - The fold is written with parentheses: `(v=start; e for header clauses)` (`(s=0; s+x for x::a)` is the sum); `[v=start; ...]` is an error that says so. In the arguments of a call a fold needs its own parentheses: `f((s=0; s+x for x::a))`. Tests `129_fold`, `133_int_math`, `heap_23_fold`, `err_fold_*` use the new form; new `err_fold_brackets`, `err_fold_no_for`, `err_fold_no_end`.

@@ -1,0 +1,56 @@
+\gcd(a,b):
+  if a<0: a=-a
+  if b<0: b=-b
+  while b!=0: r = a%b; a = b; b = r
+  return a
+
+\lcm(a,b):
+  if a<0: a=-a
+  if b<0: b=-b
+  if a==0 || b==0: return 0
+  return a \ gcd(a,b) * b
+
+# gcd tests
+assert gcd(0,0) == 0
+assert gcd(0,7) == 7
+assert gcd(7,0) == 7
+assert gcd(0,-7) == 7
+assert gcd(-7,0) == 7
+assert gcd(1,1) == 1
+assert gcd(1,99) == 1
+assert gcd(17,19) == 1
+assert gcd(12,18) == 6
+assert gcd(18,12) == 6
+assert gcd(-12,18) == 6
+assert gcd(12,-18) == 6
+assert gcd(-12,-18) == 6
+assert gcd(1071,462) == 21
+assert gcd(270,192) == 6
+
+# lcm tests
+assert lcm(0,0) == 0
+assert lcm(0,7) == 0
+assert lcm(7,0) == 0
+assert lcm(0,-7) == 0
+assert lcm(-7,0) == 0
+assert lcm(1,1) == 1
+assert lcm(1,99) == 99
+assert lcm(7,5) == 35
+assert lcm(12,18) == 36
+assert lcm(18,12) == 36
+assert lcm(-12,18) == 36
+assert lcm(12,-18) == 36
+assert lcm(-12,-18) == 36
+assert lcm(21,6) == 42
+assert lcm(100000,100001) == 10000100000
+
+\fact(n): =n<0?0![r=1;r*i for i=1...n]
+
+assert fact(0) == 1
+assert fact(1) == 1
+assert fact(5) == 120
+assert fact(10) == 3628800
+assert fact(20) == 2432902008176640000
+
+print 'int math pass'
+

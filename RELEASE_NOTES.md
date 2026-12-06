@@ -4,7 +4,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 ## Current state (version 9.9.2)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 557 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 558 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
 
 ## Version 9.9.2
@@ -95,7 +95,7 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 - Tests: `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`, `rt_uninit_array_item`, `err_for_*`, `err_item_*`.
 
 ## Version 8.6
-- Arrays: the general form `[e,e,e]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
+- Arrays: the general form `[e,...]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
   assignment of items `a[i] = v`, `a[i] op= v`, `a[i] = b[j] = v`; unary `$a` = shape (number of items); binary `n$x` = reshape (`4$2`, `2$1 2 3`, `5$8 9`, `0$x` = empty array), `$` has the level of `^`.
   New runtime errors: `array index out of range`, `bad array size`, `an empty array cannot be extended`. Details: IMPLEMENTATION.txt 24.
 - Formats: the type `o` is removed; `_` works as the separator like `,` (`'_d'(1234567)` is `1_234_567`).

@@ -30,20 +30,20 @@ This file defines the language; the reasons behind the decisions are in IMPLEMEN
 - **Fold**, `[v=start; e for header clauses]`: the same as `v = start` and then `for header clauses: v = e`; the value is `v`. `v` is local to the fold (a variable of the same name around it is not changed, `start` is read outside) and has the type of `start`: the sum of an array is `[s=0; s+x for x::a]`, the product of `1...n` is `[p=1; p*i for i=1...n]`. The clauses are the ones of the comprehension (`[s=0; s+x for x::a if x % 2]`, the first `x` above 50: `[r=0; x for x=1...100 until x > 50]` keeps the last one). The loop must have an end, as for a comprehension.
 - **Array literals:** two or more number literals one after another (separated by blanks, on one line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`.
   If one of them is a float all items are floats (the ints are converted). There is no such literal for an array of 0 or 1 items; use `[x]` or `1$x` for one item and `0$x` for none (see 5).
-- **General array form:** `[e,e,e]`, one or more expressions of any complexity separated by commas. Newlines inside the brackets are allowed, their indentation does not matter.
+- **General array form:** `[e,...]`, one or more expressions of any complexity separated by commas. Newlines inside the brackets are allowed, their indentation does not matter.
   All items are numbers (if all are ints: an array of int, else an array of float, the ints are converted), or all are `str`, or all are `text`, or all are functions of one type
   (the same parameter types and the same result type). Items cannot be arrays. They are evaluated from left to right. `[1, 2.5]` is `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits`; digits are 0-9 with optional `_` between digits:
   `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`, no infinity or NaN literal (yet). Too large for a double is an error, too small gives 0.0 or a denormal.
 - **String literals:** `'...'` is a byte string (`str`), `"..."` a unicode string (`text`). A string cannot contain a raw newline.
-  - Escape character `^`: `^n` newline, `^t` TAB, `^r` CR, `^^` caret, `^"` quote, `^'` apostrophe (both quotes in both kinds).
+  - Escape character `^`: `^n` LF (newline), `^t` TAB, `^r` CR, `^^` caret, `^"` quote, `^'` apostrophe (both quotes in both kinds).
   - `^XX` (two hex digits, `^e9`, `^E9`, `^00`): the byte XX in a byte string; the character U+00XX in a unicode string.
   - `^uXXXX` (4 hex digits), `^UXXXXXX` (6 hex digits): a Unicode character (to 10FFFF, no surrogates); in a byte string its UTF-8 bytes.
   - Other characters stand for themselves; non-ASCII source text becomes UTF-8 bytes in a `str`, code points in a `text`. Any other escape is an error.
   - A string may contain the byte 0 (a `text` may contain U+0000).
   - String literals are not joined by writing them one after another: `'a' 'b'` is an error. Use `+` (a line may end with it), or a comma between the items of `print`.
-  - A literal is a value: `s = 'abc'`, `NAME = "text"`, `f('x')`. `''` and `""` are the empty string.
+  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. `''` and `""` are the empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of existing sources and programs from other languages, and for the
   ease of copying code and constants between them. They are not Kota style and are discouraged in new programs: write `--` comments and `#ff` / `2#...` literals.
@@ -58,7 +58,7 @@ Six types, and `void` for a function without a result:
 - **text** - immutable Unicode string (a sequence of characters, code points); its length counts characters;
 - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
 - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `array(T)` in compiler messages. The items are ints, floats, strs, texts or functions
-  (not arrays), made by array literals (see 1), `n$x` (see 5) and `[e,e]`. An array is a value, as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change `a`, and a function cannot change the array of its caller (it returns the new one). (The copy is made lazily, at the first change of an array that is also held elsewhere.) A closure shares the variable, as always. Its items can be assigned (`a[i] = v`).
+  (not arrays), made by array literals (see 1), `n$x` (see 5) and `[e,...]`. An array is a value, as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change `a`, and a function cannot change the array of its caller (it returns the new one). (The copy is made lazily, at the first change of an array that is also held elsewhere.) A closure shares the variable, as always. Its items can be assigned (`a[i] = v`).
 - **void** - the result of a function that returns no value (see 7). Only a call statement may use it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an expression.
 
 Types are checked at compile time, never written, and inferred:

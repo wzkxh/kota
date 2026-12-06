@@ -520,3 +520,45 @@ Let me know when the next extensions (indexing, 1$999, 0$0, operators on arrays)
 
 Moved 78_primes to performance (it's also there in different form), shortened in tests.
 
+
+Round -- by default it's round half to even. and it's just one command - cvttsd2si.
+Gemini proposed round half up as three commands, but Claude decied to do more code.
+
+So instead of this --
+round_half_up PROC
+    addsd     xmm0, QWORD PTR half_const  ; xmm0 = x + 0.5 --- 0x3fe0000000000000
+    roundsd   xmm0, xmm0, 9               ; xmm0 = floor(xmm0)  (9 = round toward -inf)
+    cvttsd2si rax, xmm0                   ; rax  = (int64_t)xmm0
+
+It inserts this --
+      if self.tk(e[1]) == "float" and ROUND_HALF_UP: # floor(x) - ceil(2 * (floor(x) - x)) limited to 0 at the top:
+                                                     # floor(x), plus 1 when x - floor(x) >= 0.5 (not floor(x + 0.5): x + 0.5 is rounded)
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)         # movq xmm0,rax
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC8, 0x09)   # roundsd xmm1,xmm0,9    xmm1 = floor(x)
+        a.emit(0x66, 0x0F, 0x28, 0xD1)               # movapd xmm2,xmm1
+        a.emit(0xF2, 0x0F, 0x5C, 0xD0)               # subsd xmm2,xmm0        floor(x) - x   (exact; nan for inf)
+        a.emit(0xF2, 0x0F, 0x58, 0xD2)               # addsd xmm2,xmm2        twice that      (exact)
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xD2, 0x0A)   # roundsd xmm2,xmm2,10   ceil: -1 for a rest of 0.5 or more, else -0.0
+        a.emit(0x66, 0x0F, 0x57, 0xDB)               # xorpd xmm3,xmm3
+        a.emit(0xF2, 0x0F, 0x5D, 0xD3)               # minsd xmm2,xmm3        -1 or +0.0 (a nan or a -0.0 gives +0.0, the second operand)
+        a.emit(0xF2, 0x0F, 0x5C, 0xCA)               # subsd xmm1,xmm2        floor(x) + 1, or floor(x) (also -0.0, inf and nan)
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC8)         # movq rax,xmm1
+      elif self.tk(e[1]) == "float":
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)         # movq xmm0,rax
+        a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x00)   # roundsd xmm0,xmm0,0
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)         # movq rax,xmm0
+
+> Why not your sequence: x + 0.5 then floor gives the wrong answer in two cases. 0.49999999999999994 + 0.5 rounds to 1.0,
+so the result is 1 instead of 0. And odd integers above 2^52 move to the next even number. I used floor(x) plus 1.0 when
+x - floor(x) >= 0.5 instead. That subtraction is exact, so integers, -0.0, inf and NaN are untouched.
+
+> Why the half-up code was long
+floor(x + 0.5) is not correct, which is why I didn't use your two instructions. The addition rounds, so
+0.49999999999999994 + 0.5 becomes 1.0 and the result is 1 instead of 0. It also pushes odd integers above 2^52 to
+the next even number. My first correct version used two 64-bit constants and a compare.
+
+It is now 10 instructions with no constants and no branch: floor(x), then 1 added when x - floor(x) >= 0.5. I checked it
+against exact arithmetic on about 170 values (ties, 0.49999999999999994, the neighbours of ties, large whole numbers),
+and the only differences were float printing precision. It also keeps -0.0, inf and nan (the tests now check this).
+
+

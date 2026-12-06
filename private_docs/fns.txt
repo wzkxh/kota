@@ -1,0 +1,37 @@
+float math
+
+abs(x) = x<0?-x!x
+min(x,y) = x<y?x!y
+max(x,y) = x>y?x!y
+sqrt(x) - cpu has it
+floor(x) - toward -∞
+ceil(x) - toward +∞
+round(x) round-half-to-even
+- trunc(x) toward 0 -- x>=0 ? floor(x) ! -floor(-x)
+- pow(x,y),mod/rem/fmod(x,y) - op
+log(x)
+exp(x)
+sin(x)
+cos(s)
+- tan(x) = sin(x)/cos(x)
+atan2(y,x) - arctg(y/x) but better
+- log10(x) = log(x) * INV_LN10 ≈0.4342944819032518
+- log2(x) = log(x) * INV_LN2 ≈1.4426950408889634
+- hypot(x,y) = sqrt(x*x+y*y)
+isnan(x)
+isinf(x)
+isfinite(x)
+
+int math
+
+abs(x) = x<0?-x!x
+min(x,y) = x<y?x!y
+max(x,y) = x>y?x!y
+- div,mod - op -7 rem 3 = -1, -7 mod 3 = 2, 7 rem -3 = 1, 7 mod -3 = -2
+- sign(x) = x<0?-1!x==0?0!1
+- pow(x,y) op
+- lcm(x,y),gcd(x,y) - in tests
+- fact(x),perm(x,y),comb(x,y) - in tests
+sqrt(x) - float
+to_int(x)  - from float; from string
+to_float(x) - from int; from string

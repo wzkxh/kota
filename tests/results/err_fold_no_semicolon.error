@@ -1,1 +1,1 @@
-expected 'for' after the expression of a list comprehension, found '='
+a fold needs ';' after the start value: (v=start; e for header)

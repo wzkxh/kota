@@ -11,9 +11,9 @@ print [x for x::a while x < 5 until x == 3]  -- => 1 2 3
 print [x for x::a until 1]                  -- => 1
 print $[x for x::a while 0], $[x for x::a if 0], $[x for x::0 $ 1 until 1]   -- => 000
 -- the same clauses in a fold
-print [s=0; s+x for x::a if x % 2]          -- => 9
-print [s=0; s+x for x::a while x < 4]       -- => 6
-print [s=0; s+x for x::a until s > 5]       -- => 6
-print [s=0; s+x for x::a if x > 1 while x < 6 until s > 8]   -- => 9
+print (s=0; s+x for x::a if x % 2)          -- => 9
+print (s=0; s+x for x::a while x < 4)       -- => 6
+print (s=0; s+x for x::a until s > 5)       -- => 6
+print (s=0; s+x for x::a if x > 1 while x < 6 until s > 8)   -- => 9
 -- the first number whose square is above 50 (the fold keeps the last one it saw)
-print [r=0; x for x=1...100 until x * x > 50]   -- => 8
+print (r=0; x for x=1...100 until x * x > 50)   -- => 8

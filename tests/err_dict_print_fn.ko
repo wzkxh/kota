@@ -1,0 +1,2 @@
+d = #[1:\x: =x]
+print d  -- ERROR: line 2: type mismatch in 'print': a dictionary of functions cannot be printed

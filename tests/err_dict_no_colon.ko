@@ -1,0 +1,1 @@
+d = #[1, 2]  -- ERROR: line 1: expected ':' after the key of an item of a dictionary, found ','

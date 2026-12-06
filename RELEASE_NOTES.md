@@ -1,11 +1,19 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 9.9.2)
+## Current state (version 10)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
-- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 558 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
+- Tests: 585 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10
+- The fold is written with parentheses: `(v=start; e for header clauses)` (`(s=0; s+x for x::a)` is the sum); `[v=start; ...]` is an error that says so. In the arguments of a call a fold needs its own parentheses: `f((s=0; s+x for x::a))`. Tests `129_fold`, `133_int_math`, `heap_23_fold`, `err_fold_*` use the new form; new `err_fold_brackets`, `err_fold_no_for`, `err_fold_no_end`.
+- Dictionaries, step 1: `#[k:v, k:v, ...]` (at least one pair; the keys are ints, strs or texts, the values anything but arrays and dictionaries; both of one type). `d[k]` reads (a missing key is the runtime error `key not found in the dictionary`), `d[k, w]` reads with a default, `d[k] = v` adds or changes, `d[k] op= v`, `d[k, w] op= v` (= `d[k] = d[k, w] op v`), chains and multiple assignment as for array items. `$d` is the number of entries; `print d` gives `k:v k:v` in the order of insertion; a dictionary is true when it has entries. A dictionary is a value like an array (copy on write). Not yet: an empty dictionary, deleting, asking for a key, a loop over the entries, `==`, sets `#{ }`.
+- Machine code: `tools/dict_rt.asm` (about 1.4 kB: hash table, copy, print); `tools/build_float_rt.py` now also handles calls to other routines of the runtime and indirect calls.
+- `$x`, `x[i] = v` and `x[i]` on a parameter of unknown type wait for the calls (array or dictionary); an array if nothing says.
+- The message of a bad index operand names dictionaries too (`err_array_index_scalar`).
+- New tests: `134_dict_basic`, `135_dict_strings`, `136_dict_values`, `137_dict_functions`, `138_dict_assign_forms`, `heap_24_dict`, `rt_dict_nokey`, `err_dict_*`.
 
 ## Version 9.9.2
 - Two binary levels only: multiplicative `* / \ % << >> +> <* *> &` and additive `+ - ~ | ++`; the levels are numbered 1 to 10. Changed: `1 | 1 + 1` is `(1 | 1) + 1`, `1 << 2 + 1` is 5, `a & 1 + 1` is `(a & 1) + 1`, `a ++ 1 + 1` is `(a ++ 1) + 1`. Tests `022_bitwise`, `043_shifts`, `124_array_join` changed; new `132_precedence`: for every combination of the two levels (and three operators, comparisons, `++`) the lines show X op1 Y op2 Z, (X op1 Y) op2 Z and X op1 (Y op2 Z).

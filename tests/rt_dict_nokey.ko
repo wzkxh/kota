@@ -1,0 +1,5 @@
+-- the key is missing and there is no default: a runtime error
+d = #['a':1]
+print d['a']  -- => 1
+print d['b']  -- => runtime error: key not found in the dictionary (exit code 1)
+print 'not here'

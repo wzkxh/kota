@@ -1,0 +1,2 @@
+delete a[i] for array and dict
+

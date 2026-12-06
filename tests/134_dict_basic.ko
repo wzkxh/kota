@@ -1,0 +1,37 @@
+-- dictionaries: #[k:v, ...] (at least one pair, the types come from the pairs), d[k] reads, d[k] = v adds or changes, d[k, w] reads with a default, $d is the number of entries
+d = #[1:10, 2:20, 3:30]
+print d  -- => 1:10 2:20 3:30
+print d[2]  -- => 20
+print d[3, 0]  -- => 30
+print d[9, -1]  -- => -1
+print $d  -- => 3
+d[2] = 99
+print d  -- => 1:10 2:99 3:30
+d[7] = 70
+print d  -- => 1:10 2:99 3:30 7:70
+print $d  -- => 4
+-- the entries stay in the order they were added; a changed value does not move
+d[1] = 11
+print d  -- => 1:11 2:99 3:30 7:70
+-- a repeated key in the literal: the later value wins
+e = #[5:1, 6:2, 5:3]
+print e  -- => 5:3 6:2
+print $e
+-- a dictionary is true when it has entries (an empty one cannot be made yet)
+if d: print 'yes'
+if !d: print 'no'
+-- keys and values of any int
+k = 2
+f = #[k + 1:k * 10, -4:0, 0:-1]
+print f  -- => 3:20 -4:0 0:-1
+print f[3]  -- => 20
+print f[_4]  -- => 0
+-- the key is computed once in d[k] op= v
+i = 0
+function next():
+  ^i += 1
+  return ^i
+g = #[1:100, 2:200]
+g[next()] += 5
+print g  -- => 1:105 2:200
+print i  -- => 1

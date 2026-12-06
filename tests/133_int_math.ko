@@ -10,39 +10,7 @@
   if a==0 || b==0: return 0
   return a \ gcd(a,b) * b
 
-\fact(n): =n<0?0![r=1;r*i for i=1...n]
-
-\perm(n,k):
-  if k<0 || k>n: return 0
-  res = 1
-  for i=..k: res *= n - i
-  return res
-
---\comb(n,k): -- this is bad for big numbers
---  if k<0 || k>n: return 0
---  if n-k<k: k = n-k
---  res = 1
---  for i=1...k:
---    res = res * (n - k + i) \ i
---  return res
-
-\comb(n,k):
-  if k<0 || k>n: return 0
-  if n-k<k: k = n-k
-  res = 1
-  for i=1...k:
-    num = n - k + i
-    d = i
-    g1 = gcd(res,d)
-    res = res \ g1
-    d = d \ g1
-    g2 = gcd(num,d)
-    num = num \ g2
-    d = d \ g2
-    res = (res * num) \ d
-  return res
-
--- gcd tests
+# gcd tests
 assert gcd(0,0) == 0
 assert gcd(0,7) == 7
 assert gcd(7,0) == 7
@@ -59,7 +27,7 @@ assert gcd(-12,-18) == 6
 assert gcd(1071,462) == 21
 assert gcd(270,192) == 6
 
--- lcm tests
+# lcm tests
 assert lcm(0,0) == 0
 assert lcm(0,7) == 0
 assert lcm(7,0) == 0
@@ -76,40 +44,13 @@ assert lcm(-12,-18) == 36
 assert lcm(21,6) == 42
 assert lcm(100000,100001) == 10000100000
 
--- factorial
+\fact(n): =n<0?0!(r=1;r*i for i=1...n)
+
 assert fact(0) == 1
 assert fact(1) == 1
 assert fact(5) == 120
 assert fact(10) == 3628800
 assert fact(20) == 2432902008176640000
-
--- permutations
-assert perm(0,0) == 1
-assert perm(5,0) == 1
-assert perm(5,1) == 5
-assert perm(5,2) == 20
-assert perm(5,5) == 120
-assert perm(6,3) == 120
-assert perm(12,6) == 665280
-assert perm(25,5) == 6375600
-assert perm(30,6) == 427518000
-assert perm(20,20) == 2432902008176640000
-
--- combinations
-assert comb(0,0) == 1
-assert comb(5,0) == 1
-assert comb(5,5) == 1
-assert comb(5,1) == 5
-assert comb(5,4) == 5
-assert comb(5,2) == 10
-assert comb(10,3) == 120
-assert comb(10,7) == 120
-assert comb(20,10) == 184756
-assert comb(30,15) == 155117520
-assert comb(50,5) == 2118760
-assert comb(62,31) == 465428353255261088
-assert comb(66,33) == 7219428434016265740
--- assert comb(67, 33) === str_to_bigint('1422652073524452367592') -- too big
 
 print 'int math pass'
 

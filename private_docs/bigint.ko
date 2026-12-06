@@ -1,0 +1,310 @@
+-- Gemini - bigint module
+
+BASE = 1000000000
+
+\norm_b(b):
+  while $b > 1 && b[-1] == 0:
+    b = b[:-1]
+  if $b == 1 && b[0] == 0:
+    return [0]
+  return b
+
+\sign_b(b):
+  b = norm_b(b)
+  top = b[-1]
+  if top > 0: return 1
+  if top < 0: return -1
+  return 0
+
+\neg_b(b):
+  out = 0$0
+  for x::b: out ++= -x
+  return norm_b(out)
+
+\cmp_b_b(a,b):
+  a = norm_b(a); b = norm_b(b)
+  sa = sign_b(a); sb = sign_b(b)
+  if sa != sb:
+    return sa < sb ? -1 ! 1
+  if sa == 0: return 0
+  if $a != $b:
+    if sa > 0:
+      return $a > $b ? 1 ! -1
+    else:
+      return $a > $b ? -1 ! 1
+  i = $a - 1
+  while i >= 0:
+    if a[i] != b[i]:
+      if a[i] > b[i]: return 1
+      return -1
+    i = i - 1
+  return 0
+
+\int_to_bigint(n):
+  if n == 0: return [0]
+  if n == -9223372036854775808:
+    return [-854775808,-223372036,-9] # str_to_bigint('-9223372036854775808')
+  neg = n < 0
+  if neg: n = -n
+  out = 0$0
+  while n > 0:
+    limb = n % BASE
+    out ++= neg ? -limb ! limb
+    n \= BASE
+  return norm_b(out)
+
+\str_to_bigint(s):
+  n = |s
+  if n == 0: return [0]
+  idx = 0; neg = 0
+  if s[0] == '-': neg = 1; idx = 1
+  elif s[0] == '+': idx = 1
+  out = 0$0
+  end = n
+  while end > idx:
+    start = end - 9
+    if start < idx: start = idx
+    limb = +s[start:end]
+    out ++= neg ? -limb ! limb
+    end = start
+  return norm_b(out)
+
+\pad9(digits_str):
+  while |digits_str < 9:
+    digits_str = '0'+digits_str
+  return digits_str
+
+\old_bigint_to_str(b):
+  b = norm_b(b)
+  top = $b - 1
+  res = 'd'$b[top]
+  neg = b[top] < 0
+  i = top - 1
+  while i >= 0:
+    mag = b[i]
+    if neg && mag < 0: mag = -mag
+    res = res + pad9('d'$mag)
+    i -= 1
+  return res
+
+\bigint_to_str(b):
+  b = norm_b(b)
+  top = $b - 1
+  res = 'd'$b[top]
+  neg = b[top] < 0
+  i = top - 1
+  while i >= 0:
+    mag = b[i]
+    if neg && mag < 0: mag = -mag
+    res = res + '09d'$mag
+    i -= 1
+  return res
+
+\unify_signs(arr):
+  n = $arr
+  if n <= 1: return arr
+  top = arr[n - 1]
+  i = 0
+  while i < n - 1:
+    if top > 0 && arr[i] < 0:
+      arr[i] += BASE
+      arr[i + 1] -= 1
+    elif top < 0 && arr[i] > 0:
+      arr[i] -= BASE
+      arr[i + 1] += 1
+    i += 1
+  return arr
+
+\add_b_b(a, b):
+  na = $a; nb = $b
+  m = na > nb ? na ! nb
+  out = 0$0
+  carry = 0
+  i = 0
+  while i < m:
+    va = i < na ? a[i] ! 0
+    vb = i < nb ? b[i] ! 0
+    s = va + vb + carry
+    if s >= BASE:
+      out ++= s - BASE
+      carry = 1
+    elif s <= -BASE:
+      out ++= s + BASE
+      carry = -1
+    else:
+      out ++= s
+      carry = 0
+    i += 1
+  if carry != 0:
+    out ++= carry
+  return norm_b(unify_signs(out))
+
+\sub_b_b(a,b):
+  return add_b_b(a,neg_b(b))
+
+\mul_b_b(a,b):
+  na = $a; nb = $b
+  res = (na+nb)$0
+  i = 0
+  while i < na:
+    carry = 0
+    j = 0
+    while j < nb:
+      prod = a[i] * b[j] + res[i + j] + carry
+      carry = prod \ BASE
+      res[i + j] = prod - carry * BASE
+      j = j + 1
+    res[i + nb] = res[i + nb] + carry
+    i = i + 1
+  return norm_b(unify_signs(res))
+
+# Normalization & sign
+assert norm_b([0]) === [0]
+assert norm_b([0,0,0]) === [0]
+assert norm_b([5,0,0]) === [5]
+assert norm_b([-5,0]) === [-5]
+
+assert sign_b([0]) == 0
+assert sign_b([42]) == 1
+assert sign_b([-42]) == -1
+assert sign_b([0,5]) == 1
+assert sign_b([0,-5]) == -1
+
+# Negation
+assert neg_b([0]) === [0]
+assert neg_b([123]) === [-123]
+assert neg_b([-123]) === [123]
+assert neg_b([500000000,2]) === [-500000000,-2]
+
+# Comparison
+assert cmp_b_b([0], [0]) == 0
+assert cmp_b_b([0], [-0]) == 0
+assert cmp_b_b([10], [20]) == -1
+assert cmp_b_b([20], [10]) == 1
+assert cmp_b_b([-20], [-10]) == -1
+assert cmp_b_b([-10], [-20]) == 1
+assert cmp_b_b([-1], [1]) == -1
+assert cmp_b_b([1], [-1]) == 1
+assert cmp_b_b([0, 1], [999999999]) == 1
+
+# Then test bigint_to_str on known arrays
+assert bigint_to_str([0]) == '0'
+assert bigint_to_str([42]) == '42'
+assert bigint_to_str([-42]) == '-42'
+assert bigint_to_str([0, 1]) == '1000000000'
+assert bigint_to_str([234567890, 1]) == '1234567890'
+assert bigint_to_str([-234567890, -1]) == '-1234567890'
+
+# Test int_to_bigint alone
+assert int_to_bigint(0) === [0]
+assert int_to_bigint(7) === [7]
+assert int_to_bigint(-7) === [-7]
+assert int_to_bigint(999999999) === [999999999]
+assert int_to_bigint(-999999999) === [-999999999]
+assert int_to_bigint(1000000000) === [0, 1]
+assert int_to_bigint(-1000000000) === [0, -1]
+assert int_to_bigint(1234567890) === [234567890, 1]
+assert int_to_bigint(-1234567890) === [-234567890, -1]
+assert int_to_bigint(-9223372036854775808) === [-854775808, -223372036, -9]
+
+# int_to_bigint & bigint_to_str round-trips
+assert bigint_to_str(int_to_bigint(0)) == '0'
+assert bigint_to_str(int_to_bigint(7)) == '7'
+assert bigint_to_str(int_to_bigint(-7)) == '-7'
+assert bigint_to_str(int_to_bigint(1000000000)) == '1000000000'
+assert bigint_to_str(int_to_bigint(-1000000000)) == '-1000000000'
+assert bigint_to_str(int_to_bigint(1000000005)) == '1000000005'
+assert bigint_to_str(int_to_bigint(-1000000005)) == '-1000000005'
+
+# Test str_to_bigint alone
+assert str_to_bigint('0') === [0]
+assert str_to_bigint('-0') === [0]
+assert str_to_bigint('+42') === [42]
+assert str_to_bigint('-42') === [-42]
+assert str_to_bigint('1000000000') === [0, 1]
+assert str_to_bigint('1234567890') === [234567890, 1]
+assert str_to_bigint('-1234567890') === [-234567890, -1]
+assert str_to_bigint('2432902008176640000') === [176640000, 432902008, 2]
+assert str_to_bigint('-9223372036854775808') === [-854775808,-223372036,-9]
+
+# str_to_bigint & bigint_to_str (including > 19 digits)
+assert bigint_to_str(str_to_bigint('0')) == '0'
+assert bigint_to_str(str_to_bigint('-0')) == '0'
+assert bigint_to_str(str_to_bigint('+42')) == '42'
+assert bigint_to_str(str_to_bigint('-42')) == '-42'
+assert bigint_to_str(str_to_bigint('2432902008176640000')) == '2432902008176640000'
+assert bigint_to_str(str_to_bigint('-2432902008176640000')) == '-2432902008176640000'
+assert bigint_to_str(str_to_bigint('15511210043330985984000000'))  == '15511210043330985984000000'
+
+-- big str_to_bigint test
+s_pow10 = '1'
+s_nines = '9'
+one = int_to_bigint(1)
+
+for d = 1...50:
+  -- 1, 10, 100, ... (positive & negative)
+  b1 = str_to_bigint(s_pow10)
+  assert bigint_to_str(b1) == s_pow10
+
+  nb1 = str_to_bigint('-' + s_pow10)
+  assert bigint_to_str(nb1) == '-' + s_pow10
+  assert bigint_to_str(neg_b(b1)) == '-' + s_pow10
+
+  -- 9, 99, 999, ... (positive & negative)
+  b9 = str_to_bigint(s_nines)
+  assert bigint_to_str(b9) == s_nines
+
+  nb9 = str_to_bigint('-' + s_nines)
+  assert bigint_to_str(nb9) == '-' + s_nines
+  assert bigint_to_str(neg_b(b9)) == '-' + s_nines
+
+  -- Cross-limb boundary checks: 99..9 + 1 == 100..0 and 100..0 - 1 == 99..9
+  next_pow10 = s_pow10 + '0'
+  assert bigint_to_str(add_b_b(b9, one)) == next_pow10
+  assert bigint_to_str(sub_b_b(str_to_bigint(next_pow10), one)) == s_nines
+  assert bigint_to_str(sub_b_b(nb9, one)) == '-' + next_pow10
+  assert bigint_to_str(add_b_b(str_to_bigint('-' + next_pow10), one)) == '-' + s_nines
+
+  s_pow10 = s_pow10 + '0'
+  s_nines = s_nines + '9'
+
+-- Zero edge cases
+z = str_to_bigint('0')
+assert bigint_to_str(z) == '0'
+assert bigint_to_str(str_to_bigint('-0')) == '0'
+assert bigint_to_str(neg_b(z)) == '0'
+assert bigint_to_str(sub_b_b(str_to_bigint('1000000000'), str_to_bigint('1000000000'))) == '0'
+
+-- arithmetic tests
+assert add_b_b([0], [0]) === [0]
+assert add_b_b([500000000, 1], [-600000000, 0]) === [900000000]
+assert add_b_b([-500000000, -1], [600000000, 0]) === [-900000000]
+assert sub_b_b([10], [25]) === [-15]
+assert sub_b_b([-10], [-25]) === [15]
+assert sub_b_b([0, 1], [1]) === [999999999]
+assert mul_b_b([0], [123456789]) === [0]
+assert mul_b_b([100000000, 1], [-2]) === [-200000000, -2]
+assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) === str_to_bigint('-121932631112635269')
+
+\fact_b(n):
+  b = int_to_bigint(1)
+  for i=1...n:
+     b = mul_b_b(b,int_to_bigint(i))
+  return b
+
+f50 = '30414093201713378043612608166064768844377641568960512000000000000'
+f100 = '933262154439441526816992388562667004907159682643816214685929' +
+       '638952175999932299156089414639761565182862536979208272237582' +
+       '51185210916864000000000000000000000000'
+
+print bigint_to_str(fact_b(0))
+print bigint_to_str(fact_b(1))
+print bigint_to_str(fact_b(2))
+print bigint_to_str(fact_b(5))
+print bigint_to_str(fact_b(10))
+print bigint_to_str(fact_b(20))
+print bigint_to_str(fact_b(50))
+
+assert fact_b(50) === str_to_bigint(f50)
+assert fact_b(100) === str_to_bigint(f100)
+

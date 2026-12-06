@@ -1,0 +1,40 @@
+-- a dictionary is a value (copy on write): changing a copy does not change the original
+a = #['x':1, 'y':2]
+b = a
+b['z'] = 3
+b['x'] = 100
+print a  -- => x:1 y:2
+print b  -- => x:100 y:2 z:3
+-- a function gets a reference and changes its own copy
+function bump(m):
+  m['k'] = 1
+  m['x'] = 7
+  return m
+c = #['x':0]
+e = bump(c)
+print c  -- => x:0
+print e  -- => x:7 k:1
+-- a closure that changes a captured dictionary changes the captured variable
+d = #[1:1]
+function add(n): d[n] = n * 10
+add(2)
+add(3)
+print d  -- => 1:1 2:20 3:30
+-- the global through ^
+g = #[1:1]
+function set(): ^g[2] = 2
+set()
+print g  -- => 1:1 2:2
+-- a dictionary in a conditional and as a result
+p = #[1:'a']
+q = #[1:'b']
+r = 1 ? p ! q
+r[2] = 'c'
+print p  -- => 1:a
+print r  -- => 1:a 2:c
+-- a loop that changes the dictionary it reads
+h = #[1:1, 2:2, 3:3]
+for i=1...3:
+  h[i] += 10
+  h[i + 3] = i
+print h  -- => 1:11 2:12 3:13 4:1 5:2 6:3

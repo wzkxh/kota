@@ -1,1 +1,1 @@
-d = #[1:1, 2:"a"]  -- ERROR: line 1: type mismatch in the value of item 2 of the dictionary: expected int, found text
+d=#[1:1,2:"a"]  -- ERROR: line 1: type mismatch in the value of item 2 of the dictionary: expected int, found text

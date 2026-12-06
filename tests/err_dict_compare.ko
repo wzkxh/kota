@@ -1,2 +1,2 @@
-d = #[1:1]
-print d == d  -- ERROR: line 2: type mismatch in '==' (both sides must have the same type, or both be numbers): dictionaries cannot be compared yet, found dict(int,int)
+d=#[1:1]
+print d==d  -- ERROR: line 2: type mismatch in '==' (both sides must have the same type, or both be numbers): dictionaries cannot be compared yet, found dict(int,int)

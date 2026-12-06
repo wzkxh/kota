@@ -1,11 +1,16 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.1.1)
+## Current state (version 10.2)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 592 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 593 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.2
+- The default value of a dictionary item is written `d[k;w]` (it was `d[k, w]`): `d[k;w] op= v` is `d[k] = d[k;w] op v`. A comma inside the brackets of an index is an error: it is kept free for several indexes (`m[i,j]`) when multi-dimensional arrays come.
+- `_` in the variables of `for` is marked experimental (it may be removed); the other `_` ideas are written down in NOTES.md as questions.
+- The tests of dictionaries, `for`, `===` and the Unicode forms are written densely (J and K style: no blanks around operators and after commas). New test `err_dict_comma_default`.
 
 ## Version 10.1.1 (experimental)
 - Other spellings, one character each: `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`, `∈` is `::` (`∀ x∈a: print x`, `λx: =x*2`, `for i=1…3`). The lexer maps them to the same tokens, so they mix with the ASCII forms; in strings and comments they stay as they are. The constant `UNICODE_ALIASES` in `kota.py` switches them off. New test `141_unicode_forms`.

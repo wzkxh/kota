@@ -1,59 +1,60 @@
--- d === e: 1 if both dictionaries have the same keys with equal values (the order does not matter), else 0
-a = #[1:10, 2:20, 3:30]
-b = #[3:30, 1:10, 2:20]
-print a === b  -- => 1
-print a === a  -- => 1
-b[2] = 21
-print a === b  -- => 0
-b[2] = 20
-print a === b  -- => 1
-b[4] = 40
-print a === b  -- => 0
-print #[1:1] === #[1:1]  -- => 1
-print #[1:1] === #[1:2]  -- => 0
-print #[1:1] === #[2:1]  -- => 0
+-- d === e: 1 if both dictionaries have the same keys with equal values
+-- (the order does not matter), else 0
+a = #[1:10,2:20,3:30]
+b = #[3:30,1:10,2:20]
+print a===b  -- => 1
+print a===a  -- => 1
+b[2]=21
+print a===b  -- => 0
+b[2]=20
+print a===b  -- => 1
+b[4]=40
+print a===b  -- => 0
+print #[1:1]===#[1:1]  -- => 1
+print #[1:1]===#[1:2]  -- => 0
+print #[1:1]===#[2:1]  -- => 0
 -- a copy is equal until one of them changes
-c = a
-print a === c  -- => 1
-c[1] = 0
-print a === c  -- => 0
+c=a
+print a===c  -- => 1
+c[1]=0
+print a===c  -- => 0
 -- strings and texts: compared by content
-s = #['x':'abc', 'y':'d']
-t = #['y':'d', 'x':'ab' + 'c']
-print s === t  -- => 1
-t['x'] = 'abd'
-print s === t  -- => 0
-u = #["k":"é", "l":"ü"]
-v = #["l":"ü", "k":"é"]
-print u === v  -- => 1
-v["k"] = "e"
-print u === v  -- => 0
-w = #['ab':1]
-x = #['a' + 'b':1]
-print w === x  -- => 1
+s=#['x':'abc','y':'d']
+t=#['y':'d','x':'ab'+'c']
+print s===t  -- => 1
+t['x']='abd'
+print s===t  -- => 0
+u=#["k":"é","l":"ü"]
+v=#["l":"ü","k":"é"]
+print u===v  -- => 1
+v["k"]="e"
+print u===v  -- => 0
+w=#['ab':1]
+x=#['a'+'b':1]
+print w===x  -- => 1
 -- floats are compared as numbers: 0.0 and -0.0 are equal, NaN is not equal to NaN
-f = #[1:0.0, 2:1.5]
-g = #[2:1.5, 1:_0.0]
-print f === g  -- => 1
-big = 1.0e300 * 1.0e300
-nn = #[1:big - big]
-print nn === nn  -- => 0
-print nn === #[1:big - big]  -- => 0
+f = #[1:0.0,2:1.5]
+g = #[2:1.5,1:_0.0]
+print f===g  -- => 1
+big=1.0e300*1.0e300
+nn=#[1:big-big]
+print nn===nn  -- => 0
+print nn===#[1:big-big]  -- => 0
 -- functions: the same function
-h = #[1:\x: =x]
-print h === h  -- => 1
-print h === #[1:\x: =x]  -- => 0
+h=#[1:\x:=x]
+print h===h  -- => 1
+print h===#[1:\x:=x]  -- => 0
 -- the dictionaries in a function
-function same(p, q): return p === q
-print same(#['a':1], #['a':1])  -- => 1
-print same(#['a':1], #['b':1])  -- => 0
+function same(p,q): return p===q
+print same(#['a':1],#['a':1])  -- => 1
+print same(#['a':1],#['b':1])  -- => 0
 -- big ones
 big1 = #[0:0]
 big2 = #[0:0]
 for i=1...200:
-  big1[i] = i * i
+  big1[i] = i*i
 for i=1...200:
-  big2[201 - i] = (201 - i) * (201 - i)
-print big1 === big2  -- => 1
-big2[77] = 0
-print big1 === big2  -- => 0
+  big2[201-i] = (201-i)*(201-i)
+print big1===big2  -- => 1
+big2[77]=0
+print big1===big2  -- => 0

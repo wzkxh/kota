@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.1.1"            # see RELEASE_NOTES.md
+VERSION = "10.2"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.06"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -1011,7 +1011,7 @@ class Parser:
       raise CompileError(f"line {line}: '{self.peek()[1]}' on a slice is not supported yet")
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in ("=", ","):
       raise CompileError(f"line {line}: an item of a dictionary with a default value cannot be assigned: write d[k] = v")
-    if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # d[k, w] op= v  ->  k' = k; d[k'] = d[k', w] op v
+    if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # d[k;w] op= v  ->  k' = k; d[k'] = d[k';w] op v
       t = self.target_of(("index", e[1], e[2], e[4]), line)
       op = COMPOUND[self.next()[1]]
       v = self.expr()
@@ -1487,7 +1487,9 @@ class Parser:
           sep = self.next()[1]
         else:
           lo = self.cond()
-          if self.is_(","):                               # d[k, w]: the value of the key k of a dictionary, or w if there is no such key
+          if self.is_(","):
+            raise CompileError(f"line {line}: a comma in an index is not supported (the default value of an item of a dictionary is written d[k;w])")
+          if self.is_(";"):                               # d[k;w]: the value of the key k of a dictionary, or w if there is no such key
             self.next()
             dflt = self.cond()
             self.expect("]")
@@ -2657,7 +2659,7 @@ class Checker(Resolver):
         self.unify(kt, tkey, e[2], f"in the key of item {i} of the dictionary")
         self.unify(vt, tval, e[2], f"in the value of item {i} of the dictionary")
       return Ty("dict", [kt, vt])
-    if k == "dget":                     # d[k, w]
+    if k == "dget":                     # d[k;w]
       tb = prune(self.expr(e[1], sc, e[4]))
       tkey = self.expr(e[2], sc, e[4])
       tw = self.expr(e[3], sc, e[4])
@@ -2665,7 +2667,7 @@ class Checker(Resolver):
         unify_raw(tb, Ty("dict", [Ty("var"), Ty("var")]))
         tb = prune(tb)
       if tb.kind != "dict":
-        self.err(e[4], f"type mismatch in d[k, w]: expected a dictionary, found {show(tb)}")
+        self.err(e[4], f"type mismatch in d[k;w]: expected a dictionary, found {show(tb)}")
       self.dict_item_types(tkey, tw, e[4], "in an item of a dictionary")
       self.unify(tb.params[0], tkey, e[4], "in the key of a dictionary")
       self.unify(tb.params[1], tw, e[4], "in the default value of an item of a dictionary")
@@ -3220,7 +3222,7 @@ class InitCheck(Resolver):
       for key, val in e[1]:
         self.expr(key,st)
         self.expr(val,st)
-    elif k == "dget":                     # d[k, w]
+    elif k == "dget":                     # d[k;w]
       for x in e[1:4]:
         self.expr(x,st)
     elif k in ("slice", "sstore"):
@@ -4282,7 +4284,7 @@ class CodeGen(Resolver):
         a.call("rt_dict_set")                            # (it takes the key and the value)
         a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
       a.emit(0x58)                                       # pop rax
-    elif k == "dget" or (k == "index" and self.tk(e[1]) == "dict"):   # d[k, w] / d[k]: the value of the key (one more reference when it is an object); without the key: w / a runtime error
+    elif k == "dget" or (k == "index" and self.tk(e[1]) == "dict"):   # d[k;w] / d[k]: the value of the key (one more reference when it is an object); without the key: w / a runtime error
       kk, vk = self.dict_kinds(e[1])
       dflt = k == "dget"
       self.expr(e[1])

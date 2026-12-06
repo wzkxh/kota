@@ -1,1 +1,1 @@
-d = #[]  -- ERROR: line 1: a dictionary needs at least one item: #[k:v, ...] (the types of the keys and the values come from the items)
+d=#[]  -- ERROR: line 1: a dictionary needs at least one item: #[k:v, ...] (the types of the keys and the values come from the items)

@@ -1,2 +1,2 @@
-d = #[1:1]
-print d + 1  -- ERROR: line 2: type mismatch in left operand of '+': expected a number, found dict(int,int)
+d=#[1:1]
+print d+1  -- ERROR: line 2: type mismatch in left operand of '+': expected a number, found dict(int,int)

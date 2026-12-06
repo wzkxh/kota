@@ -1,45 +1,45 @@
 -- str and text keys, str, text and float values, many entries (the table and the arrays grow)
-d = #['one':1, 'two':2, 'three':3]
+d = #['one':1,'two':2,'three':3]
 print d  -- => one:1 two:2 three:3
 d['four'] = 4
 d['one'] += 10
 print d  -- => one:11 two:2 three:3 four:4
 print d['one']  -- => 11
-print d['zzz', 0]  -- => 0
-t = #["ä":'x', "ö":'y']
+print d['zzz';0]  -- => 0
+t = #["ä":'x',"ö":'y']
 print t  -- => ä:x ö:y
 print t["ä"]  -- => x
-print t["z", 'none']  -- => none
-f = #[1:1.5, 2:2.5]
-f[3] = f[1] + f[2]
+print t["z";'none']  -- => none
+f = #[1:1.5,2:2.5]
+f[3] = f[1]+f[2]
 print f  -- => 1:1.5 2:2.5 3:4.0
-print f[9, 0.5]  -- => 0.5
-s = #['a':"text value", 'b':"ünï"]
+print f[9;0.5]  -- => 0.5
+s = #['a':"text value",'b':"ünï"]
 s['c'] = "ž"
 print s  -- => a:text value b:ünï c:ž
 print s['b']  -- => ünï
-print s['q', "dflt"]  -- => dflt
+print s['q';"dflt"]  -- => dflt
 -- an empty key
-w = #['':1, 'x':2]
+w = #['':1,'x':2]
 w[''] += 5
 print w  -- => :6 x:2
 -- 300 entries
 big = #[0:0]
-for i=1...300: big[i * 7] = i
-sum = 0
-for i=0...300: sum += big[i * 7]
+for i=1...300: big[i*7] = i
+sum=0
+for i=0...300: sum += big[i*7]
 print sum  -- => 45150
 print $big  -- => 301
 -- 200 string keys
 m = #['k0':0]
-for i=1...199: m['k' + ('d' $ i)] = i
-sum = 0
-for i=0...199: sum += m['k' + ('d' $ i)]
+for i=1...199: m['k'+'d'$i] = i
+sum=0
+for i=0...199: sum += m['k'+'d'$i]
 print sum  -- => 19900
 print $m  -- => 200
 print m['k150']  -- => 150
 -- text keys, 100 entries
 x = #["t0":0]
-for i=1...99: x["t" + ("d" $ i)] = i * 2
+for i=1...99: x["t"+"d"$i] = i*2
 print x["t77"]  -- => 154
 print $x  -- => 100

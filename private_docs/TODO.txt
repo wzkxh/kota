@@ -1,2 +1,4 @@
 delete a[i] for array and dict
 
+d[ ['a','b','c'] ] = 1 2 3
+

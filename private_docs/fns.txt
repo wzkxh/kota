@@ -35,3 +35,23 @@ max(x,y) = x>y?x!y
 sqrt(x) - float
 to_int(x)  - from float; from string
 to_float(x) - from int; from string
+
+
+
+  - os/file system: open/close, read/write, properties, dir, start, current_time;
+  - strings: replace, regex;
+  - math functions (sqrt, sin, cos, tan, atan (atan2), exp, log);
+  - time, date, etc;
+  - json;
+
+
+os/sys
+start process [wait] path [args...] -> rc
+dir path -> list of strings (skipping . and ..) add \\* dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY
+filestat -> dir/file/other size created modified
+exists path/isfile path/isdir path
+read bytes path -> blob   write p,b
+read strings path -> array of text    write p,at
+read str/text from console -> s/t
+path join, split, base/dir/extname, abspath
+mkdir, rmdir, delete, copy, move, cwd

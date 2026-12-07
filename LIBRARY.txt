@@ -1,13 +1,18 @@
 LIBRARY - the runtime of the Kota compiler as readable C code
 ============================================================
-The machine code of these routines is written by hand in kota.py (function runtime() and the code generator) or generated from tools/float_rt.asm, tools/time_rt.asm and tools/int_rt.asm. This file says
-what every routine does, in C, for people. It is not compiled. When a routine changes, change it here too.
+The machine code of these routines is written by hand in kota.py (function runtime() and the code
+generator) or generated from tools/float_rt.asm, tools/time_rt.asm, tools/int_rt.asm and
+tools/dict_rt.asm. This file says what every routine does, in C, for people. It is not compiled.
+When a routine changes, change it here too.
 
 Conventions
-- Every value is 64 bits. An int is int64_t, a float is the bit pattern of a double, a function is a pointer to a closure.
-- Input and output registers are written in the header of each routine (rax, rcx, rdx, xmm0, xmm1 ...). The generated code uses only rax, rcx, rdx, rbp, rsp and xmm0-xmm2
-  as scratch; a runtime routine may change every register except rbp and rsp.
-- `stdout`, `heap` and `state` are 8-byte slots of the data section. `numbuf` is a small buffer there.
+- Every value is 64 bits. An int is int64_t, a float is the bit pattern of a double, a function is a
+  pointer to a closure.
+- Input and output registers are written in the header of each routine (rax, rcx, rdx, xmm0, xmm1
+  ...). The generated code uses only rax, rcx, rdx, rbp, rsp and xmm0-xmm2 as scratch; a runtime
+  routine may change every register except rbp and rsp.
+- `stdout`, `heap` and `state` are 8-byte slots of the data section. `numbuf` is a small buffer
+  there.
 - A runtime error prints one line to standard output and ends the program with exit code 1.
 
 
@@ -53,7 +58,9 @@ void rt_print_float(double x)                        // rax = bits of x; rt_fmt_
   rt_print_str(buf, n);
 }
 
-A `print` statement calls rt_print_str (a literal), rt_print_int, rt_print_float or rt_print_value_str / rt_print_value_text (section 5) for every item, in order, and at the end rt_print_str("\n", 1).
+A `print` statement calls rt_print_str (a literal), rt_print_int, rt_print_float or
+rt_print_value_str / rt_print_value_text (section 5) for every item, in order, and at the end
+rt_print_str("\n", 1).
 
 
 3. Memory
@@ -465,6 +472,178 @@ void rt_arr_fill1(struct array *dst, int64_t value, int objects)     // n copies
   if (objects && value && dst->length) *(int64_t *)((char *)value - 8) += 8 * dst->length;   // the caller releases its own reference afterwards
   for (uint64_t i = 0; i < dst->length; i++) dst->data[i] = value;
 }
+
+9g. Version 10: dictionaries (tools/dict_rt.asm: rt_dict_*, rt_in_arr, rt_in_str, rt_print_dict)
+------------------------------------------------------------------------------------------------
+A dictionary is an object of kind 6 (see rt_free_obj: it releases the three children, then frees the block). The keys and
+the values are ordinary arrays of 9f (kind 4 plain items, 5 objects); the entries are in the order of insertion; the table
+holds, for every slot, 0 (empty) or the number of the entry + 1 (open addressing, linear probing, the capacity is a power
+of 2 and at least twice the number of entries). These routines call rt_alloc, rt_release, rt_comp_grow and rt_print_str.
+In the C below `header(p)` is the word before an object, `count_of(p)` the same word as a counter in units of 8, `is_objects(a)`
+means that the array is of kind 5, `as_double(x)` reinterprets the 64 bits as a double and `slot` stands for the position that
+rt_dict_find leaves in r10.
+
+typedef struct { uint64_t length, capacity; int64_t *items; } arr;     // 9f; the items follow these three words
+typedef struct { arr *keys; arr *vals; uint64_t *table; uint64_t cap; uint64_t kkind; } dict;   // kkind: 0 int, 1 str, 2 text
+
+uint64_t rt_dict_hash(int64_t key, int kind)         // rsi = key, edx = kind  ->  rax
+{
+  if (kind == 0) { uint64_t h = (uint64_t)key * 0x9E3779B97F4A7C15ull;  return h ^ (h >> 32); }
+  uint64_t h = 0xcbf29ce484222325ull;                // FNV-1a over the bytes (str) or the code points (text)
+  str *s = (str *)key;                               // 0 is the empty string
+  for (uint64_t i = 0; s && i < s->length; i++) {
+    h ^= kind == 1 ? ((uint8_t *)s->bytes)[i] : ((uint32_t *)s->bytes)[i];
+    h *= 0x100000001b3ull;
+  }
+  return h ^ (h >> 32);
+}
+
+int rt_dict_keyeq(int64_t a, int64_t b, int kind)    // rsi = a, rdi = b, edx = kind  ->  eax; also used by rt_in_arr
+{
+  if (a == b) return 1;
+  if (kind == 0) return 0;
+  uint64_t la = a ? ((str *)a)->length : 0, lb = b ? ((str *)b)->length : 0;
+  return la == lb && memcmp((char *)a + 8, (char *)b + 8, la * (kind == 2 ? 4 : 1)) == 0;
+}
+
+int64_t rt_dict_find(dict *d, int64_t key)           // rdi = d, rsi = key (not consumed)
+{                                                    // ->  rax = number of the entry or -1, r10 = slot, r11 = d
+  uint64_t mask = d->cap - 1, p = rt_dict_hash(key, d->kkind) & mask;
+  while (d->table[p]) {
+    uint64_t e = d->table[p] - 1;
+    if (rt_dict_keyeq(d->keys->items[e], key, d->kkind)) { slot = p; return e; }
+    p = (p + 1) & mask;
+  }
+  slot = p;  return -1;                              // the empty slot where the key would go
+}
+
+int64_t rt_dict_get(dict *d, int64_t key, int *found)   // rdi, rsi  ->  rax = the value (no new reference), edx = found
+{
+  int64_t e = rt_dict_find(d, key);
+  *found = e >= 0;  return e >= 0 ? d->vals->items[e] : 0;
+}
+
+arr *rt_dict_newarr(int objs, uint64_t cap)          // ecx = items are objects, rdx = capacity  ->  rax
+{
+  arr *a = rt_alloc(24 + 8 * cap);                   // zeroed, count 1
+  header(a) = 8 | (objs ? 5 : 4);                    // count 1, kind 4 or 5
+  a->length = 0;  a->capacity = cap;  a->items = (int64_t *)(a + 1);
+  return a;
+}
+
+dict *rt_dict_new(int kkind, int vobjs)              // ecx = kind of the keys, edx = values are objects  ->  rax
+{
+  dict *d = rt_alloc(40);  header(d) = 8 | 6;
+  d->kkind = kkind;  d->cap = 16;  d->table = rt_alloc(16 * 8);
+  d->keys = rt_dict_newarr(kkind != 0, 8);  d->vals = rt_dict_newarr(vobjs, 8);
+  return d;                                          // an empty dictionary; also `0#:0.0` and `#[k:v for ...]` start so
+}
+
+void rt_dict_rehash(dict *d)                         // rdi: the table gets twice the capacity, the hashes are computed again
+{
+  uint64_t ncap = d->cap * 2, *nt = rt_alloc(ncap * 8);
+  for (uint64_t i = 0; i < d->keys->length; i++) {
+    uint64_t p = rt_dict_hash(d->keys->items[i], d->kkind) & (ncap - 1);
+    while (nt[p]) p = (p + 1) & (ncap - 1);
+    nt[p] = i + 1;
+  }
+  rt_release(d->table);  d->table = nt;  d->cap = ncap;
+}
+
+void rt_dict_set(dict *d, int64_t key, int64_t value)   // rdi = d (nobody else holds it), rsi = key and rdx = value (both owned)
+{
+  int64_t e = rt_dict_find(d, key);  uint64_t p = slot;
+  if (e >= 0) {                                      // the key exists: the value is replaced, the key of the call is a copy
+    int64_t old = d->vals->items[e];  d->vals->items[e] = value;
+    if (is_objects(d->vals)) rt_release(old);
+    if (d->kkind) rt_release(key);
+    return;
+  }
+  if (2 * (d->keys->length + 1) > d->cap) { rt_dict_rehash(d);  rt_dict_find(d, key);  p = slot; }
+  if (d->keys->length == d->keys->capacity) d->keys = rt_comp_grow(d->keys, d->kkind != 0);   // twice the capacity
+  uint64_t n = d->keys->length;  d->keys->items[n] = key;  d->keys->length = n + 1;
+  if (d->vals->length == d->vals->capacity) d->vals = rt_comp_grow(d->vals, is_objects(d->vals));
+  d->vals->items[n] = value;  d->vals->length = n + 1;
+  d->table[p] = n + 1;
+}
+
+arr *rt_dict_copyarr(arr *a)                         // rax  ->  rax: the same length and capacity; an object gets one more reference
+{
+  int objs = is_objects(a);  arr *r = rt_dict_newarr(objs, a->capacity);  r->length = a->length;
+  for (uint64_t i = 0; i < a->length; i++) {
+    r->items[i] = a->items[i];
+    if (objs && a->items[i]) count_of(a->items[i]) += 8;
+  }
+  return r;
+}
+
+dict *rt_dict_copy(dict *d)                          // rdi  ->  rax: copy on write (cow_dict in the code generator)
+{
+  dict *r = rt_alloc(40);  header(r) = 8 | 6;  r->kkind = d->kkind;  r->cap = d->cap;
+  r->table = rt_alloc(d->cap * 8);  memcpy(r->table, d->table, d->cap * 8);
+  r->keys = rt_dict_copyarr(d->keys);  r->vals = rt_dict_copyarr(d->vals);
+  return r;
+}
+
+dict *rt_dict_from(arr *keys, arr *vals, int kkind, int vobjs)   // rax, rdx, ecx, r8d: `keys#:values`; nothing is shared
+{
+  if (keys->length != vals->length) rt_badmk();      // "runtime error: #: the arrays of the keys and of the values must have the same length"
+  dict *d = rt_dict_new(kkind, vobjs);
+  for (uint64_t i = 0; i < keys->length; i++) {
+    int64_t k = keys->items[i], v = vals->items[i];
+    if (kkind && k) count_of(k) += 8;                // rt_dict_set takes owned references
+    if (vobjs && v) count_of(v) += 8;
+    rt_dict_set(d, k, v);                            // a repeated key keeps its place and gets the later value
+  }
+  return d;
+}
+
+int rt_dict_eq(dict *a, dict *b, int vkind)          // rax, rdx, r8d (0 int or function, 1 float, 2 str, 3 text): `a === b`
+{
+  if (vkind != 1 && a == b) return 1;                // not for floats: NaN is not equal to itself, as in rt_arr_eq
+  if (a->keys->length != b->keys->length) return 0;
+  for (uint64_t i = 0; i < a->keys->length; i++) {
+    int64_t e = rt_dict_find(b, a->keys->items[i]);  // the order of the entries does not matter
+    if (e < 0) return 0;
+    int64_t x = a->vals->items[i], y = b->vals->items[e];
+    if (vkind == 1 ? !(as_double(x) == as_double(y)) : vkind >= 2 ? !rt_dict_keyeq(x, y, vkind - 1) : x != y) return 0;
+  }
+  return 1;
+}
+
+int rt_in_arr(arr *a, int64_t x, int kind)           // rax (0 = empty), rdx, r8d (0 int or function, 1 float, 2 str, 3 text): `x::a`
+{
+  for (uint64_t i = 0; a && i < a->length; i++)
+    if (kind == 1 ? as_double(x) == as_double(a->items[i])      // floats as numbers: 0.0 == -0.0, NaN is nowhere
+      : kind >= 2 ? rt_dict_keyeq(a->items[i], x, kind - 1)     // strings by contents
+      : a->items[i] == x) return 1;
+  return 0;
+}
+
+int rt_in_str(void *hay, void *needle, int kind)     // rax (0 = empty), rdx (0 = empty), r8d (1 str, 2 text): `needle::hay`
+{
+  uint64_t lh = hay ? *(uint64_t *)hay : 0, ln = needle ? *(uint64_t *)needle : 0, size = kind == 2 ? 4 : 1;
+  if (ln == 0) return 1;                             // the empty string is in every string
+  for (uint64_t i = 0; i + ln <= lh; i++)            // a plain search
+    if (memcmp((char *)hay + 8 + i * size, (char *)needle + 8, ln * size) == 0) return 1;
+  return 0;
+}
+
+void rt_print_dict(dict *d, void (*print_key)(int64_t), void (*print_value)(int64_t))   // rax, rdx, r8: `k:v k:v`
+{
+  for (uint64_t i = 0; i < d->keys->length; i++) {
+    if (i) rt_print_str(" ", 1);
+    print_key(d->keys->items[i]);  rt_print_str(":", 1);  print_value(d->vals->items[i]);
+  }
+}
+
+Two more runtime errors (the strings 23 and 24 of the data section, like those of section 4):
+
+rt_nokey      "runtime error: key not found in the dictionary"                   d[k] without the key and without a default
+rt_badmk      "runtime error: #: the arrays of the keys and of the values must have the same length"
+
+rt_free_obj, kind 6 (a dictionary): rt_release(d->keys);  rt_release(d->vals);  rt_release(d->table);  then the block is freed.
+
 
 10. Operations that the code generator writes in place
 ------------------------------------------------------

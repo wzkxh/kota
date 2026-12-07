@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.3"            # see RELEASE_NOTES.md
+VERSION = "10.3.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.07"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -1078,7 +1078,7 @@ class Parser:
         raise CompileError(f"line {line}: constant '{e[1][1]}' cannot be changed")
       return ("slice", e[1], e[2], e[3], e[5], e[4])
     if e[0] in ("index", "slice"):
-      raise CompileError(f"line {line}: the array of an item assignment must be a variable (an array is a value: the changed array is stored back into the variable)")
+      raise CompileError(f"line {line}: the array or dictionary of an item assignment must be a variable (it is a value: the changed value is stored back into the variable)")
     raise CompileError(f"line {line}: this cannot be assigned")
 
   def item_ref(self, t, pre):
@@ -2487,7 +2487,7 @@ class Checker(Resolver):
       for kind, v in s[1]:
         if kind == "expr":
           tp = self.expr(v, sc, s[2])
-          self.need_num(tp, s[2], "in 'print' (only numbers, str, text and arrays can be printed)", "print")
+          self.need_num(tp, s[2], "in 'print' (only numbers, str, text, arrays and dictionaries can be printed)", "print")
           if prune(tp).kind in ("array", "dict"):
             self.print_checks.append((tp, s[2]))
     elif k == "if":
@@ -2801,7 +2801,7 @@ class Checker(Resolver):
       return Ty("array", [INT])
     if k == "size":                     # $a, $d
       ts = self.expr(e[1], sc, e[2])
-      what = e[3] if len(e) > 3 else "in operand of '$' (only an array has a shape)"
+      what = e[3] if len(e) > 3 else "in operand of '$' (only an array or a dictionary has a shape)"
       if prune(ts).kind == "var":                       # a parameter: an array or a dictionary, the calls decide (an array if nothing says)
         self.constrain(("sized", ts, e[2], what))
       elif prune(ts).kind != "dict":

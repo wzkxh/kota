@@ -1,227 +1,447 @@
 # Kota - release notes (newest first)
-What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
+What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
+history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.3)
-- Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
-- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 613 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+## Current state (version 10.3.1)
+- Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
+  dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
+  from 16kB.
+- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
+  one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
+  functions and closures, static type inference, constants. Definition: LANGUAGE.md.
+- Tests: 613 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+  the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
 
+## Version 10.3.1
+- Documents, and three messages. LIBRARY.txt has the C of the dictionary routines (section 9g:
+  `rt_dict_*`, `rt_in_arr`, `rt_in_str`, `rt_print_dict`); before, it had none of them.
+  IMPLEMENTATION.txt: the kinds of objects now include the dictionary (kind 6), the known limits of
+  version 10 say what came later. NOTES.md: `[]T` in the notation of types, the style of the tests
+  as the owner refined it. LANGUAGE.md: arrays and dictionaries where both are meant (reference
+  counting, `print`, the brackets table), the loop variable of a loop or a comprehension is one
+  variable (functions made in the steps see its last value). README.md: `tools/dict_rt.asm`.
+- The messages of `print` (a function cannot be printed), of `$` (a scalar has no shape) and of an
+  item assignment to something that is not a variable say "array or dictionary" now (seven error
+  tests changed their expected text: `err_array_size_scalar`, `err_array_size_string`,
+  `err_type_void_print`, `err_type_print_fn`, `err_type_recursive_print`, `err_item_assign_call`,
+  `err_item_assign_expr`).
+- All the md and txt documents except PLANS.md are wrapped at about 100 columns (tables and the C
+  code of LIBRARY.txt are not).
+
 ## Version 10.3
-- `keys#:values` makes a dictionary of two arrays of the same length (an operator between `+ - ++` and the comparisons); with two examples of the types, `0`, `0.0`, `''`, `""` or a function, it makes an empty dictionary: `0#:0.0` has int keys and float values, `''#:""` str keys and text values. Empty dictionaries exist now: false as a truth value, they print nothing, `for` runs 0 times.
-- `x::c` is true when `x` is an item of the array `c`, a substring of the string `c` or a key of the dictionary `c` (the level of `==`; `∈` too): `if a==b && a::aa || !(a::cc): ...`; `for i=m::` is unchanged.
-- Dictionary comprehension `#[k:v for header clauses]`, with the same header and clauses as the list comprehension.
+- `keys#:values` makes a dictionary of two arrays of the same length (an operator between `+ - ++`
+  and the comparisons); with two examples of the types, `0`, `0.0`, `''`, `""` or a function, it
+  makes an empty dictionary: `0#:0.0` has int keys and float values, `''#:""` str keys and text
+  values. Empty dictionaries exist now: false as a truth value, they print nothing, `for` runs 0
+  times.
+- `x::c` is true when `x` is an item of the array `c`, a substring of the string `c` or a key of the
+  dictionary `c` (the level of `==`; `∈` too): `if a==b && a::aa || !(a::cc): ...`; `for i=m::` is
+  unchanged.
+- Dictionary comprehension `#[k:v for header clauses]`, with the same header and clauses as the list
+  comprehension.
 - `a[i..j] op= v` (and `a[ii] op= v`): `a[i..j] = a[i..j] op v` with the bounds computed once.
 - The types are written `[]T`, `[K]V`, `(A,B)R` in the compiler messages (22 error tests updated).
-- LANGUAGE.md says when `^` and `@` are needed: only for a plain name that is assigned (`name = e`, `name op= e`); items, slices and everything else work with the plain name of a global array or dictionary (and `^name` is always valid).
-- New tests with `assert` lines and `print 'ok'`: `142_global_arrays`, `143_dict_make`, `144_in_operator`, `145_dict_comprehension`, `146_slice_op_assign`, `heap_26_dict_features`, `rt_dict_make_length`, `rt_slice_opassign_length`, `err_dict_make_*`, `err_in_*`, `err_dict_comp_*`, `err_slice_opassign_string`; the global cases are in `136_dict_values`; `err_slice_opassign` (the "not supported yet" error) is removed.
+- LANGUAGE.md says when `^` and `@` are needed: only for a plain name that is assigned (`name = e`,
+  `name op= e`); items, slices and everything else work with the plain name of a global array or
+  dictionary (and `^name` is always valid).
+- New tests with `assert` lines and `print 'ok'`: `142_global_arrays`, `143_dict_make`,
+  `144_in_operator`, `145_dict_comprehension`, `146_slice_op_assign`, `heap_26_dict_features`,
+  `rt_dict_make_length`, `rt_slice_opassign_length`, `err_dict_make_*`, `err_in_*`,
+  `err_dict_comp_*`, `err_slice_opassign_string`; the global cases are in `136_dict_values`;
+  `err_slice_opassign` (the "not supported yet" error) is removed.
 
 ## Version 10.2.1
-- Only tests changed. `133_int_math` has more cases (`gcd`/`lcm` of a number and its multiple, of equal numbers) and loops over a grid of values (-30 to 30) that assert the properties: symmetry, signs do not matter, the divisors, `gcd*lcm == |a*b|`, scaling by k (`gcd(k*a,k*b) == k*gcd(a,b)`), and `fact(n) == n*fact(n-1)`; its last line has `-- =>`; its line ends are now like in all other tests.
-- The tests of dictionaries, `for`, `===` and the Unicode forms are spaced less densely than in 10.2: no blanks around the arithmetic operators and after commas, but blanks around `=`, comparisons and `&&`, after `;` in a fold and after the colon of a block. Earlier tests are not changed.
+- Only tests changed. `133_int_math` has more cases (`gcd`/`lcm` of a number and its multiple, of
+  equal numbers) and loops over a grid of values (-30 to 30) that assert the properties: symmetry,
+  signs do not matter, the divisors, `gcd*lcm == |a*b|`, scaling by k
+  (`gcd(k*a,k*b) == k*gcd(a,b)`), and `fact(n) == n*fact(n-1)`; its last line has `-- =>`; its line
+  ends are now like in all other tests.
+- The tests of dictionaries, `for`, `===` and the Unicode forms are spaced less densely than in
+  10.2: no blanks around the arithmetic operators and after commas, but blanks around `=`,
+  comparisons and `&&`, after `;` in a fold and after the colon of a block. Earlier tests are not
+  changed.
 
 ## Version 10.2
-- The default value of a dictionary item is written `d[k;w]` (it was `d[k, w]`): `d[k;w] op= v` is `d[k] = d[k;w] op v`. A comma inside the brackets of an index is an error: it is kept free for several indexes (`m[i,j]`) when multi-dimensional arrays come.
-- `_` in the variables of `for` is marked experimental (it may be removed); the other `_` ideas are written down in NOTES.md as questions.
-- The tests of dictionaries, `for`, `===` and the Unicode forms are written densely (J and K style: no blanks around operators and after commas). New test `err_dict_comma_default`.
+- The default value of a dictionary item is written `d[k;w]` (it was `d[k, w]`): `d[k;w] op= v` is
+  `d[k] = d[k;w] op v`. A comma inside the brackets of an index is an error: it is kept free for
+  several indexes (`m[i,j]`) when multi-dimensional arrays come.
+- `_` in the variables of `for` is marked experimental (it may be removed); the other `_` ideas are
+  written down in NOTES.md as questions.
+- The tests of dictionaries, `for`, `===` and the Unicode forms are written densely (J and K style:
+  no blanks around operators and after commas). New test `err_dict_comma_default`.
 
 ## Version 10.1.1 (experimental)
-- Other spellings, one character each: `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`, `∈` is `::` (`∀ x∈a: print x`, `λx: =x*2`, `for i=1…3`). The lexer maps them to the same tokens, so they mix with the ASCII forms; in strings and comments they stay as they are. The constant `UNICODE_ALIASES` in `kota.py` switches them off. New test `141_unicode_forms`.
+- Other spellings, one character each: `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`, `∈` is
+  `::` (`∀ x∈a: print x`, `λx: =x*2`, `for i=1…3`). The lexer maps them to the same tokens, so they
+  mix with the ASCII forms; in strings and comments they stay as they are. The constant
+  `UNICODE_ALIASES` in `kota.py` switches them off. New test `141_unicode_forms`.
 
 ## Version 10.1
-- `for` over a dictionary: `for k,v::d` (key and value), `for v::d` (values), `for k,_::d` (keys), `for _,v::d` (values), in the order of the entries; the dictionary is a value, so changing it in the body does not change the loop. Also in comprehensions and folds (`[k for k,_::d]`, `(s=0; s+v for v::d)`). `_` as a name of `for` is a placeholder: nothing is assigned (also `for i,_::a` for an array); elsewhere `_` is still an ordinary name.
-- `d1 === d2` for dictionaries: 1 if they have the same keys with equal values, in any order (values compared as the items of arrays: floats as numbers, strings by contents, functions by identity).
-- New tests: `139_dict_for`, `140_dict_equal`, `heap_25_dict_for`, `err_dict_eq_*`, `err_for_dict_same_names`; the messages of `err_array_equal_scalar`, `err_array_equal_types`, `err_for_not_array` changed.
+- `for` over a dictionary: `for k,v::d` (key and value), `for v::d` (values), `for k,_::d` (keys),
+  `for _,v::d` (values), in the order of the entries; the dictionary is a value, so changing it in
+  the body does not change the loop. Also in comprehensions and folds (`[k for k,_::d]`,
+  `(s=0; s+v for v::d)`). `_` as a name of `for` is a placeholder: nothing is assigned (also
+  `for i,_::a` for an array); elsewhere `_` is still an ordinary name.
+- `d1 === d2` for dictionaries: 1 if they have the same keys with equal values, in any order (values
+  compared as the items of arrays: floats as numbers, strings by contents, functions by identity).
+- New tests: `139_dict_for`, `140_dict_equal`, `heap_25_dict_for`, `err_dict_eq_*`,
+  `err_for_dict_same_names`; the messages of `err_array_equal_scalar`, `err_array_equal_types`,
+  `err_for_not_array` changed.
 
 ## Version 10
-- The fold is written with parentheses: `(v=start; e for header clauses)` (`(s=0; s+x for x::a)` is the sum); `[v=start; ...]` is an error that says so. In the arguments of a call a fold needs its own parentheses: `f((s=0; s+x for x::a))`. Tests `129_fold`, `133_int_math`, `heap_23_fold`, `err_fold_*` use the new form; new `err_fold_brackets`, `err_fold_no_for`, `err_fold_no_end`.
-- Dictionaries, step 1: `#[k:v, k:v, ...]` (at least one pair; the keys are ints, strs or texts, the values anything but arrays and dictionaries; both of one type). `d[k]` reads (a missing key is the runtime error `key not found in the dictionary`), `d[k, w]` reads with a default, `d[k] = v` adds or changes, `d[k] op= v`, `d[k, w] op= v` (= `d[k] = d[k, w] op v`), chains and multiple assignment as for array items. `$d` is the number of entries; `print d` gives `k:v k:v` in the order of insertion; a dictionary is true when it has entries. A dictionary is a value like an array (copy on write). Not yet: an empty dictionary, deleting, asking for a key, a loop over the entries, `==`, sets `#{ }`.
-- Machine code: `tools/dict_rt.asm` (about 1.4 kB: hash table, copy, print); `tools/build_float_rt.py` now also handles calls to other routines of the runtime and indirect calls.
-- `$x`, `x[i] = v` and `x[i]` on a parameter of unknown type wait for the calls (array or dictionary); an array if nothing says.
+- The fold is written with parentheses: `(v=start; e for header clauses)` (`(s=0; s+x for x::a)` is
+  the sum); `[v=start; ...]` is an error that says so. In the arguments of a call a fold needs its
+  own parentheses: `f((s=0; s+x for x::a))`. Tests `129_fold`, `133_int_math`, `heap_23_fold`,
+  `err_fold_*` use the new form; new `err_fold_brackets`, `err_fold_no_for`, `err_fold_no_end`.
+- Dictionaries, step 1: `#[k:v, k:v, ...]` (at least one pair; the keys are ints, strs or texts, the
+  values anything but arrays and dictionaries; both of one type). `d[k]` reads (a missing key is the
+  runtime error `key not found in the dictionary`), `d[k, w]` reads with a default, `d[k] = v` adds
+  or changes, `d[k] op= v`, `d[k, w] op= v` (= `d[k] = d[k, w] op v`), chains and multiple
+  assignment as for array items. `$d` is the number of entries; `print d` gives `k:v k:v` in the
+  order of insertion; a dictionary is true when it has entries. A dictionary is a value like an
+  array (copy on write). Not yet: an empty dictionary, deleting, asking for a key, a loop over the
+  entries, `==`, sets `#{ }`.
+- Machine code: `tools/dict_rt.asm` (about 1.4 kB: hash table, copy, print);
+  `tools/build_float_rt.py` now also handles calls to other routines of the runtime and indirect
+  calls.
+- `$x`, `x[i] = v` and `x[i]` on a parameter of unknown type wait for the calls (array or
+  dictionary); an array if nothing says.
 - The message of a bad index operand names dictionaries too (`err_array_index_scalar`).
-- New tests: `134_dict_basic`, `135_dict_strings`, `136_dict_values`, `137_dict_functions`, `138_dict_assign_forms`, `heap_24_dict`, `rt_dict_nokey`, `err_dict_*`.
+- New tests: `134_dict_basic`, `135_dict_strings`, `136_dict_values`, `137_dict_functions`,
+  `138_dict_assign_forms`, `heap_24_dict`, `rt_dict_nokey`, `err_dict_*`.
 
 ## Version 9.9.2
-- Two binary levels only: multiplicative `* / \ % << >> +> <* *> &` and additive `+ - ~ | ++`; the levels are numbered 1 to 10. Changed: `1 | 1 + 1` is `(1 | 1) + 1`, `1 << 2 + 1` is 5, `a & 1 + 1` is `(a & 1) + 1`, `a ++ 1 + 1` is `(a ++ 1) + 1`. Tests `022_bitwise`, `043_shifts`, `124_array_join` changed; new `132_precedence`: for every combination of the two levels (and three operators, comparisons, `++`) the lines show X op1 Y op2 Z, (X op1 Y) op2 Z and X op1 (Y op2 Z).
+- Two binary levels only: multiplicative `* / \ % << >> +> <* *> &` and additive `+ - ~ | ++`; the
+  levels are numbered 1 to 10. Changed: `1 | 1 + 1` is `(1 | 1) + 1`, `1 << 2 + 1` is 5, `a & 1 + 1`
+  is `(a & 1) + 1`, `a ++ 1 + 1` is `(a ++ 1) + 1`. Tests `022_bitwise`, `043_shifts`,
+  `124_array_join` changed; new `132_precedence`: for every combination of the two levels (and three
+  operators, comparisons, `++`) the lines show X op1 Y op2 Z, (X op1 Y) op2 Z and X op1 (Y op2 Z).
 
 ## Version 9.9.1
-- `if`, `while` and `until` after the header of the `for` statement too (`for x::a if x % 2: ...`, `for i=1.. while i*i < 50: ...`, `for x::a until x > 2: ...`); at most one of each after any header, also in comprehensions and folds: a second `if` is an error again (`err_comp_two_if`, `err_for_two_if`, `err_comp_two_while`).
+- `if`, `while` and `until` after the header of the `for` statement too (`for x::a if x % 2: ...`,
+  `for i=1.. while i*i < 50: ...`, `for x::a until x > 2: ...`); at most one of each after any
+  header, also in comprehensions and folds: a second `if` is an error again (`err_comp_two_if`,
+  `err_for_two_if`, `err_comp_two_while`).
 - The code of the round half up is shorter (10 instructions, no constants) and keeps `-0.0`.
-- New tests: `131_for_clauses`; `127_round_half_up` and `128_round_half_even` also check `-0.0`, inf and nan.
+- New tests: `131_for_clauses`; `127_round_half_up` and `128_round_half_even` also check `-0.0`, inf
+  and nan.
 
 ## Version 9.9
 - `1 ++ 2` (two items) is legal: the array `1 2`; chains work in the usual way: `0 ++ 1 ++ a`.
-- `~x` of a float can round a tie up (`~2.5` is `3.0`, `~-2.5` is `-2.0`) when the compiler is built with `ROUND_HALF_UP = True` (a constant inside `kota.py`, no command-line option); the default stays round half to even. Tests `127_round_half_up` (compiled with it: the name of the test has `half_up`), `128_round_half_even`.
-- The fold `[v=start; e for header]`: `v = start`, then `v = e` for every step; the value is `v` (`[s=0; s+x for x::a]` is the sum). `v` is local to the fold.
-- `if`, `while` and `until` clauses after the header of a list comprehension and of a fold (`[x for x::a if x % 2 while x < 9 until x > 5]`); a second `if` is allowed now.
-- New tests: `129_fold`, `130_comprehension_clauses`, `heap_23_fold`, `err_fold_*`; the test `err_comp_two_if` was removed (a second `if` is valid now).
+- `~x` of a float can round a tie up (`~2.5` is `3.0`, `~-2.5` is `-2.0`) when the compiler is built
+  with `ROUND_HALF_UP = True` (a constant inside `kota.py`, no command-line option); the default
+  stays round half to even. Tests `127_round_half_up` (compiled with it: the name of the test has
+  `half_up`), `128_round_half_even`.
+- The fold `[v=start; e for header]`: `v = start`, then `v = e` for every step; the value is `v`
+  (`[s=0; s+x for x::a]` is the sum). `v` is local to the fold.
+- `if`, `while` and `until` clauses after the header of a list comprehension and of a fold
+  (`[x for x::a if x % 2 while x < 9 until x > 5]`); a second `if` is allowed now.
+- New tests: `129_fold`, `130_comprehension_clauses`, `heap_23_fold`, `err_fold_*`; the test
+  `err_comp_two_if` was removed (a second `if` is valid now).
 
 ## Version 9.8
-- `x ++ a` with an item on the left and an array on the right prepends the item (`0 ++ 1 2` is `0 1 2`); `1 ++ 2` (two items) is an error; `x ++= a` for an item `x` is a type error. Tests `126_array_prepend`, `heap_22_array_prepend`, `err_cat_scalar_assign`.
+- `x ++ a` with an item on the left and an array on the right prepends the item (`0 ++ 1 2` is
+  `0 1 2`); `1 ++ 2` (two items) is an error; `x ++= a` for an item `x` is a type error. Tests
+  `126_array_prepend`, `heap_22_array_prepend`, `err_cat_scalar_assign`.
 
 ## Version 9.7
-- `a ++ b`, as `,` in J: joins two arrays of the same type, or appends an item (`1 2 ++ 3 4`, `1 2 ++ 3`); a new array. Precedence: below `+ -`, above the shifts (`a ++ 1 + 1` is `a ++ (1 + 1)`). `a ++= x` appends to the array of the variable when nobody else holds it, otherwise it is `a = a ++ x`.
-- `++` is one token now: `2++3` (which was `2 + +3`) is an error, write `2 + +3` (test `079_unary_plus` changed).
-- New tests: `123_slice_copy` (`a === a[:]`, `a === a[..]`), `124_array_join`, `125_array_append_in_place`, `heap_21_array_join`, `err_cat_*`.
+- `a ++ b`, as `,` in J: joins two arrays of the same type, or appends an item (`1 2 ++ 3 4`,
+  `1 2 ++ 3`); a new array. Precedence: below `+ -`, above the shifts (`a ++ 1 + 1` is
+  `a ++ (1 + 1)`). `a ++= x` appends to the array of the variable when nobody else holds it,
+  otherwise it is `a = a ++ x`.
+- `++` is one token now: `2++3` (which was `2 + +3`) is an error, write `2 + +3` (test
+  `079_unary_plus` changed).
+- New tests: `123_slice_copy` (`a === a[:]`, `a === a[..]`), `124_array_join`,
+  `125_array_append_in_place`, `heap_21_array_join`, `err_cat_*`.
 
 ## Version 9.6
-- `a op= x`, `a op= b` and `a = a op x` for an array of ints or floats change the items of `a` in place (a loop on the items): no new array is allocated; an array that is shared with another variable is copied first, as for `a[i] = v`. Other cases (arrays of strings, `a = x op a`) work as before.
+- `a op= x`, `a op= b` and `a = a op x` for an array of ints or floats change the items of `a` in
+  place (a loop on the items): no new array is allocated; an array that is shared with another
+  variable is copied first, as for `a[i] = v`. Other cases (arrays of strings, `a = x op a`) work as
+  before.
 
 ## Version 9.5
-- Scalar operators on arrays, as in APL/J: `a + 1`, `1 + a`, `a + b` (the same length) give a new array; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give 0/1 arrays), for the unary `+ - ~ / | ? << >> %` and `>`, and for arrays of str/text (`w + '!'`, `w * 2`, `-w`, `|w`). Arrays of different lengths: `runtime error: arrays of different lengths in an operation`. `a op= x` works when the result has the type of `a`.
-- Not item by item: `!a`, `&&`, `||`, `?!`, `$`, `===`, and `%` as join/split. A parameter used only in `x + 1` is not decided by that use any more (it can be an array): the calls decide, so a few compile errors of the mistakes in the types of parameters are reported at another place.
-- Tests: the old error tests of operators on arrays were removed (those programs are valid now); new `120_array_ops`, `121_array_ops_functions`, `heap_19_array_ops`, `rt_array_ops_length`, `err_array_op_*`.
+- Scalar operators on arrays, as in APL/J: `a + 1`, `1 + a`, `a + b` (the same length) give a new
+  array; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give 0/1
+  arrays), for the unary `+ - ~ / | ? << >> %` and `>`, and for arrays of str/text (`w + '!'`,
+  `w * 2`, `-w`, `|w`). Arrays of different lengths:
+  `runtime error: arrays of different lengths in an operation`. `a op= x` works when the result has
+  the type of `a`.
+- Not item by item: `!a`, `&&`, `||`, `?!`, `$`, `===`, and `%` as join/split. A parameter used only
+  in `x + 1` is not decided by that use any more (it can be an array): the calls decide, so a few
+  compile errors of the mistakes in the types of parameters are reported at another place.
+- Tests: the old error tests of operators on arrays were removed (those programs are valid now); new
+  `120_array_ops`, `121_array_ops_functions`, `heap_19_array_ops`, `rt_array_ops_length`,
+  `err_array_op_*`.
 
 ## Version 9.4
-- Binary `%` for strings: `array % sep` joins an array of str (or text) into a string, `s % sep` splits a str or a text into an array of pieces, as in Python: `['a','bb','c'] % ','` is `'a,bb,c'`, `"a, b, ccc, dd" % ", "` is `["a","b","ccc","dd"]`. The two sides have the same type (str or text, no mixing). The empty separator splits into characters (`'abc' % ''` is `['a','b','c']`) and joins without a separator.
-- Adjacent string literals are no longer joined (`'a' 'b'` is a compile error): use `+`, or a comma in `print`.
+- Binary `%` for strings: `array % sep` joins an array of str (or text) into a string, `s % sep`
+  splits a str or a text into an array of pieces, as in Python: `['a','bb','c'] % ','` is
+  `'a,bb,c'`, `"a, b, ccc, dd" % ", "` is `["a","b","ccc","dd"]`. The two sides have the same type
+  (str or text, no mixing). The empty separator splits into characters (`'abc' % ''` is
+  `['a','b','c']`) and joins without a separator.
+- Adjacent string literals are no longer joined (`'a' 'b'` is a compile error): use `+`, or a comma
+  in `print`.
 
 ## Version 9.3
-- List comprehension without `if`: the result array is made once with the exact size (the number of steps is known before the loop); with `if` it still grows (capacity 8, doubled when full).
-- Format type `c`: `'c'$97` is `'a'`, `"c"$1103` is `"я"`: the character with the code of an int; a str format takes 0 to 255, a text format any Unicode code point (not the surrogates); else `runtime error: bad character code`. The width works as for strings.
-- `a === b`: 1 if two arrays have the same type, length and items (whole arrays; floats as numbers, strings by contents, functions by identity); scalars are a compile error. No `!==`.
-- `& | ~` and unary `~` work for a str, byte by byte: the same length, or one string of length 1, or an int that is a byte (0 to 255); also `s &= 'a'`, `s |= 32`. Not for a text. New runtime errors: `a byte value must be from 0 to 255`, `strings of different lengths in a bit operation`.
-- Tests: 116 to 118, `heap_17_bits_equal`, `rt_format_char_*`, `rt_bits_*`, `rt_bad_format_c_*`, `err_format_c_*`, `err_array_equal_*`, `err_bits_*`.
+- List comprehension without `if`: the result array is made once with the exact size (the number of
+  steps is known before the loop); with `if` it still grows (capacity 8, doubled when full).
+- Format type `c`: `'c'$97` is `'a'`, `"c"$1103` is `"я"`: the character with the code of an int; a
+  str format takes 0 to 255, a text format any Unicode code point (not the surrogates); else
+  `runtime error: bad character code`. The width works as for strings.
+- `a === b`: 1 if two arrays have the same type, length and items (whole arrays; floats as numbers,
+  strings by contents, functions by identity); scalars are a compile error. No `!==`.
+- `& | ~` and unary `~` work for a str, byte by byte: the same length, or one string of length 1, or
+  an int that is a byte (0 to 255); also `s &= 'a'`, `s |= 32`. Not for a text. New runtime errors:
+  `a byte value must be from 0 to 255`, `strings of different lengths in a bit operation`.
+- Tests: 116 to 118, `heap_17_bits_equal`, `rt_format_char_*`, `rt_bits_*`, `rt_bad_format_c_*`,
+  `err_format_c_*`, `err_array_equal_*`, `err_bits_*`.
 
 ## Version 9.2
-- List comprehension: `[e for header]` and `[e for header if c]` with the headers of `for` (`x::a`, `i,x::a`, `i=a..b`, `i=a...b`, `i=a:b`, `i=:b`; the end is required): a new array of the values of `e` (not an array). The loop variables are local to the comprehension. Not yet: a second `if` or `for`, `while`.
+- List comprehension: `[e for header]` and `[e for header if c]` with the headers of `for` (`x::a`,
+  `i,x::a`, `i=a..b`, `i=a...b`, `i=a:b`, `i=:b`; the end is required): a new array of the values of
+  `e` (not an array). The loop variables are local to the comprehension. Not yet: a second `if` or
+  `for`, `while`.
 - Tests: `115_list_comprehension`, `heap_16_list_comprehension`, `err_comp_*`.
 
 ## Version 9.1.1
-- Tests are numbered with three digits (`001_hello.ko`, ..., `114_read_file.ko`); the names inside the programs that read a test file are updated. The docs keep the old short numbers.
+- Tests are numbered with three digits (`001_hello.ko`, ..., `114_read_file.ko`); the names inside
+  the programs that read a test file are updated. The docs keep the old short numbers.
 - The warning for `[m...]` now says: `'[m...]' is the same as '[m..]': use the '..' form`.
 
 ## Version 9.1
-- `>s`: unary operator, the whole file named `s` (a str or a text) as a str, byte for byte; a missing or unreadable file, or an empty name, is the runtime error `cannot read the file`. New imports: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (the emulator fakes them with host files).
-- `%s`: unary operator, splits a str or a text at blanks and control characters (0 to 32) into an array of the same type. `%n` of an int is still the prime test.
-- Format is the binary operator `$` with the format on the left: `'08.2f'$x`, `"6d"$n`. The call form `fmt(x)` is removed (a str or a text is not a function now). The type letter `s` is for a str value, the new `t` for a text value (`'t'$t` encodes, `"s"$s` decodes; `'s'$t` is an error). The left operand of `$` of a type that is not known yet is an int, unless later something shows that it is a str or a text.
-- Tests: all format calls became `fmt$value`; new 112 to 114, `heap_15_split_file`, `rt_read_file_*`, `rt_bad_format_*` (s, t), `err_format_*`, `err_read_file_*`.
+- `>s`: unary operator, the whole file named `s` (a str or a text) as a str, byte for byte; a
+  missing or unreadable file, or an empty name, is the runtime error `cannot read the file`. New
+  imports: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (the emulator fakes them with host
+  files).
+- `%s`: unary operator, splits a str or a text at blanks and control characters (0 to 32) into an
+  array of the same type. `%n` of an int is still the prime test.
+- Format is the binary operator `$` with the format on the left: `'08.2f'$x`, `"6d"$n`. The call
+  form `fmt(x)` is removed (a str or a text is not a function now). The type letter `s` is for a str
+  value, the new `t` for a text value (`'t'$t` encodes, `"s"$s` decodes; `'s'$t` is an error). The
+  left operand of `$` of a type that is not known yet is an int, unless later something shows that
+  it is a str or a text.
+- Tests: all format calls became `fmt$value`; new 112 to 114, `heap_15_split_file`,
+  `rt_read_file_*`, `rt_bad_format_*` (s, t), `err_format_*`, `err_read_file_*`.
 
 ## Version 9.0
-- Ranges: in expressions `..n` is the int array 0 to n-1, `...n` is 1 to n, `m..n` is m to n-1, `m...n` is m to n (the lowest priority, below `c ? a ! b`); an ordinary array, no new type. In `for` and in `[]` the dots stay a notation of the bounds.
-- `:` can be used instead of `..` in slices (`a[i:j]`, `a[:j]`, `a[i:]`, `a[:]`) and in `for` (`for i=m:n:`, `for i=:n:`, `for i=m::` is `for i=m: :`, no end; `::` only in this place).
-- Slices of arrays: `a[i..j]`, `a[i...j]` and the forms with missing bounds are new arrays (str, text and arrays alike; `a[..]` and `a[:]` are all of it); `s[i...j]` for strings too (`...` includes `j`; `[...k]` and `[...]` are errors, `[m...]` gives a warning).
-- Slice assignment: `a[i..j] = array` (the length must fit, a copy is made first, overlapping works) and `a[i..j] = value` (set into every item of the slice); a bound outside of the array is the runtime error `slice out of range`, a wrong length `the assigned array has a different length than the slice or the index array`. Also in chains and multiple assignment (`a[:] = b[..] = 8`).
-- Index arrays: `a[3 4 _1]`, `a[idx]` (an array of ints) give the array of the picked items (strings: the string of the picked characters); `a[idx] = array` and `a[idx] = value` set them (the last repeated index wins).
-- Errors: `type mismatch in the index of an array: expected an int or an array of ints`; messages of `for` and of slices changed; `a[i..j] op= v` is not supported yet.
+- Ranges: in expressions `..n` is the int array 0 to n-1, `...n` is 1 to n, `m..n` is m to n-1,
+  `m...n` is m to n (the lowest priority, below `c ? a ! b`); an ordinary array, no new type. In
+  `for` and in `[]` the dots stay a notation of the bounds.
+- `:` can be used instead of `..` in slices (`a[i:j]`, `a[:j]`, `a[i:]`, `a[:]`) and in `for`
+  (`for i=m:n:`, `for i=:n:`, `for i=m::` is `for i=m: :`, no end; `::` only in this place).
+- Slices of arrays: `a[i..j]`, `a[i...j]` and the forms with missing bounds are new arrays (str,
+  text and arrays alike; `a[..]` and `a[:]` are all of it); `s[i...j]` for strings too (`...`
+  includes `j`; `[...k]` and `[...]` are errors, `[m...]` gives a warning).
+- Slice assignment: `a[i..j] = array` (the length must fit, a copy is made first, overlapping works)
+  and `a[i..j] = value` (set into every item of the slice); a bound outside of the array is the
+  runtime error `slice out of range`, a wrong length `the assigned array has a different length than
+  the slice or the index array`. Also in chains and multiple assignment (`a[:] = b[..] = 8`).
+- Index arrays: `a[3 4 _1]`, `a[idx]` (an array of ints) give the array of the picked items
+  (strings: the string of the picked characters); `a[idx] = array` and `a[idx] = value` set them
+  (the last repeated index wins).
+- Errors: `type mismatch in the index of an array: expected an int or an array of ints`; messages of
+  `for` and of slices changed; `a[i..j] op= v` is not supported yet.
 - Docs: a string is an immutable value; the chain `a = b = c = e` gives `e` to every target.
-- Tests: 106 to 111, `heap_14_array_slices`, `rt_slice_assign_*`, `rt_index_array_*`, `rt_string_index_array_*`, `warn_slice_dots_open`, `err_range_*`, `err_slice_*`, `err_for_*`; `tools/fuzz_slices.py`.
+- Tests: 106 to 111, `heap_14_array_slices`, `rt_slice_assign_*`, `rt_index_array_*`,
+  `rt_string_index_array_*`, `warn_slice_dots_open`, `err_range_*`, `err_slice_*`, `err_for_*`;
+  `tools/fuzz_slices.py`.
 
 ## Version 8.10
-- Strings: `s[i]` (one character as a string, negative from the end, runtime error `string index out of range` with `CHECK_BOUNDS`) and slices `s[i..j]`, `s[i..]`, `s[..j]` like in Python (`j` not included, negative from the end, bounds cut to the string, empty if nothing is left, no error); no `...` for strings. Details: IMPLEMENTATION.txt 28.
+- Strings: `s[i]` (one character as a string, negative from the end, runtime error
+  `string index out of range` with `CHECK_BOUNDS`) and slices `s[i..j]`, `s[i..]`, `s[..j]` like in
+  Python (`j` not included, negative from the end, bounds cut to the string, empty if nothing is
+  left, no error); no `...` for strings. Details: IMPLEMENTATION.txt 28.
 
 ## Version 8.9.5
-- Strings: `s * n` and `n * s` repeat a str or a text `n` times (`'ab' * 3` is `ababab`, `'-' * 20`); `n = 0` gives the empty string of the same type, a negative `n` is the runtime error `negative repeat count`; `s *= n` works. Details: IMPLEMENTATION.txt 27.
+- Strings: `s * n` and `n * s` repeat a str or a text `n` times (`'ab' * 3` is `ababab`,
+  `'-' * 20`); `n = 0` gives the empty string of the same type, a negative `n` is the runtime error
+  `negative repeat count`; `s *= n` works. Details: IMPLEMENTATION.txt 27.
 
 ## Version 8.9.1
-- Tests only: `102_loops` and `97_array_general` no longer leave `{` or `[` at the end of a line (indented blocks instead); the new `103_loop_blocks` shows the block forms of the loops (one line, braces, a vertical brace block with a statement after the `{`). The compiler is unchanged.
+- Tests only: `102_loops` and `97_array_general` no longer leave `{` or `[` at the end of a line
+  (indented blocks instead); the new `103_loop_blocks` shows the block forms of the loops (one line,
+  braces, a vertical brace block with a statement after the `{`). The compiler is unchanged.
 
 ## Version 8.9
-- Formats: `,` and `_` also work with `x`, `X`, `b` (groups of 4 digits) and in floats the digits after the point are grouped too (groups of 3 from the point): `'_x'(1234567890)` is `4996_02d2`, `'_.5f'(1234.56789)` is `1_234.567_89`, `',f'(-1234.5)` is now `-1,234.500,000`. The separator is still not allowed with the zero flag or for `s`. Details: IMPLEMENTATION.txt 26.
+- Formats: `,` and `_` also work with `x`, `X`, `b` (groups of 4 digits) and in floats the digits
+  after the point are grouped too (groups of 3 from the point): `'_x'(1234567890)` is `4996_02d2`,
+  `'_.5f'(1234.56789)` is `1_234.567_89`, `',f'(-1234.5)` is now `-1,234.500,000`. The separator is
+  still not allowed with the zero flag or for `s`. Details: IMPLEMENTATION.txt 26.
 
 ## Version 8.8
-- A chain of assignments can mix variables and items in any order: `x = a[0] = y = 1`, `a[0] = x = 2` (8.7 allowed items only in a chain that started with an item). Tests added to `101_array_assign_forms`, `rt_array_chain_mixed`.
+- A chain of assignments can mix variables and items in any order: `x = a[0] = y = 1`,
+  `a[0] = x = 2` (8.7 allowed items only in a chain that started with an item). Tests added to
+  `101_array_assign_forms`, `rt_array_chain_mixed`.
 
 ## Version 8.7
-- Arrays are values (like in J): assignment, passing and returning give copies, implemented as copy on write (the copy is made at the first item assignment of an array that is shared). The array of `a[i] = v` must be a variable.
-- Item assignment: `a[f(x)] += 1` computes the index once; multiple assignment with items `a[1],a[2],a[3] = 7,8,9` (indexes first, then values, then stores); `a[0] = b[0] = x = 1`.
-- Loops: `until cond {body}` / `until cond: body` (the body first), `for i=a...b`, `for i=a..b` (open bounds: `...7` is 1 to 7, `..7` is 0 to 6, `2...` and `2..` without end, wraps), `for s::array`, `for i,s::array`, the endless `for {body}` / `for: body`. New tokens `...` `..` `::`, new keywords `until` `for`. Details: LANGUAGE.md, IMPLEMENTATION.txt 25.
-- Tests: `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`, `rt_uninit_array_item`, `err_for_*`, `err_item_*`.
+- Arrays are values (like in J): assignment, passing and returning give copies, implemented as copy
+  on write (the copy is made at the first item assignment of an array that is shared). The array of
+  `a[i] = v` must be a variable.
+- Item assignment: `a[f(x)] += 1` computes the index once; multiple assignment with items
+  `a[1],a[2],a[3] = 7,8,9` (indexes first, then values, then stores); `a[0] = b[0] = x = 1`.
+- Loops: `until cond {body}` / `until cond: body` (the body first), `for i=a...b`, `for i=a..b`
+  (open bounds: `...7` is 1 to 7, `..7` is 0 to 6, `2...` and `2..` without end, wraps),
+  `for s::array`, `for i,s::array`, the endless `for {body}` / `for: body`. New tokens `...` `..`
+  `::`, new keywords `until` `for`. Details: LANGUAGE.md, IMPLEMENTATION.txt 25.
+- Tests: `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`,
+  `rt_uninit_array_item`, `err_for_*`, `err_item_*`.
 
 ## Version 8.6
-- Arrays: the general form `[e,...]` (numbers, str, text or functions of one type, items are any expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check (`CHECK_BOUNDS` in kota.py);
-  assignment of items `a[i] = v`, `a[i] op= v`, `a[i] = b[j] = v`; unary `$a` = shape (number of items); binary `n$x` = reshape (`4$2`, `2$1 2 3`, `5$8 9`, `0$x` = empty array), `$` has the level of `^`.
-  New runtime errors: `array index out of range`, `bad array size`, `an empty array cannot be extended`. Details: IMPLEMENTATION.txt 24.
-- Formats: the type `o` is removed; `_` works as the separator like `,` (`'_d'(1234567)` is `1_234_567`).
+- Arrays: the general form `[e,...]` (numbers, str, text or functions of one type, items are any
+  expressions, may span lines); indexing `a[i]` with negative indexes from the end and bounds check
+  (`CHECK_BOUNDS` in kota.py); assignment of items `a[i] = v`, `a[i] op= v`, `a[i] = b[j] = v`;
+  unary `$a` = shape (number of items); binary `n$x` = reshape (`4$2`, `2$1 2 3`, `5$8 9`, `0$x` =
+  empty array), `$` has the level of `^`. New runtime errors: `array index out of range`,
+  `bad array size`, `an empty array cannot be extended`. Details: IMPLEMENTATION.txt 24.
+- Formats: the type `o` is removed; `_` works as the separator like `,` (`'_d'(1234567)` is
+  `1_234_567`).
 - `unexpected character '^t'`: the character is written with the escapes of the language (not `\t`).
-- Tests: `97_array_general`, `98_array_index`, `99_array_size_reshape`, `heap_10_array_objects`, `rt_array_*`, `err_array_*`, `err_format_underscore_hex`, `err_backtick` (replaces `err_dollar`, `$` is an operator now).
+- Tests: `97_array_general`, `98_array_index`, `99_array_size_reshape`, `heap_10_array_objects`,
+  `rt_array_*`, `err_array_*`, `err_format_underscore_hex`, `err_backtick` (replaces `err_dollar`,
+  `$` is an operator now).
 
 ## Version 8.5
-- Formatting: a `str` or a `text` applied to ONE value formats it, `'08.2f'(x)`, `',d'(n)`, `'10s'(s)`; format `[0][width][,][.precision][type]` with the types `d x X o b f e g s`; the result has the type of the format; a 5 rounds up (`'.2f'(2.675)` is `2.68`).
-  A bad format is a compile error for a literal, else the runtime error `bad format`. Details: IMPLEMENTATION.txt 23.
-- Tests: `96_format`, `heap_9_format`, `rt_bad_format_*`, `err_format_*`; tool `tools/fuzz_format.py`.
+- Formatting: a `str` or a `text` applied to ONE value formats it, `'08.2f'(x)`, `',d'(n)`,
+  `'10s'(s)`; format `[0][width][,][.precision][type]` with the types `d x X o b f e g s`; the
+  result has the type of the format; a 5 rounds up (`'.2f'(2.675)` is `2.68`). A bad format is a
+  compile error for a literal, else the runtime error `bad format`. Details: IMPLEMENTATION.txt 23.
+- Tests: `96_format`, `heap_9_format`, `rt_bad_format_*`, `err_format_*`; tool
+  `tools/fuzz_format.py`.
 
 ## Version 8.4
-- `+s` is the int and `/s` is the float in a `str` or a `text` (blanks, sign `+ - _`, digits with `_` between them; a float also `.digits` and an exponent). A bad string is the runtime error `bad number in a string`. `#hhh`, `0xhhh`, `2#bbb` are not accepted yet. Details: IMPLEMENTATION.txt 22.
-- Tests: `95_string_to_number`, `heap_8_parse`, `rt_bad_number_*`, `err_type_plus_*`, `err_type_sqrt_*`; `err_type_plus_text` and `err_type_sqrt_text` are removed (the forms are legal now).
+- `+s` is the int and `/s` is the float in a `str` or a `text` (blanks, sign `+ - _`, digits with
+  `_` between them; a float also `.digits` and an exponent). A bad string is the runtime error
+  `bad number in a string`. `#hhh`, `0xhhh`, `2#bbb` are not accepted yet. Details:
+  IMPLEMENTATION.txt 22.
+- Tests: `95_string_to_number`, `heap_8_parse`, `rt_bad_number_*`, `err_type_plus_*`,
+  `err_type_sqrt_*`; `err_type_plus_text` and `err_type_sqrt_text` are removed (the forms are legal
+  now).
 
 ## Version 8.3
-- Several return values: `return a, b, c` (or `= a, b, c`) and `x, y, z = f(...)`; up to 20 values of any types; a call that returns several values can only be unpacked or used as a statement. Details: IMPLEMENTATION.txt 21.
+- Several return values: `return a, b, c` (or `= a, b, c`) and `x, y, z = f(...)`; up to 20 values
+  of any types; a call that returns several values can only be unpacked or used as a statement.
+  Details: IMPLEMENTATION.txt 21.
 - Tests: `94_multi_return`, `heap_7_multi_return`, `err_ret_*`.
 
 ## Version 8.2
-- Multiple assignment `a, b = e1, e2` (up to 20 variables): the values are computed first, then assigned from left to right; `a, b = b, a` swaps. Details: IMPLEMENTATION.txt 20.
-- `78_primes` (shortened by the user) is an ordinary test now: it runs in the emulator; the remarks about its instruction limit are removed from the docs.
+- Multiple assignment `a, b = e1, e2` (up to 20 variables): the values are computed first, then
+  assigned from left to right; `a, b = b, a` swaps. Details: IMPLEMENTATION.txt 20.
+- `78_primes` (shortened by the user) is an ordinary test now: it runs in the emulator; the remarks
+  about its instruction limit are removed from the docs.
 - Tests: `93_multi_assign`, `heap_6_multi`, `err_multi_*`.
 
 ## Version 8.1
-- Unary operators moved: prime test `*n` -> `%n`; upper case `+s` -> `>>s`; new lower case `<<s`; floor / ceiling `<x`, `>x` -> `<<x`, `>>x` of a float; unary `*`, `<`, `>` are gone.
-- New: `<<n` / `>>n` of an int are the previous / next prime; `~x` of a float rounds (nearest, ties to even); `/x` is the square root of an int or a float (a negative number is a runtime error).
+- Unary operators moved: prime test `*n` -> `%n`; upper case `+s` -> `>>s`; new lower case `<<s`;
+  floor / ceiling `<x`, `>x` -> `<<x`, `>>x` of a float; unary `*`, `<`, `>` are gone.
+- New: `<<n` / `>>n` of an int are the previous / next prime; `~x` of a float rounds (nearest, ties
+  to even); `/x` is the square root of an int or a float (a negative number is a runtime error).
 - `x \ 1` of a float and `x / 1` of an int are compiled as a conversion (same results, faster).
-- Tests: `89_upper_lower`, `90_round_sqrt`, `91_prime_neighbours`, `92_divide_by_one`, `rt_sqrt_negative*`, new `err_type_*`; `77`, `78`, `79`, `83`, `84`, `heap_1_strings` use the new operators; three obsolete error tests removed.
+- Tests: `89_upper_lower`, `90_round_sqrt`, `91_prime_neighbours`, `92_divide_by_one`,
+  `rt_sqrt_negative*`, new `err_type_*`; `77`, `78`, `79`, `83`, `84`, `heap_1_strings` use the new
+  operators; three obsolete error tests removed.
 
 ## Version 8.0
-- **Reference counting** for strings, closures, captured-variable boxes and arrays: objects are freed when nothing refers to them (before, memory was never freed). Cycles (a closure that refers to itself through a captured variable) are still not freed. Design and reasons: IMPLEMENTATION.txt 18.
-- **Arrays:** a run of number literals is an array (`1 2 _5 999 #FF`, `3.0 5.0 6`; one float makes all floats), type `array(int)` / `array(float)`. Assignment, passing, returning, `c ? a ! b`, `print` (items separated by a blank) and truth (true if the length is not 0) work; nothing else yet.
-- **Negative literals:** `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`. `_` followed by a digit starts a number (so `_5` is no longer a name; `_2x` is a bad number).
-- `DEBUG_HEAP` (kota.py) and the tests `heap_*.ko`: the program prints `heap: allocs=A frees=F live=L`; the emulator's `HeapFree` detects a double free and poisons freed memory.
-- Changed: `print 1 2` prints an array (the test `err_two_statements` is now `print 1 'a'`); the message of a non-printable value says "only numbers, str, text and arrays can be printed".
-- Tests: `86_arrays`, `87_negative_literals`, `88_array_truth`, `heap_1_strings` .. `heap_5_control`, `err_array_*`, `err_underscore_*`.
+- **Reference counting** for strings, closures, captured-variable boxes and arrays: objects are
+  freed when nothing refers to them (before, memory was never freed). Cycles (a closure that refers
+  to itself through a captured variable) are still not freed. Design and reasons: IMPLEMENTATION.txt 18.
+- **Arrays:** a run of number literals is an array (`1 2 _5 999 #FF`, `3.0 5.0 6`; one float makes
+  all floats), type `array(int)` / `array(float)`. Assignment, passing, returning, `c ? a ! b`,
+  `print` (items separated by a blank) and truth (true if the length is not 0) work; nothing else
+  yet.
+- **Negative literals:** `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`. `_` followed by a digit starts a
+  number (so `_5` is no longer a name; `_2x` is a bad number).
+- `DEBUG_HEAP` (kota.py) and the tests `heap_*.ko`: the program prints
+  `heap: allocs=A frees=F live=L`; the emulator's `HeapFree` detects a double free and poisons freed
+  memory.
+- Changed: `print 1 2` prints an array (the test `err_two_statements` is now `print 1 'a'`); the
+  message of a non-printable value says "only numbers, str, text and arrays can be printed".
+- Tests: `86_arrays`, `87_negative_literals`, `88_array_truth`, `heap_1_strings` ..
+  `heap_5_control`, `err_array_*`, `err_underscore_*`.
 
 ## Version 7.6
-- `void`: a function without `return expr` (no return, or only bare `return`s) returns no value; it is called as a statement and cannot be assigned, printed, passed, returned, compared or used in an expression. `return 5` and a bare `return` in one function is an error. That a function with a result returns on all paths is not checked.
+- `void`: a function without `return expr` (no return, or only bare `return`s) returns no value; it
+  is called as a statement and cannot be assigned, printed, passed, returned, compared or used in an
+  expression. `return 5` and a bare `return` in one function is an error. That a function with a
+  result returns on all paths is not checked.
 - Unary `<x` floor and `>x` ceiling of a float (float result; floats only).
 - Unary `-s` reverses a `str` (bytes) or a `text` (characters).
-- Tests: `83_floor_ceil`, `84_reverse`, `85_void`, `err_type_void_*`, `err_return_*`, `err_type_floor_int`, `err_type_floor_assign_int`, `err_type_ceil_text`, `err_type_reverse_function`; `14_functions_basic`, `30_return_shortcut`, `34_unused_value_no_warning` call void functions as statements now; `tools/int_rt.asm` got `rt_reverse_str`, `rt_reverse_text`.
+- Tests: `83_floor_ceil`, `84_reverse`, `85_void`, `err_type_void_*`, `err_return_*`,
+  `err_type_floor_int`, `err_type_floor_assign_int`, `err_type_ceil_text`,
+  `err_type_reverse_function`; `14_functions_basic`, `30_return_shortcut`,
+  `34_unused_value_no_warning` call void functions as statements now; `tools/int_rt.asm` got
+  `rt_reverse_str`, `rt_reverse_text`.
 
 ## Version 7.5
-- A function is a truth value (true; an unset function is false): `assert f`, `if f`, `while f`, `!f`, `&&`, `||`, `c ? a ! b` accept functions. `err_type_assert_function`, `err_type_condition`, `err_type_cond_condition` removed.
-- Unary `+x`: numbers unchanged; `str` and `text` to upper case (ASCII for `str`; for `text` also Latin-1, Latin Extended-A, Greek, Cyrillic).
+- A function is a truth value (true; an unset function is false): `assert f`, `if f`, `while f`,
+  `!f`, `&&`, `||`, `c ? a ! b` accept functions. `err_type_assert_function`, `err_type_condition`,
+  `err_type_cond_condition` removed.
+- Unary `+x`: numbers unchanged; `str` and `text` to upper case (ASCII for `str`; for `text` also
+  Latin-1, Latin Extended-A, Greek, Cyrillic).
 - Chained assignment `a = b = c = 1`.
 - A missing (or unreadable) source file is an error message, not a Python traceback.
-- Tests: `79_unary_plus`, `80_chain_assignment`, `81_negative_zero`, `82_function_truth`, `rt_assert_function`, `err_type_pos_function`, `err_type_chain_assign`, `err_chain_const_twice`; `tools/test_cli.py` checks the missing file; `tools/int_rt.asm` got `rt_upper_str`, `rt_upper_text`.
+- Tests: `79_unary_plus`, `80_chain_assignment`, `81_negative_zero`, `82_function_truth`,
+  `rt_assert_function`, `err_type_pos_function`, `err_type_chain_assign`, `err_chain_const_twice`;
+  `tools/test_cli.py` checks the missing file; `tools/int_rt.asm` got `rt_upper_str`,
+  `rt_upper_text`.
 
 ## Version 7.4
 - Unary `*n`: the prime test (1 or 0, ints only).
-- Tests: `77_prime`, `78_primes`, `err_type_prime_float`, `err_type_prime_text`; tools `tools/int_rt.asm`, `tools/fuzz_prime.py`.
+- Tests: `77_prime`, `78_primes`, `err_type_prime_float`, `err_type_prime_text`; tools
+  `tools/int_rt.asm`, `tools/fuzz_prime.py`.
 - Test numbers 63..75 renumbered (65..77), no duplicates.
-- Documents reorganised: LANGUAGE.md only for the language user, IMPLEMENTATION.txt sections renumbered 1-16 and holding all decisions, LIBRARY.txt completed (strings, time, prime test, memory errors), NOTES.md and this file shortened.
+- Documents reorganised: LANGUAGE.md only for the language user, IMPLEMENTATION.txt sections
+  renumbered 1-16 and holding all decisions, LIBRARY.txt completed (strings, time, prime test,
+  memory errors), NOTES.md and this file shortened.
 
 ## Version 7.3
 - Unary `|x`: absolute value of an int or float, length of a `str` (bytes) or a `text` (characters).
-- Tests: `err_type_arg_*` (one function called with arguments of different types), `73_oop_counter`, `74_abs_length`, `err_type_abs_function`.
+- Tests: `err_type_arg_*` (one function called with arguments of different types), `73_oop_counter`,
+  `74_abs_length`, `err_type_abs_function`.
 
 ## Version 7.2
 - `assert condition[, report]`; compiler constant `CHECK_ASSERTS`; `assert` is a keyword.
 - Tests: `72_assert`, `rt_assert_*`, `err_type_assert_function`.
 
 ## Version 7.1
-- Command line: `-e` (compile, run, delete the .exe), `-k` (keep .exe), `-c "text"` (compile source text from the command line, run & delete .exe).
+- Command line: `-e` (compile, run, delete the .exe), `-k` (keep .exe), `-c "text"` (compile source
+  text from the command line, run & delete .exe).
 - Dev test `tools/test_cli.py`.
 
 ## Version 7.0 - Kota
-- The language is renamed Ka -> Kota: files `.ko`, compiler `kota.py`, module `kota`; docs, sources, tools, tests and benchmarks renamed. Nothing else changed.
+- The language is renamed Ka -> Kota: files `.ko`, compiler `kota.py`, module `kota`; docs, sources,
+  tools, tests and benchmarks renamed. Nothing else changed.
 
 ## Version 6.9
 - `?1` is the time in microseconds since 1970 (UTC); it was a runtime error in earlier versions.
-- `?'format'` and `?"format"`: the local time as a `str` / `text` (codes `y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3`).
+- `?'format'` and `?"format"`: the local time as a `str` / `text` (codes
+  `y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3`).
 - So `?` accepts strings; `?x` has the type of `x`.
-- Tests: `71_time`; `rt_rand_one` removed. New: `tools/time_rt.asm`, `tools/fuzz_time.py`; the build script handles several asm files.
+- Tests: `71_time`; `rt_rand_one` removed. New: `tools/time_rt.asm`, `tools/fuzz_time.py`; the build
+  script handles several asm files.
 
 ## Version 6.8.1
-- Printing a `text` uses a buffer (one `WriteFile` per buffer, not per character). Test `70_long_text_print`.
+- Printing a `text` uses a buffer (one `WriteFile` per buffer, not per character). Test
+  `70_long_text_print`.
 
 ## Version 6.8
-- Strings are values: `str` (`'...'`) and `text` (`"..."`): assignment, parameters, results, closures, constants, `print`, `+` / `+=`, comparisons (also chained); the empty string is false in conditions.
+- Strings are values: `str` (`'...'`) and `text` (`"..."`): assignment, parameters, results,
+  closures, constants, `print`, `+` / `+=`, comparisons (also chained); the empty string is false in
+  conditions.
 - `rt_alloc` checks `HeapAlloc`: runtime error `out of memory`.
 - `print 'a' + x` works (a print item can be any expression).
-- Strings by Gemini on top of 6.3, merged into 6.4. Tests: Gemini's `63`-`68` and its string `err_*`, `69_string_truth_and_more`; `err_string_value` removed.
+- Strings by Gemini on top of 6.3, merged into 6.4. Tests: Gemini's `63`-`68` and its string
+  `err_*`, `69_string_truth_and_more`; `err_string_value` removed.
 
 ## Version 6.4
-- A variable must be assigned before it is read: a compile error when certainly wrong, a runtime error `variable 'x' is not initialized` in the unclear cases. Variables do not start as 0.
-- Constants (upper-case letters) are variables assigned once where written (any expression); named functions are constants.
+- A variable must be assigned before it is read: a compile error when certainly wrong, a runtime
+  error `variable 'x' is not initialized` in the unclear cases. Variables do not start as 0.
+- Constants (upper-case letters) are variables assigned once where written (any expression); named
+  functions are constants.
 - `!` ends a one-line function body inside `c ? a ! b`.
-- `?1`, `?0.0`, negative floats and NaN are runtime errors. The "value not used" warning is off by default.
+- `?1`, `?0.0`, negative floats and NaN are runtime errors. The "value not used" warning is off by
+  default.
 - New `LIBRARY.txt` (the runtime as C). Tests: 13 more.
 
 ## Version 6.3
@@ -233,34 +453,43 @@ What changed in which version; the reasons and details are in IMPLEMENTATION.txt
 - `performance/cs.ka` fixed (`n \ 2`).
 
 ## Version 6.2
-- Floored division and modulo: `a \ b` is floor(a / b), `a % b` has the sign of `b` (incompatible for negative operands).
+- Floored division and modulo: `a \ b` is floor(a / b), `a % b` has the sign of `b` (incompatible
+  for negative operands).
 - Fixed: float `\` was off by one in rare cases.
 - `# ` comments and `0x` literals documented as compatibility forms. `--version` removed.
 
 ## Version 6.1
-- Hex literals `0xFF`; comments `# text`; clearer error messages for ill-formed numbers. Tests: 10 more.
+- Hex literals `0xFF`; comments `# text`; clearer error messages for ill-formed numbers. Tests: 10
+  more.
 
 ## Version 6
-- `/` is always float division; `\` is integer division (incompatible: old int divisions must use `\`); `\=` added.
+- `/` is always float division; `\` is integer division (incompatible: old int divisions must use
+  `\`); `\=` added.
 - A negative shift count shifts the other way.
 - Constants may be defined inside function bodies.
 - `\` is no longer a statement boundary.
-- All tests got `-- =>` comments; `tools/annotate_tests.py`; docs split into LANGUAGE, IMPLEMENTATION, NOTES, RELEASE_NOTES, README.
+- All tests got `-- =>` comments; `tools/annotate_tests.py`; docs split into LANGUAGE,
+  IMPLEMENTATION, NOTES, RELEASE_NOTES, README.
 
 ## Version 5 - floats
-- 64-bit floats: literals, `+ - * / % ^`, comparisons, truth values, `?:`, mixing with ints inside operators, `print` with 15 significant digits.
-- Float runtime in machine code (`tools/float_rt.asm`, `tools/fuzz_float.py`). Runtime errors for float division by zero and negative base with a fractional exponent. Tests: 169.
+- 64-bit floats: literals, `+ - * / % ^`, comparisons, truth values, `?:`, mixing with ints inside
+  operators, `print` with 15 significant digits.
+- Float runtime in machine code (`tools/float_rt.asm`, `tools/fuzz_float.py`). Runtime errors for
+  float division by zero and negative base with a fractional exponent. Tests: 169.
 
 ## Version 4
-- Binary literals `2#0001_1011`; compound assignments; shifts and rotates `<< >> +> <* *>`; constants (capital names, top level). Tests: 133.
+- Binary literals `2#0001_1011`; compound assignments; shifts and rotates `<< >> +> <* *>`;
+  constants (capital names, top level). Tests: 133.
 
 ## Version 3
-- `function` keyword and synonym `\`; one parameter without parentheses; `@x`; `{ ... }` as a statement; `skip`; conditional `c ? a ! b`; unary operators tighter than `^`; bit operators between `+` and comparisons;
-  2-space indentation. Tests: 107.
+- `function` keyword and synonym `\`; one parameter without parentheses; `@x`; `{ ... }` as a
+  statement; `skip`; conditional `c ? a ! b`; unary operators tighter than `^`; bit operators
+  between `+` and comparisons; 2-space indentation. Tests: 107.
 
 ## Version 2 - Ka
-- Renamed Tiny -> Ka (`ka.py`, `.ka`); the language reworked by the user (comments `--`, `elif`, `&& || !`, globals `^x`, string literals with `^` escapes, `_` in numbers, `#hex`, static types, bit operators,
-  chained comparisons, `=` as `return`). Tests: 95.
+- Renamed Tiny -> Ka (`ka.py`, `.ka`); the language reworked by the user (comments `--`, `elif`,
+  `&& || !`, globals `^x`, string literals with `^` escapes, `_` in numbers, `#hex`, static types,
+  bit operators, chained comparisons, `=` as `return`). Tests: 95.
 
 ## Version 1 - Tiny
 - The first language "Tiny" (`.tiny`), compiled to a PE `.exe` by `tinyc.py`; closures. Tests: 49.

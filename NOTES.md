@@ -1,196 +1,454 @@
 # NOTES for Claude (working notes on the Kota compiler)
 
-Read this first in every new session, then LANGUAGE.md (the language), then skim `kota.py`.
-Reasons behind decisions: IMPLEMENTATION.txt. History and state: RELEASE_NOTES.md. Plans of the owner: PLANS.md; the next tasks are given in the chat.
-(The language was called "Tiny" with extension `.tiny` until version 2, when it became Ka / `.ka` (compiler `ka.py`); in version 7.0 it became Kota / `.ko` (compiler `kota.py`).)
+Read this first in every new session, then LANGUAGE.md (the language), then skim `kota.py`. Reasons
+behind decisions: IMPLEMENTATION.txt. History and state: RELEASE_NOTES.md. Plans of the owner:
+PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" with extension
+`.tiny` until version 2, when it became Ka / `.ka` (compiler `ka.py`); in version 7.0 it became Kota
+/ `.ko` (compiler `kota.py`).)
 
 ## 0. Working agreement and rules for the files
-- The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude cannot run Windows; Claude checks code with the
-  Unicorn emulator (`tools/emu.py`; `pip install unicorn pefile`, `python rt.py --emu`). Keystone (`pip install keystone-engine`) is only needed to rebuild the machine-code blocks of the runtime (`tools/*.asm`).
+- The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude
+  cannot run Windows; Claude checks code with the Unicorn emulator (`tools/emu.py`;
+  `pip install unicorn pefile`, `python rt.py --emu`). Keystone (`pip install keystone-engine`) is
+  only needed to rebuild the machine-code blocks of the runtime (`tools/*.asm`).
 - The compiler stays a single file, pure Python 3, no dependencies, emitting the PE itself.
-- Every language change = `kota.py` + `LANGUAGE.md` + tests, and a line in `RELEASE_NOTES.md`; decisions and their reasons go to `IMPLEMENTATION.txt`.
-- **Document split (the owner's rules):** LANGUAGE.md = the language as its user sees it: short but complete, no implementation details. IMPLEMENTATION.txt = the details of all internal things worth knowing
-  (decisions, reasons, alternatives, memory layouts, algorithms, issues); it completes LANGUAGE.md and has numbered sections that other files refer to: after a renumbering check every "section N" in all files.
-  RELEASE_NOTES.md = no details, a list of what changed per version, newest first, with the current state on top; old entries are history and keep the names of their time (old file and test names).
-  LIBRARY.txt = the runtime routines as C (add every new routine). NOTES.md = this file, only for me. README.md = what the files are and how to run. PLANS.md = the owner's private list of plans.
-- Rules of the owner: do only what was asked, his time is limited (do not start changes or run commands that were not asked for). If the language definition has conflicts or unclear cases, ask before implementing;
-  simple solutions are fine, he says what may be skipped. PLANS.md is private: do not raise or ask about its items until he asks. Do not suggest documenting facts that follow directly from the grammar (noise).
-  Prime test: never run it on big numbers (10^12 and larger) in tests, fuzz tools or by hand.
-- Delivery: a zip of the project (not 7z); for a small change only the changed files (`kota.py` and the documents) are welcome.
-- **Version:** the `VERSION` constant in `kota.py` (no command line option for it, the user asked for none). Bump it for every delivery to the user and add an entry on top of RELEASE_NOTES.md.
-- **Style:** 2 spaces per indentation level in `.py` and `.ko` files (also continuation lines). Tests carry `-- =>` comments with the result of a statement
-  (`python tools/annotate_tests.py [names] [--whole-output]` adds them from the real behaviour, `--check` verifies that the existing ones still tell the truth: run it after a change of behaviour; read the result critically)
-  and `-- ERROR: ...` at the failing line of `err_*` tests.
-- **Brackets (user, 6.3):** blanks between arguments -> blanks also after `(` and before `)`: `f( first, second )`; short cases (a few arguments, short names) -> no blanks: `f(a,b)`, `fn(T1,T2)->R`.
-  Same for `[]`. Use it in new code and docs; fix old code only when it is free.
-- Expected outputs are derived by hand or by an independent reference (Python), not copied from the compiler: a wrong expectation was found several times.
-- The user thinks in small steps, wants "as simple as you can", accepts pragmatic limits and says what may be skipped. Ask before big redesigns; do the whole job of a
-  requested feature (parser, checker, codegen, docs, tests). Keep answers short: what changed, notable behaviour/limits, open questions, how it was verified.
+- Every language change = `kota.py` + `LANGUAGE.md` + tests, and a line in `RELEASE_NOTES.md`;
+  decisions and their reasons go to `IMPLEMENTATION.txt`.
+- **Document split (the owner's rules):** LANGUAGE.md = the language as its user sees it: short but
+  complete, no implementation details. IMPLEMENTATION.txt = the details of all internal things worth
+  knowing (decisions, reasons, alternatives, memory layouts, algorithms, issues); it completes
+  LANGUAGE.md and has numbered sections that other files refer to: after a renumbering check every
+  "section N" in all files. RELEASE_NOTES.md = no details, a list of what changed per version,
+  newest first, with the current state on top; old entries are history and keep the names of their
+  time (old file and test names). LIBRARY.txt = the runtime routines as C (add every new routine).
+  NOTES.md = this file, only for me. README.md = what the files are and how to run. PLANS.md = the
+  owner's private list of plans.
+- Rules of the owner: do only what was asked, his time is limited (do not start changes or run
+  commands that were not asked for). If the language definition has conflicts or unclear cases, ask
+  before implementing; simple solutions are fine, he says what may be skipped. PLANS.md is private:
+  do not raise or ask about its items until he asks. Do not suggest documenting facts that follow
+  directly from the grammar (noise). Prime test: never run it on big numbers (10^12 and larger) in
+  tests, fuzz tools or by hand.
+- Delivery: a zip of the project (not 7z); for a small change only the changed files (`kota.py` and
+  the documents) are welcome.
+- **Version:** the `VERSION` constant in `kota.py` (no command line option for it, the user asked
+  for none). Bump it for every delivery to the user and add an entry on top of RELEASE_NOTES.md.
+- **Style:** 2 spaces per indentation level in `.py` and `.ko` files (also continuation lines).
+  Tests carry `-- =>` comments with the result of a statement
+  (`python tools/annotate_tests.py [names] [--whole-output]` adds them from the real behaviour,
+  `--check` verifies that the existing ones still tell the truth: run it after a change of
+  behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `err_*` tests.
+- **Brackets (user, 6.3):** blanks between arguments -> blanks also after `(` and before `)`:
+  `f( first, second )`; short cases (a few arguments, short names) -> no blanks: `f(a,b)`,
+  `fn(T1,T2)->R`. Same for `[]`. Use it in new code and docs; fix old code only when it is free.
+- Expected outputs are derived by hand or by an independent reference (Python), not copied from the
+  compiler: a wrong expectation was found several times.
+- The user thinks in small steps, wants "as simple as you can", accepts pragmatic limits and says
+  what may be skipped. Ask before big redesigns; do the whole job of a requested feature (parser,
+  checker, codegen, docs, tests). Keep answers short: what changed, notable behaviour/limits, open
+  questions, how it was verified.
 - End of a session: update docs and tests, bump version, zip, present it.
 
 ## 1. Pipeline (kota.py)
-`strip_comments` -> `tokenize` -> `Parser` (AST of tuples + `Scope` objects) -> `Checker` (static types) -> `InitCheck` (assigned before use) -> `CodeGen.analyze` (captures) -> `CodeGen` (x86-64 bytes via `Asm`)
--> `build_pe` (PE32+ writer). `compile_source(src, warnings=None)` does it all; `CompileError` carries messages `line N: ...`; warnings are collected, never fatal.
+`strip_comments` -> `tokenize` -> `Parser` (AST of tuples + `Scope` objects) -> `Checker` (static
+types) -> `InitCheck` (assigned before use) -> `CodeGen.analyze` (captures) -> `CodeGen` (x86-64
+bytes via `Asm`) -> `build_pe` (PE32+ writer). `compile_source(src, warnings=None)` does it all;
+`CompileError` carries messages `line N: ...`; warnings are collected, never fatal.
 
 ### Source preparation and lexer
 - No TAB check: the lexer simply has no rule for it (error outside strings/comments).
-- `strip_comments` replaces comments by spaces (newlines kept; line numbers and columns survive). It is string-aware. `--[[ ... ]]--` if the closer is on the same line
-  (and before any `--]]`), else `--[[ ... --]]` blanked to the end of the closing line. Unclosed -> error. `# ` (hash + space, or hash at the end of a line, not right after a digit) comments to the end of the line;
-  the scan loop for plain text stops at `#` as well as at quotes and `-`.
-- Token = `(kind, value, line)`; kinds `num hex flt id kw str op nl indent dedent eof`. `hex` tokens (also binary literals) carry the value wrapped to signed 64 bit; `flt` carries a
-  Python float; `str` carries `(bytes, 'b'|'u')`. Strings are scanned by hand (`lex_string`). Numbers: `flt` regex first (`digits[.digits][e..]`), else `\d\w*(?:#\w*)?` is taken whole and validated: binary `2#...`, hex `0x...` (same `hex` token as `#ff`), decimal; the error message depends on the shape.
-- `nl` is emitted only when the line is finished: not while paren depth > 0, not after a continuation operator (`CONT_OPS`: operators, `op=` forms, `\`, `,`, `?`, `!`).
-- Indentation: spaces only; one indent stack per open `{`; INDENT only if the previous line ended with `:`; a line starting with `}` skips indentation processing.
-- Operators are matched longest first (3-char forms, then 2-char, then single). `^ \ @ ?` are plain `op` tokens; the parser decides (`^`: power vs. global prefix; `\`: function
-  start vs. integer division; `@`: enclosing-function variable; `?`: conditional).
+- `strip_comments` replaces comments by spaces (newlines kept; line numbers and columns survive). It
+  is string-aware. `--[[ ... ]]--` if the closer is on the same line (and before any `--]]`), else
+  `--[[ ... --]]` blanked to the end of the closing line. Unclosed -> error. `# ` (hash + space, or
+  hash at the end of a line, not right after a digit) comments to the end of the line; the scan loop
+  for plain text stops at `#` as well as at quotes and `-`.
+- Token = `(kind, value, line)`; kinds `num hex flt id kw str op nl indent dedent eof`. `hex` tokens
+  (also binary literals) carry the value wrapped to signed 64 bit; `flt` carries a Python float;
+  `str` carries `(bytes, 'b'|'u')`. Strings are scanned by hand (`lex_string`). Numbers: `flt` regex
+  first (`digits[.digits][e..]`), else `\d\w*(?:#\w*)?` is taken whole and validated: binary
+  `2#...`, hex `0x...` (same `hex` token as `#ff`), decimal; the error message depends on the shape.
+- `nl` is emitted only when the line is finished: not while paren depth > 0, not after a
+  continuation operator (`CONT_OPS`: operators, `op=` forms, `\`, `,`, `?`, `!`).
+- Indentation: spaces only; one indent stack per open `{`; INDENT only if the previous line ended
+  with `:`; a line starting with `}` skips indentation processing.
+- Operators are matched longest first (3-char forms, then 2-char, then single). `^ \ @ ?` are plain
+  `op` tokens; the parser decides (`^`: power vs. global prefix; `\`: function start vs. integer
+  division; `@`: enclosing-function variable; `?`: conditional).
 
 ### Parser
-- Recursive descent. `end_stmt()` accepts `;`, nl, a closing `)`/`,` (only when the innermost open bracket is `(`, tracked in `self.ctx`), `}`, `{`, eof/dedent, `else`/`elif`, or a
-  statement keyword (`STMT_KW`, `function`). `\` is NOT a statement boundary any more (it is a binary operator after an operand).
-- `closed_at`: a nested body may already have consumed the line end; `end_stmt` returns at once when `self.i == self.closed_at`.
-- `!` ends a one-line body when the innermost open construct is the middle part of `c ? a ! b`: `cond()` pushes `?` on `ctx` around the middle expression, `end_stmt()` and `at_end()` accept `!` when `?` is on top.
-- `block(allman=True)`: brace block / `:`-indented / `:`-one-line (`stmt()` repeated while `body_continues()`). `{...}` is a statement (`("block", stmts)`). `block()` counts `self.nblock`.
-- `if_stmt`: after the then-block skip newlines and look for `elif`/`else` (restore if none): dangling else binds to the nearest `if`.
-- `=` at statement start is `return`. `skip` is the empty statement. Compound assignment: `assign()` takes `=` or an `op=` and desugars `x op= e` to `x = x op e` (`&&=`/`||=` -> and/or nodes).
-- Functions: `function`/`\` + `name (` or `name param` = definition (`fn_def`, two tokens of lookahead in `stmt()`), else a literal. Parameters `(a, b)` or one bare name (`parse_function`).
+- Recursive descent. `end_stmt()` accepts `;`, nl, a closing `)`/`,` (only when the innermost open
+  bracket is `(`, tracked in `self.ctx`), `}`, `{`, eof/dedent, `else`/`elif`, or a statement
+  keyword (`STMT_KW`, `function`). `\` is NOT a statement boundary any more (it is a binary operator
+  after an operand).
+- `closed_at`: a nested body may already have consumed the line end; `end_stmt` returns at once when
+  `self.i == self.closed_at`.
+- `!` ends a one-line body when the innermost open construct is the middle part of `c ? a ! b`:
+  `cond()` pushes `?` on `ctx` around the middle expression, `end_stmt()` and `at_end()` accept `!`
+  when `?` is on top.
+- `block(allman=True)`: brace block / `:`-indented / `:`-one-line (`stmt()` repeated while
+  `body_continues()`). `{...}` is a statement (`("block", stmts)`). `block()` counts `self.nblock`.
+- `if_stmt`: after the then-block skip newlines and look for `elif`/`else` (restore if none):
+  dangling else binds to the nearest `if`.
+- `=` at statement start is `return`. `skip` is the empty statement. Compound assignment: `assign()`
+  takes `=` or an `op=` and desugars `x op= e` to `x = x op e` (`&&=`/`||=` -> and/or nodes).
+- Functions: `function`/`\` + `name (` or `name param` = definition (`fn_def`, two tokens of
+  lookahead in `stmt()`), else a literal. Parameters `(a, b)` or one bare name (`parse_function`).
   `parse_function` saves and resets `self.nblock` (a function body starts counting again).
-- `assert c[, r]` is rewritten in `Parser.stmt` to `("if", ("not", c, "in 'assert'"), [print, exit 1], [], line)`: nothing after the parser knows it (the third item of `"not"` is the text of the checker's message).
-  `render_tokens()` rebuilds the condition text for the report from the tokens; `print_item()` parses one item of `print` and the report. `CHECK_ASSERTS = False` makes the parser return `("skip",)`.
-- Expression levels low to high: `rng` (`..n` `m..n`, `("range", lo|None, hi, incl, line)`; the bounds of `for` and `[]` are read with `cond` so the dots stay a notation there) `cond` `or_` `and_` `eq` `cmp` `add` (`+ - ~ | ++`) `mul` (`* / % \\`, the shifts and rotations, `&`) `power` `unary` `postfix`. `chain()` builds `("cmp", ops, operands)` for 2+
-  comparisons of one level. `power()` = `unary ['^' power]`; `-5`/`-1.5` are folded into literals. `unary()` takes the prefix operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`; `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`); `?x`, `|x` and `*x` become `("rand", e)`, `("abs", e)`, `("prime", e)`
-  (after an operand `?`, `|` and `*` are the conditional, bitwise or and multiplication; `+`, `|` and `*` also start an expression statement).
-- Chained assignment: `assign()` collects `a = b = c = e` (`chain_target()`), builds `c = e; b = c; a = b` as a `("block", [...])`; `assign_node()` makes one assignment (constants, declare).
-- Print items: `string_item()` takes one literal or a parenthesised one; if more follows (`'a' + 'b'`) the parser goes back and parses an expression. A string literal elsewhere is a value:
-  `("bstr", i)` / `("btext", i)` indexing `Parser.byte_strings` (bytes) / `Parser.text_strings` (lists of code points).
-- AST (line last): statements `("assign",name,expr,line,mode[,True])` (6th element = constant definition) `("print",items,line) ("if",c,then,else,line) ("while",c,body,line) ("exit",e,line)
-  ("exprstmt",e,line) ("return",e|None,line) ("fn",Scope) ("block",stmts) ("skip",) ("break",) ("continue",)`; expressions `("num",n) ("flt",x) ("var",name,line,mode) ("call",callee,args,line)
-  ("fnlit",Scope) ("bin",op,l,r) ("cmp",ops,xs) ("cond",c,a,b) ("and"|"or",l,r) ("pos"|"neg"|"not"|"bnot"|"rand"|"abs"|"prime",e) ("bstr"|"btext",i)`;
-  `("not",e,text)` may carry the text of the type error message (`assert`). `mode`: None, `^` (global), `@` (enclosing function).
-- **void:** `Parser.return_stmt` records `Scope.ret_value_line` / `ret_naked_line` (mixing them is an error); `Checker.fn_ty` gives `VOID` as the result type when there is no `return expr`. `Checker.need_value` (assignment, arguments, `return`; a pending `value` constraint while the type is unknown) and `need_num` reject void; an expression statement accepts it. Not checked: that a function with a result returns on all paths (IMPLEMENTATION.txt section 16).
-- Scopes: `Scope` per function plus the global scope (`parent is None`). `declare(name, mode, line)` registers assigned names; `globals_decl` / `nonlocal_decl` record names used as `^x` / `@x`
-  (a name cannot be both local and marked). `^x` in a function also creates the global slot and adds it to `fn_globals`.
-- **Constants:** `is_const_name` (capitals/digits/`_`, one capital). `assign()` calls `define_const()`: allowed when `self.nblock == 0` at program level or `== 1` in a function body (the body is one block),
-  once per scope (`Scope.consts`: name -> line), never as `^X`/`@X` in a function. The value is any expression and the assignment runs in place (the 6th element of the assign node only marks the definition).
-  Parameters with constant-like names are rejected in `parse_function`.
-- No warnings by default: `WARN_UNUSED_VALUE` (module constant, False) switches the "expression statement that is not a call" warning on; options and pragmas will control it later.
+- `assert c[, r]` is rewritten in `Parser.stmt` to
+  `("if", ("not", c, "in 'assert'"), [print, exit 1], [], line)`: nothing after the parser knows it
+  (the third item of `"not"` is the text of the checker's message). `render_tokens()` rebuilds the
+  condition text for the report from the tokens; `print_item()` parses one item of `print` and the
+  report. `CHECK_ASSERTS = False` makes the parser return `("skip",)`.
+- Expression levels low to high: `rng` (`..n` `m..n`, `("range", lo|None, hi, incl, line)`; the
+  bounds of `for` and `[]` are read with `cond` so the dots stay a notation there) `cond` `or_`
+  `and_` `eq` `cmp` `add` (`+ - ~ | ++`) `mul` (`* / % \\`, the shifts and rotations, `&`) `power`
+  `unary` `postfix`. `chain()` builds `("cmp", ops, operands)` for 2+ comparisons of one level.
+  `power()` = `unary ['^' power]`; `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
+  operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`;
+  `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes
+  `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`);
+  `?x`, `|x` and `*x` become `("rand", e)`, `("abs", e)`, `("prime", e)` (after an operand `?`, `|`
+  and `*` are the conditional, bitwise or and multiplication; `+`, `|` and `*` also start an
+  expression statement).
+- Chained assignment: `assign()` collects `a = b = c = e` (`chain_target()`), builds
+  `c = e; b = c; a = b` as a `("block", [...])`; `assign_node()` makes one assignment (constants,
+  declare).
+- Print items: `string_item()` takes one literal or a parenthesised one; if more follows
+  (`'a' + 'b'`) the parser goes back and parses an expression. A string literal elsewhere is a
+  value: `("bstr", i)` / `("btext", i)` indexing `Parser.byte_strings` (bytes) /
+  `Parser.text_strings` (lists of code points).
+- AST (line last): statements `("assign",name,expr,line,mode[,True])` (6th element = constant
+  definition) `("print",items,line) ("if",c,then,else,line) ("while",c,body,line) ("exit",e,line)
+  ("exprstmt",e,line) ("return",e|None,line) ("fn",Scope) ("block",stmts) ("skip",) ("break",)
+  ("continue",)`; expressions `("num",n) ("flt",x) ("var",name,line,mode) ("call",callee,args,line)
+  ("fnlit",Scope) ("bin",op,l,r) ("cmp",ops,xs) ("cond",c,a,b) ("and"|"or",l,r)
+  ("pos"|"neg"|"not"|"bnot"|"rand"|"abs"|"prime",e) ("bstr"|"btext",i)`; `("not",e,text)` may carry
+  the text of the type error message (`assert`). `mode`: None, `^` (global), `@` (enclosing
+  function).
+- **void:** `Parser.return_stmt` records `Scope.ret_value_line` / `ret_naked_line` (mixing them is
+  an error); `Checker.fn_ty` gives `VOID` as the result type when there is no `return expr`.
+  `Checker.need_value` (assignment, arguments, `return`; a pending `value` constraint while the type
+  is unknown) and `need_num` reject void; an expression statement accepts it. Not checked: that a
+  function with a result returns on all paths (IMPLEMENTATION.txt section 16).
+- Scopes: `Scope` per function plus the global scope (`parent is None`). `declare(name, mode, line)`
+  registers assigned names; `globals_decl` / `nonlocal_decl` record names used as `^x` / `@x` (a
+  name cannot be both local and marked). `^x` in a function also creates the global slot and adds it
+  to `fn_globals`.
+- **Constants:** `is_const_name` (capitals/digits/`_`, one capital). `assign()` calls
+  `define_const()`: allowed when `self.nblock == 0` at program level or `== 1` in a function body
+  (the body is one block), once per scope (`Scope.consts`: name -> line), never as `^X`/`@X` in a
+  function. The value is any expression and the assignment runs in place (the 6th element of the
+  assign node only marks the definition). Parameters with constant-like names are rejected in
+  `parse_function`.
+- No warnings by default: `WARN_UNUSED_VALUE` (module constant, False) switches the "expression
+  statement that is not a call" warning on; options and pragmas will control it later.
 
 ### Name resolution (`Resolver.lookup`)
-Shared by Checker and CodeGen. `lookup(name, scope, line, mode)` -> `("g",name)` | `("l",scope,name)` | `("f",owner,name)`. `^` -> global; `@` -> nearest enclosing function owning the name;
-plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing functions, then globals.
+Shared by Checker and CodeGen. `lookup(name, scope, line, mode)` -> `("g",name)` |
+`("l",scope,name)` | `("f",owner,name)`. `^` -> global; `@` -> nearest enclosing function owning the
+name; plain names follow `globals_decl` / `nonlocal_decl`, then local, then enclosing functions,
+then globals.
 
 ### Type checker (`Checker`)
-- Monomorphic unification. `Ty` kinds `int`, `float`, `str`, `text`, `fn(params, ret)`, `var`. Variables keyed `("g",name)` or `(scope,name)`; every function has a type with a fresh variable per parameter and result (`fn_ty`);
-  bodies are checked once (`check_body`). No occurs check; `unify_raw` skips pairs already being compared; `show()` cuts cycles.
-- Operators whose result type depends on operand types that may be unknown yet (`+ - * % ^`, `== !=`, `?:`) are constraints (`arith`, `eq`, `order`, `cond`, `num` in `Checker.pending`), settled by `step()` /
-  `solve()`; `finish()` makes what is still unknown int. `abs` (`|x`: int -> int, float -> float, str/text -> int; the result is a fresh variable until the operand type is known) is a constraint too; `prime` (`*n`) just needs an int (`operand()`).
-  `/` (float result) and `\` (int result) only need numeric operands (`need_num`; `need_num(..., True)` also accepts `str`/`text`: `print`, `?`; `need_num(..., "truth")` also accepts functions: conditions, `&&` `||` `!`, `assert`). `+` on strings is in `arith`, string comparisons in `eq`/`order` (both sides the same string type, `same_string`). Assignments, arguments, returns use plain `unify` (strict).
-- `Checker.types` maps `id(expression node)` to its `Ty` (the AST must stay alive; `compile_source` keeps it). Bare `return` / falling off the end are not unified; a function without `return expr` has the result type `VOID`.
+- Monomorphic unification. `Ty` kinds `int`, `float`, `str`, `text`, `fn(params, ret)`, `var`.
+  Variables keyed `("g",name)` or `(scope,name)`; every function has a type with a fresh variable
+  per parameter and result (`fn_ty`); bodies are checked once (`check_body`). No occurs check;
+  `unify_raw` skips pairs already being compared; `show()` cuts cycles.
+- Operators whose result type depends on operand types that may be unknown yet (`+ - * % ^`,
+  `== !=`, `?:`) are constraints (`arith`, `eq`, `order`, `cond`, `num` in `Checker.pending`),
+  settled by `step()` / `solve()`; `finish()` makes what is still unknown int. `abs` (`|x`: int ->
+  int, float -> float, str/text -> int; the result is a fresh variable until the operand type is
+  known) is a constraint too; `prime` (`*n`) just needs an int (`operand()`). `/` (float result) and
+  `\` (int result) only need numeric operands (`need_num`; `need_num(..., True)` also accepts
+  `str`/`text`: `print`, `?`; `need_num(..., "truth")` also accepts functions: conditions, `&&` `||`
+  `!`, `assert`). `+` on strings is in `arith`, string comparisons in `eq`/`order` (both sides the
+  same string type, `same_string`). Assignments, arguments, returns use plain `unify` (strict).
+- `Checker.types` maps `id(expression node)` to its `Ty` (the AST must stay alive; `compile_source`
+  keeps it). Bare `return` / falling off the end are not unified; a function without `return expr`
+  has the result type `VOID`.
 
-- 9.0: `index` is `("index", res, base, line, idx type)` (an int index gives an item, an array of ints an array/string), `istore` and `sstore` (slice store) use the constraint `("istore", array type, index type, value type, line)`; the value of a store is an array if its type is an array, else one item. Slices are `("slice", e, lo, hi, line, incl)`, ranges `("range", lo, hi, incl, line)`.
+- 9.0: `index` is `("index", res, base, line, idx type)` (an int index gives an item, an array of
+  ints an array/string), `istore` and `sstore` (slice store) use the constraint
+  `("istore", array type, index type, value type, line)`; the value of a store is an array if its
+  type is an array, else one item. Slices are `("slice", e, lo, hi, line, incl)`, ranges
+  `("range", lo, hi, incl, line)`.
 
 ### Assignment before use (`InitCheck`) and function names
-- `InitCheck` (after the Checker, before the code generator) is the definite-assignment analysis described in IMPLEMENTATION.txt section 10: phase 1 collects the scopes and `ext` (keys assigned from another scope),
-  phase 2 walks every scope in execution order with `InitState(must, may)` (None = unreachable) and records call sites and exits; reads of variables of other scopes are decided at the end (`deferred`).
-  Results: `check_reads` (ids of var nodes whose read must check the flag) and `flagged` (keys of the variables that need a flag). A read that is certainly wrong is a compile error with the old messages.
-  Keys are `("g", name)` for globals and `(scope, name)` otherwise, as in `Checker.key`.
-- A name defined with `function` cannot be assigned: `Checker.stmt` (assign) looks up the scope of the target and rejects names in its `named_fns`.
+- `InitCheck` (after the Checker, before the code generator) is the definite-assignment analysis
+  described in IMPLEMENTATION.txt section 10: phase 1 collects the scopes and `ext` (keys assigned
+  from another scope), phase 2 walks every scope in execution order with `InitState(must, may)`
+  (None = unreachable) and records call sites and exits; reads of variables of other scopes are
+  decided at the end (`deferred`). Results: `check_reads` (ids of var nodes whose read must check
+  the flag) and `flagged` (keys of the variables that need a flag). A read that is certainly wrong
+  is a compile error with the old messages. Keys are `("g", name)` for globals and `(scope, name)`
+  otherwise, as in `Checker.key`.
+- A name defined with `function` cannot be assigned: `Checker.stmt` (assign) looks up the scope of
+  the target and rejects names in its `named_fns`.
 
 ### Code generation
-- Values are 64-bit words; a float is a double's bit pattern. Expression result in **rax**. Binary ops: eval left, `push rax`, eval right, `mov rcx,rax`, `pop rax`. Generated code uses only rax/rcx/rdx as
-  scratch (xmm0-xmm2 for floats); runtime routines may clobber rcx, rdx, r8-r11, rsi, rdi, rbx, r12-r15, rax, xmm0-xmm3 and preserve rbp/rsp. No value stays in a register across a call.
-- `CodeGen.tk(e)` gives the type of a node (`int`/`float`/`str`/`text`/`fn`/`array`; unknown = int). Unary operators (8.1): the parser makes `pos neg not bnot rand abs prime(%) sqrt(/) lo(<<) hi(>>)`; `lo`/`hi`/`bnot`/`pos` are dispatched by `tk` in the code generator (IMPLEMENTATION.txt 19). `PTR_KINDS` are the object kinds: their expression results are OWNED references (reference counting, IMPLEMENTATION.txt 18: `incref` on variable reads, `release` / `release_keep` / `release_slot` of temporaries, `var_store(..., kind)` releases the old value, one `fn_exit` label per function releases the frame). Float arithmetic: `load_xmm` (movq for floats, cvtsi2sd for ints), `addsd` ... ; `/` and `%` and `\` check the divisor bits
-  (`shl 1` ignores the sign) and jump to `rt_divzero`. `fcmp_false(op, label)` compares with `ucomisd` (nan-correct); `test_rax(kind)` is the truth test (floats: `shl rcx,1`).
-  Int `\` and `%` are floored: `cqo; idiv`, then if the remainder is not 0 and its sign differs from the divisor's (`xor` of the two, `jns`), `dec rax` (for `\`) or `add rdx,rcx` (for `%`).
-  Float `%`: `call rt_fmodfloor` (in `runtime()`: calls `rt_fmod`, then adds `y` if the remainder is not 0 and its sign differs from `y`'s; a zero becomes +0.0; returns the plain fmod in xmm4 and a 0/1
-  flag in edx). Float `\`: `movapd xmm2,xmm0; call rt_fmodfloor; subsd xmm2,xmm4; divsd xmm2,xmm1; cvtsd2si rax,xmm2; sub rax,rdx`. The division result is only nearly an integer (`a - fmod` can be rounded:
+- Values are 64-bit words; a float is a double's bit pattern. Expression result in **rax**. Binary
+  ops: eval left, `push rax`, eval right, `mov rcx,rax`, `pop rax`. Generated code uses only
+  rax/rcx/rdx as scratch (xmm0-xmm2 for floats); runtime routines may clobber rcx, rdx, r8-r11, rsi,
+  rdi, rbx, r12-r15, rax, xmm0-xmm3 and preserve rbp/rsp. No value stays in a register across a
+  call.
+- `CodeGen.tk(e)` gives the type of a node (`int`/`float`/`str`/`text`/`fn`/`array`; unknown = int).
+  Unary operators (8.1): the parser makes
+  `pos neg not bnot rand abs prime(%) sqrt(/) lo(<<) hi(>>)`; `lo`/`hi`/`bnot`/`pos` are dispatched
+  by `tk` in the code generator (IMPLEMENTATION.txt 19). `PTR_KINDS` are the object kinds: their
+  expression results are OWNED references (reference counting, IMPLEMENTATION.txt 18: `incref` on
+  variable reads, `release` / `release_keep` / `release_slot` of temporaries, `var_store(..., kind)`
+  releases the old value, one `fn_exit` label per function releases the frame). Float arithmetic:
+  `load_xmm` (movq for floats, cvtsi2sd for ints), `addsd` ... ; `/` and `%` and `\` check the
+  divisor bits (`shl 1` ignores the sign) and jump to `rt_divzero`. `fcmp_false(op, label)` compares
+  with `ucomisd` (nan-correct); `test_rax(kind)` is the truth test (floats: `shl rcx,1`). Int `\`
+  and `%` are floored: `cqo; idiv`, then if the remainder is not 0 and its sign differs from the
+  divisor's (`xor` of the two, `jns`), `dec rax` (for `\`) or `add rdx,rcx` (for `%`). Float `%`:
+  `call rt_fmodfloor` (in `runtime()`: calls `rt_fmod`, then adds `y` if the remainder is not 0 and
+  its sign differs from `y`'s; a zero becomes +0.0; returns the plain fmod in xmm4 and a 0/1 flag in
+  edx). Float `\`: `movapd xmm2,xmm0; call rt_fmodfloor; subsd xmm2,xmm4; divsd xmm2,xmm1; cvtsd2si
+  rax,xmm2; sub rax,rdx`. The division result is only nearly an integer (`a - fmod` can be rounded:
   13276.999999999998), so it is rounded to nearest (`cvtsd2si`), not truncated.
-- Shifts: count `< 0` -> negate and use the opposite shift; `> 63` (unsigned compare) -> 0 (`+>`: sign fill; negative: 0); rotates: `rol/ror rax,cl` (count modulo 64 by the hardware).
-- Chained comparison: the previous operand lives at `[rsp]`; each link jumps to a fail label (`FAIL_CC`, or `fcmp_false` for floats). Int power: square-and-multiply loop inline.
-- Runtime routines (`rt_print_str`, `rt_print_int`, `rt_print_float`, `rt_print_value_str/text`, `rt_alloc`, `rt_strcat/textcat/strcmp/textcmp`, `rt_time_*`, `rt_divzero`, `rt_notfn`, `rt_nomem`, ...; the list is LIBRARY.txt) set up their own aligned frame; `exit_process` aligns too.
-- Strings: a literal is `lea rax,[bstr:i]` / `[btext:i]` (a static object in `.data`; the empty one is `xor eax,eax`); `+` and the comparisons of strings call the routines above (`CodeGen.expr`, kinds `str`/`text` in the `bin` and `cmp` cases).
-- `|x`: `sar/xor/sub` for ints, `btr rax,63` for floats, `test rax,rax / jz / mov rax,[rax]` for str/text. `*n`: `call rt_isprime`. `assert`: nothing (see the parser).
-- 9.3: `("aeq", a, b, line)` is `a === b` (`rt_arr_eq`); the binary `& | ~` are checked by the constraint `bits` (ints or strs) and generated by `rt_str_bits` + `rt_str_bits_fill` when a side is a str; the format type `c` is handled in `rt_format_value` (a one-character string on the frame); the comprehension node is now `("comp", init, count, [loop], line)`.
-- 9.2: `("comp", [loop], line)` and the statement `("cpush", e, line)` (in the loop body) are the list comprehension; names of its loop variables are renamed by `Parser.renames` while `e` and the `if` are parsed; the array of the result is in a stack slot during the loop; `rt_comp_grow` is in `CodeGen.runtime` next to `rt_split`. A new statement or expression node needs the checker, `InitCheck.collect`/`stmt`/`expr`, `CodeGen.analyze`/`a_expr` and `CodeGen.stmt`/`expr`.
-- 9.1: `fmt$x` is the node `reshape` whose left operand is a str or a text (checked by `step` kind `dollar` when the type is not known yet); `rfile` is `>s`; `%s` is the node `prime` of a str or a text; `rt_read_file` and `rt_split` are written with `a.emit` in `CodeGen.runtime` (before the reference counting section), `rt_split_word` is in tools/int_rt.asm; the emulator (tools/emu.py) fakes CreateFileW, GetFileSizeEx, ReadFile (files), CloseHandle.
-- 9.0 arrays: `a[i..j]` = `rt_slice_range` + `rt_arr_part`; `a[idx]` = `rt_arr_gather` / `rt_str_gather`; `m..n` = `rt_arr_iota`; every store with an array of indexes (also a slice store, through an iota array) = `CodeGen.put_items` -> `rt_arr_put` (the replaced objects go to an array `old` that is released); `rt_slice_wr` checks the bounds of a slice store; `cow_array` is the copy on write of the variable.
-- `Asm.rip(opcode_bytes, symbol)`: instruction whose last 4 bytes are the rip-relative disp32. `call/jmp/jcc` take labels (rel32). `lea rax,[rip+label]` = `48 8D 05` + `_ref`.
-- **Calling convention (own):** caller pushes arguments left to right, evaluates the callee (closure pointer) into rax, null check (`rt_notfn`), `push rax`, `call [rax]`. Callee: `push rbp; mov rbp,rsp;
-  push 0 * nlocals`, `ret 8*(nparams+1)`. Frame: `[rbp+16]` closure pointer, params above, locals below.
-- **Closure object:** `[code address, number of boxes (static closures: nparams, unused), box ptr 0, ...]`, header word before it (kind 1). Closures without free variables share one static 16-byte object (with an immortal header) in `.data`; others are `rt_alloc`ed.
-  Locals/params captured by nested functions live in 8-byte heap boxes (`analyze` finds them); free variables are reached through the closure.
-- **Scope entry:** `hoist(scope)` creates the closures of all `named_fns`. Constants and variables are assigned where their statements are. `alloc_flags()` gives every variable in `InitCheck.flagged` a hidden flag
-  (a data slot for a global, a frame slot for a local, the second quadword of its 16-byte box for a captured variable); `var_store` sets it, `var_load(check=True)` tests it and jumps to a per-name stub
-  (`stub_label`, `emit_uninit_stubs`) that prints `runtime error: variable 'x' is not initialized`. `CHECK_INIT = False` removes the flags.
-- Random numbers: `("rand", e)` -> `rt_rand_int` / `rt_rand_float` (operand in rax; `rt_next_u64` is SplitMix64 on the 8 bytes at `state`; a float that is not above 0.0 and NaN end in `rt_badrand`; `?1` jumps to `rt_time_us`; a str/text operand calls `rt_time_str`/`rt_time_text`); written in `runtime()` with the compact bracket style.
+- Shifts: count `< 0` -> negate and use the opposite shift; `> 63` (unsigned compare) -> 0 (`+>`:
+  sign fill; negative: 0); rotates: `rol/ror rax,cl` (count modulo 64 by the hardware).
+- Chained comparison: the previous operand lives at `[rsp]`; each link jumps to a fail label
+  (`FAIL_CC`, or `fcmp_false` for floats). Int power: square-and-multiply loop inline.
+- Runtime routines (`rt_print_str`, `rt_print_int`, `rt_print_float`, `rt_print_value_str/text`,
+  `rt_alloc`, `rt_strcat/textcat/strcmp/textcmp`, `rt_time_*`, `rt_divzero`, `rt_notfn`, `rt_nomem`,
+  ...; the list is LIBRARY.txt) set up their own aligned frame; `exit_process` aligns too.
+- Strings: a literal is `lea rax,[bstr:i]` / `[btext:i]` (a static object in `.data`; the empty one
+  is `xor eax,eax`); `+` and the comparisons of strings call the routines above (`CodeGen.expr`,
+  kinds `str`/`text` in the `bin` and `cmp` cases).
+- `|x`: `sar/xor/sub` for ints, `btr rax,63` for floats, `test rax,rax / jz / mov rax,[rax]` for
+  str/text. `*n`: `call rt_isprime`. `assert`: nothing (see the parser).
+- 9.3: `("aeq", a, b, line)` is `a === b` (`rt_arr_eq`); the binary `& | ~` are checked by the
+  constraint `bits` (ints or strs) and generated by `rt_str_bits` + `rt_str_bits_fill` when a side
+  is a str; the format type `c` is handled in `rt_format_value` (a one-character string on the
+  frame); the comprehension node is now `("comp", init, count, [loop], line)`.
+- 9.2: `("comp", [loop], line)` and the statement `("cpush", e, line)` (in the loop body) are the
+  list comprehension; names of its loop variables are renamed by `Parser.renames` while `e` and the
+  `if` are parsed; the array of the result is in a stack slot during the loop; `rt_comp_grow` is in
+  `CodeGen.runtime` next to `rt_split`. A new statement or expression node needs the checker,
+  `InitCheck.collect`/`stmt`/`expr`, `CodeGen.analyze`/`a_expr` and `CodeGen.stmt`/`expr`.
+- 9.1: `fmt$x` is the node `reshape` whose left operand is a str or a text (checked by `step` kind
+  `dollar` when the type is not known yet); `rfile` is `>s`; `%s` is the node `prime` of a str or a
+  text; `rt_read_file` and `rt_split` are written with `a.emit` in `CodeGen.runtime` (before the
+  reference counting section), `rt_split_word` is in tools/int_rt.asm; the emulator (tools/emu.py)
+  fakes CreateFileW, GetFileSizeEx, ReadFile (files), CloseHandle.
+- 9.0 arrays: `a[i..j]` = `rt_slice_range` + `rt_arr_part`; `a[idx]` = `rt_arr_gather` /
+  `rt_str_gather`; `m..n` = `rt_arr_iota`; every store with an array of indexes (also a slice store,
+  through an iota array) = `CodeGen.put_items` -> `rt_arr_put` (the replaced objects go to an array
+  `old` that is released); `rt_slice_wr` checks the bounds of a slice store; `cow_array` is the copy
+  on write of the variable.
+- `Asm.rip(opcode_bytes, symbol)`: instruction whose last 4 bytes are the rip-relative disp32.
+  `call/jmp/jcc` take labels (rel32). `lea rax,[rip+label]` = `48 8D 05` + `_ref`.
+- **Calling convention (own):** caller pushes arguments left to right, evaluates the callee (closure
+  pointer) into rax, null check (`rt_notfn`), `push rax`, `call [rax]`. Callee:
+  `push rbp; mov rbp,rsp; push 0 * nlocals`, `ret 8*(nparams+1)`. Frame: `[rbp+16]` closure pointer,
+  params above, locals below.
+- **Closure object:** `[code address, number of boxes (static closures: nparams, unused), box ptr 0,
+  ...]`, header word before it (kind 1). Closures without free variables share one static 16-byte
+  object (with an immortal header) in `.data`; others are `rt_alloc`ed. Locals/params captured by
+  nested functions live in 8-byte heap boxes (`analyze` finds them); free variables are reached
+  through the closure.
+- **Scope entry:** `hoist(scope)` creates the closures of all `named_fns`. Constants and variables
+  are assigned where their statements are. `alloc_flags()` gives every variable in
+  `InitCheck.flagged` a hidden flag (a data slot for a global, a frame slot for a local, the second
+  quadword of its 16-byte box for a captured variable); `var_store` sets it, `var_load(check=True)`
+  tests it and jumps to a per-name stub (`stub_label`, `emit_uninit_stubs`) that prints
+  `runtime error: variable 'x' is not initialized`. `CHECK_INIT = False` removes the flags.
+- Random numbers: `("rand", e)` -> `rt_rand_int` / `rt_rand_float` (operand in rax; `rt_next_u64` is
+  SplitMix64 on the 8 bytes at `state`; a float that is not above 0.0 and NaN end in `rt_badrand`;
+  `?1` jumps to `rt_time_us`; a str/text operand calls `rt_time_str`/`rt_time_text`); written in
+  `runtime()` with the compact bracket style.
 - Program start: GetStdHandle(stdout), `SetConsoleOutputCP(65001)`, GetProcessHeap.
-- **Machine-code blocks** (`FLOAT_RT`, `TIME_RT`, `INT_RT`, `DICT_RT` between their BEGIN/END markers in kota.py): generated from `tools/float_rt.asm`, `tools/time_rt.asm`, `tools/int_rt.asm`, `tools/dict_rt.asm` by `tools/build_float_rt.py`
-  (Keystone assembles single instructions; the script does labels, rel32 jumps and calls of `jo`.. `jb`, `db` bytes and `lea rax,[rip+label]`). Edit an .asm, run `python tools/build_float_rt.py` (rewrites kota.py between the markers),
-  then the fuzz tool of the block. The blocks are position independent and self-contained; the routines that call Windows or allocate are written in `runtime()`.
-  - Float: `rt_fmt_float` (rax = bits, rdx = buffer -> rax = length), `rt_fpow` (xmm0, xmm1 -> xmm0, edx = error code), `rt_fmod` (exact integer algorithm); they set the x87 control word themselves.
-    `rt_print_float` (in `runtime()`) calls `rt_fmt_float` and `rt_print_str`.
-  - Time: `rt_utf8_to_text`, `rt_text_to_utf8`, `rt_time_format` (registers in the header of the .asm); `rt_time_us`, `rt_time_text`, `rt_time_str` are in `runtime()`.
-  - Int: `rt_isprime` (rax = n -> rax = 0/1); `rt_upper_str`, `rt_upper_text`, `rt_reverse_str`, `rt_reverse_text` (rsi = source contents, rdi = destination contents, rcx = count; the wrappers `rt_strupper`/`rt_textupper`/`rt_strrev`/`rt_textrev` in `runtime()` allocate; `upper_table` is the data at the end of `rt_upper_text`: it stays inside that routine).
+- **Machine-code blocks** (`FLOAT_RT`, `TIME_RT`, `INT_RT`, `DICT_RT` between their BEGIN/END
+  markers in kota.py): generated from `tools/float_rt.asm`, `tools/time_rt.asm`, `tools/int_rt.asm`,
+  `tools/dict_rt.asm` by `tools/build_float_rt.py` (Keystone assembles single instructions; the
+  script does labels, rel32 jumps and calls of `jo`.. `jb`, `db` bytes and `lea rax,[rip+label]`).
+  Edit an .asm, run `python tools/build_float_rt.py` (rewrites kota.py between the markers), then
+  the fuzz tool of the block. The blocks are position independent and self-contained; the routines
+  that call Windows or allocate are written in `runtime()`.
+  - Float: `rt_fmt_float` (rax = bits, rdx = buffer -> rax = length), `rt_fpow` (xmm0, xmm1 -> xmm0,
+    edx = error code), `rt_fmod` (exact integer algorithm); they set the x87 control word
+    themselves. `rt_print_float` (in `runtime()`) calls `rt_fmt_float` and `rt_print_str`.
+  - Time: `rt_utf8_to_text`, `rt_text_to_utf8`, `rt_time_format` (registers in the header of the
+    .asm); `rt_time_us`, `rt_time_text`, `rt_time_str` are in `runtime()`.
+  - Int: `rt_isprime` (rax = n -> rax = 0/1); `rt_upper_str`, `rt_upper_text`, `rt_reverse_str`,
+    `rt_reverse_text` (rsi = source contents, rdi = destination contents, rcx = count; the wrappers
+    `rt_strupper`/`rt_textupper`/`rt_strrev`/`rt_textrev` in `runtime()` allocate; `upper_table` is
+    the data at the end of `rt_upper_text`: it stays inside that routine).
 
 ### PE writer (`build_pe`)
-- Sections `.text` (RX) at 0x1000, `.idata` (RW), `.data` (RW). ImageBase 0x140000000, no relocs, console subsystem, 1 MB stack. kernel32 imports (`IMPORTS`): GetStdHandle, WriteFile, SetConsoleOutputCP,
-  ExitProcess, GetProcessHeap, HeapAlloc, GetSystemTimePreciseAsFileTime, GetLocalTime.
-- `.data`: 0 stdout handle, 8 unused, 0x10 `written`, 0x18 heap handle, 0x20..0x40 number buffer, 0x40 random generator state (the initial value is written by `build_pe`), 0x48..0x80 unused, then globals (8 bytes each), static closures (16 each), then the print/error strings (lengths are explicit; NUL
-  inside strings is fine). String objects of the program (`bstr:i`, `btext:i`, 8-aligned, each preceded by an 8-byte immortal reference-count header, `[u64 length][bytes or u32s]`) follow them; the empty string has no object. Strings 0..7 are reserved for the runtime (newline, division by zero, unset function, negative exponent, bad power, bad `?` argument, out of memory, a blank for printing arrays); the "not initialized" messages are appended by the code generator.
+- Sections `.text` (RX) at 0x1000, `.idata` (RW), `.data` (RW). ImageBase 0x140000000, no relocs,
+  console subsystem, 1 MB stack. kernel32 imports (`IMPORTS`): GetStdHandle, WriteFile,
+  SetConsoleOutputCP, ExitProcess, GetProcessHeap, HeapAlloc, GetSystemTimePreciseAsFileTime,
+  GetLocalTime.
+- `.data`: 0 stdout handle, 8 unused, 0x10 `written`, 0x18 heap handle, 0x20..0x40 number buffer,
+  0x40 random generator state (the initial value is written by `build_pe`), 0x48..0x80 unused, then
+  globals (8 bytes each), static closures (16 each), then the print/error strings (lengths are
+  explicit; NUL inside strings is fine). String objects of the program (`bstr:i`, `btext:i`,
+  8-aligned, each preceded by an 8-byte immortal reference-count header,
+  `[u64 length][bytes or u32s]`) follow them; the empty string has no object. Strings 0..7 are
+  reserved for the runtime (newline, division by zero, unset function, negative exponent, bad power,
+  bad `?` argument, out of memory, a blank for printing arrays); the "not initialized" messages are
+  appended by the code generator.
 
 ### Command line (`main()`)
-`kota.py source [-o out.exe]`; `-e` compiles, runs the .exe and deletes it (the exit code is the program's); `-k` (with `-e` or `-c`) keeps it; `-c TEXT` takes the source from the command line (implies running). `run_exe()` is the one place
-that starts a program (Windows only); `python tools/test_cli.py` replaces it by the emulator. Decisions: IMPLEMENTATION.txt section 15. The compile-time constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of kota.py.
+`kota.py source [-o out.exe]`; `-e` compiles, runs the .exe and deletes it (the exit code is the
+program's); `-k` (with `-e` or `-c`) keeps it; `-c TEXT` takes the source from the command line
+(implies running). `run_exe()` is the one place that starts a program (Windows only);
+`python tools/test_cli.py` replaces it by the emulator. Decisions: IMPLEMENTATION.txt section 15.
+The compile-time constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of
+kota.py.
 
 ## 2. Testing and tools
-- `python rt.py [-k name] [-v] [--emu] [--keep]`; the programs are `tests/NAME.ko`, what they must give is in `tests/results/` (`NAME.expected/.exit/.warn`, `err_NAME.error`); see the header of rt.py. Output is compared as raw bytes.
-- The emulator fakes kernel32 and asserts 16-byte stack alignment at every API call. It starts with a 64-bit x87 precision (real Windows: 53); QEMU's x87 transcendental functions are only ~4e-15 accurate.
-- When adding a feature add tests for normal use, interaction with blocks/continuation lines, error messages, and a regression for every bug found. Write `-- =>` comments (or run tools/annotate_tests.py).
-- Tools (`tools/`): `emu.py` (the emulator; `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock), `annotate_tests.py`, `build_float_rt.py` (rebuilds the four machine-code blocks), `fuzz_float.py [count]`,
-  `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9), `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py` (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers: the numbered tests run 01..132 without gaps or duplicates; a new numbered test takes the next number. The test directory is the owner's to renumber.
+- `python rt.py [-k name] [-v] [--emu] [--keep]`; the programs are `tests/NAME.ko`, what they must
+  give is in `tests/results/` (`NAME.expected/.exit/.warn`, `err_NAME.error`); see the header of
+  rt.py. Output is compared as raw bytes.
+- The emulator fakes kernel32 and asserts 16-byte stack alignment at every API call. It starts with
+  a 64-bit x87 precision (real Windows: 53); QEMU's x87 transcendental functions are only ~4e-15
+  accurate.
+- When adding a feature add tests for normal use, interaction with blocks/continuation lines, error
+  messages, and a regression for every bug found. Write `-- =>` comments (or run
+  tools/annotate_tests.py).
+- Tools (`tools/`): `emu.py` (the emulator;
+  `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock),
+  `annotate_tests.py`, `build_float_rt.py` (rebuilds the four machine-code blocks),
+  `fuzz_float.py [count]`, `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python
+  reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9),
+  `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py`
+  (`-e -k -c` with the emulator).
+- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints
+  `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
+  the numbered tests run 01..132 without gaps or duplicates; a new numbered test takes the next
+  number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
-1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md; `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.
-2. Implement the requested changes; run all tests; add/adjust tests (with comments) and docs (see 0); bump `VERSION`.
+1. The user uploads the zip/folder. Unzip; read NOTES.md, RELEASE_NOTES.md, LANGUAGE.md;
+   `pip install unicorn pefile keystone-engine`; run `python rt.py --emu`.
+2. Implement the requested changes; run all tests; add/adjust tests (with comments) and docs (see
+   0); bump `VERSION`.
 3. Re-zip, present it, summarise what to check on Windows and any open question.
 
 ## 4. Things to ask the owner later (he said: remember to ask)
-- Formats (8.5): inlining the code of a literal format at compile time; leaving out runtime routines that a program does not use (executable size); the `f x` call form (formats become callable that way: the hazard of `print 'value: ' n`);
-  templates for several values; fill / align / sign / `#`; letters for the str <-> text conversions; exact digits beyond 17.
+- Formats (8.5): inlining the code of a literal format at compile time; leaving out runtime routines
+  that a program does not use (executable size); the `f x` call form (formats become callable that
+  way: the hazard of `print 'value: ' n`); templates for several values; fill / align / sign / `#`;
+  letters for the str <-> text conversions; exact digits beyond 17.
 - Multi-line strings like Python's `'''...'''` ("only better") were mentioned; no design yet.
-- Principle (owner): a `str` is raw bytes (maybe decoded to a `text` with UTF-8 or another code) or plain ASCII for messages and commands; when a choice comes up (width, reverse, upper / lower case, length) prefer that view. Note the places where it shows
-  (`-'ы'` reverses bytes, `>>` changes ASCII letters only, widths count bytes) and ask when something is not clear.
-- Arrays (8.6): overloaded functions (`foo(int)` / `foo(float)`) were proposed by the owner ("we'll do it probably"): not designed yet, ask when it starts. Reshape with a fill value (`reshape(n,x,fill)`, like J's `!.`) was mentioned as a thought only.
-  Not done yet: arrays of arrays, growing, operators on arrays, `else` of loops. Type names in the language (`T[]`, `[T]`, ...) are postponed; messages use `array(T)`.
-- Arrays are values (8.7, copy on write, owner's decision: watch where a whole array vs a reference is passed). Loops (8.7): `until`, `for` become the statement `loop` (IMPLEMENTATION.txt 25).
-- Style of tests (owner): never `{`, `[` or `(` at the end of a line for a vertical block; indented blocks for many lines; braces mainly for one line (a vertical brace block needs a statement after the `{`); block forms are collected in tests like `39_blocks_as_statements` and `103_loop_blocks`.
-- `%` for strings (9.4): the checker's `separator_op` types it, the code generator calls `rt_split_sep` / `rt_join` (kota.py) that use `rt_sep_next`, `rt_join_len`, `rt_join_fill` (tools/int_rt.asm); details in IMPLEMENTATION.txt section 33. Adjacent string literals are not joined.
-- Operators on arrays (9.5): the checker's `lift` rewrites an operator with an array operand into a list comprehension (hidden variables `%e<n>`); the code generator follows `types[("lifted", id(node))]`; details in IMPLEMENTATION.txt section 34.
-- RELEASE_NOTES.md: keep the owner's sentence about the tests (checked with the emulator on Linux and on real Windows 10 & 11, all tests pass); change only the number of tests, so the owner can push the file without editing it.
-- In place `a op= x` (9.6): the checker's constraint `inplace` / `Checker.inplace` makes a loop of item stores, kept in `types[("inplace", id(stmt))]`; the code generator follows it in `assign`; details in IMPLEMENTATION.txt section 35.
-- `++` (9.7): the checker's constraint `cat` / `cat_lift` (a comprehension), the statement `append` for `a ++= x` (made by `inplace_cat`); `++` is one token (`2++3` is an error); details in IMPLEMENTATION.txt section 36.
-- Prepend (9.8): `x ++ a` with an item on the left is handled in `cat_lift` (`prepend`); `0 ++ 1 ++ a` needs parentheses (left-associative); IMPLEMENTATION.txt section 37.
-- 9.9: `1 ++ 2` is a pair; `ROUND_HALF_UP` (a constant, no command-line option; tests with `half_up` in the name are compiled with it, also in tools/annotate_tests.py); the fold node `fold` and the clauses `if/while/until` in `Parser.comprehension`; IMPLEMENTATION.txt section 38. tools/annotate_tests.py does not check the `-- =>` comments of lines that contain `;`, so check those by hand.
-- 9.9.1: clauses `if/while/until` (at most one of each) on `for` too (`Parser.clauses`, `wrap_clauses`, a hidden flag for `until`); the short half up code; IMPLEMENTATION.txt section 39.
-- 9.9.2: two binary levels (`add`: `+ - ~ | ++`, `mul`: `* / \\ %`, the shifts, `&`); keep `VERS_DATE` in kota.py up to date with each delivery; IMPLEMENTATION.txt section 40.
-- 10: the fold is `(v=start; e for header)` (`Parser.comprehension(line, j, closer)`); dictionaries: nodes `dlit`, `dget` (and `index`, `istore`, `size` on a `dict` type), the type `dict`, constraints `dtype`, `ustore`, `sized`, object kind 6 and `DICT_RT` (tools/dict_rt.asm: its routines call other routines of the runtime: `relocs`); `CodeGen.cow_dict`, `dict_kinds`; IMPLEMENTATION.txt section 41.
-- 10.1: the node `entry` (the key / value number i of the `for` header; checker constraint `entry`, arrays are turned into `index` through `types[("lifted", id(node))]`), `_` is a placeholder in the names of `for`; `===` of dictionaries (`rt_dict_eq` in tools/dict_rt.asm); IMPLEMENTATION.txt section 42.
-- 10.1.1 (experimental): `UNICODE_FORMS` / `UNICODE_ALIASES` in the lexer (`∀ … λ ≡ ∈` = `for ... \ === ::`); IMPLEMENTATION.txt section 43.
-- 10.2: the default of a dictionary item is `d[k;w]` (`Parser.postfix`: `;` after the index, a comma is an error: it is kept free for `m[i,j]`); the tests of 10 .. 10.1.1 are written densely; IMPLEMENTATION.txt section 44.
+- Principle (owner): a `str` is raw bytes (maybe decoded to a `text` with UTF-8 or another code) or
+  plain ASCII for messages and commands; when a choice comes up (width, reverse, upper / lower case,
+  length) prefer that view. Note the places where it shows (`-'ы'` reverses bytes, `>>` changes
+  ASCII letters only, widths count bytes) and ask when something is not clear.
+- Arrays (8.6): overloaded functions (`foo(int)` / `foo(float)`) were proposed by the owner ("we'll
+  do it probably"): not designed yet, ask when it starts. Reshape with a fill value
+  (`reshape(n,x,fill)`, like J's `!.`) was mentioned as a thought only. Not done yet: arrays of
+  arrays, growing, operators on arrays, `else` of loops. Type names in the language (`T[]`, `[T]`,
+  ...) are postponed; messages use `[]T`, `[K]V`, `(A)R`.
+- Arrays are values (8.7, copy on write, owner's decision: watch where a whole array vs a reference
+  is passed). Loops (8.7): `until`, `for` become the statement `loop` (IMPLEMENTATION.txt 25).
+- Style of tests (owner): never `{`, `[` or `(` at the end of a line for a vertical block; indented
+  blocks for many lines; braces mainly for one line (a vertical brace block needs a statement after
+  the `{`); block forms are collected in tests like `39_blocks_as_statements` and `103_loop_blocks`.
+- `%` for strings (9.4): the checker's `separator_op` types it, the code generator calls
+  `rt_split_sep` / `rt_join` (kota.py) that use `rt_sep_next`, `rt_join_len`, `rt_join_fill`
+  (tools/int_rt.asm); details in IMPLEMENTATION.txt section 33. Adjacent string literals are not
+  joined.
+- Operators on arrays (9.5): the checker's `lift` rewrites an operator with an array operand into a
+  list comprehension (hidden variables `%e<n>`); the code generator follows
+  `types[("lifted", id(node))]`; details in IMPLEMENTATION.txt section 34.
+- RELEASE_NOTES.md: keep the owner's sentence about the tests (checked with the emulator on Linux
+  and on real Windows 10 & 11, all tests pass); change only the number of tests, so the owner can
+  push the file without editing it.
+- In place `a op= x` (9.6): the checker's constraint `inplace` / `Checker.inplace` makes a loop of
+  item stores, kept in `types[("inplace", id(stmt))]`; the code generator follows it in `assign`;
+  details in IMPLEMENTATION.txt section 35.
+- `++` (9.7): the checker's constraint `cat` / `cat_lift` (a comprehension), the statement `append`
+  for `a ++= x` (made by `inplace_cat`); `++` is one token (`2++3` is an error); details in
+  IMPLEMENTATION.txt section 36.
+- Prepend (9.8): `x ++ a` with an item on the left is handled in `cat_lift` (`prepend`);
+  `0 ++ 1 ++ a` needs parentheses (left-associative); IMPLEMENTATION.txt section 37.
+- 9.9: `1 ++ 2` is a pair; `ROUND_HALF_UP` (a constant, no command-line option; tests with `half_up`
+  in the name are compiled with it, also in tools/annotate_tests.py); the fold node `fold` and the
+  clauses `if/while/until` in `Parser.comprehension`; IMPLEMENTATION.txt section 38.
+  tools/annotate_tests.py does not check the `-- =>` comments of lines that contain `;`, so check
+  those by hand.
+- 9.9.1: clauses `if/while/until` (at most one of each) on `for` too (`Parser.clauses`,
+  `wrap_clauses`, a hidden flag for `until`); the short half up code; IMPLEMENTATION.txt section 39.
+- 9.9.2: two binary levels (`add`: `+ - ~ | ++`, `mul`: `* / \\ %`, the shifts, `&`); keep
+  `VERS_DATE` in kota.py up to date with each delivery; IMPLEMENTATION.txt section 40.
+- 10: the fold is `(v=start; e for header)` (`Parser.comprehension(line, j, closer)`); dictionaries:
+  nodes `dlit`, `dget` (and `index`, `istore`, `size` on a `dict` type), the type `dict`,
+  constraints `dtype`, `ustore`, `sized`, object kind 6 and `DICT_RT` (tools/dict_rt.asm: its
+  routines call other routines of the runtime: `relocs`); `CodeGen.cow_dict`, `dict_kinds`;
+  IMPLEMENTATION.txt section 41.
+- 10.1: the node `entry` (the key / value number i of the `for` header; checker constraint `entry`,
+  arrays are turned into `index` through `types[("lifted", id(node))]`), `_` is a placeholder in the
+  names of `for`; `===` of dictionaries (`rt_dict_eq` in tools/dict_rt.asm); IMPLEMENTATION.txt
+  section 42.
+- 10.1.1 (experimental): `UNICODE_FORMS` / `UNICODE_ALIASES` in the lexer (`∀ … λ ≡ ∈` =
+  `for ... \ === ::`); IMPLEMENTATION.txt section 43.
+- 10.2: the default of a dictionary item is `d[k;w]` (`Parser.postfix`: `;` after the index, a comma
+  is an error: it is kept free for `m[i,j]`); the tests of 10 .. 10.1.1 are written densely;
+  IMPLEMENTATION.txt section 44.
 
-## Open questions (the owner agreed to leave everything as it is now and to come back to it; the owner's own plans are in PLANS.md, not here)
-- `_` in the names of `for` is EXPERIMENTAL and may not be worth keeping. `for _,v::d` is the same as `for v::d`, `for i,_::a` is probably no better or faster than `for i=..$a` (both may stay for completeness, and the cases can be optimised). The only place where the owner thinks that something like it is needed is the keys of a dictionary: maybe a form of its own, e.g. `for k:::d` (keys). Python's usual `for k in sorted(d.keys())` is the other case: the keys in sorted order (needs a sort and a way to get the keys as an array). Reconsider all of this together.
-- `_` as a placeholder in other places (today `_` is an ordinary name outside `for`, and `_5` is a number, `_x` a name). Three more places, for discussion:
-  1. Multiple assignment: `a,_=f()` takes the first result and drops the second (today every result needs a name, so a dummy variable has to be made, and it also fixes a type). The value count must still match; the dropped values are released. `_` twice in one list would be fine. Also `_,d[k]=f()`, i.e. the targets of item assignment.
-  2. Parameters of a function or of a function literal: `\_,y: =y`, `function f(_,_,z)`: a callback that must accept more arguments than it uses (today the names must be different and every one is a variable). The arity and the types of the parameters still count; the argument is not stored (so no copy and no reference is kept).
-  3. A discarded result: `_=f()` would compute and drop a value (today `f()` alone as a statement does that already, so this may be unnecessary); also `_` as the name of a loop variable of a comprehension or fold (works now because those use `for`).
-  Questions: is `_` reserved (reading it is an error, assigning it never creates a variable) or only special in these places? Does a program that uses `_` as an ordinary variable have to break? What does the type checker do with a `_` that has no type (any value goes)? Also: is `_` to be allowed in `for k,_::d` only, or in every pattern?
-- Multi-dimensional arrays: decided to do them the simplest way, later: arrays of arrays (`m[i][j]`, `[][]T`); then maybe `m[i,j]` may also be allowed as another form of the same (so the comma in an index stays free: the default of a dictionary item is `d[k;w]`). The checker rule "an item cannot be an array" and the copy on write through two levels (`m[i][j]=v`, an assignment target that is a chain) are the main work; the runtime already releases arrays of arrays through the kind of the item.
-- The Unicode forms (10.1.1, `∀ … λ ≡ ∈`) are experimental: they may be removed (the constant `UNICODE_ALIASES`).
+## Open questions
+The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are
+in PLANS.md, not here.
+- `_` in the names of `for` is EXPERIMENTAL and may not be worth keeping. `for _,v::d` is the same
+  as `for v::d`, `for i,_::a` is probably no better or faster than `for i=..$a` (both may stay for
+  completeness, and the cases can be optimised). The only place where the owner thinks that
+  something like it is needed is the keys of a dictionary: maybe a form of its own, e.g. `for k:::d`
+  (keys). Python's usual `for k in sorted(d.keys())` is the other case: the keys in sorted order
+  (needs a sort and a way to get the keys as an array). Reconsider all of this together.
+- `_` as a placeholder in other places (today `_` is an ordinary name outside `for`, and `_5` is a
+  number, `_x` a name). Three more places, for discussion:
+  1. Multiple assignment: `a,_=f()` takes the first result and drops the second (today every result
+     needs a name, so a dummy variable has to be made, and it also fixes a type). The value count
+     must still match; the dropped values are released. `_` twice in one list would be fine. Also
+     `_,d[k]=f()`, i.e. the targets of item assignment.
+  2. Parameters of a function or of a function literal: `\_,y: =y`, `function f(_,_,z)`: a callback
+     that must accept more arguments than it uses (today the names must be different and every one
+     is a variable). The arity and the types of the parameters still count; the argument is not
+     stored (so no copy and no reference is kept).
+  3. A discarded result: `_=f()` would compute and drop a value (today `f()` alone as a statement
+     does that already, so this may be unnecessary); also `_` as the name of a loop variable of a
+     comprehension or fold (works now because those use `for`).
+  Questions: is `_` reserved (reading it is an error, assigning it never creates a variable) or only
+  special in these places? Does a program that uses `_` as an ordinary variable have to break? What
+  does the type checker do with a `_` that has no type (any value goes)? Also: is `_` to be allowed
+  in `for k,_::d` only, or in every pattern?
+- Multi-dimensional arrays: decided to do them the simplest way, later: arrays of arrays (`m[i][j]`,
+  `[][]T`); then maybe `m[i,j]` may also be allowed as another form of the same (so the comma in an
+  index stays free: the default of a dictionary item is `d[k;w]`). The checker rule "an item cannot
+  be an array" and the copy on write through two levels (`m[i][j]=v`, an assignment target that is a
+  chain) are the main work; the runtime already releases arrays of arrays through the kind of the
+  item.
+- The Unicode forms (10.1.1, `∀ … λ ≡ ∈`) are experimental: they may be removed (the constant
+  `UNICODE_ALIASES`).
 
 ## Style of the tests (owner's wish, version 10.2.1)
-- Dense but easy to read, closer to J and K than to PEP8: no blanks around arithmetic and format operators (`k+1`, `'d'$i`, `a%b`) and after commas (`f(a,b)`, `#[1:10,2:20]`); blanks around `=` and compound assignments, around comparisons and `&&` `||`, after `;` in a fold (`(s=0; s+v for v::d)`), after the colon of a block and after keywords; none inside `d[k;w]`. Old tests are the owner's to change when he likes: do not touch them.
-- A test may check itself: `assert` lines and `print 'ok'` as the last line (`-- => ok`) as in `133_int_math`; good for computations. Output formats, errors, exit codes and heap statistics need the files in `tests/results/`.
+- Dense but easy to read and pretty, closer to J and K than to PEP8 (the owner: `=` and `op=` look
+  better with blanks, the other operators depend: long or different parts with blanks, short code
+  without; it is not important, but look at the code esthetically): no blanks around arithmetic and
+  format operators (`k+1`, `'d'$i`, `a%b`) and after commas (`f(a,b)`, `#[1:10,2:20]`); blanks
+  around `=` and compound assignments, around comparisons and `&&` `||`, after `;` in a fold
+  (`(s=0; s+v for v::d)`), after the colon of a block and after keywords; none inside `d[k;w]`. Old
+  tests are the owner's to change when he likes: do not touch them.
+- A test may check itself: `assert` lines and `print 'ok'` as the last line (`-- => ok`) as in
+  `133_int_math`; good for computations. Output formats, errors, exit codes and heap statistics need
+  the files in `tests/results/`.
 - 10.2.1: only tests changed (see RELEASE_NOTES.md).
-- 10.3: `#:` (`mk` level, node `mkdict`, `rt_dict_from`), `::` as an operator (node `in`, `no_in_depth`, `rt_in_arr`, `rt_in_str`), dictionary comprehension (`comprehension(..., dictmode)`, node `dnew`), `a[i..j] op= v`, types shown as `[]T` `[K]V` `(A)R`; tests with `assert`; IMPLEMENTATION.txt section 45.
-- More ideas of the owner, not done (leave as they are): `put` and `get` may become part of the language (`put` looks better than `print`): do not use these names in tests and examples. Array indexes for dictionaries, `d[['a','b','c']] = 1 2 3`, like the index arrays of arrays. Names of types in the language are postponed (the messages use `[]T`, `[K]V`, `(A)R`, long names; maybe `I F S T V` some day). The dictionary of two arrays `makedict(keys,vals)` of K is `keys#:vals`. Test style: `assert` lines (and `print 'ok'`) for computations, expected-output files for formats, errors and heap statistics.
+- 10.3: `#:` (`mk` level, node `mkdict`, `rt_dict_from`), `::` as an operator (node `in`,
+  `no_in_depth`, `rt_in_arr`, `rt_in_str`), dictionary comprehension
+  (`comprehension(..., dictmode)`, node `dnew`), `a[i..j] op= v`, types shown as `[]T` `[K]V`
+  `(A)R`; tests with `assert`; IMPLEMENTATION.txt section 45.
+- More ideas of the owner, not done (leave as they are): `put` and `get` may become part of the
+  language (`put` looks better than `print`): do not use these names in tests and examples. Array
+  indexes for dictionaries, `d[['a','b','c']] = 1 2 3`, like the index arrays of arrays. Names of
+  types in the language are postponed (the messages use `[]T`, `[K]V`, `(A)R`, long names; maybe
+  `I F S T V` some day). The dictionary of two arrays `makedict(keys,vals)` of K is `keys#:vals`.
+  Test style: `assert` lines (and `print 'ok'`) for computations, expected-output files for formats,
+  errors and heap statistics.
+- 10.3.1: only documents and three messages (`print`, `$`, the item assignment: "array or
+  dictionary"); the files are wrapped at about 100 columns.

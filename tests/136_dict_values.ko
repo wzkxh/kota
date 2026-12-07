@@ -22,16 +22,28 @@ add(3)
 print d  -- => 1:1 2:20 3:30
 -- the global through ^
 g = #[1:1]
-function set(): ^g[2] = 2
-set()
+function setg(): ^g[2] = 2
+setg()
 print g  -- => 1:1 2:2
+-- the global without ^ -- not actually needed for arrays and dictionaries
+q = #[1:1]
+function setq(): q[2] = 2
+setq()
+print q  -- => 1:1 2:2
+-- where ^ is needed - when a new object, e.g. dictionary is created (or existing assigned as a whole)
+function crtd2(kk,vv):
+  if $kk==$vv && $kk>0:
+    ^d2 = #[kk[0]:vv[0]]
+    for i=1..$kk: d2[kk[i]] = vv[i]
+crtd2( 1 2 3 4 5, 10 20 30 40 50 )
+print d2  -- => 1:10 2:20 3:30 4:40 5:50
 -- a dictionary in a conditional and as a result
-p = #[1:'a']
-q = #[1:'b']
-r = 1?p!q
-r[2] = 'c'
-print p  -- => 1:a
-print r  -- => 1:a 2:c
+pa = #[1:'a']
+pb = #[1:'b']
+pc = 1?pa!pb
+pc[2] = 'c'
+print pa  -- => 1:a
+print pc  -- => 1:a 2:c
 -- a loop that changes the dictionary it reads
 h = #[1:1,2:2,3:3]
 for i=1...3:

@@ -14,7 +14,7 @@ function lookup(table,k): return table[k;-1]
 print lookup(#['a':5],'a')  -- => 5
 print lookup(#['a':5],'b')  -- => -1
 -- a function that stores into its parameter: the call tells that it is a dictionary
-function put(m,k,v):
+function fill(m,k,v):
   m[k] = v
   return m
-print put( #[1:'a'], 2, 'b' )  -- => 1:a 2:b
+print fill( #[1:'a'], 2, 'b' )  -- => 1:a 2:b

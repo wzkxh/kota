@@ -1,2 +1,2 @@
-d=#[1:1]
+d = #[1:1]
 print d[1,0]  -- ERROR: line 2: a comma in an index is not supported (the default value of an item of a dictionary is written d[k;w])

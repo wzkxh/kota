@@ -1,1 +1,1 @@
-x = ['a'] % ['b']  -- ERROR: expected str, found array(str)
+x = ['a'] % ['b']  -- ERROR: line 1: type mismatch in right operand of '%': expected str, found []str

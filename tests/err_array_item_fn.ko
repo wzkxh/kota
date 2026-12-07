@@ -1,1 +1,1 @@
-a = [\x:=x,\(x,y):=x]  -- ERROR: line 1: type mismatch in item 2 of the array: expected fn(
+a = [\x:=x,\(x,y):=x]  -- ERROR: line 1: type mismatch in item 2 of the array: expected (?)?, found (?,?)?

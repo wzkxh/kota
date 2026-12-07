@@ -1,2 +1,2 @@
-d=#[1:1]
+d = #[1:1]
 print d[1;"x"]  -- ERROR: line 2: type mismatch in the default value of an item of a dictionary: expected int, found text

@@ -1,17 +1,17 @@
 -- loops over dictionaries and === release what they hold (the last line is printed by the program: allocs, frees, live)
 function work(n):
-  d=#['a':'x','bb':'yy']
-  for i=1...n: d['k'+('d'$i)]='v'+('d'$i)
-  s=''
-  for k,v::d: s=s+k+v
-  for _,v::d: s=s+v
-  for k,_::d: s=s+k
-  e=d
-  e['z']='q'
-  same=(d===e)+(d===d)+(#['a':'x']===#['a':'x'])
-  t=[k for k,_::e]
-  u=(r=0;r+|v for v::e)
+  d = #['a':'x','bb':'yy']
+  for i=1...n: d['k'+('d'$i)] = 'v'+('d'$i)
+  s = ''
+  for k,v::d: s = s+k+v
+  for _,v::d: s = s+v
+  for k,_::d: s = s+k
+  e = d
+  e['z'] = 'q'
+  same = (d === e)+(d === d)+(#['a':'x'] === #['a':'x'])
+  t = [k for k,_::e]
+  u = (r=0; r+|v for v::e)
   return (|s)+same+($t)+u
-total=0
-for i=1...30: total+=work(i)
+total = 0
+for i=1...30: total += work(i)
 print total

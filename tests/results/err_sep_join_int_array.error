@@ -1,1 +1,1 @@
-expected an array of str or of text, found array(int)
+line 1: type mismatch in left operand of '%': expected an array of str or of text, found []int

@@ -1,1 +1,1 @@
-print (s=0;s+x)  -- ERROR: a fold needs for
+print (s=0; s+x)  -- ERROR: a fold needs for

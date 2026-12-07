@@ -1,0 +1,26 @@
+-- Minimal 4x4 plain-text PPM (P3) smoke test for Kota
+print 'P3'
+print '4 4'
+print '255'
+
+c0 = '255 0 0 '
+c1 = '0 255 0 '
+c2 = '0 0 255 '
+c3 = '255 255 0 '
+
+row = 0
+while row < 4:
+  line = ''
+  col = 0
+  while col < 4:
+    if (row + col) % 4 == 0:
+      line += c0
+    elif (row + col) % 4 == 1:
+      line += c1
+    elif (row + col) % 4 == 2:
+      line += c2
+    else:
+      line += c3
+    col += 1
+  print line
+  row += 1

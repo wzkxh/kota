@@ -26,6 +26,9 @@ assert gcd(12,-18) == 6
 assert gcd(-12,-18) == 6
 assert gcd(1071,462) == 21
 assert gcd(270,192) == 6
+assert gcd(6,3) == 3
+assert gcd(3,6) == 3
+assert gcd(6,6) == 6
 
 # lcm tests
 assert lcm(0,0) == 0
@@ -43,6 +46,9 @@ assert lcm(12,-18) == 36
 assert lcm(-12,-18) == 36
 assert lcm(21,6) == 42
 assert lcm(100000,100001) == 10000100000
+assert lcm(6,3) == 6
+assert lcm(3,6) == 6
+assert lcm(6,6) == 6
 
 \fact(n): =n<0?0!(r=1;r*i for i=1...n)
 
@@ -51,6 +57,23 @@ assert fact(1) == 1
 assert fact(5) == 120
 assert fact(10) == 3628800
 assert fact(20) == 2432902008176640000
+for n=1...20: assert fact(n) == n*fact(n-1)
 
-print 'int math pass'
+# properties on a grid of values: symmetry, signs do not matter, the divisors, gcd*lcm == |a*b|, scaling by k
+for a=_30...30:
+  for b=_30...30:
+    g = gcd(a,b)
+    l = lcm(a,b)
+    assert g == gcd(b,a)
+    assert l == lcm(b,a)
+    assert g == gcd(|a,|b)
+    assert l == lcm(|a,|b)
+    assert g*l == |(a*b)
+    if g != 0: assert a%g == 0 && b%g == 0
+    if l != 0: assert l%(|a) == 0 && l%(|b) == 0
+    for k=1...5:
+      assert gcd(k*a,k*b) == k*g
+      assert lcm(k*a,k*b) == k*l
+
+print 'int math pass'  -- => int math pass
 

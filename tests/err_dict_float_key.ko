@@ -1,1 +1,1 @@
-d=#[1.5:1]  -- ERROR: line 1: type mismatch in item 1 of the dictionary: a key of a dictionary must be an int, a str or a text, found float
+d = #[1.5:1]  -- ERROR: line 1: type mismatch in item 1 of the dictionary: a key of a dictionary must be an int, a str or a text, found float

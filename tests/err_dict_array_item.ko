@@ -1,2 +1,2 @@
-d=#[1:1]
+d = #[1:1]
 print [d]  -- ERROR: line 2: type mismatch in item 1 of the array: an item cannot be a dictionary

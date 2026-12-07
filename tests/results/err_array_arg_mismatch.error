@@ -1,1 +1,1 @@
-line 3: type mismatch in argument 1 of the call: expected array(int), found array(float)
+line 3: type mismatch in argument 1 of the call: expected []int, found []float

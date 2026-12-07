@@ -1,1 +1,1 @@
-in argument 1 of the call: expected int, found fn(int)
+line 3: type mismatch in argument 1 of the call: expected int, found (int)void

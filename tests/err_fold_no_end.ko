@@ -1,1 +1,1 @@
-print (s=0;s+i for i=1..)  -- ERROR: a fold needs an end
+print (s=0; s+i for i=1..)  -- ERROR: a fold needs an end

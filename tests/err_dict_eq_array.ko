@@ -1,2 +1,2 @@
-a=#[1:1]
-print a===[1]  -- ERROR: line 2: type mismatch in '===' (both sides must have the same type): expected dict(int,int), found array(int)
+a = #[1:1]
+print a === [1]  -- ERROR: line 2: type mismatch in '===' (both sides must have the same type): expected [int]int, found []int

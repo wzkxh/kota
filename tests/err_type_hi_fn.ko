@@ -1,2 +1,2 @@
 f = \x:=x
-y = >>f  -- ERROR: type mismatch in operand of '>>': expected a number or a string, found fn(?)
+y = >>f  -- ERROR: line 2: type mismatch in operand of '>>': expected a number or a string, found (?)?

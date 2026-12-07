@@ -1,2 +1,2 @@
 a = 1 2 3
-a = 1.5 2.5  -- ERROR: line 2: type mismatch in assignment to 'a': expected array(int), found array(float)
+a = 1.5 2.5  -- ERROR: line 2: type mismatch in assignment to 'a': expected []int, found []float

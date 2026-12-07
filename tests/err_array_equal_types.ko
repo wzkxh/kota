@@ -1,1 +1,1 @@
-print [1] === [1.5]  -- ERROR: line 1: type mismatch in '===' (both sides must have the same type): expected array(int), found array(float)
+print [1] === [1.5]  -- ERROR: line 1: type mismatch in '===' (both sides must have the same type): expected []int, found []float

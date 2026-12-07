@@ -1,2 +1,2 @@
-d=#[1:1]
-d[1;0]=5  -- ERROR: line 2: an item of a dictionary with a default value cannot be assigned: write d[k] = v
+d = #[1:1]
+d[1;0] = 5  -- ERROR: line 2: an item of a dictionary with a default value cannot be assigned: write d[k] = v

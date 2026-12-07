@@ -19,6 +19,9 @@
 ;;; rt_dict_copyarr  in: rax = array   out: rax = a copy (the objects get one more reference)
 ;;; rt_dict_copy     in: rdi = dictionary   out: rax = a copy of it, with its own arrays and table
 ;;; rt_dict_eq       in: rax = dictionary a, rdx = dictionary b, r8d = kind of the values (0 int, 1 float, 2 str, 3 text, 4 function)   out: rax = 1 if both have the same keys with equal values (in any order), else 0
+;;; rt_dict_from     in: rax = array of keys, rdx = array of values, ecx = key kind, r8d = 1 if the values are objects   out: rax = a new dictionary (the arrays are not changed; the objects get one more reference); the arrays must have the same length, else rt_badmk
+;;; rt_in_arr        in: rax = array (0 = empty), rdx = the item looked for, r8d = kind of the items (0 int and function, 1 float, 2 str, 3 text)   out: eax = 1 if it is an item, else 0
+;;; rt_in_str        in: rax = str or text (0 = empty), rdx = the substring (the same kind), r8d = 1 for str, 2 for text   out: eax = 1 if it is in the string (the empty one always is), else 0
 ;;; rt_print_dict    in: rax = dictionary, rdx = the routine that prints a key (rax = key), r8 = the routine that prints a value   out: nothing; `k:v k:v`
 ;;; rt_dict_hash
   test edx, edx
@@ -521,4 +524,162 @@ eq_end:
   pop r13
   pop r12
   pop rbx
+  ret
+;;; rt_dict_from
+  push rbx
+  push r12
+  push r13
+  push r14
+  push r15
+  mov rbx, rax
+  mov r12, rdx
+  mov r13d, ecx
+  mov r14d, r8d
+  mov rax, qword ptr [rbx]
+  cmp rax, qword ptr [r12]
+  jne rt_badmk
+  mov ecx, r13d
+  mov edx, r14d
+  call rt_dict_new
+  mov r15, rax
+  sub rsp, 16
+  mov qword ptr [rsp], 0
+fr_loop:
+  mov rcx, qword ptr [rsp]
+  cmp rcx, qword ptr [rbx]
+  jae fr_done
+  mov rax, qword ptr [rbx + 16]
+  mov rsi, qword ptr [rax + rcx*8]
+  mov rax, qword ptr [r12 + 16]
+  mov rdx, qword ptr [rax + rcx*8]
+  test r13d, r13d
+  jz fr_k
+  test rsi, rsi
+  jz fr_k
+  add qword ptr [rsi - 8], 8
+fr_k:
+  test r14d, r14d
+  jz fr_v
+  test rdx, rdx
+  jz fr_v
+  add qword ptr [rdx - 8], 8
+fr_v:
+  mov rdi, r15
+  call rt_dict_set
+  inc qword ptr [rsp]
+  jmp fr_loop
+fr_done:
+  add rsp, 16
+  mov rax, r15
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  ret
+;;; rt_in_arr
+  test rax, rax
+  jz ia_no
+  push rbx
+  push r12
+  push r13
+  push r14
+  mov rbx, rax
+  mov r12, rdx
+  mov r13d, r8d
+  xor r14d, r14d
+  cmp r13d, 2
+  jae ia_str
+  cmp r13d, 1
+  je ia_float
+ia_int:
+  cmp r14, qword ptr [rbx]
+  jae ia_nope
+  mov rax, qword ptr [rbx + 16]
+  cmp qword ptr [rax + r14*8], r12
+  je ia_yes
+  inc r14
+  jmp ia_int
+ia_float:
+  movq xmm0, r12
+ia_floop:
+  cmp r14, qword ptr [rbx]
+  jae ia_nope
+  mov rax, qword ptr [rbx + 16]
+  movq xmm1, qword ptr [rax + r14*8]
+  ucomisd xmm0, xmm1
+  jne ia_fnext
+  jp ia_fnext
+  jmp ia_yes
+ia_fnext:
+  inc r14
+  jmp ia_floop
+ia_str:
+  cmp r14, qword ptr [rbx]
+  jae ia_nope
+  mov rax, qword ptr [rbx + 16]
+  mov rdi, qword ptr [rax + r14*8]
+  mov rsi, r12
+  lea edx, [r13 - 1]
+  call rt_dict_keyeq
+  test eax, eax
+  jnz ia_yes
+  inc r14
+  jmp ia_str
+ia_yes:
+  mov eax, 1
+  jmp ia_end
+ia_nope:
+  xor eax, eax
+ia_end:
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  ret
+ia_no:
+  xor eax, eax
+  ret
+;;; rt_in_str
+  xor ecx, ecx
+  test rax, rax
+  jz is_h
+  mov rcx, qword ptr [rax]
+is_h:
+  xor r9d, r9d
+  test rdx, rdx
+  jz is_n
+  mov r9, qword ptr [rdx]
+is_n:
+  test r9, r9
+  jz is_yes
+  cmp r9, rcx
+  ja is_no
+  mov r10, rcx
+  sub r10, r9
+  inc r10
+  mov r11d, 1
+  cmp r8d, 2
+  jne is_sz
+  mov r11d, 4
+is_sz:
+  lea r8, [rdx + 8]
+  lea rax, [rax + 8]
+  imul r9, r11
+is_loop:
+  test r10, r10
+  jz is_no
+  mov rsi, rax
+  mov rdi, r8
+  mov rcx, r9
+  repe cmpsb
+  je is_yes
+  add rax, r11
+  dec r10
+  jmp is_loop
+is_yes:
+  mov eax, 1
+  ret
+is_no:
+  xor eax, eax
   ret

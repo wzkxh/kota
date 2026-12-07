@@ -1,11 +1,24 @@
 # Kota - release notes (newest first)
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.2)
+## Current state (version 10.3)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`), one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 593 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
+- Tests: 613 programs in `tests/`, expected results in `tests/results/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.3
+- `keys#:values` makes a dictionary of two arrays of the same length (an operator between `+ - ++` and the comparisons); with two examples of the types, `0`, `0.0`, `''`, `""` or a function, it makes an empty dictionary: `0#:0.0` has int keys and float values, `''#:""` str keys and text values. Empty dictionaries exist now: false as a truth value, they print nothing, `for` runs 0 times.
+- `x::c` is true when `x` is an item of the array `c`, a substring of the string `c` or a key of the dictionary `c` (the level of `==`; `∈` too): `if a==b && a::aa || !(a::cc): ...`; `for i=m::` is unchanged.
+- Dictionary comprehension `#[k:v for header clauses]`, with the same header and clauses as the list comprehension.
+- `a[i..j] op= v` (and `a[ii] op= v`): `a[i..j] = a[i..j] op v` with the bounds computed once.
+- The types are written `[]T`, `[K]V`, `(A,B)R` in the compiler messages (22 error tests updated).
+- LANGUAGE.md says when `^` and `@` are needed: only for a plain name that is assigned (`name = e`, `name op= e`); items, slices and everything else work with the plain name of a global array or dictionary (and `^name` is always valid).
+- New tests with `assert` lines and `print 'ok'`: `142_global_arrays`, `143_dict_make`, `144_in_operator`, `145_dict_comprehension`, `146_slice_op_assign`, `heap_26_dict_features`, `rt_dict_make_length`, `rt_slice_opassign_length`, `err_dict_make_*`, `err_in_*`, `err_dict_comp_*`, `err_slice_opassign_string`; the global cases are in `136_dict_values`; `err_slice_opassign` (the "not supported yet" error) is removed.
+
+## Version 10.2.1
+- Only tests changed. `133_int_math` has more cases (`gcd`/`lcm` of a number and its multiple, of equal numbers) and loops over a grid of values (-30 to 30) that assert the properties: symmetry, signs do not matter, the divisors, `gcd*lcm == |a*b|`, scaling by k (`gcd(k*a,k*b) == k*gcd(a,b)`), and `fact(n) == n*fact(n-1)`; its last line has `-- =>`; its line ends are now like in all other tests.
+- The tests of dictionaries, `for`, `===` and the Unicode forms are spaced less densely than in 10.2: no blanks around the arithmetic operators and after commas, but blanks around `=`, comparisons and `&&`, after `;` in a fold and after the colon of a block. Earlier tests are not changed.
 
 ## Version 10.2
 - The default value of a dictionary item is written `d[k;w]` (it was `d[k, w]`): `d[k;w] op= v` is `d[k] = d[k;w] op v`. A comma inside the brackets of an index is an error: it is kept free for several indexes (`m[i,j]`) when multi-dimensional arrays come.

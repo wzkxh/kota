@@ -1,1 +1,1 @@
-x = 'a' % ['b']  -- ERROR: expected str (the separator)
+x = 'a' % ['b']  -- ERROR: line 1: type mismatch in right operand of '%': expected str (the separator), found []str

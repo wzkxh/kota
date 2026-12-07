@@ -1,0 +1,34 @@
+-- 640 x 420 Mandelbrot generator outputting plain-text PPM (P3) with 12 color bands
+-- kota -e mandelbrot_ppm.ko >mb.ppm && C:\BIN\IrfanView\i_view64.exe mb.ppm
+
+width, height = 640, 420
+max_iter = 60
+
+c0 = '10 10 20 ' -- inside
+c = ['10 20 70 ',   '18 55 125 ',   '25 105 175 ', '40 165 190 ',
+     '90 210 165 ', '175 225 110 ', '240 215 65 ', '245 165 40 ',
+     '230 105 35 ', '195 50 55 ',   '140 25 85 ',  '75 15 95 ']
+
+print 'P3'
+print width,' ',height
+print '255'
+
+for row = ..height:
+  y0 = _1.2 + (row / (height - 1)) * 2.4
+  line = ''
+  for col = ..width:
+    x0 = _2.1 + (col / (width - 1)) * 3.0
+    x = y = 0.0
+    it = 0
+    while (x*x + y*y <= 4) && (it < max_iter):
+      nx = x*x - y*y + x0
+      y = 2*x*y + y0
+      x = nx
+      it += 1
+    if it == max_iter:
+      line += c0
+    else:
+      band = (it*12) \ max_iter
+      line += c[band]
+  print line
+

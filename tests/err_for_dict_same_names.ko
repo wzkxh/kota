@@ -1,2 +1,2 @@
-d=#[1:1]
+d = #[1:1]
 for k,k::d: print k  -- ERROR: line 2: the two variables of 'for' must be different

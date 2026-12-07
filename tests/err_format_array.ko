@@ -1,1 +1,1 @@
-print 'd'$(1 2 3)  -- ERROR: line 1: type mismatch in the right operand of a format: expected a number or a string, found array(int)
+print 'd'$(1 2 3)  -- ERROR: line 1: type mismatch in the right operand of a format: expected a number or a string, found []int

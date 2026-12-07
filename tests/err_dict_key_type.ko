@@ -1,2 +1,2 @@
-d=#[1:1]
-d["a"]=1  -- ERROR: line 2: type mismatch in the key of a dictionary: expected int, found text
+d = #[1:1]
+d["a"] = 1  -- ERROR: line 2: type mismatch in the key of a dictionary: expected int, found text

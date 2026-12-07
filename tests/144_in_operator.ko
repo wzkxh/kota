@@ -1,0 +1,41 @@
+-- x::c is 1 when x is an item of the array c, a substring of the string c (the empty string is in every string), a key of the dictionary c; the level of == (no chain)
+a = 3 1 4 1 5
+assert 4::a && 1::a
+assert !(2::a) && !(7::(0$0))
+assert 0.0::_0.0 1.0 && 2.5::1.5 2.5 3.5
+assert !(2.5::1.5 3.5)
+-- strings and texts: a substring, as in Python
+assert 'bc'::'abcd' && 'abcd'::'abcd' && ''::'abcd' && ''::''
+assert !('ce'::'abcd') && !('abcde'::'abcd') && !('a'::'')
+assert "ü"::"süß" && "üß"::"süß" && !("x"::"süß")
+-- an item of an array of strings is a whole string
+w = ['x','yy']
+assert 'yy'::w && !('y'::w) && !(''::w)
+-- the keys of a dictionary
+d = #['a':1,'b':2]
+assert 'a'::d && !('c'::d)
+assert 1::#[1:'x'] && !(2::#[1:'x']) && !(1::(0#:0))
+-- functions are compared by identity
+f = \x: =x
+fs = [f]
+assert f::fs
+-- with the other operators
+a1 = 1
+aa = 1 2 3
+cc = 5 6 7
+n = 0
+if a1==1 && a1::aa || !(a1::cc): n += 1
+if a1::cc || !(a1::aa): n += 10
+if a1::aa && !(a1::cc): n += 100
+assert n == 101
+-- the unicode form
+assert 3∈a && !(9∈a)
+-- in the clauses of a comprehension, and the parameters decide the type
+assert [x for x::3 1 4 if x::1 5 9 4] === 1 4
+function has(c,x): return x::c
+assert has(1 2 3,2) && !has(1 2 3,9)
+function has_s(c,x): return x::c
+assert has_s('abc','bc') && !has_s('abc','x')
+function has_k(c,x): return x::c
+assert has_k(#['k':0],'k') && !has_k(#['k':0],'j')
+print 'ok'  -- => ok

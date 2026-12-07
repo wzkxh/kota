@@ -1,0 +1,23 @@
+-- the same for arrays as in 136_dict_values: a global array through ^, without ^ (an item is assigned: no new variable is made), and where ^ is needed
+g = 1 2 3
+function setg(): ^g[1] = 20
+setg()
+assert g === 1 20 3
+-- the global without ^ -- not actually needed for arrays and dictionaries, the same as above
+q = 1 2 3
+function setq(): q[1] = 20
+setq()
+assert q === 1 20 3
+-- where ^ is needed - when a new array is created (or an existing one is assigned as a whole, or `g ++= x`, `g += 1`: a naked name is assigned)
+function squares(n):
+  ^sq = n$0
+  for i=0..n: sq[i] = i*i
+squares(5)
+assert sq === 0 1 4 9 16
+function append(x): ^g ++= x
+append(4)
+assert g === 1 20 3 4
+function all_up(): ^q += 1
+all_up()
+assert q === 2 21 4
+print 'ok'  -- => ok

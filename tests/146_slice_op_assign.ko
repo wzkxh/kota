@@ -1,0 +1,40 @@
+-- a[i..j] op= v means a[i..j] = a[i..j] op v (the bounds are computed once); v is one value or an array of the length of the slice
+a = 1 2 3 4 5
+a[1..3] += 10
+assert a === 1 12 13 4 5
+a[..2] *= 2
+assert a === 2 24 13 4 5
+a[3...4] -= 1 2
+assert a === 2 24 13 3 3
+a[2..] -= 3
+assert a === 2 24 10 0 0
+-- floats, and an int added to a float array
+f = 1.5 2.5 3.5
+f[0..2] *= 2
+assert f === 3.0 5.0 3.5
+f[1...2] += 1
+assert f === 3.0 6.0 4.5
+-- the bounds are computed once
+n = 0
+function next():
+  ^n += 1
+  return n
+b = 10 20 30 40
+b[next()...next()] += 1
+assert n == 2 && b === 10 21 31 40
+-- an array of indexes
+c = 1 2 3 4
+c[0 2] += 10
+assert c === 11 2 13 4
+-- a global array, without ^
+g = 1 2 3
+function up(): g[0..2] += 1
+up()
+assert g === 2 3 3
+-- the operators of bits and the others
+h = 6 7 8
+h[0..2] &= 3
+assert h === 2 3 8
+h[1...2] <<= 1
+assert h === 2 6 16
+print 'ok'  -- => ok

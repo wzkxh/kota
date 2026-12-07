@@ -1,0 +1,37 @@
+-- #[k:v for header clauses]: a dictionary of the pairs; the header and the clauses (if, while, until) are those of the list comprehension; a repeated key keeps its place and gets the later value
+sq = #[i:i*i for i=1...5]
+assert sq === #[1:1,2:4,3:9,4:16,5:25]
+print sq  -- => 1:1 2:4 3:9 4:16 5:25
+d = #['a':1,'b':2,'c':3]
+big = #[k:v for k,v::d if v>1]
+assert big === #['b':2,'c':3]
+inv = #[v:k for k,v::d]
+assert inv === #[1:'a',2:'b',3:'c']
+print inv  -- => 1:a 2:b 3:c
+-- the keys and the values are computed from the loop variables, in the order of the loop
+w = ['x','y']
+assert #[k+k:|k for k::w] === #['xx':1,'yy':1]
+rep = #[v:i for i,v::5 7 5 7 9]
+print rep  -- => 5:2 7:3 9:4
+-- the clauses
+assert #[i:i for i=1...9 until i>2] === #[1:1,2:2,3:3]
+assert #[i:i for i=1...9 while i<3] === #[1:1,2:2]
+assert #[i:i for i=1...9 if i%4==0] === #[4:4,8:8]
+-- no pair: an empty dictionary (of the types of the key and the value)
+e = #[i:i for i=1...3 if i>5]
+assert !e && $e == 0
+e[7] = 8
+assert e === #[7:8]
+-- text keys, float values, functions as values
+assert #["a"+"b":1.5 for i=1...2] === #["ab":1.5]
+f = #[i:(\x: =x*2) for i=1...3]
+assert f[2](10) == 20 && $f == 3
+-- inside a function
+function squares(n): return #[i:i*i for i=1...n]
+assert squares(3) === #[1:1,2:4,3:9]
+-- the dictionary is a value
+a = #[i:i for i=1...3]
+b = a
+b[9] = 9
+assert $a == 3 && $b == 4
+print 'ok'  -- => ok

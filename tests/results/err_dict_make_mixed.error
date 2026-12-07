@@ -1,0 +1,1 @@
+line 1: type mismatch in '#:': both operands are arrays (the keys and the values) or both give an example of a type (0, 0.0, '' or "", for a value also a function)

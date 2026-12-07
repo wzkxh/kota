@@ -1,0 +1,19 @@
+-- #:, ::, dictionary comprehensions and slice op= release what they hold (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  ks = ['k'+'d'$i for i=1...n]
+  vs = ['v'+'d'$i for i=1...n]
+  d = ks#:vs
+  e = #[k:v for k,v::d if |k>2]
+  t = 0
+  for i=1...n: t += ('k'+'d'$i)::d
+  t += 'zz'::d
+  t += 'bc'::'abcd'
+  t += 'k1'::ks
+  a = 1 2 3 4 5 6
+  a[1..4] += n
+  m = ''#:""
+  m['x'] = "y"+"z"
+  return ($d)+($e)+t+a[2]+($m)
+total = 0
+for i=1...30: total += work(i)
+print total

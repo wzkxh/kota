@@ -1,0 +1,2 @@
+z = 0
+d = z#:0  -- ERROR: line 2: type mismatch in '#:': an operand that only gives the type of the keys must be 0, '' or "" (it is not computed)

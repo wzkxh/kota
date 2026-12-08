@@ -1,31 +1,36 @@
--- Gemini+Claude - bigint module v.1 - 2026
+-- Gemini+Claude - bigint module v.2 - 2026
 
 --[[
 
 -- Construction & conversion
-int_to_bigint(n) -> b
-str_to_bigint(s) -> b
-bigint_to_str(a) -> s
+int_to_bigint(n) -> B
+str_to_bigint(s) -> B
+bigint_to_str(a) -> S
+
 -- Normalization, sign & comparison
 is_zero_b(a) -> 0|1
-abs_b(a) -> b
-neg_b(a) -> b
+abs_b(a) -> B
+neg_b(a) -> B
 cmp_b_b(a,b) -> -1|0|1
+
 -- Arithmetic
-add_b_b(a,b) -> b
-sub_b_b(a,b) -> b
-mul_b_b(a,b) -> b
-div_b_b(a,b) -> b
-mod_b_b(a,b) -> b
+add_b_b(a,b) -> B
+sub_b_b(a,b) -> B
+mul_b_b(a,b) -> B
+div_b_b(a,b) -> B
+mod_b_b(a,b) -> B: div_b_b and mod_b_b are floored, like \ and % of Kota:
+                   the quotient is rounded towards -infinity, a == q*b + r,
+                   and r has the sign of b (0 <= r < b for b > 0).
 -- Internal
 norm_b(a) -> b: Strips trailing zero limbs and turns empty/all-zero arrays into [0]. Keep it if you build or mutate limb arrays by hand outside bigint.ko (or want canonical zero before calling low-level helpers); otherwise internal-only is fine.
 cmp_mag_b_b(a,b) -> -1|0|1: Compares magnitudes (|a| vs |b|) ignoring signs. Mostly an internal helper—only useful outside if you care about magnitude order rather than signed order (cmp_b_b).
 div_limb_b(a,d) -> q,r: Divides a non-negative bigint by one limb d in [1, BASE): q is a bigint, r an int. Used by div_rem_mag_b_b for a single-limb divisor and to unnormalize its remainder.
 div_rem_mag_b_b(u,v) -> q,r: Unsigned magnitude division returning both quotient q and remainder r for non-negative u and v. Keep it exported if callers want quotient and remainder in one pass instead of calling div_b_b and mod_b_b separately; otherwise div_b_b and mod_b_b cover standard signed calls.
+
 -- Bonus
-fact_b(a) -> b
-pow10_b(n) -> b
-calc_e(n) -> s -- e with n digits
+fact_b(a) -> B
+pow10_b(n) -> B
+calc_e(n) -> S -- e with n digits
 
 --]]
 
@@ -171,7 +176,7 @@ BASE = 1000000000
 
 -- div/mod
 
--- Compare non-negative normalized bigints: -1 if |a| < |b|, 0 if equal, 1 if |a| > |b|
+-- Compare non-negative normalized bigints: -1 if |a|<|b|, 0 if equal, 1 if |a|>|b|
 \cmp_mag_b_b(a, b):
   a = norm_b(a)
   b = norm_b(b)
@@ -193,7 +198,7 @@ BASE = 1000000000
   out[k..] = a
   return norm_b(out)
 
--- Multiply non-negative normalized bigint by a single limb m in [0, BASE)
+-- Multiply non-negative normalized bigint by a single limb m in [0,BASE)
 \mul_limb_b(a, m):
   a = norm_b(a)
   if m == 0 || ($a == 1 && a[0] == 0): return [0]
@@ -206,7 +211,7 @@ BASE = 1000000000
   out[$a] = carry
   return norm_b(out)
 
--- Divide a non-negative normalized bigint by a single limb d in [1, BASE): returns q (normalized), r (an int)
+-- Divide a non-negative normalized bigint by a single limb d in [1,BASE): returns q (normalized), r (an int)
 \div_limb_b(a, d):
   n = $a
   q = n$0
@@ -296,10 +301,11 @@ BASE = 1000000000
 
   is_neg_a = a[-1] < 0
   is_neg_b = b[-1] < 0
-  q, _ = div_rem_mag_b_b(abs_b(a), abs_b(b))
-  if !is_zero_b(q) && (is_neg_a != is_neg_b):
-    q = neg_b(q)
-  return norm_b(q)
+  q, r = div_rem_mag_b_b(abs_b(a), abs_b(b))
+  if is_neg_a == is_neg_b: return q
+  -- the signs differ: the quotient is rounded towards -infinity, like \ does
+  if !is_zero_b(r): q = add_b_b(q, [1])
+  return neg_b(q)
 
 \mod_b_b(a, b):
   a = norm_b(a)
@@ -308,10 +314,12 @@ BASE = 1000000000
   if is_zero_b(a): return [0]
 
   is_neg_a = a[-1] < 0
+  is_neg_b = b[-1] < 0
   _, r = div_rem_mag_b_b(abs_b(a), abs_b(b))
-  if !is_zero_b(r) && is_neg_a:
-    r = neg_b(r)
-  return norm_b(r)
+  if is_zero_b(r): return [0]
+  -- the signs differ: a == q*b + r with q rounded towards -infinity, so |r| = |b|-|r|
+  if is_neg_a != is_neg_b: r = sub_b_b(abs_b(b), r)
+  return is_neg_b ? neg_b(r) ! r
 
 
 
@@ -477,14 +485,6 @@ f100 = '933262154439441526816992388562667004907159682643816214685929' +
        '638952175999932299156089414639761565182862536979208272237582' +
        '51185210916864000000000000000000000000'
 
-print bigint_to_str(fact_b(0))
-print bigint_to_str(fact_b(1))
-print bigint_to_str(fact_b(2))
-print bigint_to_str(fact_b(5))
-print bigint_to_str(fact_b(10))
-print bigint_to_str(fact_b(20))
-print bigint_to_str(fact_b(50))
-
 assert fact_b(50) === str_to_bigint(f50)
 assert fact_b(100) === str_to_bigint(f100)
 
@@ -502,7 +502,7 @@ assert bigint_to_str(rebuilt) == bigint_to_str(a)
 assert bigint_to_str(div_b_b(str_to_bigint('0'), str_to_bigint('7'))) == '0'
 assert bigint_to_str(mod_b_b(str_to_bigint('0'), str_to_bigint('-7'))) == '0'
 assert bigint_to_str(div_b_b(str_to_bigint('12345'), str_to_bigint('9876543210'))) == '0'
-assert bigint_to_str(mod_b_b(str_to_bigint('-12345'), str_to_bigint('9876543210'))) == '-12345'
+assert bigint_to_str(mod_b_b(str_to_bigint('-12345'), str_to_bigint('9876543210'))) == '9876530865'
 assert bigint_to_str(div_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('999999999999999999'))) == '-1'
 
 -- 6-10: Unit divisors (+1, -1) and exact multiples
@@ -514,29 +514,47 @@ assert bigint_to_str(div_b_b(str_to_bigint('3000000000000000000'), str_to_bigint
 
 -- 11-15: Single-limb divisor fast-path & BASE (10^9) limb boundaries
 assert bigint_to_str(div_b_b(str_to_bigint('999999999999999999999999999'), str_to_bigint('9'))) == '111111111111111111111111111'
-assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000001'), str_to_bigint('9'))) == '-2'
+assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000001'), str_to_bigint('9'))) == '7'
 assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('1000000000'))) == '1000000000'
-assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000123'), str_to_bigint('1000000000'))) == '-123'
+assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000123'), str_to_bigint('1000000000'))) == '999999877'
 assert bigint_to_str(div_b_b(str_to_bigint('1999999999000000000'), str_to_bigint('1000000000'))) == '1999999999'
 
 -- 16-20: All four sign combinations (++, +-, -+, --)
 assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '14'
 assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '2'
-assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-14'
-assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '2'
-assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-14'
+assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-15'
+assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-5'
+assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-15'
 
--- 21-25: Remainder sign matches dividend & (-,-) quotient is positive
-assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-2'
+-- 21-25: Floored: the remainder has the sign of the divisor & (-,-) quotient is positive
+assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '5'
 assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '14'
 assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '-2'
 assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
 assert bigint_to_str(mod_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
 
 -- 26-30: Large multi-limb numbers & full a == q * b + r round-trips
-assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000000'), str_to_bigint('999999999999999999'))) == '-1'
+assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000000'), str_to_bigint('999999999999999999'))) == '999999999999999998'
 assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')), str_to_bigint('-12345678901234567890123456789')), mod_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')))) == '30414093201713378043612608166064768844377641568960512000000000000'
 assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')), str_to_bigint('9876543210987654321')), mod_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')))) == '-30414093201713378043612608166064768844377641568960512000000000000'
+
+-- floored division of small numbers is the \ and % of Kota, all sign combinations
+for x=_20...20:
+  for y=_20...20:
+    if y != 0:
+      assert bigint_to_str(div_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x \ y)
+      assert bigint_to_str(mod_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x % y)
+
+-- big numbers: a == q*b + r, |r| < |b|, r is zero or has the sign of b
+for sa::['-30414093201713378043612608166064768844377641568960512000000000000', '30414093201713378043612608166064768844377641568960512000000000000']:
+  for sb::['-9876543210987654321', '9876543210987654321', '-1000000000000000000', '1000000000000000000', '-7', '7']:
+    xa = str_to_bigint(sa)
+    xb = str_to_bigint(sb)
+    xq = div_b_b(xa, xb)
+    xr = mod_b_b(xa, xb)
+    assert add_b_b(mul_b_b(xq, xb), xr) === xa
+    assert cmp_mag_b_b(abs_b(xr), abs_b(xb)) < 0
+    assert is_zero_b(xr) || sign_b(xr) == sign_b(xb)
 
 assert 7 % 3 == 1
 assert 8 % 3 == 2
@@ -569,6 +587,15 @@ assert bigint_to_str(mod_b_b(str_to_bigint('555555555555555555'), str_to_bigint(
 assert bigint_to_str(div_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '3333333333'
 assert bigint_to_str(mod_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '2222222222'
 
+
+
+print bigint_to_str(fact_b(0))
+print bigint_to_str(fact_b(1))
+print bigint_to_str(fact_b(2))
+print bigint_to_str(fact_b(5))
+print bigint_to_str(fact_b(10))
+print bigint_to_str(fact_b(20))
+print bigint_to_str(fact_b(50))
 
 e_100 = calc_e(100)
 print e_100

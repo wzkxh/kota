@@ -1,4 +1,4 @@
--- Gemini - bigint module - 2026
+-- Gemini+Claude - bigint module v.1 - 2026
 
 --[[
 
@@ -20,6 +20,7 @@ mod_b_b(a,b) -> b
 -- Internal
 norm_b(a) -> b: Strips trailing zero limbs and turns empty/all-zero arrays into [0]. Keep it if you build or mutate limb arrays by hand outside bigint.ko (or want canonical zero before calling low-level helpers); otherwise internal-only is fine.
 cmp_mag_b_b(a,b) -> -1|0|1: Compares magnitudes (|a| vs |b|) ignoring signs. Mostly an internal helper—only useful outside if you care about magnitude order rather than signed order (cmp_b_b).
+div_limb_b(a,d) -> q,r: Divides a non-negative bigint by one limb d in [1, BASE): q is a bigint, r an int. Used by div_rem_mag_b_b for a single-limb divisor and to unnormalize its remainder.
 div_rem_mag_b_b(u,v) -> q,r: Unsigned magnitude division returning both quotient q and remainder r for non-negative u and v. Keep it exported if callers want quotient and remainder in one pass instead of calling div_b_b and mod_b_b separately; otherwise div_b_b and mod_b_b cover standard signed calls.
 -- Bonus
 fact_b(a) -> b
@@ -45,10 +46,7 @@ BASE = 1000000000
   if top < 0: return -1
   return 0
 
-\neg_b(b):
-  out = 0$0
-  for x::b: out ++= -x
-  return norm_b(out)
+\neg_b(b): return norm_b(-b)
 
 \cmp_b_b(a,b):
   a = norm_b(a); b = norm_b(b)
@@ -66,7 +64,7 @@ BASE = 1000000000
     if a[i] != b[i]:
       if a[i] > b[i]: return 1
       return -1
-    i = i - 1
+    i -= 1
   return 0
 
 \int_to_bigint(n):
@@ -98,24 +96,6 @@ BASE = 1000000000
     end = start
   return norm_b(out)
 
-\pad9(digits_str):
-  while |digits_str < 9:
-    digits_str = '0'+digits_str
-  return digits_str
-
-\old_bigint_to_str(b):
-  b = norm_b(b)
-  top = $b - 1
-  res = 'd'$b[top]
-  neg = b[top] < 0
-  i = top - 1
-  while i >= 0:
-    mag = b[i]
-    if neg && mag < 0: mag = -mag
-    res = res + pad9('d'$mag)
-    i -= 1
-  return res
-
 \bigint_to_str(b):
   b = norm_b(b)
   top = $b - 1
@@ -129,19 +109,19 @@ BASE = 1000000000
     i -= 1
   return res
 
+-- Make all limbs have the sign of the number (the sign of its highest nonzero limb)
 \unify_signs(arr):
+  arr = norm_b(arr)
   n = $arr
   if n <= 1: return arr
   top = arr[n - 1]
-  i = 0
-  while i < n - 1:
+  for i=..n-1:
     if top > 0 && arr[i] < 0:
       arr[i] += BASE
       arr[i + 1] -= 1
     elif top < 0 && arr[i] > 0:
       arr[i] -= BASE
       arr[i + 1] += 1
-    i += 1
   return arr
 
 \add_b_b(a, b):
@@ -149,8 +129,7 @@ BASE = 1000000000
   m = na > nb ? na ! nb
   out = 0$0
   carry = 0
-  i = 0
-  while i < m:
+  for i=..m:
     va = i < na ? a[i] ! 0
     vb = i < nb ? b[i] ! 0
     s = va + vb + carry
@@ -163,7 +142,6 @@ BASE = 1000000000
     else:
       out ++= s
       carry = 0
-    i += 1
   if carry != 0:
     out ++= carry
   return norm_b(unify_signs(out))
@@ -174,24 +152,20 @@ BASE = 1000000000
 \mul_b_b(a,b):
   na = $a; nb = $b
   res = (na+nb)$0
-  i = 0
-  while i < na:
+  for i=..na:
     carry = 0
-    j = 0
-    while j < nb:
+    for j=..nb:
       prod = a[i] * b[j] + res[i + j] + carry
       carry = prod \ BASE
       res[i + j] = prod - carry * BASE
-      j = j + 1
-    res[i + nb] = res[i + nb] + carry
-    i = i + 1
+    res[i + nb] += carry
   return norm_b(unify_signs(res))
 
 
 \fact_b(n):
   b = int_to_bigint(1)
   for i=1...n:
-     b = mul_b_b(b,int_to_bigint(i))
+    b = mul_b_b(b,int_to_bigint(i))
   return b
 
 
@@ -216,10 +190,7 @@ BASE = 1000000000
   if $a == 1 && a[0] == 0: return [0]
   if k <= 0: return a
   out = (k + $a)$0
-  i = 0
-  while i < $a:
-    out[k + i] = a[i]
-    i += 1
+  out[k..] = a
   return norm_b(out)
 
 -- Multiply non-negative normalized bigint by a single limb m in [0, BASE)
@@ -228,14 +199,24 @@ BASE = 1000000000
   if m == 0 || ($a == 1 && a[0] == 0): return [0]
   out = ($a + 1)$0
   carry = 0
-  i = 0
-  while i < $a:
+  for i=..$a:
     prod = a[i] * m + carry
-    out[i] = prod - (prod \ BASE) * BASE
     carry = prod \ BASE
-    i += 1
+    out[i] = prod - carry * BASE
   out[$a] = carry
   return norm_b(out)
+
+-- Divide a non-negative normalized bigint by a single limb d in [1, BASE): returns q (normalized), r (an int)
+\div_limb_b(a, d):
+  n = $a
+  q = n$0
+  rem = 0
+  for k=..n:
+    i = n - 1 - k
+    acc = rem * BASE + a[i]
+    q[i] = acc \ d
+    rem = acc - q[i] * d
+  return norm_b(q), rem
 
 -- Unsigned division returning q, r for non-negative normalized u and v (v != 0)
 \div_rem_mag_b_b(u, v):
@@ -247,16 +228,8 @@ BASE = 1000000000
 
   -- Fast path: single-limb divisor
   if $v == 1:
-    v0 = v[0]
-    q = ($u)$0
-    rem = 0
-    i = $u - 1
-    while i >= 0:
-      acc = rem * BASE + u[i]
-      q[i] = acc \ v0
-      rem = acc - q[i] * v0
-      i -= 1
-    return norm_b(q), norm_b([rem])
+    q, rem = div_limb_b(u, v[0])
+    return q, [rem]
 
   -- Knuth normalization: scale u and v so v[-1] >= BASE \ 2
   d = BASE \ (v[-1] + 1)
@@ -270,8 +243,8 @@ BASE = 1000000000
   v_top = v_n[m - 1]
   v_sec = v_n[m - 2]
 
-  shift = n - m
-  while shift >= 0:
+  for k=..n-m+1:
+    shift = n - m - k
     idx = m + shift
     r_hi = 0
     if idx < $r_b: r_hi = r_b[idx]
@@ -300,19 +273,11 @@ BASE = 1000000000
       r_b = sub_b_b(r_b, sub_val)
 
     q[shift] = q_hat
-    shift -= 1
 
   -- Unnormalize remainder by dividing r_b by d
-  r_out = ($r_b)$0
-  rem = 0
-  i = $r_b - 1
-  while i >= 0:
-    acc = rem * BASE + r_b[i]
-    r_out[i] = acc \ d
-    rem = acc - r_out[i] * d
-    i -= 1
+  r_out, _ = div_limb_b(r_b, d)
 
-  return norm_b(q), norm_b(r_out)
+  return norm_b(q), r_out
 
 \is_zero_b(x):
   x = norm_b(x)
@@ -351,13 +316,7 @@ BASE = 1000000000
 
 
 -- Build 10^exp as a bigint
-\pow10_b(exp):
-  s = '1'
-  i = 0
-  while i < exp:
-    s = s + '0'
-    i += 1
-  return str_to_bigint(s)
+\pow10_b(exp): return str_to_bigint('1' + '0'*exp)
 
 -- Compute e to `digits` decimal places (returns string '2.71828...')
 \calc_e(digits):
@@ -366,11 +325,9 @@ BASE = 1000000000
   term = scale
   total = scale
 
-  k = 1
-  while !is_zero_b(term):
+  for k=1.. while !is_zero_b(term):
     term = div_b_b(term, int_to_bigint(k))
     total = add_b_b(total, term)
-    k += 1
 
   -- Strip guard digits
   scaled_out = div_b_b(total, pow10_b(guard))
@@ -508,6 +465,11 @@ assert sub_b_b([0, 1], [1]) === [999999999]
 assert mul_b_b([0], [123456789]) === [0]
 assert mul_b_b([100000000, 1], [-2]) === [-200000000, -2]
 assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) === str_to_bigint('-121932631112635269')
+
+-- the top limbs cancel: the sign of the number is the sign of its highest nonzero limb
+assert sub_b_b([807864056, 388740456, 95364760, 1], [50389634, 407193987, 49755049, 1]) === [757474422, 981546469, 45609710]
+assert bigint_to_str(mod_b_b(str_to_bigint('1095364760388740456807864056'), str_to_bigint('524877524703596993525194817'))) == '45609710981546469757474422'
+assert bigint_to_str(mod_b_b(str_to_bigint('-21626566618072439316236700675613219883633490474562889403805'), str_to_bigint('-150634410921849907023343428907522755'))) == '-29028935981991813212491262608320835'
 
 
 f50 = '30414093201713378043612608166064768844377641568960512000000000000'

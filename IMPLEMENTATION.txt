@@ -1609,3 +1609,43 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `err_dict_comp_*`, `err_slice_opassign_string`; `136_dict_values` has the three cases of the
   global (`^`, no `^`, where `^` is needed), `137_dict_functions` does not use the name `put` any
   more.
+
+46. Version 10.4: the level of `++` and `#:`, binary `@`, `'c'$ii`
+- **Owner's decisions:** `++` and `#:` stand between `+ - ~ |` and `< <= > >=` (the table of LANGUAGE.md
+  has 12 levels, numbered from 1 for the range to 12 for the call); a new binary operator `s@i`
+  (`s` a `str` or a `text`, `i` a position, the result the code of the character; `s@ii` the array
+  of the codes), the reverse of the format `c`; `'c'$ii` and `"c"$ii` make a string of the codes.
+- **Taken by me (not specified):** `++` and `#:` are ONE level (the owner asked for 12 levels: one
+  more level would make 13), left to right. Consequence: `k ++ 3 #: v ++ 30` is not
+  `(k ++ 3) #: (v ++ 30)` any more (section 45 said that `a++b#:c++d` needs no parentheses); it is
+  the error `'++' after '#:' is not allowed`, because `#:` is not chained (before, a second `#:`
+  was a type error; now the parser says it). `a ++ b #: c` is `(a ++ b) #: c`. With two levels
+  (`++` above `#:`) the old `a++b#:c++d` would work: that is a small change of `mk`.
+  `@` has the level of `^` and `$` (the reverse of `$` with the format `c`), right to left, so
+  `s@i + 1` is `(s@i) + 1` and `s@i^2` is `s@(i^2)`. A negative position counts from the end and
+  a position outside is `string index out of range`: the same as `s[i]`.
+- **Parser:** `mk` is `add [('++' | '#:') add]*`; after a `mkdict` node any further `++` or `#:` is
+  a `CompileError`. `add` is `left(+ - ~ |, mul)`. `power()` takes `@` as it takes `$`: the node
+  `("code", s, i, line)`. The prefix `@name` is read by `primary()`, after an operand `@` is the
+  binary operator, so nothing else changed (a statement that began with `@x` after an operand on the
+  same line was never valid without `;`).
+- **Checker:** `expr_` makes the constraint `code` (like `index`): the left operand must be a `str`
+  or a `text` (an unknown type waits; the calls decide), the right an int (result int) or an array of
+  ints (result an array of ints: `code_lift` makes the list comprehension `[s@i for i in ii]` over
+  hidden variables, as `lift` does; the code generator compiles the comprehension instead of the
+  node). The operands are not lifted item by item (an array of strings on the left is a type error).
+- **Code generator:** the scalar `code` is the code of `s[i]` without making a string: the length,
+  the negative position, `CHECK_BOUNDS` (`rt_badstrindex`), then `movzx eax,byte [rdx+rcx+8]` for a
+  `str` or `mov eax,[rdx+rcx*4+8]` for a `text`; the string is released as in `s[i]`.
+- **`'c'$ii`:** the format must be the literal `c` (`format_literal`), else the old message
+  `expected a number or a string, found []int` with a hint. `codes_to_string` desugars it into the
+  join `[fmt$i for i in ii] % fmt[0:0]` (the empty string of the type of the format; `array % sep`
+  joins, the join of an empty array is the empty string): no new runtime code. One allocation for
+  each character (the list of one-character strings), so it is slow for long arrays; a direct
+  routine (like `rt_str_gather`) is possible if it matters. An array whose type is not known when the
+  format is checked (a parameter) is not turned into a string: use it with the type known.
+- **Tests:** `147_char_code`, `148_join_dict_level`, `heap_27_char_code`, `rt_char_code_high`,
+  `rt_char_code_low`, `rt_char_code_array_high`, `rt_char_code_empty`, `err_char_code_left`,
+  `err_char_code_right`, `err_char_code_right_array`, `err_format_codes_other`,
+  `err_dict_make_join`, `err_dict_make_chain`; `124_array_join` and `132_precedence` have new
+  results for `a ++ 1 + 1`, `a ++ b + 1`, `a ++ 3 - 1`, `a ++ 3 | 4` (the comments were changed too).

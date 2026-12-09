@@ -2,16 +2,29 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.3.1)
+## Current state (version 10.4)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 613 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 626 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.4
+- New precedence, the levels are numbered 1 (lowest) to 12 in LANGUAGE.md: `++` and `#:` are one
+  level now, between `+ - ~ |` and the comparisons `< <= > >=`, left to right (before, `++` was
+  of the level of `+ -` and `#:` had a level of its own). `a ++ 1 + 1` is `a ++ 2` now,
+  `a + 1 ++ 5` is `(a + 1) ++ 5`, `a ++ b #: c` is `(a ++ b) #: c`; `a #: b ++ c` and `a #: b #: c`
+  are errors (parentheses). Tests `124_array_join` and `132_precedence` have new results.
+- New binary operator `@`: `s@i` is the code of the character number `i` of a `str` (a byte) or a
+  `text` (a code point); `s@ii` (an array of positions) is the array of the codes. `'a'@0` is `97`.
+  The level of `^` and `$`; the prefix `@name` is unchanged.
+- The format `c` takes an array of codes: `'c'$97 98` is `'ab'`, `"c"$97 98` is `"ab"`.
+- New tests: `147_char_code`, `148_join_dict_level`, `heap_27_char_code`, `rt_char_code_*`,
+  `err_char_code_*`, `err_format_codes_other`, `err_dict_make_join`, `err_dict_make_chain`.
 
 ## Version 10.3.1
 - Documents, and three messages. LIBRARY.txt has the C of the dictionary routines (section 9g:

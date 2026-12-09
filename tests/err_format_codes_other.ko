@@ -1,0 +1,1 @@
+print '3d'$(1 2)  -- ERROR: line 1: type mismatch in the right operand of a format: expected a number or a string, found []int (an array of codes is formatted by 'c' only: 'c'$97 98 is 'ab')

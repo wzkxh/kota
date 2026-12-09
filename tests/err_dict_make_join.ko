@@ -1,0 +1,2 @@
+k = 1 2
+d = k #: 3 4 ++ 5  -- ERROR: line 2: '++' after '#:' is not allowed (the level of '#:' is not chained): use parentheses

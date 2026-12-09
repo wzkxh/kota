@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.3.1"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.07"
+VERSION = "10.4"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.09"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -1454,16 +1454,22 @@ class Parser:
   def cmp(self):
     return self.chain(("<", "<=", ">", ">="), self.mk)
 
-  def mk(self):                                         # keys#:values: a dictionary made of two arrays (or an empty one, from two examples of the types)
-    first = self.add()
-    tok = self.peek()
-    if tok[0] == "op" and tok[1] == "#:":
-      self.next()
-      return ("mkdict", first, self.add(), tok[2])
-    return first
+  def mk(self):                                         # the level of ++ (join and append) and #: (keys#:values: a dictionary made of two arrays, or an empty one from two examples of the types)
+    l = self.add()
+    made = False
+    while self.peek()[0] == "op" and self.peek()[1] in ("++", "#:"):
+      tok = self.next()
+      if made:
+        raise CompileError(f"line {tok[2]}: '{tok[1]}' after '#:' is not allowed (the level of '#:' is not chained): use parentheses")
+      if tok[1] == "++":
+        l = ("bin", "++", l, self.add())
+      else:
+        l = ("mkdict", l, self.add(), tok[2])
+        made = True
+    return l
 
-  def add(self):                                      # the additive level: + - ~ (xor) | (or) ++ (join and append)
-    return self.left(("+", "-", "~", "|", "++"), self.mul)
+  def add(self):                                      # the additive level: + - ~ (xor) | (or)
+    return self.left(("+", "-", "~", "|"), self.mul)
 
   def mul(self):                                      # the multiplicative level: * / \\ % the shifts and rotations, & (and)
     return self.left(("*", "/", "%", "\\") + SHIFT_OPS + ("&",), self.power)
@@ -1476,6 +1482,9 @@ class Parser:
     if self.is_("$"):                               # n$x: reshape, the level of ^ (right to left)
       line = self.next()[2]
       return ("reshape", e, self.power(), line)
+    if self.is_("@"):                               # s@i: the code of the character number i of a str or a text, s@ii: the array of codes (the level of ^ and $; the prefix @x is a variable)
+      line = self.next()[2]
+      return ("code", e, self.power(), line)
     return e
 
   def unary(self):
@@ -2238,6 +2247,21 @@ class Checker(Resolver):
       else:
         self.unify(ta.params[0], tv, line, "in assignment to items of an array")
       return True
+    if kind == "code":                  # s@i: the code of a character of a str (a byte) or a text (a code point); s@ii (an array of ints): the array of the codes
+      _, res, ts, ti, e, sc, line = c
+      ts, ti = prune(ts), prune(ti)
+      if ts.kind not in ("var", "str", "text"):
+        self.err(line, f"type mismatch in left operand of '@': expected a str or a text, found {show(ts)}")
+      if ti.kind not in ("var", "int", "array"):
+        self.err(line, f"type mismatch in right operand of '@': expected an int or an array of ints, found {show(ti)}")
+      if ts.kind == "var" or ti.kind == "var":
+        return False
+      if ti.kind == "array":
+        self.unify(INT, ti.params[0], line, "in the index array of '@'")
+        self.code_lift(e, sc, line, res)
+      else:
+        self.unify(res, INT, line, "in '@'")
+      return True
     if kind == "dollar":                # l$x: l is an int (reshape: an array of x, or x as one value) or a str or a text (a format: the result has the type of l)
       _, res, tl, tx, line = c
       tl = prune(tl)
@@ -2657,6 +2681,35 @@ class Checker(Resolver):
     self.stmts(stmts, sc)
     self.types[("inplace", id(st))] = stmts
 
+  def codes_to_string(self, e, sc, tl):
+    """'c'$ii as the join of the list comprehension ['c'$i for i in ii] with the empty string 'c'[0:0] (of the same type)"""
+    line = e[3]
+    def hv(name):
+      return ("var", name, line, None)
+    t, n, c = (self.hidden_var(sc) for _ in range(3))
+    init = [("assign", t, ("typed", e[2]), line, None), ("assign", n, ("size", hv(t), line, ""), line, None), ("assign", c, ("num", 0), line, None)]
+    item = ("reshape", e[1], ("index", hv(t), hv(c), line), line)
+    loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("cpush", item, line)],
+            [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+    comp = ("comp", init, hv(n), [loop], line)
+    joined = ("bin", "%", comp, ("slice", e[1], ("num", 0), ("num", 0), line, False))
+    self.types[("lifted", id(e))] = joined
+    self.expr(joined, sc, line)
+
+  def code_lift(self, e, sc, line, res):
+    """s@ii as the list comprehension [s@i for i in ii]: the operands are computed once into hidden variables"""
+    def hv(name):
+      return ("var", name, line, None)
+    t, ix, n, c = (self.hidden_var(sc) for _ in range(4))
+    init = [("assign", t, ("typed", e[1]), line, None), ("assign", ix, ("typed", e[2]), line, None),
+            ("assign", n, ("size", hv(ix), line, ""), line, None), ("assign", c, ("num", 0), line, None)]
+    item = ("code", hv(t), ("index", hv(ix), hv(c), line), line)
+    loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("cpush", item, line)],
+            [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+    comp = ("comp", init, hv(n), [loop], line)
+    self.types[("lifted", id(e))] = comp
+    self.result(res, self.expr(comp, sc, line), line, "@")
+
   def hidden_var(self, sc):
     name = f"%e{self.nelem}"
     self.nelem += 1
@@ -2810,12 +2863,24 @@ class Checker(Resolver):
     if k == "asint":                    # (a bound of `for`) must be an int
       self.unify(INT, self.expr(e[1], sc, e[2]), e[2], "in " + e[3])
       return INT
+    if k == "code":                     # s@i, s@ii: the code of a character, the array of codes
+      ts = self.expr(e[1], sc, e[3])
+      ti = self.expr(e[2], sc, e[3])
+      res = Ty("var")
+      self.constrain(("code", res, ts, ti, e, sc, e[3]))
+      return res
     if k == "reshape":                  # n$x: reshape; fmt$x: format (the left operand is a str or a text, the result has its type)
       tl = prune(self.expr(e[1], sc, e[3]))
       tx = self.expr(e[2], sc, e[3])
       if tl.kind in ("str", "text"):
         at = prune(tx)
         self.need_value(at, e[3], "in the right operand of '$'")
+        if at.kind == "array":                          # 'c'$ii: the str (the text) of the characters with the codes ii
+          if self.format_literal(e[1]) != "c":
+            self.err(e[3], f"type mismatch in the right operand of a format: expected a number or a string, found {show(at)} (an array of codes is formatted by 'c' only: 'c'$97 98 is 'ab')")
+          self.unify(INT, at.params[0], e[3], "in the codes of 'c'$ii")
+          self.codes_to_string(e, sc, tl)
+          return tl
         if at.kind in ("fn", "array", "dict"):
           self.err(e[3], f"type mismatch in the right operand of a format: expected a number or a string, found {show(at)}")
         lit = self.format_literal(e[1])
@@ -3316,7 +3381,7 @@ class InitCheck(Resolver):
     elif k in ("tuple", "alit"):          # return a, b   [a, b]
       for x in e[1]:
         self.expr(x,st)
-    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict"):
+    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict", "code"):
       self.expr(e[1],st)
       self.expr(e[2],st)
     elif k == "dlit":                     # #[k:v, k:v]
@@ -3854,7 +3919,7 @@ class CodeGen(Resolver):
     elif k in ("tuple", "alit"):
       for x in e[1]:
         self.a_expr(x, sc)
-    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict"):
+    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict", "code"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
     elif k == "dlit":
@@ -4669,6 +4734,31 @@ class CodeGen(Resolver):
       self.release_slot(16)                              # the source
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+    elif k == "code":                                    # s@i: the code of the character number i (a byte of a str, a code point of a text); s@ii is made a loop by the checker
+      kind = self.tk(e[1])
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the string)
+      self.expr(e[2])
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (the index)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
+      a.emit(0x48, 0x85, 0xD2)                           # test rdx,rdx
+      a.emit(0x74, 0x03)                                 # jz +3
+      a.emit(0x48, 0x8B, 0x02)                           # mov rax,[rdx]   (the length)
+      a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
+      a.emit(0x79, 0x03)                                 # jns +3
+      a.emit(0x48, 0x01, 0xC1)                           # add rcx,rax   (from the end)
+      if CHECK_BOUNDS:
+        a.emit(0x48, 0x39, 0xC1)                         # cmp rcx,rax
+        a.jcc(3, "rt_badstrindex")                       # jae
+      if kind == "text":
+        a.emit(0x8B, 0x44, 0x8A, 0x08)                   # mov eax,[rdx+rcx*4+8]
+      else:
+        a.emit(0x0F, 0xB6, 0x44, 0x0A, 0x08)             # movzx eax,byte [rdx+rcx+8]
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(8)                               # the string
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
     elif k == "index" and self.tk(e[1]) in ("str", "text"):   # s[i]: a new string of one character
       kind = self.tk(e[1])
       csize = 4 if kind == "text" else 1

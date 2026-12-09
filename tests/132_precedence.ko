@@ -1,5 +1,5 @@
--- the precedence of the binary operators (version 9.9.2): multiplicative `* / \ % << >> +> <* *> &` over additive `+ - ~ | ++`, both left to right,
--- both over the comparisons. Every line prints three results: X op1 Y op2 Z as written, (X op1 Y) op2 Z and X op1 (Y op2 Z):
+-- the precedence of the binary operators (version 9.9.2): multiplicative `* / \ % << >> +> <* *> &` over additive `+ - ~ |`, both left to right,
+-- both over `++` and `#:` (one level), which is over the comparisons. Every line prints three results: X op1 Y op2 Z as written, (X op1 Y) op2 Z and X op1 (Y op2 Z):
 -- as written equals the second when op1 is multiplicative or both are of one level, and the third when op1 is additive and op2 multiplicative.
 
 -- multiplicative then additive: the multiplicative one is done first
@@ -65,12 +65,12 @@ print 5 | 2 < 4, ' ', (5 | 2) < 4, ' ', 5 | (2 < 4)             -- => 0 0 5
 print 3 << 1 > 5, ' ', (3 << 1) > 5, ' ', 3 << (1 > 5)          -- => 1 1 3
 print 1 + 2 * 3 == 7 && 8 >> 1 & 6 == 4, ' ', 2 * 3 + 1 == 7 || 0   -- => 1 1
 
--- with the joins of arrays (the level of + -); a = 1 2
+-- with the joins of arrays (`++` is looser than + - and the other operators above); a = 1 2
 a = 1 2
-print a ++ 1 + 1, ' ', (a ++ 1) + 1, ' ', a ++ (1 + 1)         -- => 2 3 2 2 3 2 1 2 2
+print a ++ 1 + 1, ' ', (a ++ 1) + 1, ' ', a ++ (1 + 1)         -- => 1 2 2 2 3 2 1 2 2
 print a ++ 2 * 3, ' ', (a ++ 2) * 3, ' ', a ++ (2 * 3)         -- => 1 2 6 3 6 6 1 2 6
 print a * 2 ++ 1, ' ', (a * 2) ++ 1, ' ', a * (2 ++ 1)         -- => 2 4 1 2 4 1 2 2
-print a ++ 3 - 1, ' ', (a ++ 3) - 1, ' ', a ++ (3 - 1)         -- => 0 1 2 0 1 2 1 2 2
-print a ++ 3 | 4, ' ', (a ++ 3) | 4, ' ', a ++ (3 | 4)         -- => 5 6 7 5 6 7 1 2 7
+print a ++ 3 - 1, ' ', (a ++ 3) - 1, ' ', a ++ (3 - 1)         -- => 1 2 2 0 1 2 1 2 2
+print a ++ 3 | 4, ' ', (a ++ 3) | 4, ' ', a ++ (3 | 4)         -- => 1 2 7 5 6 7 1 2 7
 print a ++ 1 << 1, ' ', (a ++ 1) << 1, ' ', a ++ (1 << 1)      -- => 1 2 2 2 4 2 1 2 2
 print a & 3 ++ 1, ' ', (a & 3) ++ 1, ' ', a & (3 ++ 1)         -- => 1 2 1 1 2 1 1 0

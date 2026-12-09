@@ -1,0 +1,1 @@
+print 'abc'@0.5 1.5  -- ERROR: line 1: type mismatch in the index array of '@': expected int, found float

@@ -101,9 +101,11 @@ bytes via `Asm`) -> `build_pe` (PE32+ writer). `compile_source(src, warnings=Non
   report. `CHECK_ASSERTS = False` makes the parser return `("skip",)`.
 - Expression levels low to high: `rng` (`..n` `m..n`, `("range", lo|None, hi, incl, line)`; the
   bounds of `for` and `[]` are read with `cond` so the dots stay a notation there) `cond` `or_`
-  `and_` `eq` `cmp` `add` (`+ - ~ | ++`) `mul` (`* / % \\`, the shifts and rotations, `&`) `power`
+  `and_` `eq` `cmp` `mk` (`++` `#:`) `add` (`+ - ~ |`) `mul` (`* / % \\`, the shifts and rotations,
+  `&`) `power`
   `unary` `postfix`. `chain()` builds `("cmp", ops, operands)` for 2+ comparisons of one level.
-  `power()` = `unary ['^' power]`; `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
+  `power()` = `unary ['^' power | '$' power | '@' power]` (`$` reshape and format, `@` code of
+   a character); `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
   operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`;
   `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes
   `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`);
@@ -452,3 +454,6 @@ in PLANS.md, not here.
   errors and heap statistics.
 - 10.3.1: only documents and three messages (`print`, `$`, the item assignment: "array or
   dictionary"); the files are wrapped at about 100 columns.
+- 10.4: `++` and `#:` are one parser level (`mk`), binary `@` (node `code`, the constraint `code`,
+  `code_lift`), `'c'$ii` (`codes_to_string`); the levels are numbered 1 to 12 in LANGUAGE.md;
+  IMPLEMENTATION.txt section 46.

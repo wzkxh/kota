@@ -1,0 +1,38 @@
+-- s@i: the code of the character number i of a str (a byte) or a text (a code point); s@ii: the array of the codes; a negative index counts from the end
+-- the reverse is the format c: 'c'$97 is 'a', "c"$97 98 is "ab" (an array of codes gives a string); the level of @ is the level of ^ and $
+s = 'abc'
+t = "héя"
+assert 'a'@0 == 97
+assert s@1 == 98 && s@-1 == 99
+assert t@1 == 233 && t@2 == 1103 && t@-1 == 1103
+assert 'é'@0 == 195 && 'é'@1 == 169          -- a str is bytes (UTF-8)
+assert "é"@0 == 233
+i = 2
+assert s@i + 1 == 100                         -- (s@i) + 1
+assert s@i - 1 * 2 == 97
+assert s@0 1 2 === 97 98 99
+assert t@2 1 0 === 1103 233 104
+assert s@(0...2) === 97 98 99
+assert $(s@(..0)) == 0                        -- no indexes: no codes
+assert 'abc'@-3 == 97
+-- the round trip
+assert 'c'$(s@0 1 2) == s
+assert "c"$(t@0 1 2) == t
+assert 'c'$97 == 'a'
+assert "c"$97 98 == "ab"
+assert "c"$1103 == "я"
+assert |('c'$(..0)) == 0 && |("c"$(..0)) == 0
+assert 'c'$(s@2 1 0) == 'cba'
+-- in functions (the types come from the calls)
+function code(x, k): return x@k
+function codes(x, k): return x@k
+function tcode(x, k): return x@k
+assert code('xyz', 1) == 121
+assert tcode("я", 0) == 1103
+assert codes('xyz', 0 2) === 120 122
+-- as an operand
+d = 0
+for c::s@0 1 2: d += c
+assert d == 294
+assert ((s@0 1 2) + 1) === 98 99 100
+print 'ok'  -- => ok

@@ -214,22 +214,22 @@ the dedent. An `else`/`elif` belongs to the nearest `if` that can take one, also
 Blocks do not create scopes.
 
 ## 5. Expressions
-Precedence, highest to lowest; binary operators are left-associative except `^`:
+Precedence, highest to lowest; binary operators are left-associative except `^` `$` `@`:
 
 | level | operators |
 |---|---|
-| 10 | call `f(args)`, index and slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal |
-| 9 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` `>` `$` |
-| 8 | `^` power, `$` reshape and format (both right-associative) |
-| 7 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` |
-| 6 | `+` `-` `~` `\|` `++` |
-| 5.5 | `#:` dictionary of two arrays (not chained) |
-| 5 | `<` `<=` `>` `>=` (chained) |
-| 4 | `==` `!=` (chained), `===` `::` (not chained) |
-| 3 | `&&` logical and |
-| 2 | `\|\|` logical or |
-| 1 | `c ? a ! b` conditional (right-associative) |
-| 0 | `..n` `...n` `m..n` `m...n` range (arrays of ints) |
+| 12 | call `f(args)`, index and slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal |
+| 11 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` `>` `$` |
+| 10 | `^` power, `$` reshape and format, `@` code of a character (all right-associative) |
+| 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` |
+| 8 | `+` `-` `~` `\|` |
+| 7 | `++` join and append, `#:` dictionary of two arrays (left to right; nothing can follow `#:` at this level) |
+| 6 | `<` `<=` `>` `>=` (chained) |
+| 5 | `==` `!=` (chained), `===` `::` (not chained) |
+| 4 | `&&` logical and |
+| 3 | `\|\|` logical or |
+| 2 | `c ? a ! b` conditional (right-associative) |
+| 1 | `..n` `...n` `m..n` `m...n` range (arrays of ints) |
 
 - `&&` and `||` short-circuit and give 0 or 1.
 - **Division and modulo are mathematical (floored).** `a / b` is float division, always a float
@@ -311,11 +311,19 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   at the front (`0 ++ 1 2` is `0 1 2`). `a` and `b` both items: an array of the two (`1 ++ 2` is
   `1 2`), so `0 ++ 1 ++ a` is `(0 ++ 1) ++ a`; the items have exactly the same type (an int is not
   turned into a float, a `str` and a `text` do not mix); a new array, `a` and `b` are not changed.
-  `++` has the level of `+` `-`, left to right: `a ++ 1 + 1` is `(a ++ 1) + 1` (every item plus 1),
-  `a ++ 2 * 3` is `a ++ 6`. `a ++= x` is `a = a ++ x` (`x ++= a` for an item `x` is a type error:
+  `++` is looser than `+` `-` (it has the level of `#:`), left to right: `a ++ 1 + 1` is
+  `a ++ 2`, `a ++ 2 * 3` is `a ++ 6`, `a + 1 ++ 5` is `(a + 1) ++ 5`. `a ++= x` is `a = a ++ x` (`x ++= a` for an item `x` is a type error:
   the result is an array); it appends to the array of the variable when nobody else holds it (a
   shared array is copied first, as for `a[i] = v`). `++` is one token: `2++3` is an error, write
   `2 + +3`.
+- **Code of a character**, binary `s@i` (the reverse of the format `c`): `s` a `str` or a `text`, `i`
+  an int, the position in `s` (bytes in a `str`, code points in a `text`; a negative `i` counts from
+  the end, as in `s[i]`); the result is the code, an int: `'a'@0` is `97`, `'é'@0` is `195` (the first
+  byte), `"é"@0` is `233`. `i` an array of ints (`s@ii`): the array of the codes, in the order of
+  `ii`: `'abc'@2 0` is `99 97`. A position outside `s` is the runtime error `string index out of
+  range`. `@` has the level of `^` and `$`, right to left: `s@i + 1` is `(s@i) + 1`, `s@i^2` is
+  `s@(i^2)`. The left operand is one string (not an array of strings, no item by item). After an
+  operand `@` is this operator, in front of a name `@name` is the variable of an enclosing function.
 - **Operators on arrays**, as in APL and J: a scalar operator with an array operand is made for
   every item and gives a new array. `a + 1`, `1 + a` and `a + b` (two arrays of the same length) are
   arrays; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give arrays
@@ -419,8 +427,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^`:
   comprehension (see above); a key that comes again keeps its place and gets the later value;
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
   literal as `v` needs parentheses: `#[i:(\x: =x*2) for i=1...3]`.
-- **Dictionary of two arrays**, `keys#:values` (precedence between `+ - ++` and the comparisons, not
-  chained): the arrays must have the same length (else `runtime error: #: the arrays of the keys and
+- **Dictionary of two arrays**, `keys#:values` (the level of `++`, between `+ -` and the
+  comparisons; `a ++ b #: c` is `(a ++ b) #: c`; `++` or `#:` after a `#:` is an error, use
+  parentheses): the arrays must have the same length (else `runtime error: #: the arrays of the keys and
   of the values must have the same length`); the keys are of one allowed type (int, str, text), the
   values of any item type; the entries are in the order of the arrays, a repeated key keeps its
   place and gets the later value. The dictionary does not share anything with the arrays. If both
@@ -588,7 +597,9 @@ print (\(a,b):=a*b)(6,7)
     character that has the code: `'c'$97` is `'a'`, `"c"$1103` is `"я"`; for a `str` format the code
     is 0 to 255 (a byte), for a `text` format any Unicode code point except the surrogates D800 to
     DFFF, else the runtime error `bad character code`; the width works as for strings, the zero flag
-    and `,` `_` are errors); for a string `s` if the value is a `str`, `t` if the value is a `text`
+    and `,` `_` are errors; with an array of ints as the value the format must be exactly `c` and
+    the result is the string of all the characters: `'c'$97 98` is `'ab'`, `"c"$1103 1104` is `"яа"`,
+    the empty array gives the empty string); for a string `s` if the value is a `str`, `t` if the value is a `text`
     (the letter says the type of the value; with the other type, or with a number, it is an error);
     no letter: any string. A negative number has `-` in front (`x`, `b` too: `'x'$-255` is `-ff`).
   - Rounding: a 5 is rounded up (`'.2f'$2.675` is `2.68`, `'.0f'$2.5` is `3`): the number is first
@@ -775,7 +786,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | ^ | global variable (prefix), power; `^=` |
 | $ | shape, reshape/format |
 | _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
-| @ | upper-level variable |
+| @ | upper-level variable (prefix); code of a character `s@i`, `s@ii` (binary) |
 | () | expressions, parameters, arguments, fold `(v=start; e for header)` |
 | [] | array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, dictionary item `d[k]`, `d[k] = v`, `d[k;w]`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`, `s[i..j]` |
 | #[] | dictionary literal `#[k:v,...]` |

@@ -1,0 +1,22 @@
+-- c / r
+-- dividend -20.._20 clear; divisor positive ok, negative - strange
+function f(tt,op):
+  s = tt+' | '
+  for c=_20...20:
+    s += '3d'$c + ' '
+  print s
+  print '----+'+160*'-'
+
+  for r=_20...20:
+    if r == 0: continue
+    s = '3d'$r + ' | '
+    for c=_20...20:
+      o = op=='\' ? c\r ! c%r
+      s += '3d'$o + ' '
+      --assert bigint_to_str(div_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x \ y)
+      --assert bigint_to_str(mod_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x % y)
+    print s
+
+f('div','\')
+print
+f('mod','%')

@@ -4,6 +4,8 @@
 " Add to vimrc:
 "   au BufNewFile,BufRead *.ko,*.kota setf kota
 
+scriptencoding utf-8
+
 if version < 600
   syntax clear
 elseif exists("b:current_syntax")
@@ -52,22 +54,32 @@ syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\>"
 " Operators and ranges (do not match '-' when starting a '--' comment)
 syn match   kotaOperator    "\.\.\.\="
 syn match   kotaOperator    "::"
+
+" Unicode forms (experimental): ∀ is 'for', … is '...', λ is '\', ≡ is '===', ∈ is '::'
+syn match   kotaRepeat      "∀"
+syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
+syn match   kotaOperator    "[…≡∈]"
+
+" Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values
+syn match   kotaOperator    "#\[\|#:"
 syn match   kotaOperator    "\%(+>\|<\*\|\*>\|<<\|>>\|&&\|||\|==\|!=\|<=\|>=\)[=]\="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$]="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$<>=]"
 
-" Comments (placed after operators so '--' and '--[[' take precedence)
+" Comments (placed after the operators so that '--' takes precedence over '-')
 syn keyword kotaTodo         contained TODO FIXME XXX NOTE NOTES BUG
 syn cluster kotaCommentGroup contains=kotaTodo
 
-" Inside-line block comment: --[[ ... ]]--
-syn match   kotaComment     "--\[\[.\{-}\]\]--" contains=@kotaCommentGroup,@Spell
-" Multi-line block comment: --[[ ... --]] (rest of closing line is also ignored)
-syn region  kotaComment     start="--\[\[" end="--\]\].*$" contains=@kotaCommentGroup,@Spell fold
+" Of the items that start at the same place the one defined LAST wins (the way lua.vim does it):
+" so the plain '--' comes first, then the multi-line block, then the one-line block.
 " -- to end of line
 syn match   kotaComment     "--.*$" contains=@kotaCommentGroup,@Spell
 " # followed by space or EOL (does not match #ff hex or 2#101 binary)
 syn match   kotaComment     "\%(^\|\s\)#\%(\s.*\|$\)" contains=@kotaCommentGroup,@Spell
+" Multi-line block comment: --[[ ... --]] (rest of the closing line is also ignored)
+syn region  kotaComment     start="--\[\[" end="--\]\].*$" contains=@kotaCommentGroup,@Spell fold
+" Inside-line block comment: --[[ ... ]]--  (wins over the multi-line one when ]]-- is on the same line)
+syn match   kotaComment     "--\[\[.\{-}\]\]--" contains=@kotaCommentGroup,@Spell
 
 " Highlight links
 if version >= 508 || !exists("did_kota_syn_inits")

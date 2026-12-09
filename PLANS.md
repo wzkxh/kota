@@ -1,12 +1,22 @@
 ## Not in the language (yet)
-- ord/chr, str/text; array <-> str/text; ('i'$c)
+- `case` `when` `else` statement;
+- delete a[i] for array and dict;
+- array ops: take drop delete etc;
+- dict scalar ops - on the same keys, not actually needed;
+- d[ ['a','b','c'] ] = 1 2 3;
+- preprocessor (`%V`): if %V: ... 10^+%V (str) and -dV and -dV=100; optimize if 0: ...;
+- built-ins like %DATE, %FILENAME, %MAIN etc. -- no;
+- include/import: `%literalstr`; don't import twice; \_var - no export;
+- int literal in float op - convert to float at compile time
+- make manual/tutorial
+- date 2026.11.29 (and time 11:06:23) and timestamp literals;
+- date and timestamp parts with @: d@1 2 3 7 \_3; ts@1 2 3 4 5 6 7 \_3 \_6 0
+- sort -- see examples;
+- big integers -- see examples;
 - \>0 \>1 read line from stdin, read one char interactively;
 - map fn? probably list compreh. is enough;
-- array ops: take drop delete etc;
-- may also have :: for something; e.g. some enumerator or so;
 - string array indexing a[i..j].[k..l] b.[k..l];
 - each substr: a.[k..m], each fn?: a.fn(...);
-- sort;
 - error processing: return res,error; error gets to \_error - either check it later or;
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
 - maybe try-catch expression (d.get(k,m)) like expr or_else expr_when_failure;
@@ -14,9 +24,8 @@
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
 - input (no way to read a value yet); get;
-- print --> put;
+- print --> put --> !;
 - parameters (argv argc env);
-- preprocessor (`%V`): if %V: ... x+%V and -dV and -dV=100; optimize if 0: ...;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
 - named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
@@ -32,13 +41,10 @@
 - structures; classes;
 - enums;
 - bool?; #true, #false or 0# 1#;
-- big integers;
 - many int and float types (other sizes);
 - `else` on loops -- not sure;
-- `select` or `switch` or `case` statement;
 - `break 2` or `break break`;
 - radix 3..36 literals 3#122 8#377 36#zzz;
-- date 2026.11.29 and time 11:06:23 and timestamp literals;
 - `#'...'` hex strings;
 - `"^ctrl..."` multi-line strings, with/without indents, with/without interpretation, etc.
 - integer overflow detection as option; pragmas & cli options (TODO_pragmas.txt);

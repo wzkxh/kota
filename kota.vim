@@ -4,6 +4,10 @@
 " Add to vimrc:
 "   au BufNewFile,BufRead *.ko,*.kota setf kota
 
+" autocmd BufNewFile,BufRead *.ko set filetype=kota
+" autocmd BufNewFile,BufRead *.ko map <F5> :w<CR>:!C:\BIN\kota.py -e %<CR><CR>
+" autocmd BufNewFile,BufRead *.ko imap <F5> <ESC>:w<CR>:!C:\BIN\kota.py -e %<CR><CR>
+
 scriptencoding utf-8
 
 if version < 600

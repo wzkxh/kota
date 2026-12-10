@@ -2,16 +2,25 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.5)
+## Current state (version 10.5.1)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 645 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 647 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.5.1
+- New tests `153_float_to_int` and `154_float_to_int_half_up`: a table of 46 floats (ties, values next
+  to 0.5, zeros, tiny numbers, whole numbers near 2^52, 2^62 and 2^63) for `&x` `<x` `>x` (int
+  results) and `&&x` `<<x` `>>x` (float results), in both rounding modes, with the relations between
+  the forms and uses of the int result (arithmetic, index, range, concatenation, functions).
+- Fixed (found by the new test, it was there before 10.5): with `--round-half-up` the rounding of a
+  tiny negative float (`-1e-300`: where `x - floor(x)` rounds to 1) gave 1 instead of 0, for `&&x`
+  and `&x`.
 
 ## Version 10.5
 - Unary operators moved (the old forms are errors now): the float in a string `/s` is `++s`; round

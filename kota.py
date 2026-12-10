@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.5"            # see RELEASE_NOTES.md
+VERSION = "10.5.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.09"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -4488,7 +4488,10 @@ class CodeGen(Resolver):
       a.emit(0x66, 0x0F, 0x28, 0xD1)                     # movapd xmm2,xmm1
       a.emit(0xF2, 0x0F, 0x5C, 0xD0)                     # subsd xmm2,xmm0        floor(x) - x
       a.emit(0xF2, 0x0F, 0x58, 0xD2)                     # addsd xmm2,xmm2        twice that
-      a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xD2, 0x0A)         # roundsd xmm2,xmm2,10   ceil: -1 for a rest of 0.5 or more, else -0.0
+      a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xD2, 0x0A)         # roundsd xmm2,xmm2,10   ceil: -1 for a rest of 0.5 or more, else -0.0 (-2 when x - floor(x) rounds to 1: a tiny negative x)
+      a.emit(0x48, 0xB8, struct.pack("<Q", 0xBFF0000000000000))   # mov rax,-1.0
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xE0)               # movq xmm4,rax
+      a.emit(0xF2, 0x0F, 0x5F, 0xD4)                     # maxsd xmm2,xmm4        not below -1
       a.emit(0x66, 0x0F, 0x57, 0xDB)                     # xorpd xmm3,xmm3
       a.emit(0xF2, 0x0F, 0x5D, 0xD3)                     # minsd xmm2,xmm3
       a.emit(0xF2, 0x0F, 0x5C, 0xCA)                     # subsd xmm1,xmm2        floor(x) + 1, or floor(x)

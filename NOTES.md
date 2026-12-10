@@ -105,7 +105,7 @@ bytes via `Asm`) -> `build_pe` (PE32+ writer). `compile_source(src, warnings=Non
   `&`) `power`
   `unary` `postfix`. `chain()` builds `("cmp", ops, operands)` for 2+ comparisons of one level.
   `power()` = `unary ['^' power | '$' power | '@' power]` (`$` reshape and format, `@` code of
-   a character); `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
+  a character); `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
   operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`;
   `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes
   `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`);

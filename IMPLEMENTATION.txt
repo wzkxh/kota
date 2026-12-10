@@ -1718,5 +1718,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   constraint `arith` got the node and the scope (for the rewriting); `/ \ << >>` go through the new
   constraint `sbin` (numbers as before). So the new operators allocate (a piece, a slice, a
   one-character string): simple, not fast; a direct routine can replace a rewriting later.
+- **10.5.1:** `round_rax('near')` with ROUND_HALF_UP computed `floor(x) - ceil(2*(floor(x)-x))` limited
+  to 0 from above; for a tiny negative `x` the difference `floor(x)-x` rounds to -1.0 exactly, so the
+  term was -2 and the result was +1 instead of 0. The term is limited to -1 from below too (`maxsd`
+  with -1.0). Found by `154_float_to_int_half_up`.
 - **Removed:** the unary `%`, `~x` of a float, the old `array % sep` and `s % sep` (the tests `119` and
   `heap_18` use `/`), `separator_op`. `codes_to_string` (`'c'$ii`) joins with `/` now.

@@ -53,8 +53,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   comprehension. In the arguments of a call a fold needs its own parentheses:
   `f((s=0; s+x for x::a))`.
 - **`#[`** is one token, the start of a dictionary literal or comprehension, and `#:` is one token,
-  the operator that makes a dictionary of two arrays (see 5); neither is a comment or a hexadecimal
-  literal (`0#:0` is `0`, `#:`, `0`).
+  the operator that makes an empty dictionary from two examples of types (see 5); neither is a
+  comment or a hexadecimal literal (`0#:0` is `0`, `#:`, `0`).
 - **Array literals:** two or more number literals one after another (separated by blanks, on one
   line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`. If one of them is a float all items are floats
   (the ints are converted). There is no such literal for an array of 0 or 1 items; use `[x]` or
@@ -116,7 +116,7 @@ Seven types, and `void` for a function without a result:
 - **dictionary** - a table of entries `key:value` in the order in which the keys were first added;
   written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are ints,
   strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or functions
-  (not arrays, not dictionaries); made by `#[k:v,...]`, `keys#:values` or a dictionary comprehension
+  (not arrays, not dictionaries); made by `#[k:v,...]`, `0#:0` (empty) or a dictionary comprehension
   (see 5). A dictionary is a value, as an array is: assignment, passing and returning give a copy
   (made lazily, at the first change of a dictionary that is also held elsewhere), so
   `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an empty dictionary
@@ -166,7 +166,7 @@ Types are checked at compile time, never written, and inferred:
 - **Dictionaries** are accepted by assignment, passing, returning, `?!` branches (both of the same
   type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and `d[k;w]`,
   by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`, by `x::d`
-  (is `x` a key) and by `#:` (made of two arrays). Nothing else (no `==`, no operators, no slices,
+  (is `x` a key). Nothing else (no `==`, no operators, no slices,
   no deleting). A parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the
   calls say (an array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
 - **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type),
@@ -178,6 +178,11 @@ Types are checked at compile time, never written, and inferred:
   false, any other string is true; an array is true if its length is not 0, a dictionary if it has
   entries; a function is true (only an unset function, see 8, is false: `if f`, `while f`, `!f`,
   `f && g`, `f ? a ! b`, `assert f`). Comparisons and logical operators give the int `0` or `1`.
+- **Null function**, the literal `\0`: a function that is not there (the same as an unset function:
+  false in a condition, calling it is `runtime error: call of an unset function`). Its type is a
+  function type that comes from what is done with it: assigned to or from a function, called,
+  stored in a dictionary or an array of functions; if nothing makes it a function it is a compile
+  error (`f = \0` alone). It is the example of a function value in `0#:\0`.
 
 ## 3. Statements and lines
 - A statement ends at the end of the line, at `;`, at a closing `)` or `}`, at `else`/`elif`, or
@@ -272,9 +277,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - `float`: floor / ceiling: the largest whole number not above `x` / the smallest not below `x`,
     as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0`, `>>2.1` is `3.0`. `inf`, `-inf` and NaN stay
     as they are, `>>-0.5` is `-0.0`.
-  - `int`: the previous / next prime: `<<10` is 7, `>>10` is 11, `>>-5` is 2. They step by 1 and
-    test, without special cases: there is no result for `<<2` and below and for `>>` of
-    9223372036854775783 and above (the program does not end).
+  - `int`: an error (there was the previous / next prime up to 10.4).
   - `str`, `text`: lower case / upper case as a new string: `>>'abc'` is `'ABC'`, `<<"ABC"` is
     `"abc"`. A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the
     letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character form in the
@@ -427,17 +430,13 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   comprehension (see above); a key that comes again keeps its place and gets the later value;
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
   literal as `v` needs parentheses: `#[i:(\x: =x*2) for i=1...3]`.
-- **Dictionary of two arrays**, `keys#:values` (the level of `++`, between `+ -` and the
-  comparisons; `a ++ b #: c` is `(a ++ b) #: c`; `++` or `#:` after a `#:` is an error, use
-  parentheses): the arrays must have the same length (else `runtime error: #: the arrays of the keys and
-  of the values must have the same length`); the keys are of one allowed type (int, str, text), the
-  values of any item type; the entries are in the order of the arrays, a repeated key keeps its
-  place and gets the later value. The dictionary does not share anything with the arrays. If both
-  operands are examples of types, the result is an EMPTY dictionary of these types and the operands
-  are not computed: the key is `0`, `''` or `""`, the value is `0`, `0.0`, `''`, `""` or a function
-  (a function literal or a name): `0#:0.0` is `[int]float`, `''#:""` is `[str]text`, `0#:f` has
-  functions as values; any other operand (`1#:2`, a variable, one array and one example) is a
-  compile error. Two empty arrays give an empty dictionary too: `(0$0)#:(0$0.0)`.
+- **Empty dictionary**, `k#:v` (the level of `++`, between `+ -` and the comparisons; `a ++ b #: c`
+  is `(a ++ b) #: c`; `++` or `#:` after a `#:` is an error, use parentheses): the operands only
+  give the types of the keys and of the values, they are not computed, and the result is an EMPTY
+  dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`, `""`
+  or `\0` (a function: its type comes from what is stored in the dictionary or called):
+  `0#:0.0` is `[int]float`, `''#:""` is `[str]text`, `0#:\0` has functions as values. Any other
+  operand (`1#:2`, a variable, an array, a function literal) is a compile error.
 - **Membership**, `x::c` (the level of `==`, not chained): 1 if `x` is an item of the array `c`
   (compared as `==` compares: floats as numbers, strs and texts by contents, functions by identity),
   a substring of the str or text `c` (of the same kind; the empty string is in every string), a key
@@ -504,7 +503,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | `var1, var2 = expr1, expr2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
 | `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5; slices `a[i..j] = expr` and index arrays `a[ii] = expr` too, also with `op=`); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. A dictionary: `d[k] = expr`, `d[k] op= expr`, `d[k;w] op= expr` (see 5); `d` must be a variable. |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *> ++`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
-| `print a, b, "text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
+| `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; elsewhere `!` is the logical not; a line ending with `!` continues on the next line, so an empty print is `print`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
@@ -687,8 +686,7 @@ divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
 `runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is
 bad or does not fit the value), `runtime error: array index out of range` (`a[i]` and `a[i] = v`,
 see CHECK_BOUNDS), `runtime error: key not found in the dictionary` (`d[k]` with a key that is not
-in `d`), `runtime error: #: the arrays of the keys and of the values must have the same length`
-(`keys#:values`), `runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS),
+in `d`), `runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS),
 `runtime error: slice out of range` (`a[i..j] = v` outside of the array), `runtime error: the
 assigned array has a different length than the slice or the index array` (`a[i..j] = v`,
 `a[ii] = v`), `runtime error: negative repeat count` (`s * n` with a negative `n`),
@@ -766,7 +764,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | ' | byte string `str` |
 | " | unicode string `text` |
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
-| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠ |
+| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
 | ? | random and time, conditional `c ? a ! b` |
 | / | square root/parse float, float division; `/=` |
 | % | prime test/words, modulo (floored), join/split; `%=` |
@@ -776,8 +774,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | * | unary - nothing, multiply/repeat; `\*=` ; `<*` `*>` rotate |
 | + | identity/parse int, add/concatenate; `+=` ; `++` join/append, `++=`; `+>` arithmetic shift right |
 | - | negative/string reverse, minus; `-=` |
-| < | less; `<=` ≤; `<<` floor/lower case/previous prime, shift left, `<*` rotate left |
-| > | greater; `>=` ≥; `>>` ceiling/upper case/next prime, shift right, `+>` `*>` |
+| < | less; `<=` ≤; `<<` floor/lower case, shift left, `<*` rotate left |
+| > | greater; `>=` ≥; `>>` ceiling/upper case, shift right, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
 | : | start block, unary - nothing; loop `for e::a`, `for k,v::d` |

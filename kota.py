@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.4"            # see RELEASE_NOTES.md
+VERSION = "10.4.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.09"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -473,8 +473,7 @@ class Parser:
                     b"runtime error: a byte value must be from 0 to 255\n",
                     b"runtime error: strings of different lengths in a bit operation\n",
                     b"runtime error: arrays of different lengths in an operation\n",
-                    b"runtime error: key not found in the dictionary\n",
-                    b"runtime error: #: the arrays of the keys and of the values must have the same length\n"]
+                    b"runtime error: key not found in the dictionary\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1177,14 +1176,7 @@ class Parser:
         return ("skip",)
       if v == "print":
         self.next()
-        items = []
-        if not self.at_end():
-          while True:
-            items.append(self.print_item())
-            if not self.accept(","):
-              break
-        self.end_stmt()
-        return ("print", items, line)
+        return self.print_stmt(line)
       if v == "assert":                               # assert condition[, what to report]
         self.next()
         start = self.i
@@ -1248,6 +1240,9 @@ class Parser:
         self.next()
         return self.assign(v, None)
       return self.expr_stmt()
+    if k == "op" and v == "!":                              # '!' at the start of a statement is a short 'print'
+      self.next()
+      return self.print_stmt(line)
     if k == "op" and v == "=":                              # '=' is a short 'return'
       self.next()
       return self.return_stmt(line, optional=False)
@@ -1263,9 +1258,19 @@ class Parser:
         self.i += 2
         return self.assign(t1[1], v)
       return self.expr_stmt()
-    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "!", "~", "?", "|", "%", "/", "<<", ">>")):
+    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "?", "|", "%", "/", "<<", ">>")):
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
+
+  def print_stmt(self, line):             # after `print` or the short `!`: the items
+    items = []
+    if not self.at_end():
+      while True:
+        items.append(self.print_item())
+        if not self.accept(","):
+          break
+    self.end_stmt()
+    return ("print", items, line)
 
   def return_stmt(self, line, optional):
     if self.scope.parent is None:
@@ -1607,6 +1612,9 @@ class Parser:
         raise CompileError(f"line {line}: expected a variable name after '{v}'")
       self.use_marked(name, v, line)
       return ("var", name, line, v)
+    if k == "op" and v == "\\" and self.peek()[0] == "num" and self.peek()[1] == 0:     # \0: the null function (no function: calling it is an error, as for an unset function)
+      self.next()
+      return ("nullfn", line)
     if (k == "kw" and v == "function") or (k == "op" and v == "\\"):
       return ("fnlit", self.parse_function(None, line, literal=True))
     if k == "str":
@@ -2136,29 +2144,21 @@ class Checker(Resolver):
         return False
       self.unify(ta, tb, line, "in '===' (both sides must have the same type)")
       return True
-    if kind == "mkdict":                # keys#:values or an example of a key #: an example of a value
-      _, res, ta, tb, node, line = c
-      ta, tb = prune(ta), prune(tb)
-      if ta.kind == "var" or tb.kind == "var":
+    if kind == "lohi":                  # <<x, >>x: not for an int (the previous and the next prime were removed in 10.4.1)
+      _, t, op, line = c
+      t = prune(t)
+      if t.kind == "var":
         return False
-      if ta.kind == "array" and tb.kind == "array":
-        kt, vt = ta.params[0], tb.params[0]
-      elif ta.kind == "array" or tb.kind == "array":
-        self.err(line, "type mismatch in '#:': both operands are arrays (the keys and the values) or both give an example of a type (0, 0.0, '' or \"\", for a value also a function)")
-      else:
-        kt, vt = ta, tb
-        self.dict_item_types(kt, vt, line, "in an operand of '#:'")
-        for x, t, is_key in ((node[1], ta, True), (node[2], tb, False)):
-          ok = (x[0] == "num" and x[1] == 0) or (x[0] == "flt" and x[1] == 0 and not is_key) or (x[0] == "bstr" and self.byte_strings[x[1]] == b"") \
-               or (x[0] == "btext" and not self.text_strings[x[1]]) or (x[0] in ("fnlit", "var") and t.kind == "fn" and not is_key)
-          if not ok:
-            self.err(line, f"type mismatch in '#:': an operand that only gives the type of the {'keys' if is_key else 'values'} must be {'0, \'\' or \"\"' if is_key else '0, 0.0, \'\', \"\" or a function'} (it is not computed)")
-        self.unify(res.params[0], kt, line, "in '#:'")
-        self.unify(res.params[1], vt, line, "in '#:'")
-        return True
-      self.dict_item_types(kt, vt, line, "in an operand of '#:'")
-      self.unify(res.params[0], kt, line, "in '#:'")
-      self.unify(res.params[1], vt, line, "in '#:'")
+      if t.kind == "int":
+        self.err(line, f"type mismatch in operand of '{'<<' if op == 'lo' else '>>'}': expected a float, a str or a text, found int")
+      return True
+    if kind == "nullfn":                # \0 must become a function
+      _, res, line = c
+      t = prune(res)
+      if t.kind == "var":
+        return False
+      if t.kind != "fn":
+        self.err(line, f"type mismatch in '\\0': the null function must have a function type, found {show(t)} (nothing makes it a function: call it or store a function in it)")
       return True
     if kind == "in":                    # x::c
       _, tx, tc, line = c
@@ -2435,10 +2435,6 @@ class Checker(Resolver):
         if c[0] == "in":                                        # x::c where nothing decided what c is: an array
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
           continue
-        if c[0] == "mkdict":                                    # keys#:values of unknown types: arrays
-          unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
-          unify_raw(prune(c[3]), Ty("array", [Ty("var")]))
-          continue
         if c[0] == "entry":                                     # `for` over something of an unknown type: an array
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
           continue
@@ -2447,6 +2443,12 @@ class Checker(Resolver):
           continue
         if c[0] == "sized":                                     # $x of a type nothing decided: an array
           unify_raw(prune(c[1]), Ty("array", [Ty("var")]))
+          continue
+        if c[0] == "lohi":                                      # <<x, >>x of an unknown type: an int (the step says it is an error)
+          unify_raw(prune(c[1]), INT)
+          continue
+        if c[0] == "nullfn":                                    # \0 that nothing made a function: an int (the step then says so)
+          unify_raw(prune(c[1]), INT)
           continue
         if c[0] == "dtype":                                     # the key or the value of a dictionary of an unknown type: an int
           unify_raw(prune(c[1]), INT)
@@ -2783,16 +2785,27 @@ class Checker(Resolver):
       for x in e[1]:
         self.need_value(self.expr(x, sc, e[2]), e[2], "in an array item")
       res = Ty("array", [Ty("var")])
+      nulls = [self.types[id(x)] for x in e[1] if x[0] == "nullfn"]      # \0 in an array: a function of the type of the other items
+      others = [self.types[id(x)] for x in e[1] if x[0] != "nullfn"]
+      for t in nulls:
+        self.unify((others or nulls)[0], t, e[2], "in an item of the array")
       self.constrain(("alit", res, [self.types[id(x)] for x in e[1]], e[2]))
       return res
     if k == "dnew":                     # an empty dictionary; the types of the keys and the values come from what is stored later (a dictionary comprehension)
       return Ty("dict", [Ty("var"), Ty("var")])
-    if k == "mkdict":                   # keys#:values (arrays of the same length: a dictionary), 0#:0.0 (an empty dictionary: the operands only give the types)
-      ta = self.expr(e[1], sc, e[3])
-      tb = self.expr(e[2], sc, e[3])
-      res = Ty("dict", [Ty("var"), Ty("var")])
-      self.constrain(("mkdict", res, ta, tb, e, e[3]))
+    if k == "nullfn":                   # \0: a null function; its type (a function) comes from what is done with it
+      res = Ty("var")
+      self.constrain(("nullfn", res, e[1]))
       return res
+    if k == "mkdict":                   # kx#:vx: an empty dictionary; the operands only give the types (they are not computed): keys 0 '' "", values 0 0.0 '' "" \0
+      tk_, tv_ = self.expr(e[1], sc, e[3]), self.expr(e[2], sc, e[3])
+      line = e[3]
+      for x, is_key in ((e[1], True), (e[2], False)):
+        ok = (x[0] == "num" and x[1] == 0) or (x[0] == "flt" and x[1] == 0 and not is_key) or (x[0] == "bstr" and self.byte_strings[x[1]] == b"") \
+             or (x[0] == "btext" and not self.text_strings[x[1]]) or (x[0] == "nullfn" and not is_key)
+        if not ok:
+          self.err(line, f"type mismatch in '#:': an operand that only gives the type of the {'keys' if is_key else 'values'} must be {'0, \'\' or \"\"' if is_key else '0, 0.0, \'\', \"\" or \\0'} (it is not computed)")
+      return Ty("dict", [tk_, tv_])
     if k == "in":                       # x::c: 1 if x is an item of the array c, a substring of the string c, a key of the dictionary c
       tx = self.expr(e[1], sc, e[3])
       tc = self.expr(e[2], sc, e[3])
@@ -3036,9 +3049,10 @@ class Checker(Resolver):
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '-'", True)
       return t
-    if k in ("lo", "hi"):               # <<x, >>x have the type of x: str, text (lower / upper case), float (floor / ceiling), int (previous / next prime)
+    if k in ("lo", "hi"):               # <<x, >>x have the type of x: str, text (lower / upper case), float (floor / ceiling)
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, f"in operand of '{'<<' if k == 'lo' else '>>'}'", True)
+      self.constrain(("lohi", t, k, line))
       return t
     if k == "sqrt":                     # /x: the square root of an int or a float; for a str or a text the float in the string; always a float
       self.need_num(self.expr(e[1], sc, line), line, "in operand of '/'", True)
@@ -3356,7 +3370,7 @@ class InitCheck(Resolver):
 
   def expr(self,e,st):
     k = e[0]
-    if k in ("num","flt","arr","fnlit","bstr","btext","dnew"):
+    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","nullfn"):
       return
     if k == "var":
       self.read(e,st)
@@ -3809,12 +3823,6 @@ DICT_RT = {
     "00004889d7ba01000000e80000000085c00f842c000000e9150000004889d7ba02000000e80000000085c00f841200000049"
     "ffc6e940ffffffb801000000e90200000031c0415f415e415d415c5bc3"
   ), [(89, 'rt_dict_find'), (211, 'rt_dict_keyeq'), (237, 'rt_dict_keyeq')]),
-  "rt_dict_from": (bytes.fromhex(
-    "5341544155415641574889c34989d44189cd4589c6488b03493b04240f85000000004489e94489f2e8000000004989c74883"
-    "ec1048c7042400000000488b0c24483b0b0f8350000000488b4310488b34c8498b442410488b14c84585ed0f840e00000048"
-    "85f60f8405000000488346f8084585f60f840e0000004885d20f8405000000488342f8084c89ffe80000000048ff0424e9a3"
-    "ffffff4883c4104c89f8415f415e415d415c5bc3"
-  ), [(30, 'rt_badmk'), (41, 'rt_dict_new'), (140, 'rt_dict_set')]),
   "rt_in_arr": (bytes.fromhex(
     "4885c00f84bc000000534154415541564889c34989d44589c54531f64183fd020f835e0000004183fd010f841f0000004c3b"
     "330f8382000000488b43104e3924f00f846a00000049ffc6e9e1ffffff66490f6ec44c3b330f835e000000488b4310f3420f"
@@ -4431,27 +4439,13 @@ class CodeGen(Resolver):
         bits = struct.unpack("<q", struct.pack("<d", v))[0] if e[1] == "float" else v
         a.emit(0x48, 0xBA, struct.pack("<q", bits))    # mov rdx,item
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
-    elif k == "dnew" or (k == "mkdict" and self.tk(e[1]) != "array"):   # an empty dictionary (for `#:` the operands only give the types: they are not computed)
+    elif k == "dnew" or k == "mkdict":                   # an empty dictionary (for `#:` the operands only give the types: they are not computed)
       kk, vk = self.dict_kinds(e)
       a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
       a.emit(0xBA, struct.pack("<I", 1 if vk in PTR_KINDS else 0))   # mov edx,values are objects
       a.call("rt_dict_new")
-    elif k == "mkdict":                                  # keys#:values: a dictionary of two arrays of the same length (the objects get one more reference)
-      kk, vk = self.dict_kinds(e)
-      self.expr(e[1])
-      a.emit(0x50)                                       # push rax   (the keys)
-      self.expr(e[2])
-      a.emit(0x50)                                       # push rax   (the values)
-      a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)               # mov rax,[rsp+8]
-      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
-      a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
-      a.emit(0x41, 0xB8, struct.pack("<I", 1 if vk in PTR_KINDS else 0))   # mov r8d,values are objects
-      a.call("rt_dict_from")
-      a.emit(0x50)                                       # push rax   (the dictionary)
-      self.release_slot(8)                               # the values
-      self.release_slot(16)                              # the keys
-      a.emit(0x58)                                       # pop rax
-      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+    elif k == "nullfn":                                  # \0: the null function
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
     elif k == "in":                                      # x::c: an item of the array, a substring of the string, a key of the dictionary: 0 or 1
       ck, xk = self.tk(e[2]), self.tk(e[1])
       self.expr(e[1])
@@ -5019,19 +5013,10 @@ class CodeGen(Resolver):
       tx = self.tk(e[1])
       if tx in ("str", "text"):                          # lower / upper case (a new string)
         self.str_unary("rt_" + tx + ("lower" if k == "lo" else "upper"))
-      elif tx == "float":                                # roundsd (SSE4.1) rounds down / up; keeps nan, inf, -0.0
+      else:                                              # float: roundsd (SSE4.1) rounds down / up; keeps nan, inf, -0.0
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
         a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09 if k == "lo" else 0x0A)   # roundsd xmm0,xmm0,9 (floor) / 10 (ceil)
         a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
-      else:                                              # the previous / next prime: step by 1 until rt_isprime says yes (no special cases)
-        lp = a.new_label("pr_step")
-        a.label(lp)
-        a.emit(0x48, 0x83, 0xE8, 0x01) if k == "lo" else a.emit(0x48, 0x83, 0xC0, 0x01)   # sub / add rax,1
-        a.emit(0x50)                                     # push rax
-        a.call("rt_isprime")                             # rax = 1 if prime
-        a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
-        a.emit(0x58)                                     # pop rax   (keeps the flags)
-        a.jcc(4, lp)                                     # jz: not a prime, next number
     elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the float in the string
       self.expr(e[1])
       self.parse_string(self.tk(e[1]), "rt_parse_float")
@@ -5923,7 +5908,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badmk", 24)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

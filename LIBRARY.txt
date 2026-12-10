@@ -323,7 +323,7 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)   // out h
 }
 
 
-9. Integers (rt_isprime, tools/int_rt.asm; the unary operator %n; <<n and >>n step to the previous / next prime)
+9. Integers (rt_isprime, tools/int_rt.asm; the unary operator %n)
 -----------------------------------------------------------------
 int64_t rt_isprime(int64_t n)                        // rax = n  ->  rax = 1 if n is prime, else 0
 {
@@ -408,9 +408,7 @@ void rt_lower_str(const uint8_t *src, uint8_t *dst, uint64_t n)       // rsi, rd
 // rt_lower_text: as rt_upper_text, with lower_table (22 entries lo, hi, delta, step made from Python's lower(): ASCII A-Z, Latin-1, Latin Extended-A, Greek, Cyrillic)
 // and the code points below 0x41 copied.
 
-// <<n and >>n of an int (inline in the code generator, no special cases: <<2 and >>9223372036854775783 never end)
-int64_t prev_prime(int64_t n) { do n--; while (!rt_isprime(n)); return n; }
-int64_t next_prime(int64_t n) { do n++; while (!rt_isprime(n)); return n; }
+// <<n and >>n of an int (the previous / next prime, a loop with rt_isprime in the code generator) were removed in 10.4.1
 
 // /x : sqrt (a negative x is the runtime error "square root of a negative number"; -0.0 and NaN pass)
 double kota_sqrt(double x) { if (x < 0) runtime_error(8); return sqrt(x); }
@@ -585,19 +583,6 @@ dict *rt_dict_copy(dict *d)                          // rdi  ->  rax: copy on wr
   return r;
 }
 
-dict *rt_dict_from(arr *keys, arr *vals, int kkind, int vobjs)   // rax, rdx, ecx, r8d: `keys#:values`; nothing is shared
-{
-  if (keys->length != vals->length) rt_badmk();      // "runtime error: #: the arrays of the keys and of the values must have the same length"
-  dict *d = rt_dict_new(kkind, vobjs);
-  for (uint64_t i = 0; i < keys->length; i++) {
-    int64_t k = keys->items[i], v = vals->items[i];
-    if (kkind && k) count_of(k) += 8;                // rt_dict_set takes owned references
-    if (vobjs && v) count_of(v) += 8;
-    rt_dict_set(d, k, v);                            // a repeated key keeps its place and gets the later value
-  }
-  return d;
-}
-
 int rt_dict_eq(dict *a, dict *b, int vkind)          // rax, rdx, r8d (0 int or function, 1 float, 2 str, 3 text): `a === b`
 {
   if (vkind != 1 && a == b) return 1;                // not for floats: NaN is not equal to itself, as in rt_arr_eq
@@ -637,10 +622,9 @@ void rt_print_dict(dict *d, void (*print_key)(int64_t), void (*print_value)(int6
   }
 }
 
-Two more runtime errors (the strings 23 and 24 of the data section, like those of section 4):
+One more runtime error (the string 23 of the data section, like those of section 4; the string 24 `rt_badmk` of `keys#:values` was removed in 10.4.1):
 
 rt_nokey      "runtime error: key not found in the dictionary"                   d[k] without the key and without a default
-rt_badmk      "runtime error: #: the arrays of the keys and of the values must have the same length"
 
 rt_free_obj, kind 6 (a dictionary): rt_release(d->keys);  rt_release(d->vals);  rt_release(d->table);  then the block is freed.
 

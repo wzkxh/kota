@@ -1,0 +1,1 @@
+line 1: type mismatch in '#:': an operand that only gives the type of the values must be 0, 0.0, '', "" or \0 (it is not computed)

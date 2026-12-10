@@ -19,7 +19,6 @@
 ;;; rt_dict_copyarr  in: rax = array   out: rax = a copy (the objects get one more reference)
 ;;; rt_dict_copy     in: rdi = dictionary   out: rax = a copy of it, with its own arrays and table
 ;;; rt_dict_eq       in: rax = dictionary a, rdx = dictionary b, r8d = kind of the values (0 int, 1 float, 2 str, 3 text, 4 function)   out: rax = 1 if both have the same keys with equal values (in any order), else 0
-;;; rt_dict_from     in: rax = array of keys, rdx = array of values, ecx = key kind, r8d = 1 if the values are objects   out: rax = a new dictionary (the arrays are not changed; the objects get one more reference); the arrays must have the same length, else rt_badmk
 ;;; rt_in_arr        in: rax = array (0 = empty), rdx = the item looked for, r8d = kind of the items (0 int and function, 1 float, 2 str, 3 text)   out: eax = 1 if it is an item, else 0
 ;;; rt_in_str        in: rax = str or text (0 = empty), rdx = the substring (the same kind), r8d = 1 for str, 2 for text   out: eax = 1 if it is in the string (the empty one always is), else 0
 ;;; rt_print_dict    in: rax = dictionary, rdx = the routine that prints a key (rax = key), r8 = the routine that prints a value   out: nothing; `k:v k:v`
@@ -519,58 +518,6 @@ eq_yes:
 eq_no:
   xor eax, eax
 eq_end:
-  pop r15
-  pop r14
-  pop r13
-  pop r12
-  pop rbx
-  ret
-;;; rt_dict_from
-  push rbx
-  push r12
-  push r13
-  push r14
-  push r15
-  mov rbx, rax
-  mov r12, rdx
-  mov r13d, ecx
-  mov r14d, r8d
-  mov rax, qword ptr [rbx]
-  cmp rax, qword ptr [r12]
-  jne rt_badmk
-  mov ecx, r13d
-  mov edx, r14d
-  call rt_dict_new
-  mov r15, rax
-  sub rsp, 16
-  mov qword ptr [rsp], 0
-fr_loop:
-  mov rcx, qword ptr [rsp]
-  cmp rcx, qword ptr [rbx]
-  jae fr_done
-  mov rax, qword ptr [rbx + 16]
-  mov rsi, qword ptr [rax + rcx*8]
-  mov rax, qword ptr [r12 + 16]
-  mov rdx, qword ptr [rax + rcx*8]
-  test r13d, r13d
-  jz fr_k
-  test rsi, rsi
-  jz fr_k
-  add qword ptr [rsi - 8], 8
-fr_k:
-  test r14d, r14d
-  jz fr_v
-  test rdx, rdx
-  jz fr_v
-  add qword ptr [rdx - 8], 8
-fr_v:
-  mov rdi, r15
-  call rt_dict_set
-  inc qword ptr [rsp]
-  jmp fr_loop
-fr_done:
-  add rsp, 16
-  mov rax, r15
   pop r15
   pop r14
   pop r13

@@ -105,7 +105,7 @@ bytes via `Asm`) -> `build_pe` (PE32+ writer). `compile_source(src, warnings=Non
   `&`) `power`
   `unary` `postfix`. `chain()` builds `("cmp", ops, operands)` for 2+ comparisons of one level.
   `power()` = `unary ['^' power | '$' power | '@' power]` (`$` reshape and format, `@` code of
-   a character); `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
+  a character); `-5`/`-1.5` are folded into literals. `unary()` takes the prefix
   operators `+ - ~ ! ? | * < >` (`<x` floor and `>x` ceiling become `("floor", e)` / `("ceil", e)`;
   `-s` is `("neg", e)` on a str/text and calls `rt_strrev` / `rt_textrev`); `+x` becomes
   `("pos", e)` (identity for numbers, upper case for str/text: `rt_strupper` / `rt_textupper`);
@@ -457,3 +457,7 @@ in PLANS.md, not here.
 - 10.4: `++` and `#:` are one parser level (`mk`), binary `@` (node `code`, the constraint `code`,
   `code_lift`), `'c'$ii` (`codes_to_string`); the levels are numbered 1 to 12 in LANGUAGE.md;
   IMPLEMENTATION.txt section 46.
+- 10.4.1: `#:` is examples only (`mkdict` makes an empty dictionary, no constraint any more), `\0` is
+  the node `nullfn` (constraint `nullfn`: its type variable must become a function), `!` at the
+  start of a statement goes to `print_stmt`, `<<` `>>` of an int are an error (constraint `lohi`);
+  `rt_dict_from` and `rt_badmk` are gone. IMPLEMENTATION.txt section 47.

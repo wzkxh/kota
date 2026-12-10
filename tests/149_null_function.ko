@@ -1,0 +1,25 @@
+-- \0 is the null function: false in a condition, calling it is a runtime error (as for an unset function); the type of the function comes from what is done with it
+f = \0
+assert !f
+f = \x:=x+1
+assert f && f(1) == 2
+g = f ? f ! \0                                -- the type of \0 is the type of f
+assert g(5) == 6
+h = \0
+h = \(x,y):=x*y
+assert h(3,4) == 12
+-- in dictionaries and arrays
+d = 0#:\0
+assert !d
+d[1] = \x:=x*2
+d[2] = \0
+assert d[1](4) == 8 && !d[2] && $d == 2
+fs = [\x:=x+1, \0]
+assert fs[0](1) == 2 && !fs[1]
+fs[0] = \0
+assert !fs[0]
+-- a function that gets a null function
+function call_or(fn, v): return fn ? fn(v) ! 0 - v
+assert call_or(\x:=x*x, 5) == 25
+assert call_or(\0, 5) == -5
+print 'ok'  -- => ok

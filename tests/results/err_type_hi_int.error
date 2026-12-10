@@ -1,0 +1,1 @@
+line 1: type mismatch in operand of '>>': expected a float, a str or a text, found int

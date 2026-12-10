@@ -1,0 +1,2 @@
+n = 10
+print <<n  -- ERROR: line 2: type mismatch in operand of '<<': expected a float, a str or a text, found int

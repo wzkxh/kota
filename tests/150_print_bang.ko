@@ -1,0 +1,20 @@
+-- `!` at the start of a statement is a short `print` (everywhere else `!` is the logical not)
+!1 2 3
+!-1,'=',_1
+!'text', "ü", 2.5
+print
+x = 5
+!x, ' ', !x, ' ', x == 5 && !0
+if x > 1: !'big'
+if x > 9: !'huge'
+else: !'small'
+for i=1..4: !i * 2
+function twice(n):
+  !n
+  = n * 2
+!twice(4)
+!(1 + 2) * 3
+!!0, !1
+!x ? 'yes' ! 'no'
+y = !x + 1 == 6
+!y; !y + 1

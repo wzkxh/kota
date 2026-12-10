@@ -1649,3 +1649,34 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `err_char_code_right`, `err_char_code_right_array`, `err_format_codes_other`,
   `err_dict_make_join`, `err_dict_make_chain`; `124_array_join` and `132_precedence` have new
   results for `a ++ 1 + 1`, `a ++ b + 1`, `a ++ 3 - 1`, `a ++ 3 | 4` (the comments were changed too).
+
+47. Version 10.4.1: examples-only `#:`, the null function `\0`, `!` as `print`, no prime neighbours
+- **Owner's decisions:** `keys#:values` is removed (it is rarely needed and does not show the pairs
+  `k:v`); `#:` stays for empty dictionaries with the examples `0`, `0.0`, `''`, `""`; for a function
+  value "let it be `\0`" (a null function, so that the checks of null functions work everywhere);
+  `<<n` and `>>n` of an int (the previous / next prime) are removed, they are simple to write by hand
+  (LIBRARY.txt); `!` at the start of a statement is a short `print`, as `=` is a short `return`.
+- **Taken by me (not specified):**
+  - The level of `++` and `#:` is left as in 10.4 (one level, section 46), though `#:` now has only
+    literal examples as operands.
+  - `\0` is a literal of any function type: a type variable with the constraint `nullfn` (it must
+    become a function type, else the compile error `the null function must have a function type`;
+    a lone `f = \0` is that error). It is unified with a sibling in an array literal (`[\x: =x, \0]`),
+    since the array constraint waits for known types. In `0#:\0` the dictionary's value type is that
+    variable, so `d[1] = \x: =x*2` or a call `d[1](4)` decides it.
+  - Only the literal examples are accepted now: a function literal or a name as the value example,
+    a variable, `(0$0)#:(0$0.0)` are compile errors (the message names the allowed examples).
+  - `\0` is read in `primary()` when `\` is followed by the number 0 (`\` followed by a name or `(`
+    is a function literal as before); the code is `xor eax,eax`; reference counting skips 0.
+  - `!` as `print`: the statement parser takes `!` at the start of a statement like `print` (the same
+    `print_stmt`); before, a statement could start with the logical not (a useless expression
+    statement). A line that ENDS with `!` continues on the next line (the continuation rule for
+    operators at the line end), so `!` alone cannot print an empty line: use `print`. A statement
+    `!=...` does not work (`!=` is one token). In the middle of `c ? a ! b` nothing changed.
+  - The unicode forms (`∀ … λ ≡ ∈`) need no blanks around them (checked: `∀i=1…3:!i`, `∀x∈a:`, `a≡b`,
+    `λx:=x*2` work); they are separate tokens in the lexer.
+- **Prime neighbours:** the checker makes the constraint `lohi` for `<<x` and `>>x`; an int (also a
+  parameter that becomes an int) is the compile error `expected a float, a str or a text, found
+  int`; the loop with `rt_isprime` is removed from the code generator. `rt_isprime` stays for `%n`.
+- **Removed runtime:** `rt_dict_from` (tools/dict_rt.asm, kota.py, LIBRARY.txt) and the error string
+  `rt_badmk`; the exes are a little smaller.

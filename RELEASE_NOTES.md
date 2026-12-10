@@ -2,16 +2,33 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.4)
+## Current state (version 10.4.1)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 626 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 632 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.4.1
+- `!` at the start of a statement is a short `print`: `!1 2 3`, `!-1,'=',_1` (elsewhere `!` is the
+  logical not; a line ending with `!` continues on the next line, so an empty print is `print`).
+- `#:` only makes an empty dictionary from two examples of the types: the key `0`, `''` or `""`, the
+  value `0`, `0.0`, `''`, `""` or `\0`. Removed: `keys#:values` of two arrays (and with it the
+  runtime error `#: the arrays of the keys and of the values must have the same length`, the
+  runtime routine `rt_dict_from`, and the function literal or the name as an example).
+- New literal `\0`: the null function (false in a condition, calling it is `call of an unset
+  function`); its type is found from what is done with it. It is the function example of `#:`.
+- Removed: the previous / next prime `<<n` and `>>n` of an int (now a compile error); `<<` and `>>`
+  stay for floats (floor, ceiling) and strings (lower, upper case). The prime test `%n` stays.
+- Tests: `143_dict_make` and `148_join_dict_level` rewritten; new `149_null_function`,
+  `150_print_bang`, `rt_null_function_call`, `err_null_function_type`, `err_type_lo_int`,
+  `err_type_hi_int`, `err_dict_make_arrays`, `err_dict_make_function`; removed
+  `091_prime_neighbours`, `rt_dict_make_length`; `heap_26_dict_features` and three `err_dict_make_*`
+  tests changed.
 
 ## Version 10.4
 - New precedence, the levels are numbered 1 (lowest) to 12 in LANGUAGE.md: `++` and `#:` are one

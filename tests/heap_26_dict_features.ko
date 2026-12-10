@@ -2,7 +2,7 @@
 function work(n):
   ks = ['k'+'d'$i for i=1...n]
   vs = ['v'+'d'$i for i=1...n]
-  d = ks#:vs
+  d = #[ks[i]:vs[i] for i=0..n]
   e = #[k:v for k,v::d if |k>2]
   t = 0
   for i=1...n: t += ('k'+'d'$i)::d

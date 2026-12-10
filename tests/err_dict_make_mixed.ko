@@ -1,1 +1,1 @@
-d = ['a']#:0  -- ERROR: line 1: type mismatch in '#:': both operands are arrays (the keys and the values) or both give an example of a type (0, 0.0, '' or "", for a value also a function)
+d = ['a']#:0  -- ERROR: line 1: type mismatch in '#:': an operand that only gives the type of the keys must be 0, '' or "" (it is not computed)

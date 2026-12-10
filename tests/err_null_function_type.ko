@@ -1,0 +1,2 @@
+f = \0
+print 1  -- ERROR: line 1: type mismatch in '\0': the null function must have a function type, found int (nothing makes it a function: call it or store a function in it)

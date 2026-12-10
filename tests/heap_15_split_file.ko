@@ -1,9 +1,9 @@
 -- the objects of words and files are released (the last line is printed by the program: allocs, frees, live)
 function work(n):
-  w = %'aa bb  cc^tdd'
-  x = %"éé ûû"
+  w = /'aa bb  cc^tdd'
+  x = /"éé ûû"
   f = >'tests/096_format.ko'
-  y = %f
+  y = /f
   z = w[1..3]
   t = 'd'$n + ('8t'$"é")
   u = "s"$f[..1]

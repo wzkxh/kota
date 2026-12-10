@@ -1,17 +1,17 @@
--- compiled with --round-half-up (the name of the test has half_up): `~x` of a float rounds a tie up, not to the even number
-print ~0.5 1.5 2.5 3.5 4.5                  -- => 1.0 2.0 3.0 4.0 5.0
-print ~(_0.5 _1.5 _2.5 _3.5)                -- => 0.0 -1.0 -2.0 -3.0
-print ~0.4 0.6 1.4 1.6                      -- => 0.0 1.0 1.0 2.0
-print ~_0.4 _0.6 _1.4 _1.6                  -- => 0.0 -1.0 -1.0 -2.0
+-- compiled with --round-half-up (the name of the test has half_up): `&&x` of a float rounds a tie up, not to the even number
+print &&0.5 1.5 2.5 3.5 4.5                  -- => 1.0 2.0 3.0 4.0 5.0
+print &&(_0.5 _1.5 _2.5 _3.5)                -- => 0.0 -1.0 -2.0 -3.0
+print &&0.4 0.6 1.4 1.6                      -- => 0.0 1.0 1.0 2.0
+print &&_0.4 _0.6 _1.4 _1.6                  -- => 0.0 -1.0 -1.0 -2.0
 x = 0.49999999999999994
-print ~x                                    -- => 0.0
+print &&x                                    -- => 0.0
 y = 4503599627370497.0
-print ~y == y                               -- => 1
+print &&y == y                               -- => 1
 z = 2.5
-print ~z, ' ', ~(z + 1), ' ', ~(0.0 - z)    -- => 3.0 4.0 -2.0
-print ~(1.5 2.5) + 1                        -- => 3.0 4.0
+print &&z, ' ', &&(z + 1), ' ', &&(0.0 - z)    -- => 3.0 4.0 -2.0
+print &&(1.5 2.5) + 1                        -- => 3.0 4.0
 -- the zeros, the infinities and the nan stay; the big whole numbers stay
 n = _0.0
-print ~n                                    -- => -0.0
+print &&n                                    -- => -0.0
 big = 1e300 * 1e300
-print ~big, ' ', ~(0.0 - big), ' ', ~(big - big)   -- => inf -inf nan
+print &&big, ' ', &&(0.0 - big), ' ', &&(big - big)   -- => inf -inf nan

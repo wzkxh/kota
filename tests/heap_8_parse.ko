@@ -1,7 +1,7 @@
 -- the string that is parsed is released (the last line is printed by the program: allocs, frees, live)
 function conv(n):
   a = +('1' + '2')             -- 1 object, freed
-  b = /('3' + '.5')            -- 1
+  b = ++('3' + '.5')            -- 1
   s = '40' + '2'               -- 1
   c = +s + +s                  -- s is only read
   return a + c

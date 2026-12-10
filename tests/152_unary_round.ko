@@ -1,0 +1,34 @@
+-- unary operators of 10.5: float to float &&x (round) <<x (floor) >>x (ceiling); float to int &x (round) <x (floor) >x (ceiling);
+-- ::n prime test, ++s the float in a string, /s the words of a string, /x square root, &s the string without the blanks at both ends
+assert &&2.4 == 2.0 && &&2.5 == 2.0 && &&3.5 == 4.0 && &&-2.5 == -2.0 && &&-2.6 == -3.0     -- a tie goes to the even one
+assert <<2.7 == 2.0 && <<-2.5 == -3.0 && >>2.1 == 3.0 && >>-0.5 == 0.0
+assert &2.4 == 2 && &2.5 == 2 && &3.5 == 4 && &-2.5 == -2 && &-0.4 == 0 && &-0.6 == -1
+assert <2.7 == 2 && <-2.5 == -3 && <3.0 == 3 && <-0.0 == 0
+assert >2.1 == 3 && >-2.5 == -2 && >3.0 == 3 && >-0.5 == 0
+assert &9007199254740992.0 == 9007199254740992 && <-9223372036854775808.0 == -9223372036854775808
+x = 7.5
+assert &x + 1 == 9 && <x * 2 == 14 && >x - 1 == 7 && &&x + 1.0 == 9.0
+assert &(1.5 2.5 3.5) === 2 2 4 && <(1.5 _1.5) === 1 _2 && >(1.5 _1.5) === 2 _1 && &&(1.5 2.5) === 2.0 2.0
+function r(v): return &v
+function f(v): return <v
+function c(v): return >v
+assert r(2.6) == 3 && f(2.6) == 2 && c(2.6) == 3
+-- ::n is the prime test, after an operand :: is the membership
+assert ::2 && ::97 && !::1 && !::0 && !::-7 && !::91 && ::2147483647
+assert ::(2 3 4 5 91 97) === 1 1 0 1 0 1
+assert 3::(1 2 3) && !::4 + ::5 - 1
+-- ++s is the float in a str or a text (+s is the int)
+assert ++'1.5' == 1.5 && ++"  2e3 " == 2000.0 && ++'7' == 7.0 && ++('1' + '.25') == 1.25
+assert ++['1.5','2.5'] === 1.5 2.5
+-- /s are the words, /x is the square root
+assert (/'a bb ^n^rccc^t    d') === ['a','bb','ccc','d']
+assert (/"é ö") === ["é","ö"] && $/'' == 0 && $/'   ' == 0
+assert /4 == 2.0 && /2.25 == 1.5 && /(4 9) === 2.0 3.0
+-- &s: the blanks (space, tab, newline, carriage return) at both ends are removed; other control characters stay
+assert &'  ab  ' == 'ab' && &'^t^n ab c^r ' == 'ab c' && &'ab' == 'ab' && &'   ' == '' && &'' == ''
+assert &"  é ö  " == "é ö" && &"^t" == ""
+assert &'^01a^01' == '^01a^01' && &'a  b' == 'a  b'
+assert (&['  a','b  ',' c d ']) === ['a','b','c d']
+function strip(v): return &v
+assert strip(' x ') == 'x'
+print 'ok'  -- => ok

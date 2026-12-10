@@ -140,12 +140,14 @@ Types are checked at compile time, never written, and inferred:
   `function q(x): return x`).
 - **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`,
   `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`. **Ints only** are
-  accepted by the binary `<< >> +> <* *>`, unary `%` (but see the words, `%s`) and `exit`; `& | ~`
+  accepted by the binary `<< >> +> <* *>`, unary `::` and `exit`; `& | ~`
   take ints, or strs (see the bit operators). Functions are accepted by `==` and `!=` (equal if they
   are the same function; same signature).
 - **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case),
-  unary `-` (reverse), unary `+` (the int in the string), unary `/` (the float in the string), unary
-  `|` (the length), unary `?` (the time), `+` (concatenation), `+=`, `%` (split at a separator),
+  unary `-` (reverse), unary `+` (the int in the string), unary `/` (the words), unary `++` (the
+  float in the string), unary `&` (without the blanks at both ends), unary `|` (the length), unary
+  `?` (the time), `+` (concatenation, also with a number), `+=`, `/` (split at a separator),
+  `- \ % << >>` (remove, count, find, starts with, ends with),
   `s * n` and `n * s` (repetition: the string `n` times, an int `n`; 0 gives the empty string of the
   same type, a negative `n` is the runtime error `negative repeat count`), `*=`, `== != < <= > >=`
   (by contents; `str` by unsigned bytes, `text` by code points; chains work too), `&& || !`,
@@ -171,8 +173,9 @@ Types are checked at compile time, never written, and inferred:
   calls say (an array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
 - **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type),
   `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]`
-  `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str or of text by binary
-  `%` (join), and every scalar operator, item by item (section 5, operators on arrays). Nothing else
+  `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or float by
+  binary
+  `/` (join), and every scalar operator, item by item (section 5, operators on arrays). Nothing else
   yet (no other operators, no comparison).
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is
   false, any other string is true; an array is true if its length is not 0, a dictionary if it has
@@ -223,9 +226,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 
 | level | operators |
 |---|---|
-| 12 | call `f(args)`, index and slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal |
-| 11 | unary `+` `-` `~` `!` `?` `\|` `%` `/` `<<` `>>` `>` `$` |
-| 10 | `^` power, `$` reshape and format, `@` code of a character (all right-associative) |
+| 12 | call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal |
+| 11 | unary `+` `-` `~` `!` `?` `\|` `/` `<<` `>>` `>` `<` `&` `&&` `++` `::` `$` |
+| 10 | `^` power, `$` reshape/format, `@` ord (all right-associative) |
 | 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` |
 | 8 | `+` `-` `~` `\|` |
 | 7 | `++` join and append, `#:` dictionary of two arrays (left to right; nothing can follow `#:` at this level) |
@@ -251,7 +254,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   (`10.0 ^ -2`, `(-2.0) ^ 3`); with a fractional exponent the base must be positive (otherwise a
   runtime error). `0.0 ^ negative` is division by zero; `x ^ 0` is 1. Unary operators bind tighter
   than `^`: `-2^2` is `(-2)^2` = 4.
-- **Bit operators** `& | ~` (xor) and unary `~` (not; of a float it rounds, see below) work on the
+- **Bit operators** `& | ~` (xor) and unary `~` (not) work on the
   64 bits as unsigned bits (`~0` is -1, `-1 & #ff` is 255). Comparisons treat ints as signed. They
   work on a `str` too (not on a `text`), byte by byte, and give a new `str`: `'abcd' & 'ABCD'`, `~s`
   (every byte inverted). The two strings have the same length, or one of them has the length 1 (its
@@ -289,25 +292,41 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   sign of NaN is cleared); for a `str` the number of bytes, for a `text` the number of characters,
   an int (0 for the empty string). `|x + 1` is `(|x) + 1`, `|(a - b)` needs the parentheses. Not for
   functions.
-- **Prime test**, unary `%n` (after an operand `%` is the remainder): for an int `n` the int 1 if
-  `n` is a prime number, else 0 (`%-3`, `%0`, `%1` are 0, `%2` is 1).
-- **Words**, unary `%s` of a `str` or a `text`: the array of its words, of the same type:
-  `%'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are separated by one or more blanks or
-  control characters (all characters from 0 to 32); a string without words (also the empty one)
-  gives the empty array.
-- **Join and split**, binary `%` with a string or an array of strings on the left (after an operand
-  `%` is the remainder; before an operand it is the prime test or the words): as in Python.
-  `array % sep` joins the items, with the separator between them: `['a','bb','c'] % ','` is
-  `'a,bb,c'`; `s % sep` splits the string at the separator: `"a, b, ccc, dd" % ", "` is
-  `["a","b","ccc","dd"]`. The array and the separator have the same string type (an array of `str`
-  with a `str`, an array of `text` with a `text`), a split gives an array of the type of the string;
-  `str` and `text` do not mix. Details of a split: the separator may be longer than one character;
-  the pieces between the separators stay when they are empty (`'a,,b' % ','` has 3 pieces,
-  `',' % ','` has 2); the empty string has one piece, an empty one (`'' % ','` is `['']`); the
-  search goes from left to right and the separators do not overlap (`'aaa' % 'aa'` is `['', 'a']`).
-  The empty separator joins without anything between the items (`['a','b'] % ''` is `'ab'`) and
-  splits into characters (`'abc' % ''` is `['a','b','c']`, the empty string gives an empty array).
-  The join of an empty array is the empty string. `%=` cannot be used (the result has another type).
+- **Prime test**, unary `::n` (after an operand `::` is the membership): for an int `n` the int 1 if
+  `n` is a prime number, else 0 (`::-3`, `::0`, `::1` are 0, `::2` is 1).
+- **Words**, unary `/s` of a `str` or a `text` (for a number `/x` is the square root): the array of its
+  words, of the same type: `/'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are separated by
+  one or more blanks or control characters (all characters from 0 to 32); a string without words
+  (also the empty one) gives the empty array.
+- **Strip**, unary `&s` of a `str` or a `text` (for a float `&x` is the rounding): `s` without the
+  blanks at both ends, a new string of the same type; a blank is a space, a tab, a newline or a
+  carriage return (`&'  a b^n'` is `'a b'`; other control characters stay).
+- **Split and join**, binary `/` with a string on both sides, or an array on the left and a string on
+  the right (for numbers `/` is the division): as in Python. `s / sep` splits the string at the
+  separator: `"a, b, ccc, dd" / ", "` is `["a","b","ccc","dd"]`; `array / sep` joins the items, with
+  the separator between them: `['a','bb','c'] / ','` is `'a,bb,c'`. The items of the array are strings
+  of the type of the separator (an array of `str` with a `str`, an array of `text` with a `text`),
+  or ints or floats, which are converted as `print` shows them (`1 2 3 / '+'` is `'1+2+3'`, any
+  separator type); a split gives an array of the type of the string. `str` and `text` do not mix.
+  Details of a split: the separator may be longer than one character; the pieces between the
+  separators stay when they are empty (`'a,,b' / ','` has 3 pieces, `',' / ','` has 2); the empty
+  string has one piece, an empty one (`'' / ','` is `['']`); the search goes from left to right and
+  the separators do not overlap (`'aaa' / 'aa'` is `['', 'a']`). The empty separator joins without
+  anything between the items (`['a','b'] / ''` is `'ab'`) and splits into characters (`'abc' / ''` is
+  `['a','b','c']`, the empty string gives an empty array). The join of an empty array is the empty
+  string. `/=` cannot be used (the result has another type).
+- **Remove, count, find, starts with, ends with**, binary operators with a `str` or a `text` on both
+  sides (the same type; for numbers `- \ % << >>` are as before):
+  - `s1 - s2`: `s1` without all the characters that are in `s2` (`'hello world' - 'lo'` is `'he wrd'`).
+  - `s1 \ s2`: how many times `s2` is in `s1`, not overlapping (`'aaaa' \ 'aa'` is 2; an empty `s2`
+    is the length of `s1` plus 1).
+  - `s1 % s2`: the position of the first `s2` in `s1` (bytes in a `str`, characters in a `text`), -1 if
+    there is none; 0 for an empty `s2`.
+  - `s1 << s2`, `s1 >> s2`: 1 if `s1` starts / ends with `s2`, else 0 (always 1 for an empty `s2`).
+  They are item by item for an array on either side, as the other operators (section 5).
+- **Number and string**, `s + n` and `n + s` (`s` a `str` or a `text`, `n` an int or a float): the
+  number is converted as `print` shows it (`5`, `2.5`, `0.3`), in the type of `s`, and put at the end
+  / at the front: `'x' + 5` is `'x5'`, `2.5 + "y"` is `"2.5y"`. Two strings are concatenated as before.
 - **Join and append**, binary `a ++ b` (like `,` in J): `b` an array of the type of `a`: the items
   of `a`, then the items of `b` (`1 2 ++ 3 4` is `1 2 3 4`); `b` an item of the type of the items of
   `a`: `a` and the item at the end (`1 2 ++ 3` is `1 2 3`); `a` an item and `b` an array: the item
@@ -315,7 +334,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `1 2`), so `0 ++ 1 ++ a` is `(0 ++ 1) ++ a`; the items have exactly the same type (an int is not
   turned into a float, a `str` and a `text` do not mix); a new array, `a` and `b` are not changed.
   `++` is looser than `+` `-` (it has the level of `#:`), left to right: `a ++ 1 + 1` is
-  `a ++ 2`, `a ++ 2 * 3` is `a ++ 6`, `a + 1 ++ 5` is `(a + 1) ++ 5`. `a ++= x` is `a = a ++ x` (`x ++= a` for an item `x` is a type error:
+  `a ++ 2`, `a ++ 2 * 3` is `a ++ 6`, `a + 1 ++ 5` is `(a + 1) ++ 5`. `a ++= x` is `a = a ++ x`
+  (`x ++= a` for an item `x` is a type error:
   the result is an array); it appends to the array of the variable when nobody else holds it (a
   shared array is copied first, as for `a[i] = v`). `++` is one token: `2++3` is an error, write
   `2 + +3`.
@@ -330,37 +350,44 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Operators on arrays**, as in APL and J: a scalar operator with an array operand is made for
   every item and gives a new array. `a + 1`, `1 + a` and `a + b` (two arrays of the same length) are
   arrays; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give arrays
-  of 0 and 1) and for the unary `+ - ~ / | ? << >> %` (`-a`, `|a`, `%a`: the prime test of every
-  item, `<<a`...) and `>a` (read a file for every item). The item types combine as for scalars:
+  of 0 and 1) and for the unary `+ - ~ / | ? << >> :: ++ && & <` (`-a`, `|a`, `::a`: the prime test of every
+  item, `<<a`...) and `>a` (read a file or the ceiling for every item). The item types combine as for scalars:
   `a + 0.5` of an int array is a float array, `w + '!'` of an array of str is an array of str
   (`w * 2`, `-w`, `|w`, `w == 'bb'` too). Arrays of different lengths are the runtime error
   `arrays of different lengths in an operation`; an empty array gives an empty array. `a op= x` is
   `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for `a += 0.5`). Not
   item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole array), unary and
-  binary `$` and `===`, the join `array % sep`, `s % sep` and `%s` (a str on the right of `%`, or an
-  array of strings on the left, is a join or a split). A comparison chain `a < b <= c` is for
+  binary `$` and `===`, the join `array / sep`, the split `s / sep` and the words `/s` (a str on the
+  right of `/`, or an array of ints, floats or strings with a str on the right, is a split or a join).
+  A comparison chain `a < b <= c` is for
   scalars only. Operands of unknown type (a parameter of a function) are decided by the calls:
   `function f(x): return x * 2` works for ints, floats and arrays, one type for each function.
 - **Read a file**, unary `>s` (after an operand `>` is the comparison) of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at
   most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the
-  runtime error `cannot read the file`. `%>'f.txt'` are the words of a file.
-- **Round**, unary `~x` of a float: the nearest whole number as a float, a tie goes to the even one
-  (`~2.5` is `2.0`, `~3.5` is `4.0`, `~-2.5` is `-2.0`, `~-0.5` is `-0.0`); `inf`, `-inf` and NaN
-  stay as they are. Of an int `~x` is the bitwise not.
-- **Square root**, unary `/x` (after an operand `/` is the division): the square root of an int or a
-  float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN,
+  runtime error `cannot read the file`. `/>'f.txt'` are the words of a file. `>x` of a float is the
+  ceiling, an int (see rounding).
+- **Round, floor, ceiling.** Result a float (the same type as `x`): `&&x` round, `<<x` floor,
+  `>>x` ceiling of a float. Result an int: `&x` round, `<x` floor, `>x` ceiling of a float. Round: the
+  nearest whole number, a tie goes to the even one (`&&2.5` is `2.0`, `&&3.5` is `4.0`, `&&-2.5` is
+  `-2.0`, `&&-0.5` is `-0.0`, `&2.5` is `2`); `inf`, `-inf` and NaN stay as they are for the float
+  forms. For an int result a nan, an inf or a number outside of -2^63 ... 2^63-1 is the runtime error
+  `the float does not fit into an int`. All of them are errors for an int operand (`~x` of a float is
+  an error too: `~` is the bitwise not of an int, and of a `str`).
+- **Square root**, unary `/x` (after an operand `/` is the division; `/s` of a string are the words):
+  the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`.
+  `/-0.0` is `-0.0`, NaN stays NaN,
   a negative number is a runtime error.
-- **Number in a string:** `+s` is the int, `/s` is the float in a `str` or a `text` (`+'42'` is 42,
-  `+" -1_000 "` is -1000, `/'2.5e-3'` is `0.0025`). Accepted: blanks (space, tab, line breaks) at
+- **Number in a string:** `+s` is the int, `++s` is the float in a `str` or a `text` (`+'42'` is 42,
+  `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks (space, tab, line breaks) at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
-  (ASCII only) with a single `_` between two digits; for `/s` also `.` and digits (digits are
+  (ASCII only) with a single `_` between two digits; for `++s` also `.` and digits (digits are
   required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`/'7'`
   is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty
   string, a number that does not fit into an int (`+'9223372036854775808'`) or that is too large for
   a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of
-  `/s` is the nearest float when the digits make a whole number below 2^53 and the exponent is
+  `++s` is the nearest float when the digits make a whole number below 2^53 and the exponent is
   within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last
   digit (at most 18 digits are used).
 - **Strings: character and slice.** `s[i]` is the character number `i` of a str or a text (the first
@@ -683,7 +710,7 @@ constant; a name with a lowercase letter is a variable.
 Written to standard output, exit code 1: `runtime error: division by zero` (`/ \ %` with a zero
 divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`),
-`runtime error: bad number in a string` (`+s`, `/s`), `runtime error: bad format` (a format that is
+`runtime error: bad number in a string` (`+s`, `++s`), `runtime error: bad format` (a format that is
 bad or does not fit the value), `runtime error: array index out of range` (`a[i]` and `a[i] = v`,
 see CHECK_BOUNDS), `runtime error: key not found in the dictionary` (`d[k]` with a key that is not
 in `d`), `runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS),
@@ -751,8 +778,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   (`expected a number, found str`; `expected str, found text`; `an item cannot be an array`),
   `in indexing` / `in the index of an array` / `in assignment to an array item`,
   `in operand of '$' (only an array or a dictionary has a shape)`,
-  `in left operand of '%': expected an array of str or of text` /
-  `in right operand of '%': expected str (or text)`, `in the left operand of '$' (the size)`,
+  `in right operand of '/': expected a str or a text (the separator)` /
+  `in left operand of '-': expected a str or a text`, `in the left operand of '$' (the size)`,
   `an array of functions cannot be printed`, `an array in [ ] needs at least one item`,
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`,
   `in '?!' (both branches must have the same type, or both be numbers)`, `in the condition of '?'`.
@@ -766,21 +793,21 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
 | ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
 | ? | random and time, conditional `c ? a ! b` |
-| / | square root/parse float, float division; `/=` |
-| % | prime test/words, modulo (floored), join/split; `%=` |
-| & | unary - nothing, bitwise and; `&&` logical and; `&=` `&&=` |
+| / | square root/words, float division/split/join; `/=` |
+| % | modulo (floored), find in a string; `%=` |
+| & | strip/round to int, bitwise and; `&&` round to float/logical and; `&=` `&&=` |
 | \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
-| ~ | bitwise not/round, xor; `~=` |
+| ~ | bitwise not, xor; `~=` |
 | * | unary - nothing, multiply/repeat; `\*=` ; `<*` `*>` rotate |
-| + | identity/parse int, add/concatenate; `+=` ; `++` join/append, `++=`; `+>` arithmetic shift right |
-| - | negative/string reverse, minus; `-=` |
-| < | less; `<=` ≤; `<<` floor/lower case, shift left, `<*` rotate left |
-| > | greater; `>=` ≥; `>>` ceiling/upper case, shift right, `+>` `*>` |
+| + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right |
+| - | negative/string reverse, minus/remove characters; `-=` |
+| < | floor to int/less; `<=` ≤; `<<` floor/lower case, shift left/starts with, `<*` rotate left |
+| > | ceiling to int/read file/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
-| : | start block, unary - nothing; loop `for e::a`, `for k,v::d` |
+| : | start block, unary - nothing; `::` prime test; membership, loop `for e::a`, `for k,v::d` |
 | ; | separate statements, unary - nothing |
-| \\ | function def/literal (read: λ); integer division (binary); `\\=` |
+| \\ | function def/literal (read: λ); integer division/count in a string (binary); `\\=` |
 | ^ | global variable (prefix), power; `^=` |
 | $ | shape, reshape/format |
 | _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |

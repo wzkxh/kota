@@ -1,1 +1,1 @@
-x = ['a', 'b'] % 1  -- ERROR: expected str, found int
+x = ['a', 'b'] / 1  -- ERROR: line 1: type mismatch in right operand of '/': expected str, found int

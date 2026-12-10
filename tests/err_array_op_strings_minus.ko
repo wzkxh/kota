@@ -1,1 +1,1 @@
-x = ['a', 'b'] - 1  -- ERROR: subtraction of numbers only
+x = ['a', 'b'] - 1  -- ERROR: the strings and a number

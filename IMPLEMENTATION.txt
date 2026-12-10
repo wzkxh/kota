@@ -1680,3 +1680,43 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   int`; the loop with `rt_isprime` is removed from the code generator. `rt_isprime` stays for `%n`.
 - **Removed runtime:** `rt_dict_from` (tools/dict_rt.asm, kota.py, LIBRARY.txt) and the error string
   `rt_badmk`; the exes are a little smaller.
+
+48. Version 10.5: the unary operators moved, the operators of strings
+- **Owner's decisions:** parse float `/s` -> `++s`; round / floor / ceiling with a float result -> `&&`,
+  `<<`, `>>`; round / floor / ceiling with an int result -> `&`, `<`, `>`; prime test `%n` -> `::n`;
+  words `%s` -> `/s`; `&s` strips; binary `s1-s2` (remove the characters), `s1\s2` (count), `s1/s2`
+  (split), `a/s` (join, ints and floats too), `s1%s2` (find, -1), `s1<<s2`, `s1>>s2` (starts / ends
+  with), `s+n`, `n+s` (convert the number and concatenate).
+- **Taken by me (not specified):**
+  - `~x` of a float is an error now (the round moved to `&&`); `&x`, `<x`, `&&x` of an int are errors
+    too (not the identity), `>x` of an int is the file read of an int: an error as before.
+  - A float to an int: `cvttsd2si` after `roundsd`; a nan, an inf or a number outside of
+    -2^63 ... 2^63-1 is the new runtime error `rt_badf2i` (the string 24 of the data section). The
+    checks are `ucomisd` with 2^63 and -2^63.
+  - A blank for `&s` is exactly a space, a tab, a newline or a carriage return (as the owner wrote),
+    not all the control characters of the words (`/s`: 0 to 32).
+  - `s1 \ s2` with an empty `s2` is `|s1| + 1` (as Python), `s1 % ''` is 0, `s1 << ''` and `s1 >> ''`
+    are 1, `s - ''` is `s`. Count and find use the split: the number of pieces less one, the length
+    of the first piece (so a text gives characters and a str bytes). Not overlapping.
+  - `a / s` with ints or floats: every item is formatted with the empty format `''` (`""` for a
+    text separator), the same text as `print`; an array of `str` needs a `str` separator.
+  - A string on either side with an array on the other: an array on the left and a string on the
+    right of `/` is the join (not item by item), everything else with an array goes item by item (a
+    `w - 'x'`, `w % 'c'`, `w + 1` of an array of strings are arrays); `/` of two arrays is item by
+    item and gives the error `an item cannot be an array` (split).
+  - `+` with an unknown parameter type and a string waits for the calls (a number or a string); a
+    function that is never called gets the string type (as before). `x % 's'`, `x / ','` with an
+    unknown `x` in a function that is never called stay undecided as `%` did.
+- **Implementation:** the parser makes the unary nodes `pfloat` `fround` `amp` `ifloor` (`<x`), `prime`
+  (`::`); `/x` is `sqrt` and `>x` is `rfile` for every type (the checker decides by the type: a number
+  or a string, a string or a float). The string operators are rewritten by the checker, like `lift` and
+  `++`, into nodes that exist (comprehensions, `fold` with hidden variables, `slice`, `@`, `::`, the
+  split and the join): `strip_lift` (`@` and two loops), `remove_lift` (a comprehension joined with the
+  empty string), `find_lift`, `count_lift` (`split`), `starts_lift`, `ends_lift` (a slice and `==`),
+  `number_concat` (`''$n` then `+`), `join_numbers` (a comprehension of `''$x` joined). The split and
+  the join are the old routines `rt_split_sep` and `rt_join`, now on the node `/` instead of `%`. The
+  constraint `arith` got the node and the scope (for the rewriting); `/ \ << >>` go through the new
+  constraint `sbin` (numbers as before). So the new operators allocate (a piece, a slice, a
+  one-character string): simple, not fast; a direct routine can replace a rewriting later.
+- **Removed:** the unary `%`, `~x` of a float, the old `array % sep` and `s % sep` (the tests `119` and
+  `heap_18` use `/`), `separator_op`. `codes_to_string` (`'c'$ii`) joins with `/` now.

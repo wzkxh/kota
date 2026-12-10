@@ -1,1 +1,1 @@
-x = 5 % 'a'  -- ERROR: expected an array of str or a str, found int
+x = 5 % 'a'  -- ERROR: expected a str or a text, found int

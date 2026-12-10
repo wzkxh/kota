@@ -1,0 +1,4 @@
+big = 1e308 * 10
+nan = big - big
+print "x"  -- => x
+print <nan  -- => runtime error: the float does not fit into an int (exit code 1)

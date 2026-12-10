@@ -7,9 +7,9 @@ print other[..2]  -- => --
 name = 'tests/114_read_file.ko'
 print (>name) == src, ' ', (>"tests/114_read_file.ko") == src  -- => 1 1
 -- no decoding, no conversion of CRLF: the file is a str
-lines = %src
+lines = /src
 print $lines > 20, ' ', lines[0], lines[1]  -- => 1 -->s:
 -- the words of a file
-words = %>'tests/err_format_int_s.ko'
+words = />'tests/err_format_int_s.ko'
 print words[0], '|', words[1]  -- => print|'s'$5
 -- an empty file name or a file that does not exist: runtime error (see rt_read_file_*)

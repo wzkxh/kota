@@ -1,1 +1,1 @@
-x = [1, 2] % ','  -- ERROR: line 1: type mismatch in left operand of '%': expected an array of str or of text, found []int
+x = ['a', 'b'] / "x"  -- ERROR: line 1: type mismatch in right operand of '/': expected str (the separator of an array of str), found text

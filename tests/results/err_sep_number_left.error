@@ -1,1 +1,1 @@
-in left operand of '%': expected an array of str or a str, found int
+in left operand of '%': expected a str or a text, found int

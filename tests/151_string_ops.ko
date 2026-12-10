@@ -1,0 +1,57 @@
+-- binary operators of strings (10.5): s1-s2 remove, s1\s2 count, s1/s2 split, a/s join, s1%s2 find, s1<<s2 starts with, s1>>s2 ends with, s+n and n+s
+s = 'hello world'
+t = "héllo wörld"
+-- s1-s2: all the characters that are in s2 are deleted from s1
+assert s - 'lo' == 'he wrd'
+assert t - "ö l" == "héowrd"
+assert s - '' == s && '' - 'a' == '' && s - s == ''
+-- s1\s2: how many times s2 is in s1 (not overlapping; an empty s2: the length plus 1)
+assert s \ 'o' == 2 && s \ 'll' == 1 && s \ 'z' == 0 && s \ '' == 12
+assert 'aaaa' \ 'aa' == 2 && t \ "ö" == 1 && "" \ "x" == 0
+-- s1%s2: the position of the first s2 in s1 (bytes in a str, characters in a text), -1 if there is none, 0 for an empty s2
+assert s % 'wor' == 6 && s % 'o' == 4 && s % 'z' == -1 && s % '' == 0 && '' % 'a' == -1
+assert t % "wör" == 6 && t % "ö" == 7 && 'é' % 'é' == 0
+assert 'héllo' % 'l' == 3                      -- bytes: é takes two
+assert "héllo" % "l" == 2
+-- s1<<s2, s1>>s2: starts with, ends with
+assert (s << 'he') == 1 && (s << 'hex') == 0 && (s << '') == 1 && ('' << 'a') == 0 && (s << s) == 1
+assert (s >> 'rld') == 1 && (s >> 'wor') == 0 && (s >> '') == 1 && ('' >> 'a') == 0 && (s >> s) == 1
+assert (t << "hé") == 1 && (t >> "wörld") == 1 && (t >> "world") == 0
+-- split and join are / (a/s: the items of an array of str, text, int or float, joined)
+assert (s / ' ') === ['hello','world']
+assert ("a, b, ccc" / ", ") === ["a","b","ccc"]
+assert (['a','bb','c'] / ',') == 'a,bb,c'
+assert (['a','b'] / '') == 'ab' && (['x'] / ', ') == 'x' && ((0$'x') / ',') == ''
+assert (1 2 3 / '+') == '1+2+3'
+assert (1.5 2.0 / "; ") == "1.5; 2.0"
+assert ((s / 'o') / 'o') == s
+-- s+n, n+s: the number is converted as print shows it, then the strings are joined
+assert 'x' + 5 == 'x5' && 5 + 'x' == '5x' && "y" + 2.5 == "y2.5" && 2.5 + "y" == "2.5y"
+assert 'n=' + -7 == 'n=-7' && 0.1 + 0.2 + 'z' == '0.3z' && 'a' + 1 + 'b' == 'a1b'
+x = 'v'
+x += 10
+assert x == 'v10'
+-- arrays: item by item, as for the other operators
+w = ['abc','bcd','xyz']
+assert (w - 'b') === ['ac','cd','xyz']
+assert (w % 'c') === [2,1,-1]
+assert (w << 'a') === 1 0 0 && (w >> 'z') === 0 0 1
+assert (w \ 'c') === 1 1 0
+assert (w + 1) === ['abc1','bcd1','xyz1']
+assert (1 + w) === ['1abc','1bcd','1xyz']
+-- functions: the types come from the calls
+function rm(a,b): return a - b
+function rmt(a,b): return a - b
+function pos(a,b): return a % b
+function post(a,b): return a % b
+function tail(a): return a + 1
+function inc(a): return a + 1
+function cut(a,b): return a / b
+function join(a,b): return a / b
+assert rm('banana','an') == 'b' && rmt("banana","a") == "bnn"
+assert pos('banana','nan') == 2 && post("banana","x") == -1
+assert tail('n') == 'n1' && inc(2) == 3
+assert (cut('a-b','-') === ['a','b']) && join(['a','b'],'-') == 'a-b'
+-- numbers are as before
+assert 7 / 2 == 3.5 && 7 \ 2 == 3 && 7 % 4 == 3 && 7 - 3 == 4 && 1 << 4 == 16 && 256 >> 4 == 16
+print 'ok'  -- => ok

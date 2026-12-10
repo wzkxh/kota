@@ -1,11 +1,11 @@
--- unary ~x of a float rounds to the nearest integer, a tie goes to the even one (roundsd); the result is a float; of an int ~x is the bitwise not
-print ~2.4, ' ', ~2.5, ' ', ~3.5, ' ', ~-2.5, ' ', ~-2.6, ' ', ~0.5, ' ', ~-0.5, ' ', ~1.5  -- => 2.0 2.0 4.0 -2.0 -3.0 0.0 -0.0 2.0
-print ~0.49999999999999994, ' ', ~4503599627370497.0, ' ', ~-4503599627370497.0, ' ', ~1e300  -- => 0.0 4.5035996273705e+15 -4.5035996273705e+15 1e+300
+-- unary &&x of a float rounds to the nearest integer, a tie goes to the even one (roundsd); the result is a float; `&x` is the same as an int; `~x` of an int is the bitwise not (a float is an error)
+print &&2.4, ' ', &&2.5, ' ', &&3.5, ' ', &&-2.5, ' ', &&-2.6, ' ', &&0.5, ' ', &&-0.5, ' ', &&1.5  -- => 2.0 2.0 4.0 -2.0 -3.0 0.0 -0.0 2.0
+print &&0.49999999999999994, ' ', &&4503599627370497.0, ' ', &&-4503599627370497.0, ' ', &&1e300  -- => 0.0 4.5035996273705e+15 -4.5035996273705e+15 1e+300
 big = 1e308 * 10
 nan = big - big
-print ~big, ' ', ~-big, ' ', ~nan, ' ', ~-0.0, ' ', ~0.0  -- => inf -inf nan -0.0 0.0
+print &&big, ' ', &&-big, ' ', &&nan, ' ', &&-0.0, ' ', &&0.0  -- => inf -inf nan -0.0 0.0
 print ~5, ' ', ~-1, ' ', ~0  -- => -6 0 -1
-function round_f(v) { = ~v }
+function round_f(v) { = &&v }
 function not_i(v) { = ~v }
 print round_f(9.5), ' ', round_f(10.5), ' ', not_i(7)  -- => 10.0 10.0 -8
 -- unary /x is the square root of an int or a float, always a float

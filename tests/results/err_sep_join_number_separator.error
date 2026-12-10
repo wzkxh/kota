@@ -1,1 +1,1 @@
-in right operand of '%': expected str, found int
+line 1: type mismatch in right operand of '/': expected str, found int

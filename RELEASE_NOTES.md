@@ -2,16 +2,36 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.4.1)
+## Current state (version 10.5)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 632 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 645 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.5
+- Unary operators moved (the old forms are errors now): the float in a string `/s` is `++s`; round
+  of a float, result a float, `~x` is `&&x` (`<<x` floor and `>>x` ceiling stay); new, result an int:
+  `&x` round, `<x` floor, `>x` ceiling of a float (a nan, an inf or a number that does not fit is the
+  runtime error `the float does not fit into an int`); the prime test `%n` is `::n`; the words
+  `%s` are `/s` (`/>'f.txt'` for a file); new `&s` strips the blanks (space, tab, newline, cr) at
+  both ends of a str or a text. `~x` of a float is an error, `%x` is gone.
+- Binary operators of strings: `s1 - s2` removes all the characters that are in `s2`; `s1 \ s2`
+  counts `s2` in `s1`; `s1 / s2` splits (it was `%`) and `array / s` joins (it was `%`), the items
+  of the array may also be ints and floats (converted as `print` shows them); `s1 % s2` is the
+  position of `s2` in `s1`, -1 if there is none; `s1 << s2` and `s1 >> s2` are 1 if `s1` starts /
+  ends with `s2`; `s + n` and `n + s` convert the int or float to a string and concatenate.
+  An array on either side makes these item by item (an array / a string is the join).
+- Tests: the old forms in `077_prime`, `078_primes`, `090_round_sqrt`, `095_string_to_number`,
+  `112_split_words`, `114_read_file`, `119_split_join`, `120_array_ops`, `127_round_half_up`,
+  `128_round_half_even`, `heap_8_parse`, `heap_15_split_file`, `heap_18_split_join`,
+  `rt_bad_number_float_*` and several `err_*` tests are written in the new forms; new
+  `151_string_ops`, `152_unary_round`, `heap_28_string_ops`, `rt_float_to_int_*`, `err_round_int`,
+  `err_ifloor_int`, `err_amp_int`, `err_pfloat_int`, `err_bnot_float`, `err_unary_percent`.
 
 ## Version 10.4.1
 - `!` at the start of a statement is a short `print`: `!1 2 3`, `!-1,'=',_1` (elsewhere `!` is the

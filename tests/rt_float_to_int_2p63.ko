@@ -1,0 +1,3 @@
+x = 9223372036854775807.0
+print "x"  -- => x
+print >x  -- => runtime error: the float does not fit into an int (exit code 1)

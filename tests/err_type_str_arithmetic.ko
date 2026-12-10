@@ -1,2 +1,2 @@
 s = 'text'
-x = s + 1  -- ERROR: type mismatch in right operand of '+': expected str, found int
+x = s - 1  -- ERROR: type mismatch in right operand of '-': expected a str or a text, found int

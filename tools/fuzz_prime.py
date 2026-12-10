@@ -39,8 +39,8 @@ def main():
   while len(nums) < count:
     nums.append(rnd.choice((rnd.randint(-10 ** 6, 10 ** 6), rnd.randint(0, 10 ** 6), rnd.randint(0, 10 ** 9), rnd.randint(0, 10 ** 9))))
   nums = [n for n in nums if -2 ** 63 <= n < 2 ** 63]
-  src = "".join(f"print *({n - 1} + 1)\n" if n == -2 ** 63 else f"print *{n}\n" if n >= 0 else f"print *({n})\n" for n in nums)
-  src = src.replace("print *(-9223372036854775809 + 1)", "print *(-9223372036854775807 - 1)")
+  src = "".join(f"print ::({n - 1} + 1)\n" if n == -2 ** 63 else f"print ::{n}\n" if n >= 0 else f"print ::({n})\n" for n in nums)
+  src = src.replace("print ::(-9223372036854775809 + 1)", "print ::(-9223372036854775807 - 1)")
   open("/tmp/fuzz_prime.exe", "wb").write(kota.compile_source(src))
   out, code, err = emu.run_pe("/tmp/fuzz_prime.exe", max_insns=2_000_000_000)
   lines = out.decode().split("\n")

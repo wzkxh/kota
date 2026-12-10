@@ -1,1 +1,1 @@
-x = 'a' % ['b']  -- ERROR: line 1: type mismatch in right operand of '%': expected str (the separator), found []str
+x = 'a' / ['b']  -- ERROR: line 1: type mismatch in item 1 of the array: an item cannot be an array (the string is split by every item)

@@ -1,0 +1,16 @@
+-- the string operators of 10.5 leave no object (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  s = 'abc ' + n
+  t = "ünï " + n * 1.5
+  r = 0
+  r += |(s - 'b') + (s % 'c') + (s \ 'c') + (s << 'ab') + (s >> '1')
+  r += |(t - "ï") + (t % "ï") + (t \ " ") + (t << "ü") + (t >> "5")
+  r += |&('  ' + s + '  ') + |&("  " + t + "  ")
+  p = s / ' '
+  q = p / '-'
+  r += $p + |q + |([n, n * 2] / ',') + |([1.5, 2.5] / ";") + $(&&(1.5 2.5)) + <2.5 + >2.5 + &2.5
+  r += |(/t)[0] + ::7
+  return r
+total = 0
+for i=1..50: total += work(i)
+print total  -- => 3261

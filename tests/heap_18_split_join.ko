@@ -1,12 +1,12 @@
--- the pieces, the arrays and the joined strings of `%` are released (the last line is printed by the program: allocs, frees, live)
+-- the pieces, the arrays and the joined strings of `/` are released (the last line is printed by the program: allocs, frees, live)
 function work(n):
   s = 'a,b,,ccc,' + 'd' * n
-  p = s % ','
-  q = p % '-'
-  t = "x→y→z" % "→"
-  u = t % "+"
-  e = (0$'x') % ','
-  r = ('' % ',') % ';'
+  p = s / ','
+  q = p / '-'
+  t = "x→y→z" / "→"
+  u = t / "+"
+  e = (0$'x') / ','
+  r = ('' / ',') / ';'
   return $p + |q + $t + |u + |e + |r
 total = 0
 for i=1...10: total += work(i)

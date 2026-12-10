@@ -1,1 +1,1 @@
-x = [1, 2] + 'a'  -- ERROR: the items are numbers, 'a' is a str
+x = [1, 2] - 'a'  -- ERROR: the items are numbers, 'a' is a str

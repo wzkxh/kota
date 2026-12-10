@@ -12,7 +12,7 @@ function sort_shell(a):
 
 for n::10 15 20 25 30 35 40:
   a = [?100 for _=..n]
-  print a
-  print sort_shell(a)
-  print
+  ! a
+  ! sort_shell(a)
+  !
 

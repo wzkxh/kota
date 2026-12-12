@@ -15,10 +15,11 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   - `--` to the end of the line.
   - `# ` to the end of the line: a hash followed by a space or by the end of the line, but not
     directly after a digit (`2#` starts a binary literal).
-  - `--[[ ... ]]--` inside one line; code continues after it: `print 1 --[[ one ]]-- + 2`.
-  - `--[[ ... --]]` over several lines; the rest of the line that holds the closing `--]]` is
-    ignored. If `]]--` follows `--[[` on the same line, it is the inside-line form.
-  - An unclosed `--[[` is an error. `--` inside a string is text.
+  - `--[[ ... ]]`, inside a line or over several lines: two or more `[`, closed by the first run
+    of as many `]` (`--[[[ a[b[0]] ]]]`). The whole comment, newlines included, counts as one blank:
+    it does not end a statement. A line is indented by the spaces before its first character or
+    comment. An unclosed comment is an error.
+  - `--` inside a string is text.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
   assert case when`. `\` is a synonym of `function` where an operand or statement is expected.
@@ -71,8 +72,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   gives 0.0 or a denormal.
 - **String literals:** `'...'` is a byte string (`str`), `"..."` a unicode string (`text`). A string
   cannot contain a raw newline.
-  - Escape character `^`: `^n` LF (newline), `^t` TAB, `^r` CR, `^^` caret, `^"` quote, `^'`
-    apostrophe (both quotes in both kinds).
+  - Escape character `^`: `^@` the character 0 (the same as `^00`), `^n` LF (newline), `^t` TAB,
+    `^r` CR, `^^` caret, `^"` quote, `^'` apostrophe (both quotes in both kinds).
   - `^XX` (two hex digits, `^e9`, `^E9`, `^00`): the byte XX in a byte string; the character U+00XX
     in a unicode string.
   - `^uXXXX` (4 hex digits), `^UXXXXXX` (6 hex digits): a Unicode character (to 10FFFF, no
@@ -377,6 +378,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the
   runtime error `cannot read the file`. `/>'f.txt'` are the words of a file. `>x` of a float is the
   ceiling, an int (see rounding).
+- **Read a line** (experimental), `>0`: the next line of the standard input as a `str`, with its
+  newline (cr lf is given as `^n`; the last line may have none); the empty string at the end of the
+  input, so an empty line (`'^n'`) differs from the end. `&>0` is the line without the newline. The
+  bytes are not converted: input typed in a console is in the console's code page. Only the literal
+  `0` has this meaning.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `&&x` round, `<<x` floor,
   `>>x` ceiling of a float. Result an int: `&x` round, `<x` floor, `>x` ceiling of a float. Round: the
   nearest whole number, a tie goes to the even one (`&&2.5` is `2.0`, `&&3.5` is `4.0`, `&&-2.5` is
@@ -585,6 +591,9 @@ case {when a<0,b<0 {!-1} else {!0}}
   computed once; the values of `when` are computed from left to right and only until one is equal.
 - The comparison is that of `==` between scalars: ints and floats mix, a `str` with a `str`, a
   `text` with a `text`, functions of the same type; arrays and dictionaries cannot be used.
+- With `expr`, a value may also be a range with both bounds: `when m..n` is `m <= x < n`,
+  `when m...n` is `m <= x <= n` (`when 'a'...'z', 0..10:`). It is a pair of comparisons, so it works
+  for whatever `<` compares (ints, floats, `str`, `text`); with `n` below `m` nothing matches.
 - Without `expr` the first `when` with a true condition is executed; `when a,b` is true if `a` or
   `b` is.
 - An `if` that stands on the line of a `when` takes `else` (and `elif`) only on that line: a later
@@ -774,9 +783,9 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`,
   `the array of an item assignment must be a variable` (the character is written with the escapes of
   strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
-  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed`, `bad number '12ab'` (with
-  a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`,
-  `bad binary literal`, `binary literal too large`, `bad number '1.5abc...'`,
+  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),
+  `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms),
+  `hex literal too large`, `bad binary literal`, `binary literal too large`, `bad number '1.5abc...'`,
   `a float needs digits after the dot` / `before the dot`, `float literal too large`,
   `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`,
@@ -785,7 +794,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `unexpected end of line in expression`, `unexpected 'else'`,
   `expected '{' or ':' after the parameters`, `expected '(' or a parameter name`, `expected '!'`,
   `'case' needs a 'when'`, `expected '{' or ':' after 'case'`, `expected 'when' or 'else' in 'case'`,
-  `'else' must be the last in 'case'`,
+  `'else' must be the last in 'case'`, `a range in 'when' needs both bounds: 'm..n' or 'm...n'`,
+  `a range in 'when' needs a 'case' value`,
   `unexpected 'when'`,
   `'break' outside of a loop`, `'return' outside of a function`, `'=' (return) needs a value`,
   `duplicate parameter 'a'`, `too many parameters (at most 20)`,
@@ -841,7 +851,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right |
 | - | negative/string reverse, minus/remove characters; `-=` |
 | < | floor to int/less; `<=` ≤; `<<` floor/lower case, shift left/starts with, `<*` rotate left |
-| > | ceiling to int/read file/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
+| > | ceiling to int/read file/read line/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
 | : | start block, unary - nothing; `::` prime test; membership, loop `for e::a`, `for k,v::d` |

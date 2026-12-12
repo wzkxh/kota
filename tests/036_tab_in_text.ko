@@ -1,4 +1,4 @@
 print "a	b" -- => a<TAB>b  (a TAB inside a string and inside a comment is just text); comment	with	tabs
 --[[ block	
-comment --]]
+comment ]]
 print 'x	y'   -- => x<TAB>y

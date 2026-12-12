@@ -36,8 +36,8 @@ length, 12 Prime test, 13 Random numbers, 14 Time, 15 Command line and options, 
 
 2. Lexical decisions
 --------------------
-Comments: `--`, `--[[ ... ]]--` (inside one line), `--[[ ... --]]` (several lines; the rest of the
-closing line is ignored), and (version 6.1, user) `# text`.
+Comments: `--`, `--[[ ... ]]` with two or more brackets (version 10.7, section 50), and (version 6.1,
+user) `# text`.
   The user: hash followed by a space cannot occur anywhere else, so `#` can be overloaded; it makes
   Python-style comments usable. I also accept `#` at the end of a line (an empty comment line,
   editors strip trailing spaces) but never a `#` directly after a digit: `2#` is the start of a
@@ -48,7 +48,7 @@ closing line is ignored), and (version 6.1, user) `# text`.
   and constants between Kota and other languages (Python files above all); they are discouraged in
   new Kota programs, which should use `--` and `#ff` / `2#...`. The reference says so. The user
   asked for the inside-line form to stay on one line and said the rules were a minor issue.
-  strip_comments() blanks comments before the lexer so that line numbers and columns stay right.
+  strip_comments() takes the comments out before the lexer.
 TAB: no special treatment (user decision, version 3). It is a character like ESC or a backtick: text
 inside strings/comments, `unexpected character`
   elsewhere. Earlier (version 2) any TAB was an error; the simpler rule needs no code at all.
@@ -1752,4 +1752,25 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
     now have relocs, as DICT_RT. The strip rewriting uses the new nodes `sblank` / `tblank`.
   - The BOM is skipped in `rt_str_to_text` only. This is also the conversion of a str file name of
     `>s`. The str time format `?'...'` goes through text and back and keeps a BOM.
+
+50. Version 10.7: ranges in `when`, `^@`, stream comments
+- **Owner's decisions:** `a..b` and `a...b` in `when`; `^@` == `^00`; comments `--[[ ... ]]` (2 or
+  more brackets) as in C, inside a line or over lines, logically a blank. The old `]]--` and `--]]`
+  forms are gone (`--]]` still closes, `]]` being its end).
+- **Taken by me:** only both bounds (a missing one is an error; `..n` and `m..` are not defined for
+  `when`); a range in a `case` without value is an error; the indentation of a line is taken before
+  its first comment.
+- **Implementation:** a range value of `when` becomes the chain `m <= x < n` (`cmp` node).
+  `strip_comments` leaves U+DC00 for the comment and U+DC01 for every newline in it; the lexer takes
+  the first as white space and counts a line for the second, without NEWLINE. Surrogates cannot be in
+  a UTF-8 source, so they clash with nothing.
+
+51. Version 10.7.1: `>0`, a line of stdin (experimental)
+- **Owner's decision:** `>0` reads a line from stdin.
+- **Taken by me:** the line keeps its newline and `''` is the end of input (else an empty line and the
+  end look the same); cr lf becomes lf; only the literal `0` (a node `readline`; `>x` of an int was
+  a compile error before).
+- **Implementation:** `rt_readline` calls ReadFile for one byte at a time, so nothing has to be kept
+  between calls; slow for large inputs. The str grows by doubling. A failed ReadFile (a closed pipe)
+  is the end of input. No ReadConsoleW: console input is not converted to UTF-8.
 

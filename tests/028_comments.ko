@@ -1,16 +1,36 @@
-print 1 --[[ inline ]]-- + 2
-print 3 --[[ x ]]-- --[[ y ]]-- + 1
+print 1 --[[ inline ]] + 2
+print 3 --[[ x ]] --[[ y ]] + 1
 --[[ first line
 print "hidden"
---]] print "the rest of the closing line is ignored"
-print "visible --[[ not a comment ]]--"
---[[ one-line multi --]] print "ignored too"
+]] print "after the closer the code goes on"
+print "visible --[[ not a comment ]]"
+--[[[ three brackets: a[b[0]] and ]] do not close it
+print "hidden" ]]]
+--[[[[[ and five ]]]] ]]]]]
+print 5 +--[[
+  a comment is one blank: the statement does not end here
+]] 2
+x = 0
+if x==0: --[[ after ':'
+]]
+  --[[ before an indented line ]] x = 1
+  x += 1
+--[[ alone, not indented
+]]
+  x += 1
+--[[at the margin]]
+  --[[ the indentation of this line is where the comment starts
+]] print x
 print 7 -- --[[ a plain line comment
-print 8  -- => 8
+---[[ a line comment too
+print 8--[ and this one
 
 -- the whole output:
 --   3
 --   4
---   visible --[[ not a comment ]]--
+--   after the closer the code goes on
+--   visible --[[ not a comment ]]
+--   7
+--   3
 --   7
 --   8

@@ -32,6 +32,9 @@ def split_comment(line):
         q = None
     elif c in "\"'":
       q = c
+    elif (m := kota.COMMENT_OPEN.match(line, i)) and "]" * len(m[1]) in line[m.end():]:
+      i = line.index("]" * len(m[1]), m.end()) + len(m[1])    # a block comment closed on this line
+      continue
     elif line.startswith("--", i):
       return i, line[i + 2:].strip()
     elif line[i] == "#" and line[i + 1:i + 2] in (" ", "") and not (i > 0 and line[i - 1].isdigit()):
@@ -87,7 +90,7 @@ def print_lines(lines, stripped):
 def annotate_runtime_test(name, whole_output, wrong=None):
   path = TESTS + name + ".ko"
   lines = open(path, newline="").read().split("\n")
-  stripped = kota.strip_comments("\n".join(lines)).split("\n")
+  stripped = kota.strip_comments("\n".join(lines)).replace(kota.LINE, "\n").replace(kota.BLANK, " ").split("\n")
   cands = list(print_lines(lines, stripped))
   inst = list(lines)
   for n, (i, code) in enumerate(cands):                  # mark every candidate print with a unique marker in the output

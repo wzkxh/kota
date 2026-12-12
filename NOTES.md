@@ -57,11 +57,10 @@ bytes via `Asm`) -> `build_pe` (PE32+ writer). `compile_source(src, warnings=Non
 
 ### Source preparation and lexer
 - No TAB check: the lexer simply has no rule for it (error outside strings/comments).
-- `strip_comments` replaces comments by spaces (newlines kept; line numbers and columns survive). It
-  is string-aware. `--[[ ... ]]--` if the closer is on the same line (and before any `--]]`), else
-  `--[[ ... --]]` blanked to the end of the closing line. Unclosed -> error. `# ` (hash + space, or
-  hash at the end of a line, not right after a digit) comments to the end of the line; the scan loop
-  for plain text stops at `#` as well as at quotes and `-`.
+- `strip_comments` is string-aware. `--` and `#` comments become spaces; `--[[ ... ]]` (2+ brackets,
+  10.7) becomes U+DC00 plus U+DC01 per newline inside (lexer: blank, line count only).
+  `# ` (hash + space, or hash at the end of a line, not right after a digit) comments to the end of
+  the line; the scan loop for plain text stops at `#` as well as at quotes and `-`.
 - Token = `(kind, value, line)`; kinds `num hex flt id kw str op nl indent dedent eof`. `hex` tokens
   (also binary literals) carry the value wrapped to signed 64 bit; `flt` carries a Python float;
   `str` carries `(bytes, 'b'|'u')`. Strings are scanned by hand (`lex_string`). Numbers: `flt` regex

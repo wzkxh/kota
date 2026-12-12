@@ -1,0 +1,16 @@
+-- >0 (experimental): a line of stdin with its newline; '' at the end of input
+a = >0
+assert a=='first^n' && &a=='first'
+assert >0=='^n'                     -- an empty line is not the end
+assert +(>0)==42                     -- cr lf is read as lf
+long = >0
+assert |long==301 && long@299==#7a
+!"s"$ >0                           -- utf-8 comes as it is
+n = 0
+while 1:
+  s = >0
+  if !s: break
+  assert s=='last'                  -- no newline at the end of the input
+  n += 1
+assert n==1 && >0=='' && >0==''
+print 'ok'

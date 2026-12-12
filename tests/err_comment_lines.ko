@@ -1,0 +1,3 @@
+x = 1 --[[ two
+   lines ]]
+y = x + z  -- ERROR: line 3: undefined variable 'z'

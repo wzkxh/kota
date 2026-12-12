@@ -1,0 +1,43 @@
+-- ranges in `when`: m..n is m<=x<n, m...n is m<=x<=n
+\kind x:
+  case x:
+    when 0...9: = 'digit'
+    when 10..20,30: = 'teen'
+    when _5..0: = 'minus'
+    else: = 'other'
+
+assert kind(0)=='digit' && kind(9)=='digit' && kind(10)=='teen' && kind(19)=='teen' && kind(30)=='teen'
+assert kind(20)=='other' && kind(_5)=='minus' && kind(_1)=='minus' && kind(_6)=='other'
+
+-- floats, str and text: what can be ordered; expressions as bounds
+\f x: case x: when 0..0.5: = 1 when 0.5...1: = 2 else: = 0
+assert f(0.0)==1 && f(0.4999)==1 && f(0.5)==2 && f(1.0)==2 && f(1.5)==0
+
+\g c: case c {when 'a'...'z': = 1 when 'A'..'Z': = 2 else: = 0}
+assert g('a')==1 && g('z')==1 && g('A')==2 && g('Z')==0 && g('0')==0
+
+n = 5
+case "ы":
+  when "а"..."я": n += 1
+  else: assert 0
+case n:
+  when n-1...n+1: n *= 2
+assert n==12
+
+-- an empty range matches nothing
+case 3:
+  when 5..1, 3..3: assert 0
+  else: skip
+
+-- the bounds are computed only when their turn comes
+calls = 0
+\v k { ^calls += 1; = k }
+case 2:
+  when v(1)...v(3): skip
+  when v(4)..v(5): assert 0
+assert calls==2
+
+-- the escape ^@ is the character 0
+z = 'a^@b'
+assert |z==3 && z@1==0 && z=='a^00b' && "^@"=="^00" && |"x^@y"==3 && z@2==#62
+print 'ok'  -- => ok

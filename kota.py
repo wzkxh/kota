@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.6.1"            # see RELEASE_NOTES.md
+VERSION = "10.7.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -41,11 +41,17 @@ class CompileError(Exception):
 # ----------------------------------------------------------------------------
 # Source preparation: comment removal
 # ----------------------------------------------------------------------------
+COMMENT_OPEN = re.compile(r"--(\[{2,})")
+BLANK, LINE = "\udc00", "\udc01"      # what is left of a --[[ ]] comment (surrogates: no source text has them)
+
+
 def strip_comments(src):
-  """Replace every comment by spaces (newlines are kept, so line numbers stay right).
+  """Take the comments out of the source.
     Comments:  -- to end of line;   # to end of line (a hash followed by a space or the end of the line, but not right after a
                digit: `2#` starts a binary literal; #ff is a hex literal);
-               --[[ ... ]]-- inside one line;   --[[ ... --]]  over several lines (the rest of the closing line is ignored)."""
+               --[[ ... ]]  --[[[ ... ]]]  ...: two or more brackets, up to the first run of as many closing ones; the whole is
+               one blank: it is replaced by BLANK, and by LINE for every newline inside, which keeps the line numbers right
+               but ends no statement and starts no line."""
   out, i, n = [], 0, len(src)
 
   def blank(text):
@@ -63,20 +69,19 @@ def strip_comments(src):
       out.append(src[i:end])
       i = end
     elif src.startswith("--", i):
-      nl = src.find("\n", i)
-      nl = n if nl == -1 else nl
-      end = nl
-      if src.startswith("--[[", i):
-        a, b = src.find("]]--", i + 4), src.find("--]]", i + 4)
-        if a != -1 and a < nl and (b == -1 or a < b):      # inline comment
-          end = a + 4
-        elif b != -1:                                      # multi-line comment
-          e = src.find("\n", b + 4)
-          end = n if e == -1 else e
-        else:
+      m = COMMENT_OPEN.match(src, i)
+      if m:
+        k = len(m[1])
+        end = src.find("]" * k, m.end())
+        if end == -1:
           line = src.count("\n", 0, i) + 1
-          raise CompileError(f"line {line}: comment '--[[' is never closed")
-      out.append(blank(src[i:end]))
+          raise CompileError(f"line {line}: comment '{m[0]}' is never closed")
+        end += k
+        out.append(BLANK + LINE * src.count("\n", i, end))
+      else:
+        end = src.find("\n", i)
+        end = n if end == -1 else end
+        out.append(blank(src[i:end]))
       i = end
     elif c == "#" and src[i + 1:i + 2] in (" ", "\n", "") and not (i > 0 and src[i - 1] in "0123456789"):   # `# comment`
       nl = src.find("\n", i)
@@ -101,7 +106,8 @@ KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", 
 STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert", "case"}
 
 TOKEN_RE = re.compile(r"""
-    (?P<ws>[ \r]+)
+    (?P<ws>[ \r\udc00]+)              # \udc00: a --[[ ]] comment (BLANK)
+  | (?P<cnl>\udc01)                   # a newline inside it (LINE)
   | (?P<nl>\n)
   | (?P<hex>\#(?![\[:])\w*)
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
@@ -112,7 +118,7 @@ TOKEN_RE = re.compile(r"""
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::"}     # ∀ … λ ≡ ∈
 
-SIMPLE_ESC = {"n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
+SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
 
 # compound assignment:  x op= e   means   x = x op e
@@ -200,6 +206,8 @@ def tokenize(src):
         if src[p] == " ":
           col += 1
         p += 1
+      while p < n and src[p] in " \r" + BLANK + LINE:        # the indentation ends where a comment starts
+        p += 1
       if p < n and src[p] != "\n":
         at_start = False
         if src[p] != "}":
@@ -252,6 +260,8 @@ def tokenize(src):
         line += 1
       elif kind == "ws":
         pass
+      elif kind == "cnl":
+        line += 1
       elif kind == "flt":                                  # 1.5   1.5e-3   2e10   (digits may contain '_')
         if pos < n and (src[pos].isalnum() or src[pos] == "_" or (src[pos] == "." and src[pos + 1:pos + 2] != ".")):
           raise CompileError(f"line {line}: bad number '{text}{src[pos]}...'")
@@ -1172,6 +1182,20 @@ class Parser:
       self.i = save
     return ("if", cond, then, els, line)
 
+  def range_bounded(self):                  # a value of `when`: an expression, or a range with both bounds
+    j = self.i
+    e = None
+    if self.peek()[:2] not in (("op", ".."), ("op", "...")):
+      e = self.cond()
+    k, v, _ = self.peek()
+    if k != "op" or v not in ("..", "..."):
+      return e
+    self.next()
+    if e is None or self.at_end() or self.is_(":") or self.is_("{"):
+      self.i = j
+      self.err("a range in 'when' needs both bounds: 'm..n' or 'm...n'")
+    return ("range", e, self.cond(), v == "...", self.t[j][2])
+
   def brace_ahead(self):                    # is '{' next, maybe on a later line?
     j = self.i
     while self.t[j][0] == "nl":
@@ -1208,8 +1232,12 @@ class Parser:
         return
       cond = None
       while True:
-        value = self.expr()
-        if var is not None:
+        value = self.range_bounded() if var is not None else self.expr()
+        if value[0] == "range" and var is None:
+          self.err("a range in 'when' needs a 'case' value")
+        if value[0] == "range":                                # lo..hi  lo...hi:  lo <= x < hi,  lo <= x <= hi
+          value = ("cmp", ["<=", "<=" if value[3] else "<"], [value[1], var, value[2]])
+        elif var is not None:
           value = ("cmp", ["=="], [var, value], "when")        # the 4th item: not an operation on arrays
         cond = value if cond is None else ("or", cond, value)
         if not self.accept(","):
@@ -1643,6 +1671,9 @@ class Parser:
       return ("ifloor", self.unary(), line)
     if self.is_(">"):                               # >s: the content of the file named s, a str (after an operand `>` is the comparison)
       line = self.next()[2]
+      if self.peek()[:2] == ("num", 0):               # >0 (experimental): the next line of stdin, a str
+        self.next()
+        return ("readline", line)
       return ("rfile", self.unary(), line)
     if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text (after an operand `/` is the division)
       return ("sqrt", self.unary())
@@ -3408,6 +3439,8 @@ class Checker(Resolver):
     if k == "prime":                    # ::n: 1 if the int n is a prime number, else 0
       self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '::'")
       return INT
+    if k == "readline":                 # >0: a line of stdin
+      return STR
     if k == "rfile":                    # >s: the file named s (a str or a text): a str; >x of a float: its ceiling, an int
       t = prune(self.expr(e[1], sc, e[2]))
       if t.kind == "var":
@@ -3700,7 +3733,7 @@ class InitCheck(Resolver):
 
   def expr(self,e,st):
     k = e[0]
-    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","nullfn"):
+    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","nullfn","readline"):
       return
     if k == "var":
       self.read(e,st)
@@ -5458,6 +5491,8 @@ class CodeGen(Resolver):
       self.release_slot(8)
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "readline":                                # >0: a line of stdin
+      a.call("rt_readline")
     elif k == "rfile":                                   # >s: the content of the file named s (a str: the bytes of the file); a bad name or no such file is a runtime error
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the name, owned)
@@ -6927,6 +6962,80 @@ class CodeGen(Resolver):
     a.label(L_rf_bad)
     a.jmp("rt_badfile")  # jmp rt_badfile
     a.label(L_rf_end)
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_readline (>0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
+    # Locals: [rbp-8] handle, -16 the str, -24 capacity, -32 length, -40 count read, -48 the byte, -56 the new str while growing.
+    a.label("rt_readline")
+    L_rl_loop, L_rl_store, L_rl_done, L_rl_empty, L_rl_end = (a.new_label(n) for n in ("rl_loop", "rl_store", "rl_done", "rl_empty", "rl_end"))
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x70)  # sub rsp, 0x70
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0xB9, 0xF6, 0xFF, 0xFF, 0xFF)  # mov ecx, -10   STD_INPUT_HANDLE
+    a.rip([0xFF, 0x15], "GetStdHandle")
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov qword ptr [rbp-8], rax
+    a.emit(0xB9, 0x48, 0x00, 0x00, 0x00)  # mov ecx, 72
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], rax   the str
+    a.emit(0x48, 0xC7, 0x45, 0xE8, 0x40, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-24], 64   its capacity
+    a.emit(0x48, 0xC7, 0x45, 0xE0, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-32], 0   its length
+    a.label(L_rl_loop)
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.emit(0x48, 0x8D, 0x55, 0xD0)  # lea rdx, [rbp-48]   one byte at a time: nothing of the next line is taken
+    a.emit(0x41, 0xB8, 0x01, 0x00, 0x00, 0x00)  # mov r8d, 1
+    a.emit(0x4C, 0x8D, 0x4D, 0xD8)  # lea r9, [rbp-40]
+    a.emit(0x48, 0xC7, 0x45, 0xD8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-40], 0
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 0
+    a.rip([0xFF, 0x15], "ReadFile")
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, L_rl_done)  # jz rl_done   (a closed pipe is the end of input)
+    a.emit(0x83, 0x7D, 0xD8, 0x00)  # cmp dword ptr [rbp-40], 0
+    a.jcc(4, L_rl_done)  # jz rl_done
+    a.emit(0x48, 0x8B, 0x45, 0xE0)  # mov rax, qword ptr [rbp-32]
+    a.emit(0x48, 0x3B, 0x45, 0xE8)  # cmp rax, qword ptr [rbp-24]
+    a.jcc(2, L_rl_store)  # jb rl_store
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)  # mov rcx, qword ptr [rbp-24]
+    a.emit(0x48, 0x8D, 0x0C, 0x4D, 0x08, 0x00, 0x00, 0x00)  # lea rcx, [rcx*2+8]
+    a.call("rt_alloc")  # call rt_alloc   full: twice the room
+    a.emit(0x48, 0x89, 0x45, 0xC8)  # mov qword ptr [rbp-56], rax
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax+8]
+    a.emit(0x48, 0x8B, 0x75, 0xF0)  # mov rsi, qword ptr [rbp-16]
+    a.emit(0x48, 0x83, 0xC6, 0x08)  # add rsi, 8
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)  # mov rcx, qword ptr [rbp-32]
+    a.emit(0xFC)  # cld
+    a.emit(0xF3, 0xA4)  # rep movsb
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
+    a.call("rt_release")  # call rt_release
+    a.emit(0x48, 0x8B, 0x45, 0xC8)  # mov rax, qword ptr [rbp-56]
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], rax
+    a.emit(0x48, 0xD1, 0x65, 0xE8)  # shl qword ptr [rbp-24], 1
+    a.label(L_rl_store)
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)  # mov rcx, qword ptr [rbp-32]
+    a.emit(0x8A, 0x55, 0xD0)  # mov dl, byte ptr [rbp-48]
+    a.emit(0x88, 0x54, 0x08, 0x08)  # mov byte ptr [rax+rcx+8], dl
+    a.emit(0x48, 0xFF, 0x45, 0xE0)  # inc qword ptr [rbp-32]
+    a.emit(0x80, 0xFA, 0x0A)  # cmp dl, 10
+    a.jcc(5, L_rl_loop)  # jne rl_loop
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx   rcx = the position of the newline: cr lf -> lf
+    a.jcc(4, L_rl_done)  # jz rl_done
+    a.emit(0x80, 0x7C, 0x08, 0x07, 0x0D)  # cmp byte ptr [rax+rcx+7], 13
+    a.jcc(5, L_rl_done)  # jne rl_done
+    a.emit(0xC6, 0x44, 0x08, 0x07, 0x0A)  # mov byte ptr [rax+rcx+7], 10
+    a.emit(0x48, 0xFF, 0x4D, 0xE0)  # dec qword ptr [rbp-32]
+    a.label(L_rl_done)
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)  # mov rcx, qword ptr [rbp-32]
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(4, L_rl_empty)  # jz rl_empty
+    a.emit(0x48, 0x89, 0x08)  # mov qword ptr [rax], rcx
+    a.jmp(L_rl_end)  # jmp rl_end
+    a.label(L_rl_empty)
+    a.call("rt_release")  # call rt_release   nothing read: the empty str is 0
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label(L_rl_end)
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret

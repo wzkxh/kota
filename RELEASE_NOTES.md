@@ -2,16 +2,27 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.6.1)
+## Current state (version 10.7.1)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 661 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 671 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.7.1
+- Experimental: `>0` reads a line from the standard input (a `str` with its newline; `''` at the
+  end of the input).
+
+## Version 10.7
+- `when` takes ranges with both bounds: `a..b` (b excluded) and `a...b`.
+- New escape `^@`, the same as `^00`.
+- Comments are now `--[[ ... ]]` (two or more brackets), inside a line or over lines, and count as a
+  blank. Changed: the old inline closer `]]--` must be written `]]` (its `--` now starts a line
+  comment), and text after a closing `]]` is code.
 
 ## Version 10.6.1
 - `case` is a header with a block: `when` and `else` are one level in (`case x:` and indented

@@ -65,14 +65,9 @@ function stretch_str_to_len(s,need):
   assert need >= 0, 'target length must be non-negative'
   if need == 0:
     return ''
-  ddd = '03d'$|s
-  seed = s + ddd
+  seed = s + '03d'$|s
   reps = (need + |seed - 1) \ |seed
-  buf = seed * reps
-  return buf[0:need]
-
-function key_to_32bytes(key_str):
-  return stretch_str_to_len(key_str,KEY_SIZE)
+  return (seed * reps)[:need]
 
 function hchacha20(key32,nonce16):
   assert |key32 == KEY_SIZE, 'hchacha20 requires a '+KEY_SIZE+'-byte key'
@@ -122,10 +117,10 @@ function xchacha20_stream_from_key32(key32,nonce24,length):
 
 function xchacha20_crypt_with_counter(key,nonce24,msg,counter):
   assert |nonce24 == XNONCE_SIZE, 'xchacha20 requires a '+XNONCE_SIZE+'-byte nonce'
-  k32 = key_to_32bytes(key)
   m_len = |msg
   if m_len == 0:
     return ''
+  k32 = stretch_str_to_len(key,KEY_SIZE)
   subkey = hchacha20(k32,nonce24[0:HNONCE_SIZE])
   chacha_nonce = '^00^00^00^00' + nonce24[HNONCE_SIZE:XNONCE_SIZE]
   out = ''

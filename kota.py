@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.5.1"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.09"
+VERSION = "10.6"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -97,8 +97,8 @@ def strip_comments(src):
 # ----------------------------------------------------------------------------
 # Lexer  (produces NEWLINE / INDENT / DEDENT tokens as well)
 # ----------------------------------------------------------------------------
-KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert"}
-STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert"}
+KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert", "case", "when"}
+STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert", "case"}
 
 TOKEN_RE = re.compile(r"""
     (?P<ws>[ \r]+)
@@ -120,7 +120,7 @@ COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&
             "&&=": "&&", "||=": "||", "<<=": "<<", ">>=": ">>", "++=": "++", "+>=": "+>", "<*=": "<*", "*>=": "*>", "\\=": "\\"}
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
-# a line ending with one of these is not finished: the statement continues
+# a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
 CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
@@ -188,6 +188,7 @@ def tokenize(src):
   stacks = [[]]                 # one indentation stack per open '{'
   brace_lines = []
   at_start, colon_pending = True, False
+  conds, cond_bang = 0, -1      # `?` of conditionals still without their `!`; the index of the last `!` of a conditional
 
   def add(kind, val):
     toks.append((kind, val, line))
@@ -243,7 +244,7 @@ def tokenize(src):
     ntok = len(toks)
     try:
       if kind == "nl":
-        if paren == 0 and not (toks and continues(toks[-1])):
+        if paren == 0 and not (toks and continues(toks[-1]) and (toks[-1][1] != "!" or cond_bang == len(toks) - 1)):
           if toks and toks[-1][0] != "nl":
             colon_pending = toks[-1][0] == "op" and toks[-1][1] in (":", "::")
             add("nl", None)
@@ -315,6 +316,14 @@ def tokenize(src):
           brace_lines.pop()
           for _ in stacks.pop()[1:]:       # close indented blocks still open
             add("dedent", None)
+        if text in ("?", "!") and toks:                # after an operand they belong to `c ? a ! b`
+          k0, v0, _ = toks[-1]
+          if k0 in ("num", "hex", "flt", "str", "id") or (k0 == "op" and v0 in (")", "]", "}")):
+            if text == "?":
+              conds += 1
+            elif conds:
+              conds -= 1
+              cond_bang = len(toks)
         toks.append(("op", text, line))
     except CompileError as err:
       if neg:                                        # the message names the literal with its underscore
@@ -481,6 +490,7 @@ class Parser:
     self.no_in_depth = None             # set while the bounds of `for i=a::` are read: `::` is not the operator "in" there
     self.renames = []                   # names of the loop variables of the list comprehensions being parsed: {name: hidden name}
     self.nblock = 0                     # how many blocks are open in the current scope (a function body is one block)
+    self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` / `case` there takes `else` / `when` on that line only
     self.ctx = []                       # open '(' / '{' (innermost last)
     self.warnings = []
 
@@ -523,10 +533,10 @@ class Parser:
     return (k in ("nl", "eof", "dedent")
             or (k == "op" and v in (";", "}", ")", "]", ","))
             or (k == "op" and v == "!" and self.ctx and self.ctx[-1] == "?")
-            or (k == "kw" and v in STMT_KW | {"else", "elif"}))
+            or (k == "kw" and v in STMT_KW | {"else", "elif", "when"}))
 
   def end_stmt(self):
-    """A statement ends at a line end, ';', a closing bracket, 'else'/'elif' or the start of
+    """A statement ends at a line end, ';', a closing bracket, 'else'/'elif'/'when' or the start of
         another statement (keyword)."""
     if self.i == self.closed_at:        # a nested body (fn literal) already consumed the line end
       return
@@ -542,7 +552,7 @@ class Parser:
     elif k == "op" and (v in ("}", "{") or (v in (")", "]", ",") and self.ctx and self.ctx[-1] == "(")
                         or (v == "!" and self.ctx and self.ctx[-1] == "?")):
       pass
-    elif k == "kw" and (v in STMT_KW or v in ("else", "elif", "function")):
+    elif k == "kw" and (v in STMT_KW or v in ("else", "elif", "when", "function")):
       pass
     else:
       self.err(f"expected end of statement, found {describe(self.peek())}")
@@ -579,27 +589,35 @@ class Parser:
       return True
     return not self.at_end()
 
-  def block(self, allman=True):
+  def block(self, allman=True, when=None):          # when: the line of the `when` whose block this is
     self.nblock += 1
     try:
-      return self.block_(allman)
+      return self.block_(allman, when)
     finally:
       self.nblock -= 1
 
-  def block_(self, allman=True):
+  def block_(self, allman, when):
     save = self.i
     if allman:
       self.skip_nl()                  # allow '{' on the next line
+    outer = self.when_line
     if self.is_("{"):
-      return self.brace_block()
+      self.when_line = None
+      stmts = self.brace_block()
+      self.when_line = outer
+      return stmts
     self.i = save
     if self.accept(":"):
       if self.peek()[0] != "nl":      # one-line body:  if x: print 1; print 2
+        if when is not None:
+          self.when_line = when
         stmts = []
         while True:
           stmts.append(self.stmt())
           if not self.body_continues():
+            self.when_line = outer
             return stmts
+      self.when_line = None
       self.skip_nl()
       if self.peek()[0] != "indent":
         self.err("expected an indented block after ':'")
@@ -610,8 +628,10 @@ class Parser:
         if self.peek()[0] == "dedent":
           self.next()
           self.closed_at = self.i
+          self.when_line = outer
           return stmts
         if self.peek()[0] == "eof":
+          self.when_line = outer
           return stmts
         stmts.append(self.stmt())
     self.err(f"expected '{{' or ':', found {describe(self.peek())}")
@@ -1142,13 +1162,61 @@ class Parser:
     els = []
     save = self.i
     self.skip_nl()
-    if self.accept("elif"):
+    if self.when_line not in (None, self.peek()[2]):  # an `if` on the line of a `when`: a later `else` is not its own
+      self.i = save
+    elif self.accept("elif"):
       els = [self.if_stmt(self.t[self.i - 1][2])]
     elif self.accept("else"):
       els = [self.stmt()] if self.is_("if") else self.block()
     else:
       self.i = save
     return ("if", cond, then, els, line)
+
+  def case_stmt(self, line):                # after 'case'
+    """case [e]: / when v,...: block / [when ...] / [else block]  ->  a chain of `if` over a hidden variable that holds e"""
+    subject = None
+    if not self.is_(":"):
+      subject = self.expr()
+    self.expect(":")
+    pre, var = [], None
+    if subject is not None:
+      name = f"%case{self.ntemp}"
+      self.ntemp += 1
+      self.declare(name, None, line)
+      pre.append(("assign", name, subject, line, None))
+      var = ("var", name, line, None)
+    clauses, els, first = [], [], True
+    while True:
+      save = self.i
+      self.skip_nl()
+      if self.peek()[0] == "indent" and first:
+        self.next()
+        self.skip_nl()
+        self.err("'when' and 'else' must be at the same indentation as their 'case'")
+      k, v, ln = self.peek()
+      word = v if k == "kw" else None
+      if word not in ("when", "else") or self.when_line not in (None, ln) or (first and word != "when"):
+        self.i = save
+        break
+      self.next()
+      first = False
+      if word == "else":
+        els = self.block()
+        break
+      cond = None
+      while True:
+        value = self.expr()
+        if var is not None:
+          value = ("cmp", ["=="], [var, value], "when")        # the 4th item: not an operation on arrays
+        cond = value if cond is None else ("or", cond, value)
+        if not self.accept(","):
+          break
+      clauses.append((cond, self.block(when=ln), ln))
+    if first:
+      self.err("'case' needs a 'when'")
+    for cond, body, ln in reversed(clauses):
+      els = [("if", cond, body, els, ln, "when")]
+    return ("block", pre + els) if pre else els[0]
 
   def print_item(self):                   # one item of 'print' (and the report of 'assert'): a string literal (static) or an expression
     save = (self.i, len(self.ctx))
@@ -1178,6 +1246,9 @@ class Parser:
       if v == "print":
         self.next()
         return self.print_stmt(line)
+      if v == "case":
+        self.next()
+        return self.case_stmt(line)
       if v == "assert":                               # assert condition[, what to report]
         self.next()
         start = self.i
@@ -1460,7 +1531,7 @@ class Parser:
   def cmp(self):
     return self.chain(("<", "<=", ">", ">="), self.mk)
 
-  def mk(self):                                         # the level of ++ (join and append) and #: (keys#:values: a dictionary made of two arrays, or an empty one from two examples of the types)
+  def mk(self):                                         # the level of ++ (append and pair) and #: (keys#:values: a dictionary made of two arrays, or an empty one from two examples of the types)
     l = self.add()
     made = False
     while self.peek()[0] == "op" and self.peek()[1] in ("++", "#:"):
@@ -1518,7 +1589,7 @@ class Parser:
       return ("size", self.unary(), line)
     if self.accept("::"):                           # ::n: 1 if the int n is prime, else 0 (after an operand `::` is the membership)
       return ("prime", self.unary())
-    if self.accept("++"):                           # ++s: the float in a str or a text (after an operand `++` is the join)
+    if self.accept("++"):                           # ++s: the float in a str or a text (after an operand `++` appends or pairs)
       return ("pfloat", self.unary())
     if self.accept("&&"):                           # &&x: the float x rounded, a float (after an operand `&&` is the logical and)
       return ("fround", self.unary())
@@ -1981,7 +2052,7 @@ class Checker(Resolver):
   def step(self, c):
     """try to settle one constraint; False if its operand types are still unknown"""
     kind = c[0]
-    if kind == "cat":                   # a ++ b (see expr_): the types decide: a join (two arrays), an append (an item on the right), a prepend (an item on the left), a pair (two items)
+    if kind == "cat":                   # a ++ b (see expr_): the types decide: two arrays are appended, an item on either side is put at that end, two items make a pair
       _, e, sc, line, ta, tb, res = c
       pa, pb = prune(ta), prune(tb)
       if pa.kind == "var" or pb.kind == "var":      # an unknown side: the calls decide (see finish for the default)
@@ -2486,7 +2557,7 @@ class Checker(Resolver):
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
       cats = [c for c in self.pending if c[0] == "cat"]
-      if cats:                                                # `a ++ b` with a type that stayed unknown: the default is an array on the left (a join or an append), two items when the left side is an item
+      if cats:                                                # `a ++ b` with a type that stayed unknown: the default is an array on the left (an append), two items when the left side is an item
         self.pending = [c for c in self.pending if c[0] != "cat"]
         for c in cats:
           _, e, sc, line, ta, tb, res = c
@@ -2595,7 +2666,7 @@ class Checker(Resolver):
       return
     if k == "assign":
       t = self.expr(s[2], sc, s[3])
-      self.need_value(t, s[3], f"in assignment to '{s[1]}'")
+      self.need_value(t, s[3], "in 'case'" if s[1].startswith("%case") else f"in assignment to '{s[1]}'")
       r = self.lookup(s[1], sc, s[3], s[4])
       if any(f.name == s[1] for f in (self.g if r[0] == "g" else r[1]).named_fns):
         self.err(s[3], f"'{s[1]}' is a function (defined with 'function') and cannot be assigned")
@@ -2615,7 +2686,7 @@ class Checker(Resolver):
           if prune(tp).kind in ("array", "dict"):
             self.print_checks.append((tp, s[2]))
     elif k == "if":
-      self.need_num(self.expr(s[1], sc, s[4]), s[4], "in the condition of 'if'", "truth")
+      self.need_num(self.expr(s[1], sc, s[4]), s[4], "in the condition of 'when'" if len(s) > 5 else "in the condition of 'if'", "truth")
       self.stmts(s[2], sc)
       self.stmts(s[3], sc)
     elif k == "while":
@@ -2690,7 +2761,7 @@ class Checker(Resolver):
 
   def lift_hook(self, e, sc, line):
     xs = self.lift_operands(e)
-    if e[0] == "cmp" and len(xs) != 2:           # a chain `a < b <= c` is for scalars only
+    if e[0] == "cmp" and (len(xs) != 2 or len(e) > 3):   # a chain `a < b <= c` and the comparisons of `case` are for scalars only
       return None
     ps = [prune(self.expr(x, sc, line)) for x in xs]
     d = self.lift_decision(e, ps)
@@ -2798,14 +2869,13 @@ class Checker(Resolver):
 
   def strip_lift(self, e, sc, line, res):
     """&s as (t = s; n = |t|; i = 0; j = n; while i < n && blank(t@i): i += 1; while j > i && blank(t@(j-1)): j -= 1; t[i..j]),
-        a blank is a space, a tab, a newline or a carriage return"""
+        the blanks are the ones of rt_is_blank: a node 'sblank' (str) or 'tblank' (text) of the code of the character"""
     def hv(name):
       return ("var", name, line, None)
     t, n, i, j = (self.hidden_var(sc) for _ in range(4))
+    test = "tblank" if prune(self.types[id(e[1])]).kind == "text" else "sblank"
     def blank(index):
-      def eq(v):
-        return ("bin", "==", ("code", hv(t), index(), line), ("num", v))
-      return ("or", ("or", ("or", eq(32), eq(9)), eq(10)), eq(13))
+      return (test, ("code", hv(t), index(), line))
     init = [("assign", t, ("typed", e[1]), line, None), ("assign", n, ("abs", hv(t)), line, None),
             ("assign", i, ("num", 0), line, None), ("assign", j, hv(n), line, None)]
     left = ("loop", [], ("and", ("bin", "<", hv(i), hv(n)), blank(lambda: hv(i))),
@@ -2957,7 +3027,7 @@ class Checker(Resolver):
       r = self.lift_hook(e, sc, line)
       if r is not None:
         return r
-    if k == "bin" and e[1] == "++":     # a ++ b: join two arrays of the same type, or append an item (version 9.7)
+    if k == "bin" and e[1] == "++":     # a ++ b: append two arrays of the same type or an item, or pair two items (version 9.7)
       ta = self.expr(e[2], sc, line)
       tb = self.expr(e[3], sc, line)
       res = Ty("var")
@@ -3229,7 +3299,8 @@ class Checker(Resolver):
       ts = [self.expr(x, sc, line) for x in xs]
       for op, a, b in zip(ops, ts, ts[1:]):
         if op in ("==", "!="):
-          self.constrain(("eq", a, b, line, f"in '{op}' (both sides must have the same type, or both be numbers)"))
+          where = "'when' (its value must have the type of the 'case' value, or both be numbers)" if len(e) > 3 else f"'{op}' (both sides must have the same type, or both be numbers)"
+          self.constrain(("eq", a, b, line, f"in {where}"))
         else:
           self.constrain(("order", a, b, line, op))
       return INT
@@ -3288,6 +3359,9 @@ class Checker(Resolver):
       if prune(t).kind == "text":
         self.err(line, "type mismatch in operand of '~': expected a number or a str, found text (a text has no bytes to negate)")
       return t
+    if k in ("sblank", "tblank"):       # made by strip_lift: is the code of a character a blank (0 or 1)
+      self.expr(e[1], sc, line)
+      return INT
     if k == "prime":                    # ::n: 1 if the int n is a prime number, else 0
       self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '::'")
       return INT
@@ -3790,37 +3864,35 @@ INT_RT = {
     "000001000000020000008a040000be0400000100000002000000c0040000c00400000f00000001000000c1040000cd040000"
     "0100000002000000d00400002e050000010000000200000000000000000000000000000000000000"
   ),
-  "rt_parse_int": bytes.fromhex(
-    "4531c94531d24531db31ff4885c90f845a0100004183f8010f85080000000fb606e9020000008b0683f8200f841200000083"
-    "f8090f821400000083f80d0f870b0000004c01c648ffc9e9bdffffff83f82b0f841d00000083f82d0f840e00000083f85f0f"
-    "8405000000e90c00000041b9010000004c01c648ffc94885c90f847e0000004183f8010f85080000000fb606e9020000008b"
-    "068d50d083fa090f873a00000048b8cccccccccccccc0c4839c70f87b80000000f820900000083fa080f87a9000000488d3c"
-    "bf4801ff4801d741bb0100000049ffc2e91900000083f85f0f851b0000004183fb010f857e00000041bb020000004c01c648"
-    "ffc9e979ffffff4183fb010f85630000004885c90f843a0000004183f8010f85080000000fb606e9020000008b0683f8200f"
-    "841200000083f8090f823400000083f80d0f872b0000004c01c648ffc9e9bdffffff4889f84d85c90f840800000048f7d8e9"
-    "090000004885c00f880300000031d2c331c0ba01000000c3"
-  ),
-  "rt_parse_float": bytes.fromhex(
-    "534154415541564531c94531db4531ed31db31ff4885c90f846c0300004183f8010f85080000000fb606e9020000008b0683"
-    "f8200f841200000083f8090f821400000083f80d0f870b0000004c01c648ffc9e9bdffffff83f82b0f841d00000083f82d0f"
-    "840e00000083f85f0f8405000000e90c00000041b9010000004c01c648ffc94885c90f84b90100004183f8010f8508000000"
-    "0fb606e9020000008b068d50d083fa090f874500000048b800008a5d784563014839c70f831b000000488d3cbf4801ff4801"
-    "d74585ed0f841400000048ffcbe90c0000004585ed0f850300000048ffc341bb01000000e95f00000083f85f0f8515000000"
-    "4183fb010f858502000041bb02000000e94100000083f82e0f85210000004585ed0f85680200004183fb010f855e02000041"
-    "bd010000004531dbe91700000083f8650f841900000083f8450f8410000000e9f50000004c01c648ffc9e928ffffff4183fb"
-    "010f85240200004c01c648ffc94531e44531f64531db4885c90f840c0200004183f8010f85080000000fb606e9020000008b"
-    "0683f82b0f841d00000083f82d0f840e00000083f85f0f8405000000e90c00000041be010000004c01c648ffc94885c90f84"
-    "630000004183f8010f85080000000fb606e9020000008b068d50d083fa090f871f0000004181fc102700000f830700000045"
-    "6be40a4101d441bb01000000e91900000083f85f0f851b0000004183fb010f857101000041bb020000004c01c648ffc9e994"
-    "ffffff4183fb010f85560100004585f60f840300000041f7dc4d63e44c01e34183fb010f853a0100004885c90f843a000000"
-    "4183f8010f85080000000fb606e9020000008b0683f8200f841200000083f8090f820b01000083f80d0f87020100004c01c6"
-    "48ffc9e9bdffffff4885ff0f84d4000000f2480f2ac748b8000000000000244066480f6ed048b8000000000000f03f66480f"
-    "6ec84885db0f84880000000f88420000004881fb900100000f8faf0000004889d94883fb160f8f16000000f20f59ca48ffc9"
-    "0f85f3fffffff20f59c1e952000000f20f59c248ffc90f85f3ffffffe9400000004889d948f7d94881f9900100000f8f4d00"
-    "00004883f9160f8f16000000f20f59ca48ffc90f85f3fffffff20f5ec1e90d000000f20f5ec248ffc90f85f3ffffff66480f"
-    "7ec04889c148d1e148c1e93581f9ff0700000f841f000000e90200000031c04585c90f8405000000480fbaf83f31d2415e41"
-    "5d415c5bc331c0ba01000000415e415d415c5bc3"
-  ),
+  "rt_parse_int": (bytes.fromhex(
+    "4531c94531d24531db31ff4885c90f843a0100004183f8010f85080000000fb606e9020000008b06e8000000000f850b0000"
+    "004c01c648ffc9e9cdffffff83f82b0f841d00000083f82d0f840e00000083f85f0f8405000000e90c00000041b901000000"
+    "4c01c648ffc94885c90f847e0000004183f8010f85080000000fb606e9020000008b068d50d083fa090f873a00000048b8cc"
+    "cccccccccccc0c4839c70f87a80000000f820900000083fa080f8799000000488d3cbf4801ff4801d741bb0100000049ffc2"
+    "e91900000083f85f0f851b0000004183fb010f856e00000041bb020000004c01c648ffc9e979ffffff4183fb010f85530000"
+    "004885c90f842a0000004183f8010f85080000000fb606e9020000008b06e8000000000f852b0000004c01c648ffc9e9cdff"
+    "ffff4889f84d85c90f840800000048f7d8e9090000004885c00f880300000031d2c331c0ba01000000c3"
+  ), [(41, 'rt_is_blank'), (281, 'rt_is_blank')]),
+  "rt_parse_float": (bytes.fromhex(
+    "534154415541564531c94531db4531ed31db31ff4885c90f844c0300004183f8010f85080000000fb606e9020000008b06e8"
+    "000000000f850b0000004c01c648ffc9e9cdffffff83f82b0f841d00000083f82d0f840e00000083f85f0f8405000000e90c"
+    "00000041b9010000004c01c648ffc94885c90f84b90100004183f8010f85080000000fb606e9020000008b068d50d083fa09"
+    "0f874500000048b800008a5d784563014839c70f831b000000488d3cbf4801ff4801d74585ed0f841400000048ffcbe90c00"
+    "00004585ed0f850300000048ffc341bb01000000e95f00000083f85f0f85150000004183fb010f857502000041bb02000000"
+    "e94100000083f82e0f85210000004585ed0f85580200004183fb010f854e02000041bd010000004531dbe91700000083f865"
+    "0f841900000083f8450f8410000000e9f50000004c01c648ffc9e928ffffff4183fb010f85140200004c01c648ffc94531e4"
+    "4531f64531db4885c90f84fc0100004183f8010f85080000000fb606e9020000008b0683f82b0f841d00000083f82d0f840e"
+    "00000083f85f0f8405000000e90c00000041be010000004c01c648ffc94885c90f84630000004183f8010f85080000000fb6"
+    "06e9020000008b068d50d083fa090f871f0000004181fc102700000f8307000000456be40a4101d441bb01000000e9190000"
+    "0083f85f0f851b0000004183fb010f856101000041bb020000004c01c648ffc9e994ffffff4183fb010f85460100004585f6"
+    "0f840300000041f7dc4d63e44c01e34183fb010f852a0100004885c90f842a0000004183f8010f85080000000fb606e90200"
+    "00008b06e8000000000f85020100004c01c648ffc9e9cdffffff4885ff0f84d4000000f2480f2ac748b80000000000002440"
+    "66480f6ed048b8000000000000f03f66480f6ec84885db0f84880000000f88420000004881fb900100000f8faf0000004889"
+    "d94883fb160f8f16000000f20f59ca48ffc90f85f3fffffff20f59c1e952000000f20f59c248ffc90f85f3ffffffe9400000"
+    "004889d948f7d94881f9900100000f8f4d0000004883f9160f8f16000000f20f59ca48ffc90f85f3fffffff20f5ec1e90d00"
+    "0000f20f5ec248ffc90f85f3ffffff66480f7ec04889c148d1e148c1e93581f9ff0700000f841f000000e90200000031c045"
+    "85c90f8405000000480fbaf83f31d2415e415d415c5bc331c0ba01000000415e415d415c5bc3"
+  ), [(50, 'rt_is_blank'), (605, 'rt_is_blank')]),
   "rt_fmt_spec": bytes.fromhex(
     "48c7070000000048c747080000000048c747100000000048c74718ffffffff48c74720000000004885c90f84b80100004183"
     "f8010f85080000000fb606e9020000008b0683f8300f850d00000048c707010000004c01c648ffc94885c90f848501000041"
@@ -3942,11 +4014,11 @@ INT_RT = {
     "510000004c89f24585d20f841f000000498b14ff41f7c0010000000f840e0000004885d20f8405000000488342f8084d85c9"
     "0f8409000000498b4cc50048890cfe498954c50048ffc74839df0f828cffffff31c0c3b801000000c3"
   ),
-  "rt_split_word": bytes.fromhex(
-    "4885c90f84600000004183f8010f85080000000fb606e9020000008b0683f8200f870b0000004c01c648ffc9e9cfffffff49"
-    "89f231d24c01c648ffc948ffc24885c90f841d0000004183f8010f85080000000fb606e9020000008b0683f8200f87d1ffff"
-    "ff4c89d0c331c0c3"
-  ),
+  "rt_split_word": (bytes.fromhex(
+    "4885c90f84640000004183f8010f85080000000fb606e9020000008b06e8000000000f850b0000004c01c648ffc9e9cdffff"
+    "ff4989f231d24c01c648ffc948ffc24885c90f841f0000004183f8010f85080000000fb606e9020000008b06e8000000000f"
+    "85cfffffff4c89d0c331c0c3"
+  ), [(30, 'rt_is_blank'), (95, 'rt_is_blank')]),
   "rt_str_bits_fill": bytes.fromhex(
     "4c8b18488d78084531d24c89d04983f8010f850200000031c00fb61c064c89d04983f9010f850200000031c00fb6040283f9"
     "010f840d0000000f820e00000031d8e90900000009d8e90200000021d84288041749ffc24d39da0f82abffffffc3"
@@ -3964,6 +4036,12 @@ INT_RT = {
   "rt_join_fill": bytes.fromhex(
     "4c8b084c8b50104531db4885d20f840b0000004c8b1a4d0fafd84883c208498b324983c2084885f60f840d000000488b0e49"
     "0fafc84883c608f3a449ffc90f840d0000004889d64c89d9f3a4e9cdffffffc3"
+  ),
+  "rt_is_blank": bytes.fromhex(
+    "83f8200f848e00000083f8090f828100000083f80d0f867c0000004183f8040f856e0000003d850000000f84670000003da0"
+    "0000000f845c0000003d801600000f84510000003d002000000f82420000003d0a2000000f863b0000003d282000000f8430"
+    "0000003d292000000f84250000003d2f2000000f841a0000003d5f2000000f840f0000003d003000000f84040000004585c0"
+    "c339c0c3"
   ),
 }
 # ---- END INT_RT
@@ -4135,7 +4213,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "rfile", "pfloat", "fround", "amp", "ifloor"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "rfile", "pfloat", "fround", "amp", "ifloor", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -5355,6 +5433,11 @@ class CodeGen(Resolver):
         self.release_slot(8)
         a.emit(0x58)                                     # pop rax
         a.emit(0x48, 0x83, 0xC4, 0x08)                   # add rsp,8
+    elif k in ("sblank", "tblank"):                      # the code of a character -> 1 if it is a blank, else 0
+      self.expr(e[1])
+      a.emit(0x41, 0xB8, 1 if k == "sblank" else 4, 0, 0, 0)   # mov r8d,size of a character
+      a.call("rt_is_blank")                            # ZF = 1 for a blank
+      a.emit(0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0)       # sete al; movzx eax,al
     elif k == "prime":                                   # ::n
       self.expr(e[1])
       a.call("rt_isprime")                               # rax = 1 if n is prime, else 0
@@ -6467,15 +6550,27 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x85, 0xC0)  # test rax, rax
     a.jcc(0x4, L_stt_zero)  # jz stt_zero
     a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
-    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]            number of bytes
+    a.emit(0x48, 0x8D, 0x50, 0x08)  # lea rdx, [rax + 8]  the bytes
+    L_stt_nobom = a.new_label("stt_nobom")
+    a.emit(0x48, 0x83, 0xF9, 0x03)  # cmp rcx, 3          a byte order mark (EF BB BF) at the start is dropped
+    a.jcc(0xC, L_stt_nobom)  # jl
+    a.emit(0x66, 0x81, 0x3A, 0xEF, 0xBB)  # cmp word [rdx], 0xBBEF
+    a.jcc(0x5, L_stt_nobom)  # jne
+    a.emit(0x80, 0x7A, 0x02, 0xBF)  # cmp byte [rdx+2], 0xBF
+    a.jcc(0x5, L_stt_nobom)  # jne
+    a.emit(0x48, 0x83, 0xC2, 0x03)  # add rdx, 3
+    a.emit(0x48, 0x83, 0xE9, 0x03)  # sub rcx, 3
+    a.label(L_stt_nobom)
+    a.emit(0x48, 0x89, 0x55, 0xE8)  # mov [rbp-24], rdx    the bytes to decode
+    a.emit(0x48, 0x89, 0x4D, 0xE0)  # mov [rbp-32], rcx    how many
     a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
     a.jcc(0x4, L_stt_zero)  # jz stt_zero
     a.emit(0x48, 0x8D, 0x0C, 0x8D, 0x08, 0x00, 0x00, 0x00)  # lea rcx, [rcx*4 + 8]
     a.call("rt_alloc")  # call rt_alloc
     a.emit(0x48, 0x89, 0x45, 0xF0)  # mov [rbp-16], rax
-    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, [rbp-8]
-    a.emit(0x48, 0x8B, 0x0A)  # mov rcx, [rdx]
-    a.emit(0x48, 0x8D, 0x72, 0x08)  # lea rsi, [rdx + 8]
+    a.emit(0x48, 0x8B, 0x75, 0xE8)  # mov rsi, [rbp-24]
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)  # mov rcx, [rbp-32]
     a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax + 8]
     a.emit(0x48, 0x89, 0xCA)  # mov rdx, rcx
     a.call("rt_utf8_to_text")  # call rt_utf8_to_text
@@ -7535,9 +7630,13 @@ class CodeGen(Resolver):
       a.label(up_done)
       a.emit(epilogue)
 
-    for name, blob in INT_RT.items():                    # rt_isprime, rt_upper_*, rt_reverse_*: machine code from tools/int_rt.asm
+    for name, item in INT_RT.items():                    # rt_isprime, rt_upper_*, rt_is_blank, ...: machine code from tools/int_rt.asm (calls between them: relocs)
+      blob, relocs = item if isinstance(item, tuple) else (item, [])
       a.label(name)
+      base = len(a.code)
       a.emit(blob)
+      for off, target in relocs:
+        a.refs.append((base + off, target))
 
     for name, item in DICT_RT.items():                    # rt_dict_*, rt_print_dict: machine code from tools/dict_rt.asm (they call rt_alloc, rt_release, ... and each other: relocs)
       blob, relocs = item if isinstance(item, tuple) else (item, [])

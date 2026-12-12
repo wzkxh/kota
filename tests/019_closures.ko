@@ -9,13 +9,13 @@ c1 = make_counter()
 c2 = make_counter()
 c1(); c1()
 print c1(), " ", c2(), " ", c1()                  -- => 3 1 4
-adder = function(n): =function(x): =x + n
+adder = function(n):=function(x):=x+n
 add5 = adder(5)
 add10 = adder(10)
 print add5(1), " ", add10(1), " ", adder(100)(1)  -- => 6 11 101
-sq = function(x): =x * x
-compose = function(f, g): =function(x): =f(g(x))
-inc_then_sq = compose(sq, function(x): =x + 1)
+sq = function(x):=x*x
+compose = function(f, g):=function(x):=f(g(x))
+inc_then_sq = compose(sq, function(x):=x+1)
 print inc_then_sq(4)                              -- => 25
 fact = function(n):
   if n <= 1: return 1

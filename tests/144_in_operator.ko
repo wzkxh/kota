@@ -16,7 +16,7 @@ d = #['a':1,'b':2]
 assert 'a'::d && !('c'::d)
 assert 1::#[1:'x'] && !(2::#[1:'x']) && !(1::(0#:0))
 -- functions are compared by identity
-f = \x: =x
+f = \x:=x
 fs = [f]
 assert f::fs
 -- with the other operators

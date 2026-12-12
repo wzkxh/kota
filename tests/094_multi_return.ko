@@ -2,11 +2,11 @@
 function f(a, b): return a + b, a * b, 'x' + 'y'
 x, y, z = f(3, 4)
 print x, ' ', y, ' ', z  -- => 7 12 xy
-function g(): = 1, 2.5
+function g():=1,2.5
 p, q = g()
 print p, ' ', q  -- => 1 2.5
 -- the values may be of any types: ints, floats, strings, arrays, functions
-function mixed(n) { return n, n / 2, "txt", 1 2 3, \v:=v + n }
+function mixed(n) { return n, n / 2, "txt", 1 2 3, \v:=v+n }
 i1, f1, t1, arr, fn1 = mixed(10)
 print i1, ' ', f1, ' ', t1, ' ', arr, ' ', fn1(5)  -- => 10 5.0 txt 1 2 3 15
 -- the arguments are computed first; the results are not used

@@ -2,16 +2,29 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 10.5.1)
+## Current state (version 10.6)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 647 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 657 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 10.6
+- New statement `case [expr]:` with `when v,... block` and `else block`; without `expr` the first
+  true `when` runs; no fall through. `case` and `when` are keywords now.
+- `!` continues on the next line only as the `!` of `c ? a ! b`: alone it prints an empty line. (A
+  line ending with the `!` of "not" is an error now.)
+- Blanks for words, strip and numbers in strings: `^09` ... `^0d`, `^20`; in a `text` also the Unicode
+  spaces. Words are no longer separated by other control characters; strip removes `^0b` `^0c` too.
+- A byte order mark (BOM) at the start of a `str` is dropped by the conversion to `text`.
+- `++` of arrays is called append and pair. LANGUAGE.md: the lists of what each type accepts are up
+  to date.
+- Tests: short functions are written `\x:=x+1`; new `155_case`, `156_bang_empty`, `157_blanks`,
+  `heap_29_case`, `err_case_*`, `err_when_alone`, `err_bang_line_end`.
 
 ## Version 10.5.1
 - New tests `153_float_to_int` and `154_float_to_int_half_up`: a table of 46 floats (ties, values next

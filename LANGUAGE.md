@@ -21,7 +21,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   - An unclosed `--[[` is an error. `--` inside a string is text.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
-  assert`. `\` is a synonym of `function` where an operand or statement is expected.
+  assert case when`. `\` is a synonym of `function` where an operand or statement is expected.
 - **Integer literals:** decimal digits, -9223372036854775808 ... 9223372036854775807. `_` may
   separate digits (`1_000_000`), not at the start or the end and not doubled. Hexadecimal `#ff`,
   `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011`
@@ -138,24 +138,30 @@ Types are checked at compile time, never written, and inferred:
 - Calls check the number and types of the arguments. Calling a number is an error.
 - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
   `function q(x): return x`).
-- **Numbers** (int, float) are accepted by `+ - * / \ % ^`, unary `+` `-` `~` `/` `?` `|` `<<` `>>`,
-  `< <= > >= == !=`, `&& || !`, conditions of `if`, `while`, `?!`, and `print`. **Ints only** are
-  accepted by the binary `<< >> +> <* *>`, unary `::` and `exit`; `& | ~`
-  take ints, or strs (see the bit operators). Functions are accepted by `==` and `!=` (equal if they
-  are the same function; same signature).
-- **Strings** (`str`, `text`) are accepted by unary `>>` (upper case), unary `<<` (lower case),
-  unary `-` (reverse), unary `+` (the int in the string), unary `/` (the words), unary `++` (the
-  float in the string), unary `&` (without the blanks at both ends), unary `|` (the length), unary
-  `?` (the time), `+` (concatenation, also with a number), `+=`, `/` (split at a separator),
-  `- \ % << >>` (remove, count, find, starts with, ends with),
-  `s * n` and `n * s` (repetition: the string `n` times, an int `n`; 0 gives the empty string of the
-  same type, a negative `n` is the runtime error `negative repeat count`), `*=`, `== != < <= > >=`
-  (by contents; `str` by unsigned bytes, `text` by code points; chains work too), `&& || !`,
-  conditions of `if`, `while`, `?!`, and `print`. Both operands must have the same string type:
-  `str` and `text` do not mix and do not convert. Assignment, passing, returning and closures share
-  the string; strings never change, `+` makes a new one. Strings, closures, boxes, arrays and
-  dictionaries are reference counted: an object is freed when nothing refers to it any more (see 7
-  for the cycles that are not).
+- **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^`, `< <= > >= == !=`, `&& ||`
+  and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`, `?!`,
+  `assert`, `case:` and the clauses of loops) and by `print`. **Floats only:** the unary `<<` `>>`
+  `&&` (floor, ceiling, round to a float) and `<` `>` `&` (to an int). **Ints only:** the unary `~`
+  and `::`, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have forms for strings too) and
+  `exit`.
+- **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
+  signature), by `++`, `!`, `&& ||` and conditions.
+- **Strings** (`str`, `text`) are accepted by:
+  - unary `+` (the int in the string), `++` (the float), `-` (reverse), `|` (the length), `<<` `>>`
+    (lower, upper case), `&` (strip), `/` (the words), `>` (read the file), `?` (the time), `!`;
+  - `+` (concatenation, also with a number), `*` with an int (repetition, `s * n` or `n * s`: 0
+    gives the empty string, a negative `n` is the runtime error `negative repeat count`), `/ - \ %
+    << >>` (split, remove, count, find, starts with, ends with), `++` (append, pair);
+  - `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work
+    too), `x::s`, `&& ||`, conditions and `print`;
+  - `s[i]`, `s[i..j]`, `s@i`, and `$` (as the left operand: a format);
+  - a `str` only (not a `text`): the bit operators `& | ~` and the unary `~`.
+
+  Both operands must have the same string type: `str` and `text` do not mix and do not convert (a
+  format converts). Assignment, passing, returning and closures share the string; strings never
+  change, `+` makes a new one. Strings, closures, boxes, arrays and dictionaries are reference
+  counted: an object is freed when nothing refers to it any more (see 7 for the cycles that are
+  not).
 - **Int and float mix inside operators:** `+ - * % ^` give a float if either side is a float (the
   other side is converted), else an int. `/` always gives a float, `\` always an int. A comparison
   with a float operand is done on floats. `1 + 0.5` is 1.5, `7 / 2` is 3.5, `7 \ 2` is 3, `1 == 1.0`
@@ -176,7 +182,7 @@ Types are checked at compile time, never written, and inferred:
   `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or float by
   binary
   `/` (join), and every scalar operator, item by item (section 5, operators on arrays). Nothing else
-  yet (no other operators, no comparison).
+  yet.
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is
   false, any other string is true; an array is true if its length is not 0, a dictionary if it has
   entries; a function is true (only an unset function, see 8, is false: `if f`, `while f`, `!f`,
@@ -189,18 +195,19 @@ Types are checked at compile time, never written, and inferred:
 
 ## 3. Statements and lines
 - A statement ends at the end of the line, at `;`, at a closing `)` or `}`, at `else`/`elif`, or
-  where another statement starts with a keyword
-  (`if while until for break continue print exit return skip assert function`) or with `{`. So `;`
-  is needed only to separate statements on one line when the next one starts otherwise:
+  at `when`, where another statement starts with a keyword
+  (`if while until for break continue print exit return skip assert function case`) or with `{`.
+  So `;` is needed only to separate statements on one line when the next one starts otherwise:
   `a = 1; b = 2`; `i = i + 1 if i == 2: print i` needs none.
 - A statement continues on the next line if the line ends with
-  `+ - * / \ % ^ & | ~ << >> +> <* *> ! ? == != < <= > >= && || = ,` or an `op=` form, or while a
+  `+ - * / \ % ^ & | ~ << >> +> <* *> ? == != < <= > >= && || = ,` or an `op=` form, with the `!`
+  of a conditional `c ? a ! b` (any other `!` does not continue a line), or while a
   `(` is open (newlines inside parentheses are ignored; inside `{ }` they count again).
 - Blank lines and comment-only lines are ignored.
 
 ## 4. Blocks
 A block follows `if cond`, `elif cond`, `else`, `while cond`, `until cond`, the header of `for`,
-`function name(...)`, `function(...)`. Three forms:
+`function name(...)`, `function(...)`, `when values`, the `else` of `case`. Three forms:
 1. **Braces** `{ ... }`; layout is free; the `{` may be on the next line. These blocks are mainly
    for usage in one line.
 2. **Indented:** (like Python) `:` at the end of the line and more-indented lines. The block ends
@@ -211,7 +218,7 @@ A block follows `if cond`, `elif cond`, `else`, `while cond`, `until cond`, the 
    body is in its middle part. `if a: b; c` is `if a {b; c}`. `else` and `elif` may follow on the
    same line. One-line bodies nest: `if a: b; while c: d; if e: g else: h; i` is
    `if a {b; while c {d; if e {g} else {h; i}}}`. `(\(a): if a: =2*a; else: =0)(1)` and
-   `apply(\x: =x*2, 5)` end the body at `)` / `,`. An indented block may follow a one-line prefix:
+   `apply(\x:=x*2, 5)` end the body at `)` / `,`. An indented block may follow a one-line prefix:
    `if a: while c:` + indented lines.
 
 `{ ... }` is a statement and may stand anywhere a statement can: `a(); {b(); c()}; d()`,
@@ -231,7 +238,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | 10 | `^` power, `$` reshape/format, `@` ord (all right-associative) |
 | 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` |
 | 8 | `+` `-` `~` `\|` |
-| 7 | `++` join and append, `#:` dictionary of two arrays (left to right; nothing can follow `#:` at this level) |
+| 7 | `++` append and pair, `#:` empty dictionary (left to right; nothing can follow `#:` at this level) |
 | 6 | `<` `<=` `>` `>=` (chained) |
 | 5 | `==` `!=` (chained), `===` `::` (not chained) |
 | 4 | `&&` logical and |
@@ -294,13 +301,15 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   functions.
 - **Prime test**, unary `::n` (after an operand `::` is the membership): for an int `n` the int 1 if
   `n` is a prime number, else 0 (`::-3`, `::0`, `::1` are 0, `::2` is 1).
+- **Blanks** (for words, strip and the number in a string): in a `str` the bytes `^09` ... `^0d`
+  (tab, newline, vertical tab, form feed, cr) and `^20` (space); in a `text` these and also U+0085,
+  U+00A0, U+1680, U+2000 ... U+200A, U+2028, U+2029, U+202F, U+205F, U+3000.
 - **Words**, unary `/s` of a `str` or a `text` (for a number `/x` is the square root): the array of its
   words, of the same type: `/'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are separated by
-  one or more blanks or control characters (all characters from 0 to 32); a string without words
-  (also the empty one) gives the empty array.
+  one or more blanks (other control characters belong to the words); a string without words (also
+  the empty one) gives the empty array.
 - **Strip**, unary `&s` of a `str` or a `text` (for a float `&x` is the rounding): `s` without the
-  blanks at both ends, a new string of the same type; a blank is a space, a tab, a newline or a
-  carriage return (`&'  a b^n'` is `'a b'`; other control characters stay).
+  blanks at both ends, a new string of the same type: `&'  a b^n'` is `'a b'`.
 - **Split and join**, binary `/` with a string on both sides, or an array on the left and a string on
   the right (for numbers `/` is the division): as in Python. `s / sep` splits the string at the
   separator: `"a, b, ccc, dd" / ", "` is `["a","b","ccc","dd"]`; `array / sep` joins the items, with
@@ -327,7 +336,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Number and string**, `s + n` and `n + s` (`s` a `str` or a `text`, `n` an int or a float): the
   number is converted as `print` shows it (`5`, `2.5`, `0.3`), in the type of `s`, and put at the end
   / at the front: `'x' + 5` is `'x5'`, `2.5 + "y"` is `"2.5y"`. Two strings are concatenated as before.
-- **Join and append**, binary `a ++ b` (like `,` in J): `b` an array of the type of `a`: the items
+- **Append and pair**, binary `a ++ b` (like `,` in J): `b` an array of the type of `a`: the items
   of `a`, then the items of `b` (`1 2 ++ 3 4` is `1 2 3 4`); `b` an item of the type of the items of
   `a`: `a` and the item at the end (`1 2 ++ 3` is `1 2 3`); `a` an item and `b` an array: the item
   at the front (`0 ++ 1 2` is `0 1 2`). `a` and `b` both items: an array of the two (`1 ++ 2` is
@@ -380,7 +389,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `/-0.0` is `-0.0`, NaN stays NaN,
   a negative number is a runtime error.
 - **Number in a string:** `+s` is the int, `++s` is the float in a `str` or a `text` (`+'42'` is 42,
-  `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks (space, tab, line breaks) at
+  `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
   (ASCII only) with a single `_` between two digits; for `++s` also `.` and digits (digits are
   required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`/'7'`
@@ -442,7 +451,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   is an error), anything but an array or a dictionary. The keys and values are computed from left to
   right (the key of a pair, then its value); a key that is repeated keeps its first place and gets
   the later value. A one-line function as a value ends at the `,` or the `]`:
-  `#[1:\x: =x*2, 2:\x: =x*3]`.
+  `#[1:\x:=x*2, 2:\x:=x*3]`.
 - **Dictionary item**, `d[k]`: the value of the key `k`; a key that is not in the dictionary is the
   runtime error `key not found in the dictionary`. `d[k;w]`: the value of the key `k`, or `w` (of
   the type of the values) when there is no such key; `w` is always computed. `d[k] = v` adds the key
@@ -456,7 +465,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   steps of the loop; the header and the clauses (`if`, `while`, `until`) are those of a list
   comprehension (see above); a key that comes again keeps its place and gets the later value;
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
-  literal as `v` needs parentheses: `#[i:(\x: =x*2) for i=1...3]`.
+  literal as `v` needs parentheses: `#[i:(\x:=x*2) for i=1...3]`.
 - **Empty dictionary**, `k#:v` (the level of `++`, between `+ -` and the comparisons; `a ++ b #: c`
   is `(a ++ b) #: c`; `++` or `#:` after a `#:` is an error, use parentheses): the operands only
   give the types of the keys and of the values, they are not computed, and the result is an EMPTY
@@ -530,8 +539,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | `var1, var2 = expr1, expr2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
 | `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5; slices `a[i..j] = expr` and index arrays `a[ii] = expr` too, also with `op=`); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. A dictionary: `d[k] = expr`, `d[k] op= expr`, `d[k;w] op= expr` (see 5); `d` must be a variable. |
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *> ++`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
-| `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; elsewhere `!` is the logical not; a line ending with `!` continues on the next line, so an empty print is `print`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
+| `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
+| `case [expr]:` `when v,... block` `... [else block]` | choice among several blocks, see below |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
 | `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
@@ -556,6 +566,27 @@ no `else`.
 | `skip` | the empty statement |
 | `{ ... }` | a block as a statement (see 4) |
 | `expr` | an expression as a statement; the value is discarded; usually a call |
+
+### The case statement
+```
+case x:                      case:
+when 1: print 'one'          when x<0: print 'negative'
+when 2,3:                    when x>0 { print 'positive' }
+  print 'two or three'       else: print 'zero'
+else: print 'many'
+```
+- `case expr:` is followed by one or more `when v,v,... block` and then optionally `else block`;
+  `case`, `when` and `else` are at the same indentation (inside `{ }` the layout is free). A block
+  is any of the forms of section 4 (`:` or `{ }`).
+- The first `when` that has a value equal to the value of `expr` is executed. There is no fall
+  through and `break` is not needed (`break` and `continue` belong to the loop around). `expr` is
+  computed once; the values of `when` are computed from left to right and only until one is equal.
+- The comparison is that of `==` between scalars: ints and floats mix, a `str` with a `str`, a
+  `text` with a `text`, functions of the same type; arrays and dictionaries cannot be used.
+- Without `expr` (`case:`) the first `when` with a true condition is executed; `when a,b` is true if
+  `a` or `b` is.
+- An `if` or a `case` that stands on the line of a `when` takes `else` (and `elif`, `when`) only on
+  that line: a later one belongs to the outer `case`. So such a nested `case` is all on one line.
 
 ### Printing floats
 At most 15 significant digits, trailing zeros removed, `.0` if the number would look like an int:
@@ -634,7 +665,8 @@ print (\(a,b):=a*b)(6,7)
     `-inf` and `nan` are written as such (blanks, never zeros).
   - A string value of the other string type is converted to the type of the format with UTF-8:
     `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a
-    `text`; `'s'$s` and `"t"$t` change nothing (but pad or cut, the width and the precision of a
+    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped);
+    `'s'$s` and `"t"$t` change nothing (but pad or cut, the width and the precision of a
     `str` count bytes, of a `text` characters, after the conversion). `'s'$t` and `"t"$s` are
     errors.
   - There must be exactly one value (not a function, an array, a dictionary or void). A format that
@@ -675,7 +707,7 @@ print (\(a,b):=a*b)(6,7)
   variable it is an error.
 - A function value shares the variables it uses with its creator and other closures, also after the
   creator has returned. The variable of a loop is one variable for all the steps (also in a
-  comprehension): functions made in the steps all see its last value (`[(\x: =x+i) for i=1...3]` is
+  comprehension): functions made in the steps all see its last value (`[(\x:=x+i) for i=1...3]` is
   three functions that add 3). Captured variables and closures are freed when nothing refers to them
   any more, except a closure that refers to itself through a variable it captured (for example a
   function defined inside a function that calls itself): such a cycle is never freed.
@@ -750,6 +782,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
   `unexpected end of line in expression`, `unexpected 'else'`,
   `expected '{' or ':' after the parameters`, `expected '(' or a parameter name`, `expected '!'`,
+  `'case' needs a 'when'`, `'when' and 'else' must be at the same indentation as their 'case'`,
+  `unexpected 'when'`,
   `'break' outside of a loop`, `'return' outside of a function`, `'=' (return) needs a value`,
   `duplicate parameter 'a'`, `too many parameters (at most 20)`,
   `function 'f' is already defined in this scope`.
@@ -782,6 +816,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `in left operand of '-': expected a str or a text`, `in the left operand of '$' (the size)`,
   `an array of functions cannot be printed`, `an array in [ ] needs at least one item`,
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`,
+  `in 'when' (its value must have the type of the 'case' value, or both be numbers)`,
+  `in the condition of 'when'`,
   `in '?!' (both branches must have the same type, or both be numbers)`, `in the condition of '?'`.
 
 

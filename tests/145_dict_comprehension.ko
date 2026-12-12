@@ -24,7 +24,8 @@ e[7] = 8
 assert e === #[7:8]
 -- text keys, float values, functions as values
 assert #["a"+"b":1.5 for i=1...2] === #["ab":1.5]
-f = #[i:(\x: =x*2) for i=1...3]
+f = #[i:(\x:=x*2) for i=1...3]
+--  #[i:\x{=x*2} for i=1...3]    -- shorter :)
 assert f[2](10) == 20 && $f == 3
 -- inside a function
 function squares(n): return #[i:i*i for i=1...n]

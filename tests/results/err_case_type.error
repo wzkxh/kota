@@ -1,0 +1,1 @@
+line 2: type mismatch in 'when' (its value must have the type of the 'case' value, or both be numbers): cannot compare text and int

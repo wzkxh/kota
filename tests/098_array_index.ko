@@ -21,7 +21,7 @@ t = ["α","β"]
 t[0] = t[1] + t[1]
 print t, '|', t[-2]  -- => ββ β|ββ
 -- functions
-g = [\x:=x + 1,\x:=x * 3]
+g = [\x:=x+1,\x:=x*3]
 g[0] = g[1]
 print g[0](5), ' ', g[1](5)  -- => 15 15
 -- an array is a value: assignment and passing give copies (copy on write); closures share the variable

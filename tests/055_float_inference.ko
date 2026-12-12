@@ -7,7 +7,7 @@ print twice(1.25)                        -- => 2.5
 function unused(x): return x * 2.5       -- never called: x is int
 function pow2(x, n): return n == 0 ? 1.0 ! x * pow2(x, n - 1)
 print pow2(1.5, 3)                       -- => 3.375
-function make(a): return \b: =a * b
+function make(a): return \b:=a*b
 print make(1.5)(2)                       -- => 3.0
 function fact(n): return n < 2 ? 1 ! n * fact(n - 1)
 print fact(10), " ", fact(10) / 4.0, " ", fact(10) \ 4  -- => 3628800 907200.0 907200

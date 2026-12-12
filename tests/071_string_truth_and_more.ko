@@ -31,7 +31,7 @@ function twice_text(s): return s + s
 print twice('ab'), ' ', twice_text(twice_text("é"))  -- => abab éééé
 function pick(c, a, b): return c ? a ! b
 print pick(1, 'one', 'two'), ' ', pick(0, 'one', 'two') -- => one two
-make = function(prefix): =function(x): =prefix + x
+make = function(prefix):=function(x):=prefix+x
 hi = make('hi ')
 print hi('there'), ' ', hi('you')                  -- => hi there hi you
 counter = function() {

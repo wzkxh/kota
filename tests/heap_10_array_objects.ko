@@ -8,7 +8,7 @@ function work(n):
   d = 4$'q'                             -- one string, four references
   t = ["a","b"]
   t[1] = t[0] + t[0]
-  f = [\x:=x + n,\x:=x * n]
+  f = [\x:=x+n,\x:=x*n]
   f[0] = f[1]
   return |a[0] + |s + $c + $d + |t[1] + f[0](2)
 r = 0

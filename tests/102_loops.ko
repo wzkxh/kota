@@ -101,5 +101,5 @@ function outer():
 print outer()  -- => 3
 -- a function body in a loop, and the variable shared by closures made in the loop (the last value)
 fs = [\x:=x]
-for i=1...3: fs[0] = \x:=x + i
+for i=1...3: fs[0] = \x:=x+i
 print fs[0](10)  -- => 13

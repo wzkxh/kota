@@ -38,7 +38,7 @@ print [n + x for x=1...n]  -- => 4 5 6
 -- used in a function, with a variable of the function
 function scaled(k, v): return [k * y for y::v]
 print scaled(10, [1, 2, 3])  -- => 10 20 30
-function adder(k): return \z := [z + k for z=:3]
+function adder(k): return \z:=[z+k for z=:3]
 add10 = adder(10)
 print add10(1)  -- => 10 11 12
 -- a comprehension in a comprehension

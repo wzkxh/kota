@@ -25,6 +25,6 @@ print a === c, a === b  -- => 01
 function same(x, y): return x === y
 print same([1, 2], [1, 2]), same([1], [2])  -- => 10
 -- functions
-g = \x := x
-h = \x := x
+g = \x:=x
+h = \x:=x
 print [g, g] === [g, g], [g] === [h]  -- => 10

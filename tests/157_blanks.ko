@@ -1,0 +1,36 @@
+-- the blanks of words, strip and numbers: ^09..^0D and ^20; a text has the unicode spaces too
+a = '^09^0a^0b^0c^0d ab ^0dcd^0c '
+assert &a=='ab ^0dcd'
+assert /a===['ab','cd']
+assert +'^0b^0c 12 ^09'==12 && ++'^0c1.5^0b'==1.5
+
+-- other control characters are not blanks
+k = '^00^08^0e^1f'
+assert &k==k && |(/k)==1
+assert &(' '+k+' ')==k
+
+-- every unicode space between two words, around a word and around a number
+spaces = "^u0085^u00a0^u1680^u2000^u2001^u2002^u2003^u2004^u2005^u2006^u2007^u2008^u2009^u200a^u2028^u2029^u202f^u205f^u3000"
+assert |spaces==19
+for c::spaces / "":
+  t = c+"ab"+c+"cd"+c
+  assert &t=="ab"+c+"cd" && /t===["ab","cd"] && +(c+"7"+c)==7 && ++(c+"7"+c)==7.0
+
+-- their neighbours are not blanks
+for c::"^u0084^u0086^u009f^u00a1^u167f^u1681^u180e^u1fff^u200b^u2027^u202a^u202e^u2030^u205e^u2060^u2fff^u3001^ufeff" / "":
+  t = c+"x"+c
+  assert &t==t && |(/t)==1
+
+-- in a str the same code points are not blanks (neither their UTF-8 bytes)
+for s::['^85','^a0','^u0085','^u00a0','^u2003','^u3000']:
+  assert &s==s && |(/s)==1
+
+-- a BOM at the start is dropped when a str becomes a text
+b = '^ef^bb^bfhi'
+t = "s"$b
+assert |b==5 && |t==2 && t=="hi"
+assert |("s"$'^ef^bb^bf')==0 && "5s"$'^ef^bb^bfa'=="a    "
+assert |("s"$'^ef^bb^bf^ef^bb^bfx')==2 && |("s"$'x^ef^bb^bf')==2
+assert |("s"$'^ef^bb')==2 && |("s"$'^ef^bbA')==3
+assert 't'$t=='hi'
+print 'ok'  -- => ok

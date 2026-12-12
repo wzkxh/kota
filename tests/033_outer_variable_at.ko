@@ -1,7 +1,7 @@
 function counter():
   n = 0
   function bump(): @n = n + 1
-  function get(): =n
+  function get():=n
   bump(); bump(); bump()
   return get()
 print counter()  -- => 3

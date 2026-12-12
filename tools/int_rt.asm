@@ -273,13 +273,8 @@ pi_skip1:
 aw:
   mov eax, dword ptr [rsi]
 ag:
-  cmp eax, 32
-  je pi_b1
-  cmp eax, 9
-  jb pi_sign
-  cmp eax, 13
-  ja pi_sign
-pi_b1:
+  call rt_is_blank
+  jne pi_sign
   add rsi, r8
   dec rcx
   jmp pi_skip1
@@ -345,13 +340,8 @@ pi_skip2:
 cw:
   mov eax, dword ptr [rsi]
 cg:
-  cmp eax, 32
-  je pi_b2
-  cmp eax, 9
-  jb pi_bad
-  cmp eax, 13
-  ja pi_bad
-pi_b2:
+  call rt_is_blank
+  jne pi_bad
   add rsi, r8
   dec rcx
   jmp pi_skip2
@@ -395,13 +385,8 @@ pf_skip1:
 aw:
   mov eax, dword ptr [rsi]
 ag:
-  cmp eax, 32
-  je pf_b1
-  cmp eax, 9
-  jb pf_sign
-  cmp eax, 13
-  ja pf_sign
-pf_b1:
+  call rt_is_blank
+  jne pf_sign
   add rsi, r8
   dec rcx
   jmp pf_skip1
@@ -556,13 +541,8 @@ pf_skip2:
 ew:
   mov eax, dword ptr [rsi]
 eg:
-  cmp eax, 32
-  je pf_b2
-  cmp eax, 9
-  jb pf_bad
-  cmp eax, 13
-  ja pf_bad
-pf_b2:
+  call rt_is_blank
+  jne pf_bad
   add rsi, r8
   dec rcx
   jmp pf_skip2
@@ -1835,7 +1815,7 @@ pu_bad:
   mov eax, 1
   ret
 ;;; rt_split_word
-;;; (version 9.1) the next word of a string (the words are separated by characters 0 to 32: the blank and the control characters).
+;;; (version 9.1) the next word of a string (the words are separated by blanks: rt_is_blank).
 ;;;   in: rsi = the characters, rcx = how many remain, r8 = size of a character (1 or 4)
 ;;;   out: rax = the first character of the word (0 if there is no more word), rdx = the length of the word, rsi and rcx: after the word
 sp_skip:
@@ -1848,8 +1828,8 @@ sp_skip:
 sp_w1:
   mov eax, dword ptr [rsi]
 sp_g1:
-  cmp eax, 32
-  ja sp_start
+  call rt_is_blank
+  jne sp_start
   add rsi, r8
   dec rcx
   jmp sp_skip
@@ -1869,8 +1849,8 @@ sp_word:
 sp_w2:
   mov eax, dword ptr [rsi]
 sp_g2:
-  cmp eax, 32
-  ja sp_word
+  call rt_is_blank
+  jne sp_word
 sp_end:
   mov rax, r10
   ret
@@ -2027,4 +2007,41 @@ jf_item_done:
   rep movsb
   jmp jf_loop
 jf_end:
+  ret
+;;; rt_is_blank
+;;; (version 10.6) is the character a blank? For a str (r8 = 1): 09..0D and 20; for a text (r8 = 4) also U+0085 U+00A0 U+1680 U+2000..U+200A U+2028 U+2029
+;;;   U+202F U+205F U+3000. in: eax = the character, r8 = size of a character (1 or 4)   out: ZF = 1 if it is a blank; no register is changed
+  cmp eax, 32
+  je ib_yes
+  cmp eax, 9
+  jb ib_no
+  cmp eax, 13
+  jbe ib_yes
+  cmp r8d, 4
+  jne ib_no
+  cmp eax, 0x85
+  je ib_yes
+  cmp eax, 0xA0
+  je ib_yes
+  cmp eax, 0x1680
+  je ib_yes
+  cmp eax, 0x2000
+  jb ib_no
+  cmp eax, 0x200A
+  jbe ib_yes
+  cmp eax, 0x2028
+  je ib_yes
+  cmp eax, 0x2029
+  je ib_yes
+  cmp eax, 0x202F
+  je ib_yes
+  cmp eax, 0x205F
+  je ib_yes
+  cmp eax, 0x3000
+  je ib_yes
+ib_no:
+  test r8d, r8d                  ; r8 is 1 or 4: ZF = 0
+  ret
+ib_yes:
+  cmp eax, eax                   ; ZF = 1
   ret

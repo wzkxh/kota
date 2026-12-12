@@ -418,7 +418,7 @@ double kota_round(double x) { return nearbyint(x); }            // roundsd xmm0,
 
 9d. Version 8.4: the number in a string (rt_parse_int, rt_parse_float in tools/int_rt.asm; the unary operators +s and /s)
 -----------------------------------------------------------------------------------------------------------
-// ok = 0 / 1; chars are bytes (str, size 1) or u32 code points (text, size 4); blanks: ' ' and 9..13; '_' as a sign is a minus
+// ok = 0 / 1; chars are bytes (str, size 1) or u32 code points (text, size 4); blanks: rt_is_blank; '_' as a sign is a minus
 int rt_parse_int(const char *p, uint64_t n, int size, int64_t *out)
 {
   // [blanks] [+-_] digit {['_'] digit} [blanks]   -- the value must fit into an int64_t
@@ -440,7 +440,16 @@ int rt_fmt_num(const struct spec *s, int is_float, uint64_t value, uint8_t *buf,
 }
 int rt_fmt_str(const struct spec *s, const void *chars, uint64_t n, int size, void *dest)   // first `precision` characters, blanks on the right up to `width`
 // rt_format_value(fmt, value, kind, result_is_text): calls these and allocates the result object ([length][characters]); a bad format is the runtime error "bad format"
-// rt_text_to_str(t): a new str with the UTF-8 of the text (0 if empty); rt_str_to_text(s): a new text (invalid bytes become U+DC80..U+DCFF and come back as the same bytes)
+// rt_text_to_str(t): a new str with the UTF-8 of the text (0 if empty); rt_str_to_text(s): a new text (invalid bytes become U+DC80..U+DCFF and come back as the same bytes);
+// a byte order mark (EF BB BF) at the start of s is dropped first
+// 10.6, rt_is_blank (tools/int_rt.asm; used by rt_split_word, rt_parse_int, rt_parse_float and the strip &s)
+int rt_is_blank(uint32_t c, int size)
+{
+  if (c == 32 || (c >= 9 && c <= 13)) return 1;
+  if (size != 4) return 0;
+  return c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029
+      || c == 0x202F || c == 0x205F || c == 0x3000;
+}
 
 9f. Version 8.6: arrays (rt_arr_slot, rt_arr_slot_nc, rt_arr_fill in tools/int_rt.asm)
 ----------------------------------------------------------------------------------------

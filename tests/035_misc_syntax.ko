@@ -1,5 +1,5 @@
-function apply(f, v): =f(v)
-print apply(function(x): =x*2, 5)
+function apply(f, v):=f(v)
+print apply(function(x):=x*2, 5)
 print (function(a): if a: =2*a; else: =0)(4), (function(a): if a: =2*a; else: =0)(0)
 c = 1
 function t1():

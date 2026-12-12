@@ -1,0 +1,23 @@
+-- `!` at the start of a statement is `print`, also alone: it prints an empty line
+!                    -- =>
+!1                   -- => 1
+x = 0
+if !x: !             -- =>
+{ ! }                -- =>
+x = 2; !
+-- =>
+for i=1...2 {!i; !}
+-- => 1
+-- =>
+-- => 2
+-- =>
+-- a line that ends with the `!` of `c ? a ! b` goes on
+y = x==1 ? 'a' !
+    x==2 ? 'b' !
+    'c'
+!y                   -- => b
+z = x>1 ?
+    x>5 ? 1 ! 2 !
+    3
+!z,' ',!z            -- => 2 0
+!

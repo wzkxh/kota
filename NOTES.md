@@ -452,6 +452,10 @@ in PLANS.md, not here.
   `I F S T V` some day). The dictionary of two arrays `makedict(keys,vals)` of K is `keys#:vals`.
   Test style: `assert` lines (and `print 'ok'`) for computations, expected-output files for formats,
   errors and heap statistics.
+- 10.6: `case` is a parser rewriting (`case_stmt`), `Parser.when_line`; `rt_is_blank`; the lexer
+  tracks the `!` of conditionals. IMPLEMENTATION.txt section 49. Found, not fixed (told the owner):
+  `n$d` with a dictionary `d` compiles (items cannot be dictionaries) and prints a pointer.
+- Style (owner, 10.6): short functions `\x:=x+1`, `\(x,y):=x*y` (no blank between `:` and `=`).
 - 10.3.1: only documents and three messages (`print`, `$`, the item assignment: "array or
   dictionary"); the files are wrapped at about 100 columns.
 - 10.4: `++` and `#:` are one parser level (`mk`), binary `@` (node `code`, the constraint `code`,

@@ -19,7 +19,7 @@ endif
 syn case match
 
 " Keywords
-syn keyword kotaConditional if elif else
+syn keyword kotaConditional if elif else case when
 syn keyword kotaRepeat      while until for
 syn keyword kotaStatement   skip break continue return
 syn keyword kotaStatement   print assert
@@ -38,10 +38,22 @@ syn match   kotaConstant    "\<_*[A-Z][A-Z0-9_]*\>"
 syn match   kotaScopeVar    "[\^@][A-Za-z_][A-Za-z0-9_]*"
 
 " Strings ('...' byte str, "..." unicode text) with '^' escapes
-syn match   kotaEscape      contained "\^\([ntr^"']\|[0-9a-fA-F]\{2}\|u[0-9a-fA-F]\{4}\|U[0-9a-fA-F]\{6}\)"
+" Invalid '^' escape inside strings
 syn match   kotaEscapeError contained "\^."
-syn region  kotaString      start=+'+ end=+'+ oneline contains=kotaEscape,kotaEscapeError,@Spell
-syn region  kotaString      start=+"+ end=+"+ oneline contains=kotaEscape,kotaEscapeError,@Spell
+" Group 1: ^@ ^n ^r ^t
+syn match   kotaEscapeCtrl  contained "\^[@nrt]"
+" Group 2: ^^ ^' ^"
+syn match   kotaEscapePunct contained "\^[\^'\"]"
+" Group 3: ^xx (2 hex digits)
+syn match   kotaEscapeHex2  contained "\^[0-9a-fA-F]\{2}"
+" Group 4: ^uxxxx (4 hex digits)
+syn match   kotaEscapeHex4  contained "\^u[0-9a-fA-F]\{4}"
+" Group 5: ^Uxxxxxx (6 hex digits)
+syn match   kotaEscapeHex6  contained "\^U[0-9a-fA-F]\{6}"
+
+let s:escape_groups = "kotaEscapeCtrl,kotaEscapePunct,kotaEscapeHex2,kotaEscapeHex4,kotaEscapeHex6,kotaEscapeError"
+execute 'syn region kotaString start=+' . "'" . '+ end=+' . "'" . '+ oneline contains=' . s:escape_groups . ',@Spell'
+execute 'syn region kotaString start=+"+ end=+"+ oneline contains=' . s:escape_groups . ',@Spell'
 
 " Numbers (decimal, float, #hex, 0xhex, 2#bin, with optional leading '_' negative sign and '_' separators)
 " Floats
@@ -85,7 +97,7 @@ syn region  kotaComment     start="--\[\[" end="--\]\].*$" contains=@kotaComment
 " Inside-line block comment: --[[ ... ]]--  (wins over the multi-line one when ]]-- is on the same line)
 syn match   kotaComment     "--\[\[.\{-}\]\]--" contains=@kotaCommentGroup,@Spell
 
-" Highlight links
+" Highlight links and escape group colors (red hues on yellow hues)
 if version >= 508 || !exists("did_kota_syn_inits")
   if version < 508
     let did_kota_syn_inits = 1
@@ -104,10 +116,16 @@ if version >= 508 || !exists("did_kota_syn_inits")
   HiLink kotaConstant    Constant
   HiLink kotaScopeVar    Identifier
   HiLink kotaString      String
-  HiLink kotaEscape      SpecialChar
   HiLink kotaEscapeError Error
   HiLink kotaNumber      Number
   HiLink kotaOperator    Operator
+
+  " Distinct red-on-yellow hues per escape group
+  hi kotaEscapeCtrl  guifg=#0000ff guibg=#fff080 ctermfg=124 ctermbg=229
+  hi kotaEscapePunct guifg=#6600ff guibg=#fff080 ctermfg=160 ctermbg=222
+  hi kotaEscapeHex2  guifg=#c000ff guibg=#fff080 ctermfg=125 ctermbg=221
+  hi kotaEscapeHex4  guifg=#e000ff guibg=#fff080 ctermfg=161 ctermbg=220
+  hi kotaEscapeHex6  guifg=#f000ff guibg=#fff080 ctermfg=88  ctermbg=214
 
   delcommand HiLink
 endif

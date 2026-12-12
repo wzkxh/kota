@@ -19,7 +19,7 @@ assert t["ä"] == 'x'
 -- \0: the type of the function comes from what is stored (or called)
 h = 0#:\0
 assert !h
-h[1] = \x: =x*3
+h[1] = \x:=x*3
 assert h[1](4) == 12
 assert $h == 1 && h[1]
 -- #: is tighter than the comparisons: === compares the two dictionaries

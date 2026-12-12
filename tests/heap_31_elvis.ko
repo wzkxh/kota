@@ -1,0 +1,8 @@
+-- ?! releases what it does not keep, an empty array too
+\f(s,v):
+  t = (s+'') ?! s+'d'
+  w = (v++0$0) ?! 1 2 3
+  = |t+$w
+n = 0
+for i=1...3: n += f('ab',4 5)+f('',0$0)
+print n  -- => 24

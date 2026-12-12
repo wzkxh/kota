@@ -20,12 +20,11 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
     it does not end a statement. A line is indented by the spaces before its first character or
     comment. An unclosed comment is an error.
   - `--` inside a string is text.
-- **Date literals** `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
-  of days since 1968.05.24 (TJD; earlier dates are negative). Before 1582.10.15 the calendar is
-  Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
   assert case when`. `\` is a synonym of `function` where an operand or statement is expected.
+
+### Integer and negative literals
 - **Integer literals:** decimal digits, -9223372036854775808 ... 9223372036854775807. `_` may
   separate digits (`1_000_000`), not at the start or the end and not doubled. Hexadecimal `#ff`,
   `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011`
@@ -37,46 +36,21 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   is a bad number. `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2,
   `5 _3` is an array. The range is as for `-`: `_9223372036854775808` is allowed. For a hexadecimal
   or binary literal the 64 bits are negated: `_#ffffffffffffffff` is 1.
-- **List comprehension**, `[e for header]` and `[e for header clauses]`: a new array with the value
-  of the expression `e` for every step of a loop. The clauses after the header are `if c` (only the
-  steps for which `c` is true), `while c` (the loop ends at the first step for which `c` is false)
-  and `until c` (the loop ends after the first step for which `c` is true, that step is included);
-  at most one of each; the `if` and `while` are tested in the order of the text before `e`, the
-  `until` after it. The header is the one of the `for` statement, but the loop must have an end:
-  `[-x for x::a]`, `[x * x for x=1...10]`, `[i + x for i,x::a]`, `[x for x=:n if x % 2]`. The loop
-  variables are local to the comprehension: they exist only in `e` and `c` and do not change the
-  variables around it. `e` is any value (not an array): the items of the array have its type, so the
-  result of a loop without steps is the empty array of that type. The end bound and the array of the
-  header are computed once, before the loop. Not supported: a second `for`.
-- **Fold**, `(v=start; e for header clauses)`: the same as `v = start` and then
-  `for header clauses: v = e`; the value is `v`. `v` is local to the fold (a variable of the same
-  name around it is not changed, `start` is read outside) and has the type of `start`: the sum of an
-  array is `(s=0; s+x for x::a)`, the product of `1...n` is `(p=1; p*i for i=1...n)`. The clauses
-  are the ones of the comprehension (`(s=0; s+x for x::a if x % 2)`, the first `x` above 50:
-  `(r=0; x for x=1...100 until x > 50)` keeps the last one). The loop must have an end, as for a
-  comprehension. In the arguments of a call a fold needs its own parentheses:
-  `f((s=0; s+x for x::a))`.
-- **`#[`** is one token, the start of a dictionary literal or comprehension, and `#:` is one token,
-  the operator that makes an empty dictionary from two examples of types (see 5); neither is a
-  comment or a hexadecimal literal (`0#:0` is `0`, `#:`, `0`).
-- **Array literals:** two or more number literals one after another (separated by blanks, on one
-  line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`. If one of them is a float all items are floats
-  (the ints are converted). There is no such literal for an array of 0 or 1 items; use `[x]` or
-  `1$x` for one item and `0$x` for none (see 5).
-- **General array form:** `[e,...]`, one or more expressions of any complexity separated by commas.
-  Newlines inside the brackets are allowed, their indentation does not matter. All items are numbers
-  (if all are ints: an array of int, else an array of float, the ints are converted), or all are
-  `str`, or all are `text`, or all are functions of one type (the same parameter types and the same
-  result type). Items cannot be arrays. They are evaluated from left to right. `[1, 2.5]` is
-  `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
+- **Date literals** `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
+  of days since 1968.05.24 (TJD; earlier dates are negative). Before 1582.10.15 the calendar is
+  Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
+
+### Float literals
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits`; digits are 0-9
   with optional `_` between digits: `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`, no infinity or NaN literal (yet). Too large for a double is an error, too small
   gives 0.0 or a denormal.
+
+### String literals
 - **String literals:** `'...'` is a byte string (`str`), `"..."` a unicode string (`text`). A string
   cannot contain a raw newline.
-  - Escape character `^`: `^@` the character 0 (the same as `^00`), `^n` LF (newline), `^t` TAB,
-    `^r` CR, `^^` caret, `^"` quote, `^'` apostrophe (both quotes in both kinds).
+  - Escape character `^`: `^@` the character 0 (the same as `^00`), `^n` LF (newline), `^t` TAB, `^r` CR, `^^` caret, `^"` quote, `^'`
+    apostrophe (both quotes in both kinds).
   - `^XX` (two hex digits, `^e9`, `^E9`, `^00`): the byte XX in a byte string; the character U+00XX
     in a unicode string.
   - `^uXXXX` (4 hex digits), `^UXXXXXX` (6 hex digits): a Unicode character (to 10FFFF, no
@@ -89,6 +63,23 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. `''` and `""` are the
     empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
+
+### Array literals and the general array form
+- **Array literals:** two or more number literals one after another (separated by blanks, on one
+  line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`. If one of them is a float all items are floats
+  (the ints are converted). There is no such literal for an array of 0 or 1 items; use `[x]` or
+  `1$x` for one item and `0$x` for none (see 5).
+- **General array form:** `[e,...]`, one or more expressions of any complexity separated by commas.
+  Newlines inside the brackets are allowed, their indentation does not matter. All items are numbers
+  (if all are ints: an array of int, else an array of float, the ints are converted), or all are
+  `str`, or all are `text`, or all are functions of one type (the same parameter types and the same
+  result type). Items cannot be arrays. They are evaluated from left to right. `[1, 2.5]` is
+  `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
+
+### Operators and other tokens
+- **`#[`** is one token, the start of a dictionary literal or comprehension, and `#:` is one token,
+  the operator that makes an empty dictionary from two examples of types (see 5); neither is a
+  comment or a hexadecimal literal (`0#:0` is `0`, `#:`, `0`).
 - **Unicode forms (experimental, 10.1.1):** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`,
   `∈` is `::`; the lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`,
   `λx:=x*2`, `for i=1…3`, `a ≡ b`). Inside strings and comments they are ordinary characters. The
@@ -97,9 +88,9 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   existing sources and programs from other languages, and for the ease of copying code and constants
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
   `#ff` / `2#...` literals.
-- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? = (
+- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? ?! = (
   ) [ ] { } ; , : @ $` and the assignment forms
-  `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>=`.
+  `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>= ?!=`.
 
 ## 2. Values and types
 Seven types, and `void` for a function without a result:
@@ -143,7 +134,7 @@ Types are checked at compile time, never written, and inferred:
 - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
   `function q(x): return x`).
 - **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^`, `< <= > >= == !=`, `&& ||`
-  and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`, `?!`,
+  and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`, `c ? a ! b`, `x ?! y`,
   `assert`, `case:` and the clauses of loops) and by `print`. **Floats only:** the unary `<<` `>>`
   `&&` (floor, ceiling, round to a float) and `<` `>` `&` (to an int). **Ints only:** the unary `~`
   and `::`, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have forms for strings too) and
@@ -175,13 +166,13 @@ Types are checked at compile time, never written, and inferred:
   cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and
   `text` branches must match exactly.
-- **Dictionaries** are accepted by assignment, passing, returning, `?!` branches (both of the same
+- **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the same
   type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and `d[k;w]`,
   by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`, by `x::d`
   (is `x` a key). Nothing else (no `==`, no operators, no slices,
   no deleting). A parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the
   calls say (an array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
-- **Arrays** are accepted by assignment, passing, returning, `?!` branches (both of the same type),
+- **Arrays** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the same type),
   `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]`
   `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or float by
   binary
@@ -204,7 +195,7 @@ Types are checked at compile time, never written, and inferred:
   So `;` is needed only to separate statements on one line when the next one starts otherwise:
   `a = 1; b = 2`; `i = i + 1 if i == 2: print i` needs none.
 - A statement continues on the next line if the line ends with
-  `+ - * / \ % ^ & | ~ << >> +> <* *> ? == != < <= > >= && || = ,` or an `op=` form, with the `!`
+  `+ - * / \ % ^ & | ~ << >> +> <* *> ? == != < <= > >= && || ?! = ,` or an `op=` form, with the `!`
   of a conditional `c ? a ! b` (any other `!` does not continue a line), or while a
   `(` is open (newlines inside parentheses are ignored; inside `{ }` they count again).
 - Blank lines and comment-only lines are ignored.
@@ -247,7 +238,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | 5 | `==` `!=` (chained), `===` `::` (not chained) |
 | 4 | `&&` logical and |
 | 3 | `\|\|` logical or |
-| 2 | `c ? a ! b` conditional (right-associative) |
+| 2 | `c ? a ! b` conditional, `x ?! y` (right-associative) |
 | 1 | `..n` `...n` `m..n` `m...n` range (arrays of ints) |
 
 - `&&` and `||` short-circuit and give 0 or 1.
@@ -460,6 +451,25 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   like a variable: `a[i] = v` assigns it (see 6), also `a[i] op= v`, `a[i] = b[j] = v` (a chain of
   variables and items in any order, `x = a[0] = y = 1`) and a multiple assignment
   `a[1],a[2],x = 7,8,9`; the value has the type of the items.
+- **List comprehension**, `[e for header]` and `[e for header clauses]`: a new array with the value
+  of the expression `e` for every step of a loop. The clauses after the header are `if c` (only the
+  steps for which `c` is true), `while c` (the loop ends at the first step for which `c` is false)
+  and `until c` (the loop ends after the first step for which `c` is true, that step is included);
+  at most one of each; the `if` and `while` are tested in the order of the text before `e`, the
+  `until` after it. The header is the one of the `for` statement, but the loop must have an end:
+  `[-x for x::a]`, `[x * x for x=1...10]`, `[i + x for i,x::a]`, `[x for x=:n if x % 2]`. The loop
+  variables are local to the comprehension: they exist only in `e` and `c` and do not change the
+  variables around it. `e` is any value (not an array): the items of the array have its type, so the
+  result of a loop without steps is the empty array of that type. The end bound and the array of the
+  header are computed once, before the loop. Not supported: a second `for`.
+- **Fold**, `(v=start; e for header clauses)`: the same as `v = start` and then
+  `for header clauses: v = e`; the value is `v`. `v` is local to the fold (a variable of the same
+  name around it is not changed, `start` is read outside) and has the type of `start`: the sum of an
+  array is `(s=0; s+x for x::a)`, the product of `1...n` is `(p=1; p*i for i=1...n)`. The clauses
+  are the ones of the comprehension (`(s=0; s+x for x::a if x % 2)`, the first `x` above 50:
+  `(r=0; x for x=1...100 until x > 50)` keeps the last one). The loop must have an end, as for a
+  comprehension. In the arguments of a call a fold needs its own parentheses:
+  `f((s=0; s+x for x::a))`.
 - **Dictionary literal**, `#[k:v,k:v,...]`: a new dictionary; at least one pair; the keys are ints,
   strs or texts of one type, the values are of one type (ints and floats do not mix: `#[1:1, 2:2.5]`
   is an error), anything but an array or a dictionary. The keys and values are computed from left to
@@ -534,6 +544,10 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
   (expression continues on the next line).
+- **First true**, `x ?! y`: `x` if it is true, else `y`; `x` is computed once, `y` only if needed
+  (`name = s ?! 'anonymous'`). It is `x ? x ! y` with `x` computed once: the types follow the rules
+  of the branches of the conditional, and both sides must have a value. `x ?!= y` is
+  `x = x ?! y`. `?!` is one token: `c ? !a ! b` needs the blank.
 - **Chained comparisons:** `a < b <= c` is `a < b && b <= c` with `b` evaluated once; evaluation
   stops at the first false link. Chains form within `== !=` or within `< <= > >=`; `a < b == c` is
   `(a < b) == c`.
@@ -552,7 +566,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
 | `var1, var2 = expr1, expr2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained |
 | `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5; slices `a[i..j] = expr` and index arrays `a[ii] = expr` too, also with `op=`); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. A dictionary: `d[k] = expr`, `d[k] op= expr`, `d[k;w] op= expr` (see 5); `d` must be a variable. |
-| `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *> ++`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
+| `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *> ++ ?!`; `&&=`, `\|\|=` and `?!=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `case [expr] block` of `when v,... block` ... `[else block]` | choice among several blocks, see below |
@@ -841,7 +855,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`,
   `in 'when' (its value must have the type of the 'case' value, or both be numbers)`,
   `in the condition of 'when'`,
-  `in '?!' (both branches must have the same type, or both be numbers)`, `in the condition of '?'`.
+  `in 'c ? a ! b' (both branches must have the same type, or both be numbers)`,
+  `in '?!' (both sides must have the same type, or both be numbers)`, `in the condition of '?'`.
 
 
 ## 10. Characters (JFYI)
@@ -851,7 +866,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | " | unicode string `text` |
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
 | ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
-| ? | random and time, conditional `c ? a ! b` |
+| ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
 | / | square root/words, float division/split/join; `/=` |
 | % | modulo (floored), find in a string; `%=` |
 | & | strip/round to int, bitwise and; `&&` round to float/logical and; `&=` `&&=` |

@@ -1,0 +1,52 @@
+-- x ?! y: x if it is true, else y;  x ?!= y
+assert (5 ?! 7)==5 && (0 ?! 7)==7 && (_1 ?! 7)==_1
+assert (2.5 ?! 1)==2.5 && (0.0 ?! 1)==1.0 && (_0.0 ?! 2.0)==2.0 && (3 ?! 1.5)==3.0 && (0 ?! 1.5)==1.5
+assert ('a' ?! 'b')=='a' && ('' ?! 'b')=='b' && ("" ?! "ы")=="ы"
+e = 0$0
+assert (e ?! 1 2)===[1,2] && (3 4 ?! 1 2)===[3,4]
+d = 0#:0
+assert (d ?! #[1:2])[1]==2 && (#[3:4] ?! d)[3]==4
+\inc k: =k+1
+zero = \0
+f = zero ?! inc
+assert f(1)==2
+
+-- x is computed once, y only when x is false
+n,m = 0,0
+\a k { ^n += 1; = k }
+\b k { ^m += 1; = k }
+assert (a(1) ?! b(2))==1 && n==1 && m==0
+assert (a(0) ?! b(2))==2 && n==2 && m==1
+assert (a(0) ?! b(0) ?! 9)==9 && n==3 && m==2
+
+-- below || and, like c ? a ! b, groups from the right
+assert (0 || 0 ?! 5)==5 && (1 && 2 ?! 5)==1
+assert (0 ?! 1 ? 2 ! 3)==2 && (1 ? 0 ?! 4 ! 8)==4
+-- with a blank `?! ` is `? !`
+c = 1
+assert (c ? !c ! 5)==0
+
+-- the line goes on after ?! and ?!=
+x = 0 ?!
+    3
+assert x==3
+
+s = ''
+s ?!= 'none'
+s ?!= 'other'
+assert s=='none'
+v = 0 5
+v[0] ?!= 7
+v[1] ?!= 7
+v[0..2] ?!= 1 1
+assert v===[7,5]
+h = #['a':0]
+h['a'] ?!= 3
+h['b';0] ?!= 4
+assert h['a']==3 && h['b']==4
+\g():
+  ^s ?!= 'x'
+  ^x ?!= 100
+  = x
+assert g()==3
+print 'ok'  -- => ok

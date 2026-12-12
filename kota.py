@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.8"            # see RELEASE_NOTES.md
+VERSION = "10.9"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -139,7 +139,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>\#\[|\#:|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::"}     # ∀ … λ ≡ ∈
@@ -149,12 +149,18 @@ HEX = "0123456789abcdefABCDEF"
 
 # compound assignment:  x op= e   means   x = x op e
 COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&=": "&", "|=": "|", "~=": "~",
-            "&&=": "&&", "||=": "||", "<<=": "<<", ">>=": ">>", "++=": "++", "+>=": "+>", "<*=": "<*", "*>=": "*>", "\\=": "\\"}
+            "&&=": "&&", "||=": "||", "<<=": "<<", ">>=": ">>", "++=": "++", "+>=": "+>", "<*=": "<*", "*>=": "*>", "\\=": "\\", "?!=": "?!"}
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
 CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
-            "&", "|", "~", "^", "?", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
+            "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
+
+
+def compound_node(op, cur, v, line):    # the value of  cur op= v
+  if op == "?!":
+    return ("elvis", cur, v, line)
+  return ("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)
 
 
 def continues(tok):
@@ -757,7 +763,7 @@ class Parser:
         raise CompileError(f"line {line}: constant '{name}' cannot be changed")
       cur = ("var", name, line, mode)
       bop = COMPOUND[op]
-      e = ("and" if bop == "&&" else "or", cur, e) if bop in ("&&", "||") else ("bin", bop, cur, e)
+      e = compound_node(bop, cur, e, line)
     self.end_stmt()
     nodes = []
     for tname, tmode, tline in reversed(targets):          # the last target first
@@ -1100,7 +1106,7 @@ class Parser:
       pre = []
       ref = self.item_ref(t, pre)
       cur = ("slice", e[1], ref[0], ref[1], line, e[5])
-      return ("block", pre + [("exprstmt", ("sstore", e[1], ref[0], ref[1], (("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)), line, e[5]), line)])
+      return ("block", pre + [("exprstmt", ("sstore", e[1], ref[0], ref[1], compound_node(op, cur, v, line), line, e[5]), line)])
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in ("=", ","):
       raise CompileError(f"line {line}: an item of a dictionary with a default value cannot be assigned: write d[k] = v")
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # d[k;w] op= v  ->  k' = k; d[k'] = d[k';w] op v
@@ -1111,7 +1117,7 @@ class Parser:
       pre = []
       ref = self.item_ref(t, pre)
       cur = ("dget", e[1], ref, e[3], line)
-      return ("block", pre + [("exprstmt", ("istore", e[1], ref, (("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)), line), line)])
+      return ("block", pre + [("exprstmt", ("istore", e[1], ref, compound_node(op, cur, v, line), line), line)])
     if e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i] op= v  ->  i' = i; a[i'] = a[i'] op v   (the index is computed once)
       t = self.target_of(e, line)
       op = COMPOUND[self.next()[1]]
@@ -1120,7 +1126,7 @@ class Parser:
       pre = []
       ref = self.item_ref(t, pre)
       cur = ("index", e[1], ref, line)
-      return ("block", pre + [("exprstmt", ("istore", e[1], ref, (("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)), line), line)])
+      return ("block", pre + [("exprstmt", ("istore", e[1], ref, compound_node(op, cur, v, line), line), line)])
     self.end_stmt()
     if WARN_UNUSED_VALUE and e[0] != "call":               # off by default
       self.warnings.append(f"line {line}: the value of this expression is not used")
@@ -1578,8 +1584,11 @@ class Parser:
       raise CompileError(f"line {tok[2]}: a range in an expression needs its end: 'm{tok[1]}n' ('{tok[1]}n')")
     return self.cond()
 
-  def cond(self):                                     # c ? a ! b   (right-associative, lowest level)
+  def cond(self):                                     # c ? a ! b   x ?! y   (right-associative, lowest level)
     c = self.or_()
+    if self.is_("?!"):                                # x, if x is true, else y
+      line = self.next()[2]
+      return ("elvis", c, self.cond(), line)
     if self.accept("?"):
       self.ctx.append("?")                          # a one-line body in the middle part ends at the `!`
       a = self.expr()
@@ -3415,7 +3424,16 @@ class Checker(Resolver):
       self.need_num(self.expr(e[1], sc, line), line, "in the condition of '?'", "truth")
       ta, tb = self.expr(e[2], sc, line), self.expr(e[3], sc, line)
       res = Ty("var")
-      self.constrain(("cond", res, ta, tb, line, "in '?!' (both branches must have the same type, or both be numbers)"))
+      self.constrain(("cond", res, ta, tb, line, "in 'c ? a ! b' (both branches must have the same type, or both be numbers)"))
+      return res
+    if k == "elvis":                    # x ?! y: the types as in the branches of c ? a ! b, but there must be a value
+      what = "in '?!' (both sides must have the same type, or both be numbers)"
+      ta = self.expr(e[1], sc, line)
+      self.need_num(ta, line, "in the left operand of '?!'", "truth")
+      tb = self.expr(e[2], sc, line)
+      self.need_value(tb, line, "in the right operand of '?!'")
+      res = Ty("var")
+      self.constrain(("cond", res, ta, tb, line, what))
       return res
     if k in ("and", "or"):
       sym = '&&' if k == 'and' else '||'
@@ -3785,7 +3803,7 @@ class InitCheck(Resolver):
     elif k == "cond":
       for x in e[1:4]:
         self.expr(x,st)
-    elif k in ("and","or"):
+    elif k in ("and","or","elvis"):
       self.expr(e[1],st)
       self.expr(e[2],st)
     elif k in ("tuple", "alit"):          # return a, b   [a, b]
@@ -4323,7 +4341,7 @@ class CodeGen(Resolver):
     elif k == "bin":
       self.a_expr(e[2], sc)
       self.a_expr(e[3], sc)
-    elif k in ("and", "or"):
+    elif k in ("and", "or", "elvis"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
     elif k == "cmp":
@@ -5670,6 +5688,34 @@ class CodeGen(Resolver):
           a.jmp(lab)
           a.label(lel)
       a.label(len_)
+    elif k == "elvis":                                   # x ?! y: x is computed once and kept if it is true
+      no, end = a.new_label("el_no"), a.new_label("el_end")
+      kind, tres = self.tk(e[1]), self.tk(e)
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (x)
+      if kind in ("array", "dict"):                      # true when not empty; an object is not 0 even when it is
+        a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
+        a.jcc(4, no)
+        if kind == "dict":
+          a.emit(0x48, 0x8B, 0x00)                       # mov rax,[rax]   (the array of keys)
+        a.emit(0x48, 0x8B, 0x00)                         # mov rax,[rax]   (the length)
+      if kind == "float":
+        a.emit(0x48, 0x89, 0xC1, 0x48, 0xD1, 0xE1)       # mov rcx,rax; shl rcx,1   (drops the sign bit)
+      else:
+        a.emit(0x48, 0x85, 0xC0)                         # test rax,rax
+      a.jcc(4, no)
+      a.emit(0x58)                                       # pop rax
+      if tres == "float" and kind == "int":
+        a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0, 0x66, 0x48, 0x0F, 0x7E, 0xC0)  # cvtsi2sd xmm0,rax; movq rax,xmm0
+      a.jmp(end)
+      a.label(no)
+      a.emit(0x58)                                       # pop rax
+      if kind in PTR_KINDS:
+        self.release()                                   # x is not the result
+      self.expr(e[2])
+      if tres == "float" and self.tk(e[2]) == "int":
+        a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0, 0x66, 0x48, 0x0F, 0x7E, 0xC0)
+      a.label(end)
     elif k == "not":
       self.expr(e[1])
       self.test_rax(self.tk(e[1]))

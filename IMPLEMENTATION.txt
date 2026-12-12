@@ -1785,3 +1785,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Implementation:** the lexer makes a signed int token. `@` with an int on the left is `rt_date`
   (tools/int_rt.asm); `d@ii` is the same loop as `s@ii`. tools/fuzz_date.py checks the components.
 
+53. Version 10.9: `?!`, `?!=`
+- **Owner's decisions:** `x ?! y`: x if true, else y; `?!=`; `?!` is one token (`c ? !a ! b` needs the
+  blank). Chosen instead of `&&` / `||` returning their operands. LANGUAGE.md: literals grouped, list
+  comprehension and fold moved to the expressions.
+- **Taken by me:** the level of `c ? a ! b`, from the right; the types are those of its branches, and
+  both sides need a value; an empty array or dictionary is false, as everywhere. The messages that
+  called the conditional '?!' now say 'c ? a ! b'.
+- **Implementation:** node `elvis`, checked with the `cond` constraint. The code keeps x on the
+  stack, tests it without releasing, and releases it only when y is taken. `compound_node` builds the
+  value of every `op=` for items, slices and dictionaries.
+

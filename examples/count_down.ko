@@ -1,0 +1,4 @@
+print 'for 5...1 use i=..5 and 5-i'
+for i=..5:  !i,' ',5-i -- 5...1
+print 'for 4...0 use i=...5 and 5-i'
+for i=...5: !i,' ',5-i -- 4...0

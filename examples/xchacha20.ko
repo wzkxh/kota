@@ -1,0 +1,231 @@
+-- XChaCha20 in Kota (based on purexchacha20.py, xchacha20.py, and testxchacha20.py)
+
+function mask32(x):
+  return x & #ffffffff
+
+function add32(x,y):
+  return (x + y) & #ffffffff
+
+function rotl32(v,n):
+  u = v & #ffffffff
+  return ( (u << n) & #ffffffff ) | ( u >> (32 - n) )
+
+function quarter_round(st,a,b,c,d):
+  blk = st
+  blk[a] = add32(blk[a],blk[b])
+  blk[d] = rotl32(blk[d] ~ blk[a],16)
+  blk[c] = add32(blk[c],blk[d])
+  blk[b] = rotl32(blk[b] ~ blk[c],12)
+  blk[a] = add32(blk[a],blk[b])
+  blk[d] = rotl32(blk[d] ~ blk[a],8)
+  blk[c] = add32(blk[c],blk[d])
+  blk[b] = rotl32(blk[b] ~ blk[c],7)
+  return blk
+
+function chacha20_permute(st):
+  blk = st
+  for r=0..10:
+    blk = quarter_round(blk,0,4,8,12)
+    blk = quarter_round(blk,1,5,9,13)
+    blk = quarter_round(blk,2,6,10,14)
+    blk = quarter_round(blk,3,7,11,15)
+    blk = quarter_round(blk,0,5,10,15)
+    blk = quarter_round(blk,1,6,11,12)
+    blk = quarter_round(blk,2,7,8,13)
+    blk = quarter_round(blk,3,4,9,14)
+  return blk
+
+function words_from_bytes(b):
+  n = |b \ 4
+  if n == 0:
+    return 0$0
+  res = n$0
+  for i=0..n:
+    b0 = b@(4*i)
+    b1 = b@(4*i + 1)
+    b2 = b@(4*i + 2)
+    b3 = b@(4*i + 3)
+    res[i] = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+  return res
+
+function bytes_from_words(w):
+  n = $w
+  if n == 0:
+    return ''
+  out_bytes = (4*n)$0
+  for i=0..n:
+    u = w[i] & #ffffffff
+    out_bytes[4*i] = u & #ff
+    out_bytes[4*i + 1] = (u >> 8) & #ff
+    out_bytes[4*i + 2] = (u >> 16) & #ff
+    out_bytes[4*i + 3] = (u >> 24) & #ff
+  return 'c'$out_bytes
+
+-- Key rule: append byte length formatted as DDD (3 decimal digits),
+-- repeat the resulting byte string, and slice to `need` bytes (32 for a key).
+function stretch_str_to_len(s,need):
+  assert need >= 0, 'target length must be non-negative'
+  if need == 0:
+    return ''
+  ddd = '03d'$|s
+  seed = s + ddd
+  reps = (need + |seed - 1) \ |seed
+  buf = seed * reps
+  return buf[0:need]
+
+function key_to_32bytes(key_str):
+  return stretch_str_to_len(key_str,32)
+
+function hchacha20(key32,nonce16):
+  assert |key32 == 32, 'hchacha20 requires a 32-byte key'
+  assert |nonce16 == 16, 'hchacha20 requires a 16-byte nonce'
+  cw = words_from_bytes('expand 32-byte k')
+  kw = words_from_bytes(key32)
+  iw = words_from_bytes(nonce16)
+  init_st = [
+    cw[0], cw[1], cw[2], cw[3],
+    kw[0], kw[1], kw[2], kw[3],
+    kw[4], kw[5], kw[6], kw[7],
+    iw[0], iw[1], iw[2], iw[3]
+  ]
+  permuted = chacha20_permute(init_st)
+  out_words = [
+    permuted[0], permuted[1], permuted[2], permuted[3],
+    permuted[12], permuted[13], permuted[14], permuted[15]
+  ]
+  return bytes_from_words(out_words)
+
+function chacha20_block(key32,counter,nonce12):
+  assert |key32 == 32, 'chacha20_block requires a 32-byte key'
+  assert |nonce12 == 12, 'chacha20_block requires a 12-byte nonce'
+  cw = words_from_bytes('expand 32-byte k')
+  kw = words_from_bytes(key32)
+  nw = words_from_bytes(nonce12)
+  orig = [
+    cw[0], cw[1], cw[2], cw[3],
+    kw[0], kw[1], kw[2], kw[3],
+    kw[4], kw[5], kw[6], kw[7],
+    mask32(counter), nw[0], nw[1], nw[2]
+  ]
+  work = chacha20_permute(orig)
+  for i=0..16:
+    work[i] = add32(work[i],orig[i])
+  return bytes_from_words(work)
+
+function xchacha20_stream_from_key32(key32,nonce24,length):
+  assert |key32 == 32, 'xchacha20 requires a 32-byte key'
+  assert |nonce24 == 24, 'xchacha20 requires a 24-byte nonce'
+  if length <= 0:
+    return ''
+  subkey = hchacha20(key32,nonce24[0:16])
+  chacha_nonce = '^00^00^00^00' + nonce24[16:24]
+  out = ''
+  num_blocks = (length + 63) \ 64
+  for blk=0..num_blocks:
+    offset = 64*blk
+    rem = length - offset
+    take = rem < 64 ? rem ! 64
+    ks = chacha20_block(subkey,blk,chacha_nonce)
+    out += ks[0:take]
+  return out
+
+function xchacha20_crypt_with_counter(key,nonce24,msg,counter):
+  assert |nonce24 == 24, 'xchacha20 requires a 24-byte nonce'
+  k32 = key_to_32bytes(key)
+  m_len = |msg
+  if m_len == 0:
+    return ''
+  subkey = hchacha20(k32,nonce24[0:16])
+  chacha_nonce = '^00^00^00^00' + nonce24[16:24]
+  out = ''
+  num_blocks = (m_len + 63) \ 64
+  for blk=0..num_blocks:
+    offset = 64*blk
+    rem = m_len - offset
+    take = rem < 64 ? rem ! 64
+    ks = chacha20_block( subkey, (counter + blk) & #ffffffff, chacha_nonce )
+    msg_chunk = msg[offset : offset + take]
+    ks_chunk = ks[0:take]
+    out += msg_chunk ~ ks_chunk
+  return out
+
+function xchacha20_encrypt(key,nonce24,plaintext):
+  return xchacha20_crypt_with_counter(key,nonce24,plaintext,0)
+
+function xchacha20_decrypt(key,nonce24,ciphertext):
+  return xchacha20_crypt_with_counter(key,nonce24,ciphertext,0)
+
+function hex_byte(b):
+  hi = (b >> 4) & #0f
+  lo = b & #0f
+  digits = '0123456789abcdef'
+  return digits[hi] + digits[lo]
+
+function to_hex(s):
+  out = ''
+  for i=0..|s:
+    out += hex_byte(s@i)
+  return out
+
+-- Test vectors from testxchacha20.py (draft-arciszewski-xchacha-03)
+function run_tests():
+  -- 1. HChaCha20 vector
+  h_key = '^00^01^02^03^04^05^06^07^08^09^0a^0b^0c^0d^0e^0f' +
+          '^10^11^12^13^14^15^16^17^18^19^1a^1b^1c^1d^1e^1f'
+  h_in = '^00^00^00^09^00^00^00^4a^00^00^00^00^31^41^59^27'
+  h_exp = '82413b4227b27bfed30e42508a877d73a0f9e4d58a74a853c12ec41326d3ecdc'
+  h_got = to_hex(hchacha20(h_key,h_in))
+  assert h_got == h_exp, 'hchacha20 vector mismatch: ' + h_got
+
+  -- 2. XChaCha20 stream & XOR vectors (starting at block 1 -> skip first 64 bytes)
+  pt = 'The dhole (pronounced "dole") is also known as the Asiatic wild dog, ' +
+       'red dog, and whistling dog. It is about the size of a German shepherd ' +
+       'but looks more like a long-legged fox. This highly elusive and skilled ' +
+       'jumper is classified with wolves, coyotes, jackals, and foxes in the ' +
+       'taxonomic family Canidae.'
+  vec_key = '^80^81^82^83^84^85^86^87^88^89^8a^8b^8c^8d^8e^8f' +
+            '^90^91^92^93^94^95^96^97^98^99^9a^9b^9c^9d^9e^9f'
+  vec_nonce = '^40^41^42^43^44^45^46^47^48^49^4a^4b^4c^4d^4e^4f^50^51^52^53^54^55^56^58'
+  exp_stream = '29624b4b1b140ace53740e405b2168540fd7d630c1f536fecd722fc3cddba7f4' +
+               'cca98cf9e47e5e64d115450f9b125b54449ff76141ca620a1f9cfcab2a1a8a25' +
+               '5e766a5266b878846120ea64ad99aa479471e63befcbd37cd1c22a221fe46221' +
+               '5cf32c74895bf505863ccddd48f62916dc6521f1ec50a5ae08903aa259d9bf60' +
+               '7cd8026fba548604f1b6072d91bc91243a5b845f7fd171b02edc5a0a84cf28dd' +
+               '241146bc376e3f48df5e7fee1d11048c190a3d3deb0feb64b42d9c6fdeee290f' +
+               'a0e6ae2c26c0249ea8c181f7e2ffd100cbe5fd3c4f8271d62b15330cb8fdcf00' +
+               'b3df507ca8c924f7017b7e712d15a2eb5c50484451e54e1b4b995bd8fdd94597' +
+               'bb94d7af0b2c04df10ba0890899ed9293a0f55b8bafa999264035f1d4fbe7fe0' +
+               'aafa109a62372027e50e10cdfecca127'
+  exp_xor = '7d0a2e6b7f7c65a236542630294e063b7ab9b555a5d5149aa21e4ae1e4fbce87' +
+            'ecc8e08a8b5e350abe622b2ffa617b202cfad72032a3037e76ffdcdc4376ee05' +
+            '3a190d7e46ca1de04144850381b9cb29f051915386b8a710b8ac4d027b8b050f' +
+            '7cba5854e028d564e453b8a968824173fc16488b8970cac828f11ae53cabd201' +
+            '12f87107df24ee6183d2274fe4c8b1485534ef2c5fbc1ec24bfc3663efaa08bc' +
+            '047d29d25043532db8391a8a3d776bf4372a6955827ccb0cdd4af403a7ce4c63' +
+            'd595c75a43e045f0cce1f29c8b93bd65afc5974922f214a40b7c402cdb91ae73' +
+            'c0b63615cdad0480680f16515a7ace9d39236464328a37743ffc28f4ddb324f4' +
+            'd0f5bbdc270c65b1749a6efff1fbaa09536175ccd29fb9e6057b307320d31683' +
+            '8a9c71f70b5b5907a66f7ea49aadc409'
+
+  BLOCK_SIZE = 64
+  stream_len = |exp_stream \ 2
+  full_stream = xchacha20_stream_from_key32( vec_key, vec_nonce, stream_len + BLOCK_SIZE )
+  got_stream = to_hex(full_stream[BLOCK_SIZE:])
+  assert got_stream == exp_stream, 'xchacha20 stream vector mismatch: ' + got_stream
+  full_xor = xchacha20_crypt_with_counter( vec_key, vec_nonce, ('^00'*64) + pt, 0 )
+  got_xor = to_hex(full_xor[64:])
+  assert got_xor == exp_xor, 'xchacha20 xor vector mismatch'
+
+  -- 3. Plain-text str key encryption / decryption round-trip (with DDD + repeat + cut)
+  pw_key = 'T0pSecr3t'
+  assert stretch_str_to_len(pw_key,32) == 'T0pSecr3t009T0pSecr3t009T0pSecr3', 'key stretching mismatch'
+  nonce24 = '0123456789abcdef01234567'
+  secret_msg = 'Attack at dawn with XChaCha20!'
+  cipher = xchacha20_encrypt(pw_key,nonce24,secret_msg)
+  assert cipher != secret_msg, 'ciphertext should differ from plaintext'
+  recovered = xchacha20_decrypt(pw_key,nonce24,cipher)
+  assert recovered == secret_msg, 'decrypted message should match plaintext'
+
+  print 'All XChaCha20 tests passed!'
+
+run_tests()

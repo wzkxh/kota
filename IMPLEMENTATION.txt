@@ -1774,3 +1774,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   between calls; slow for large inputs. The str grows by doubling. A failed ReadFile (a closed pipe)
   is the end of input. No ReadConsoleW: console input is not converted to UTF-8.
 
+52. Version 10.8: dates
+- **Owner's decisions:** literals `2026.10.29`; a date is the int TJD (JD - 2440000.5, day 0 is
+  1968.05.24); Julian before 1582.10.15; `d@k` with k = 1 year, 2 month, 3 day, _3 day of year, 7 day
+  of week (Monday 1 ... Sunday 7). Timestamps later.
+- **Taken from the owner:** `dn2ymd` / `ymd2dn` (the literal and `rt_date` follow them).
+- **Taken by me:** a literal is valid if `dn2ymd(ymd2dn(...))` gives it back; years 1 to 9999, also
+  at run time (else the runtime error); `@` on an array of dates is not made (as for strings).
+  The owner's table has -32768 as 09/03/1868; both functions give 1878.09.05.
+- **Implementation:** the lexer makes a signed int token. `@` with an int on the left is `rt_date`
+  (tools/int_rt.asm); `d@ii` is the same loop as `s@ii`. tools/fuzz_date.py checks the components.
+

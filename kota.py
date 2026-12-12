@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.7.1"            # see RELEASE_NOTES.md
+VERSION = "10.8"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -43,6 +43,31 @@ class CompileError(Exception):
 # ----------------------------------------------------------------------------
 COMMENT_OPEN = re.compile(r"--(\[{2,})")
 BLANK, LINE = "\udc00", "\udc01"      # what is left of a --[[ ]] comment (surrogates: no source text has them)
+
+
+def ymd2dn(year, month, day):
+  """The day number (TJD, 0 is 1968.05.24) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
+  b = 0
+  y, m = (year - 1, month + 12) if month < 3 else (year, month)
+  if year * 10000 + month * 100 + day > 15821014:
+    b = 2 - y // 100 + y // 400
+  return 1461 * y // 4 + 306001 * (m + 1) // 10000 + day + b - 719006
+
+
+def dn2ymd(dn):
+  """(year, month, day) of a day number (the owner's function; rt_date does the same at run time)"""
+  jdi = dn + 2440000
+  if jdi < 2299160:                                    # 1582.10.15
+    b = jdi + 1525
+  else:
+    alpha = (4 * jdi - 7468861) // 146097
+    b = jdi + 1526 + alpha - alpha // 4
+  c = (20 * b - 2442) // 7305
+  d = 1461 * c // 4
+  e = 10000 * (b - d) // 306001
+  day = b - d - 306001 * e // 10000
+  month = e - 1 if e < 14 else e - 13
+  return (c - 4716 if month > 2 else c - 4715, month, day)
 
 
 def strip_comments(src):
@@ -110,6 +135,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<cnl>\udc01)                   # a newline inside it (LINE)
   | (?P<nl>\n)
   | (?P<hex>\#(?![\[:])\w*)
+  | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number, an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*)
@@ -295,6 +321,12 @@ def tokenize(src):
         if pos < n and src[pos] == "." and src[pos + 1:pos + 2] != ".":     # `1.` is wrong, `1..` and `1...` are the bounds of `for`
           raise CompileError(f"line {line}: bad number '{text}.' (a float needs digits after the dot: {text}.0)")
         toks.append(("num", int(text.replace("_", "")), line))
+      elif kind == "date":
+        ymd = tuple(int(x) for x in text.split("."))
+        dn = ymd2dn(*ymd)
+        if neg or ymd[0] < 1 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd:
+          raise CompileError(f"line {line}: there is no date {'_' if neg else ''}{text}")
+        toks.append(("hex", dn, line))                 # (a signed int token, as #hex)
       elif kind == "hex":
         if not re.fullmatch(r"#[0-9a-fA-F]+(_[0-9a-fA-F]+)*", text):
           raise CompileError(f"line {line}: bad hex literal '{text}'")
@@ -493,7 +525,8 @@ class Parser:
                     b"runtime error: strings of different lengths in a bit operation\n",
                     b"runtime error: arrays of different lengths in an operation\n",
                     b"runtime error: key not found in the dictionary\n",
-                    b"runtime error: the float does not fit into an int\n"]
+                    b"runtime error: the float does not fit into an int\n",
+                    b"runtime error: bad date or date component in '@'\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -2462,8 +2495,8 @@ class Checker(Resolver):
     if kind == "code":                  # s@i: the code of a character of a str (a byte) or a text (a code point); s@ii (an array of ints): the array of the codes
       _, res, ts, ti, e, sc, line = c
       ts, ti = prune(ts), prune(ti)
-      if ts.kind not in ("var", "str", "text"):
-        self.err(line, f"type mismatch in left operand of '@': expected a str or a text, found {show(ts)}")
+      if ts.kind not in ("var", "str", "text", "int"):    # int: a date, d@k is a component of it
+        self.err(line, f"type mismatch in left operand of '@': expected a str, a text or an int (a date), found {show(ts)}")
       if ti.kind not in ("var", "int", "array"):
         self.err(line, f"type mismatch in right operand of '@': expected an int or an array of ints, found {show(ti)}")
       if ts.kind == "var" or ti.kind == "var":
@@ -4119,6 +4152,16 @@ INT_RT = {
     "0000003d292000000f84250000003d2f2000000f841a0000003d5f2000000f840f0000003d003000000f84040000004585c0"
     "c339c0c3"
   ),
+  "rt_date": (bytes.fromhex(
+    "483d0f09f5ff0f8c3e000000483debc22c000f8f320000004883fa070f842d0000004883fa010f84380000004883fa020f84"
+    "2e0000004883fa030f84240000004883fafd0f841a000000e8000000004805413b250031d2b90700000048f7f1488d4201c3"
+    "4989d04989c14805403b2500483d181523000f8d0b0000004805f5050000e9270000004989c2488d0485c3088eff31d2b9b1"
+    "3a020048f7f14989c348c1e8024929c34b8d841af60500004989c2486bc014482d8a09000031d2b9891c000048f7f14989c3"
+    "4869c0b505000048c1e8024929c24969c21027000031d2b951ab040048f7f14983f8030f85180000004869c051ab040031d2"
+    "b91027000048f7f14929c24c89d0c34883e8014883f80d0f82040000004883e80c4983f8020f846a0000004981eb6c120000"
+    "4883f8020f87040000004983c3014c89d84983f8010f84480000004d8d53ff4d69c2b505000049c1e8024981e8f1f60a0049"
+    "81fb2e0600000f8e1b0000004c89d031d2b96400000048f7f14983c0024929c048c1e8024901c04c89c84c29c04883c001c3"
+  ), [(75, 'rt_baddate')]),
 }
 # ---- END INT_RT
 
@@ -5134,28 +5177,32 @@ class CodeGen(Resolver):
     elif k == "code":                                    # s@i: the code of the character number i (a byte of a str, a code point of a text); s@ii is made a loop by the checker
       kind = self.tk(e[1])
       self.expr(e[1])
-      a.emit(0x50)                                       # push rax   (the string)
+      a.emit(0x50)                                       # push rax   (the string or the date)
       self.expr(e[2])
-      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax   (the index)
-      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
-      a.emit(0x31, 0xC0)                                 # xor eax,eax
-      a.emit(0x48, 0x85, 0xD2)                           # test rdx,rdx
-      a.emit(0x74, 0x03)                                 # jz +3
-      a.emit(0x48, 0x8B, 0x02)                           # mov rax,[rdx]   (the length)
-      a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
-      a.emit(0x79, 0x03)                                 # jns +3
-      a.emit(0x48, 0x01, 0xC1)                           # add rcx,rax   (from the end)
-      if CHECK_BOUNDS:
-        a.emit(0x48, 0x39, 0xC1)                         # cmp rcx,rax
-        a.jcc(3, "rt_badstrindex")                       # jae
-      if kind == "text":
-        a.emit(0x8B, 0x44, 0x8A, 0x08)                   # mov eax,[rdx+rcx*4+8]
+      if kind == "int":                                  # d@k: a component of a date
+        a.emit(0x48, 0x89, 0xC2, 0x58)                   # mov rdx,rax; pop rax
+        a.call("rt_date")
       else:
-        a.emit(0x0F, 0xB6, 0x44, 0x0A, 0x08)             # movzx eax,byte [rdx+rcx+8]
-      a.emit(0x50)                                       # push rax   (result)
-      self.release_slot(8)                               # the string
-      a.emit(0x58)                                       # pop rax
-      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+        a.emit(0x48, 0x89, 0xC1)                         # mov rcx,rax   (the index)
+        a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+        a.emit(0x31, 0xC0)                                 # xor eax,eax
+        a.emit(0x48, 0x85, 0xD2)                           # test rdx,rdx
+        a.emit(0x74, 0x03)                                 # jz +3
+        a.emit(0x48, 0x8B, 0x02)                           # mov rax,[rdx]   (the length)
+        a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
+        a.emit(0x79, 0x03)                                 # jns +3
+        a.emit(0x48, 0x01, 0xC1)                           # add rcx,rax   (from the end)
+        if CHECK_BOUNDS:
+          a.emit(0x48, 0x39, 0xC1)                         # cmp rcx,rax
+          a.jcc(3, "rt_badstrindex")                       # jae
+        if kind == "text":
+          a.emit(0x8B, 0x44, 0x8A, 0x08)                   # mov eax,[rdx+rcx*4+8]
+        else:
+          a.emit(0x0F, 0xB6, 0x44, 0x0A, 0x08)             # movzx eax,byte [rdx+rcx+8]
+        a.emit(0x50)                                       # push rax   (result)
+        self.release_slot(8)                               # the string
+        a.emit(0x58)                                       # pop rax
+        a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
     elif k == "index" and self.tk(e[1]) in ("str", "text"):   # s[i]: a new string of one character
       kind = self.tk(e[1])
       csize = 4 if kind == "text" else 1
@@ -6309,7 +6356,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

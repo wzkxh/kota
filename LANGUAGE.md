@@ -20,6 +20,9 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
     it does not end a statement. A line is indented by the spaces before its first character or
     comment. An unclosed comment is an error.
   - `--` inside a string is text.
+- **Date literals** `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
+  of days since 1968.05.24 (TJD; earlier dates are negative). Before 1582.10.15 the calendar is
+  Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
   assert case when`. `\` is a synonym of `function` where an operand or statement is expected.
@@ -349,6 +352,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the result is an array); it appends to the array of the variable when nobody else holds it (a
   shared array is copied first, as for `a[i] = v`). `++` is one token: `2++3` is an error, write
   `2 + +3`.
+- **Date components**, `d@k` with an int `d` (a day number): `k` is `1` year, `2` month, `3` day of
+  the month, `_3` day of the year, `7` day of the week (1 Monday ... 7 Sunday). An array of ints
+  `k` gives the array of the components: `2026.10.29@1 2 3 _3 7` is `2026 10 29 302 4`. Another
+  `k`, or a day outside 0001.01.01 ... 9999.12.31, is the runtime error `bad date or date
+  component in '@'`. `d` is one int (not an array).
 - **Code of a character**, binary `s@i` (the reverse of the format `c`): `s` a `str` or a `text`, `i`
   an int, the position in `s` (bytes in a `str`, code points in a `text`; a negative `i` counts from
   the end, as in `s[i]`); the result is the code, an int: `'a'@0` is `97`, `'é'@0` is `195` (the first
@@ -755,7 +763,8 @@ divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`),
 `runtime error: bad number in a string` (`+s`, `++s`), `runtime error: bad format` (a format that is
 bad or does not fit the value), `runtime error: array index out of range` (`a[i]` and `a[i] = v`,
-see CHECK_BOUNDS), `runtime error: key not found in the dictionary` (`d[k]` with a key that is not
+see CHECK_BOUNDS), `runtime error: bad date or date component in '@'`,
+`runtime error: key not found in the dictionary` (`d[k]` with a key that is not
 in `d`), `runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS),
 `runtime error: slice out of range` (`a[i..j] = v` outside of the array), `runtime error: the
 assigned array has a different length than the slice or the index array` (`a[i..j] = v`,
@@ -785,7 +794,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
   `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),
   `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms),
-  `hex literal too large`, `bad binary literal`, `binary literal too large`, `bad number '1.5abc...'`,
+  `hex literal too large`,
+  `bad binary literal`, `binary literal too large`, `bad number '1.5abc...'`,
   `a float needs digits after the dot` / `before the dot`, `float literal too large`,
   `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`,
@@ -860,7 +870,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | ^ | global variable (prefix), power; `^=` |
 | $ | shape, reshape/format |
 | _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
-| @ | upper-level variable (prefix); code of a character `s@i`, `s@ii` (binary) |
+| @ | upper-level variable (prefix); code of a character `s@i`, `s@ii`, date component `d@k` |
 | () | expressions, parameters, arguments, fold `(v=start; e for header)` |
 | [] | array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, dictionary item `d[k]`, `d[k] = v`, `d[k;w]`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`, `s[i..j]` |
 | #[] | dictionary literal `#[k:v,...]` |

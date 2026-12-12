@@ -66,6 +66,9 @@ rt_print_str("\n", 1).
 // 10.7.1, rt_readline (the operator >0, experimental): a new str with the next line of stdin, '\n' included (cr lf -> lf); 0 at the end of input
 str *rt_readline(void);                              // ReadFile, one byte per call; the buffer doubles when full
 
+// 10.8, rt_date (tools/int_rt.asm; d@k): k = 1 year, 2 month, 3 day, -3 day of year, 7 day of week (1 Monday); d = days since 1968.05.24
+int64_t rt_date(int64_t d, int64_t k);               // rax = d, rdx = k; bad k or d outside years 1..9999: rt_baddate
+
 3. Memory
 ---------
 void *rt_alloc(int64_t size)                         // rcx = size, result in rax

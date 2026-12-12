@@ -1,1 +1,1 @@
-line 2: type mismatch in left operand of '@': expected a str or a text, found int
+line 2: type mismatch in left operand of '@': expected a str, a text or an int (a date), found float

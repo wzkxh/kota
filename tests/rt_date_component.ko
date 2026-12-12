@@ -1,0 +1,3 @@
+k = 4
+print 2026.01.01@1
+print 2026.01.01@k  -- runtime error: 4 is not a component

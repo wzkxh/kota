@@ -2045,3 +2045,108 @@ ib_no:
 ib_yes:
   cmp eax, eax                   ; ZF = 1
   ret
+;;; rt_date
+;;; (version 10.8) d@k: a component of a date. in: rax = day number (TJD: 0 is 1968.05.24), rdx = k: 1 year, 2 month, 3 day of month, -3 day of year,
+;;;   7 day of week (1 Monday ... 7 Sunday)   out: rax. The owner's dn2ymd (years 1 to 9999; before 1582.10.15 the calendar is Julian).
+;;;   Another k or a day number out of range: runtime error. Changes rax rcx rdx r8-r11.
+  cmp rax, -718577               ; 0001.01.01
+  jl dt_bad
+  cmp rax, 2933483               ; 9999.12.31
+  jg dt_bad
+  cmp rdx, 7
+  je dt_wday
+  cmp rdx, 1
+  je dt_ymd
+  cmp rdx, 2
+  je dt_ymd
+  cmp rdx, 3
+  je dt_ymd
+  cmp rdx, -3
+  je dt_ymd
+dt_bad:
+  call rt_baddate
+dt_wday:
+  add rax, 2440001               ; the julian day number
+  xor edx, edx
+  mov ecx, 7
+  div rcx
+  lea rax, [rdx+1]
+  ret
+dt_ymd:
+  mov r8, rdx                    ; k
+  mov r9, rax                    ; dn
+  add rax, 2440000               ; jdi
+  cmp rax, 2299160               ; 1582.10.15
+  jge dt_greg
+  add rax, 1525
+  jmp dt_b
+dt_greg:
+  mov r10, rax
+  lea rax, [rax*4 - 7468861]
+  xor edx, edx
+  mov ecx, 146097
+  div rcx                        ; alpha
+  mov r11, rax
+  shr rax, 2
+  sub r11, rax
+  lea rax, [r10+r11+1526]
+dt_b:
+  mov r10, rax                   ; b
+  imul rax, rax, 20
+  sub rax, 2442
+  xor edx, edx
+  mov ecx, 7305
+  div rcx
+  mov r11, rax                   ; c
+  imul rax, rax, 1461
+  shr rax, 2                     ; d
+  sub r10, rax                   ; b - d
+  imul rax, r10, 10000
+  xor edx, edx
+  mov ecx, 306001
+  div rcx                        ; e
+  cmp r8, 3
+  jne dt_month
+  imul rax, rax, 306001
+  xor edx, edx
+  mov ecx, 10000
+  div rcx
+  sub r10, rax
+  mov rax, r10                   ; day of month
+  ret
+dt_month:
+  sub rax, 1
+  cmp rax, 13
+  jb dt_m
+  sub rax, 12
+dt_m:
+  cmp r8, 2
+  je dt_ret
+  sub r11, 4716
+  cmp rax, 2
+  ja dt_y
+  add r11, 1
+dt_y:
+  mov rax, r11                   ; year
+  cmp r8, 1
+  je dt_ret
+  lea r10, [r11-1]               ; day of year: dn - ymd2dn(year, 1, 1) + 1
+  imul r8, r10, 1461
+  shr r8, 2
+  sub r8, 718577                 ; 719006 - 428 (month 13) - 1 (day 1)
+  cmp r11, 1582
+  jle dt_j
+  mov rax, r10
+  xor edx, edx
+  mov ecx, 100
+  div rcx
+  add r8, 2
+  sub r8, rax
+  shr rax, 2
+  add r8, rax
+dt_j:
+  mov rax, r9
+  sub rax, r8
+  add rax, 1
+dt_ret:
+  ret

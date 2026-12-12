@@ -207,7 +207,7 @@ Types are checked at compile time, never written, and inferred:
 
 ## 4. Blocks
 A block follows `if cond`, `elif cond`, `else`, `while cond`, `until cond`, the header of `for`,
-`function name(...)`, `function(...)`, `when values`, the `else` of `case`. Three forms:
+`function name(...)`, `function(...)`, `case [expr]`, `when values`, the `else` of `case`. Three forms:
 1. **Braces** `{ ... }`; layout is free; the `{` may be on the next line. These blocks are mainly
    for usage in one line.
 2. **Indented:** (like Python) `:` at the end of the line and more-indented lines. The block ends
@@ -541,7 +541,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *> ++`; `&&=` and `\|\|=` short-circuit; also `^name op= expr`, `@name op= expr` |
 | `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
-| `case [expr]:` `when v,... block` `... [else block]` | choice among several blocks, see below |
+| `case [expr] block` of `when v,... block` ... `[else block]` | choice among several blocks, see below |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
 | `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
@@ -569,24 +569,26 @@ no `else`.
 
 ### The case statement
 ```
-case x:                      case:
-when 1: print 'one'          when x<0: print 'negative'
-when 2,3:                    when x>0 { print 'positive' }
-  print 'two or three'       else: print 'zero'
-else: print 'many'
+case x:                        case:
+  when 1: print 'one'            when x<0: print 'negative'
+  when 2,3:                      when x>0 { print 'positive' }
+    print 'two or three'         else: print 'zero'
+  else: print 'many'
+
+case x {when 2,3: !4 when 5: !5}
+case {when a<0,b<0 {!-1} else {!0}}
 ```
-- `case expr:` is followed by one or more `when v,v,... block` and then optionally `else block`;
-  `case`, `when` and `else` are at the same indentation (inside `{ }` the layout is free). A block
-  is any of the forms of section 4 (`:` or `{ }`).
+- `case [expr] block`: the block (any form of section 4) holds one or more `when v,v,... block` and
+  then optionally `else block`, nothing else.
 - The first `when` that has a value equal to the value of `expr` is executed. There is no fall
   through and `break` is not needed (`break` and `continue` belong to the loop around). `expr` is
   computed once; the values of `when` are computed from left to right and only until one is equal.
 - The comparison is that of `==` between scalars: ints and floats mix, a `str` with a `str`, a
   `text` with a `text`, functions of the same type; arrays and dictionaries cannot be used.
-- Without `expr` (`case:`) the first `when` with a true condition is executed; `when a,b` is true if
-  `a` or `b` is.
-- An `if` or a `case` that stands on the line of a `when` takes `else` (and `elif`, `when`) only on
-  that line: a later one belongs to the outer `case`. So such a nested `case` is all on one line.
+- Without `expr` the first `when` with a true condition is executed; `when a,b` is true if `a` or
+  `b` is.
+- An `if` that stands on the line of a `when` takes `else` (and `elif`) only on that line: a later
+  one belongs to the `case`.
 
 ### Printing floats
 At most 15 significant digits, trailing zeros removed, `.0` if the number would look like an int:
@@ -782,7 +784,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
   `unexpected end of line in expression`, `unexpected 'else'`,
   `expected '{' or ':' after the parameters`, `expected '(' or a parameter name`, `expected '!'`,
-  `'case' needs a 'when'`, `'when' and 'else' must be at the same indentation as their 'case'`,
+  `'case' needs a 'when'`, `expected '{' or ':' after 'case'`, `expected 'when' or 'else' in 'case'`,
+  `'else' must be the last in 'case'`,
   `unexpected 'when'`,
   `'break' outside of a loop`, `'return' outside of a function`, `'=' (return) needs a value`,
   `duplicate parameter 'a'`, `too many parameters (at most 20)`,

@@ -1,13 +1,13 @@
 -- the value of a `case` and of its `when`s are released; BOM dropped in a conversion
 \f s:
   case s+'!':
-  when 'a!', s+'?': = 1
-  when s+'!': = 2
-  else: = 3
+    when 'a!', s+'?': = 1
+    when s+'!': = 2
+    else: = 3
 n = 0
 for i=1...3: n += f('a') + f('b')
 case 'x'+'y':
-when 'xy': n += 100
+  when 'xy': n += 100
 case "s"$('^ef^bb^bf'+'q'):
-when "q": n += 1000
+  when "q": n += 1000
 print n  -- => 1109

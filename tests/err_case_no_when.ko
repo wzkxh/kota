@@ -1,2 +1,2 @@
-case 1:  -- ERROR: line 1: 'case' needs a 'when'
-else: skip
+case 1:
+  else: skip  -- ERROR: line 2: 'case' needs a 'when'

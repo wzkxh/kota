@@ -1,0 +1,12 @@
+-- `case` is a header: its `when`s and `else` are one level in
+a,b,c = 3,2,1
+i,j,k = 1,2,0
+case:
+  when a>b: !1      -- => 1
+  when a>c: !2
+case:
+  when i>j: !3
+  when i>k: !4      -- => 4
+x = 5
+case x {when 2,3: !4 when 5: !5}   -- => 5
+case {when a<0,b<0 {!-1} else {!0}}   -- => 0

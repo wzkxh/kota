@@ -452,6 +452,7 @@ in PLANS.md, not here.
   `I F S T V` some day). The dictionary of two arrays `makedict(keys,vals)` of K is `keys#:vals`.
   Test style: `assert` lines (and `print 'ok'`) for computations, expected-output files for formats,
   errors and heap statistics.
+- 10.6.1: owner changed the layout: `case [e]` is a header, `when` / `else` inside its block.
 - 10.6: `case` is a parser rewriting (`case_stmt`), `Parser.when_line`; `rt_is_blank`; the lexer
   tracks the `!` of conditionals. IMPLEMENTATION.txt section 49. Found, not fixed (told the owner):
   `n$d` with a dictionary `d` compiles (items cannot be dictionaries) and prints a pointer.

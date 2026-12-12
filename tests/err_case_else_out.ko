@@ -1,0 +1,3 @@
+case 1:
+  when 1: skip
+else: skip  -- ERROR: line 3: unexpected 'else'

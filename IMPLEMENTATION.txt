@@ -1726,20 +1726,22 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `heap_18` use `/`), `separator_op`. `codes_to_string` (`'c'$ii`) joins with `/` now.
 
 49. Version 10.6: `case`, `!` alone, the blanks, the byte order mark
-- **Owner's decisions:** `case [expr]:` / `when expr[,expr]... block` / `[else block]`, all at one
-  indentation, no fall through, without `expr` the first true `when`; `!` continues a line only as
+- **Owner's decisions:** `case [expr]:` / `when expr[,expr]... block` / `[else block]` (10.6.1: `case`
+  is a header with a block of its own, before it `when` stood at the indentation of `case`),
+  no fall through, without `expr` the first true `when`; `!` continues a line only as
   the `!` of `c ? a ! b`; the blanks are ^09..^0D and ^20, for a text also the Unicode spaces; a BOM
   is dropped by str -> text; `++` of arrays is called append / pair.
 - **Taken by me (not specified):**
   - `when` compares as `==` of scalars; arrays and dictionaries are an error (`==` of arrays is item
     by item, `===` would be another meaning of `when`). Several values of a `case:` without `expr`
     are joined with "or".
-  - An `if` / `case` on the line of a `when` takes `else` / `when` only on that line, else
-    `when 1: if c: a` would swallow the `else` of the `case` on the next line.
+  - An `if` on the line of a `when` takes `else` / `elif` only on that line, else `when 1: if c: a`
+    would swallow the `else` of the `case` on the next line.
   - The same blanks are used for words (`/s`; before: 0 to 32), strip (before: 20, 09, 0A, 0D) and
     the number parsing (it had 09..0D and 20; a text has the Unicode spaces now).
 - **Implementation:**
-  - `case` is only the parser (`case_stmt`): a hidden variable `%case<n>` gets the value, the rest is
+  - `case` is only the parser (`case_stmt`; `case_block` reads the three block forms, with `when` /
+    `else` items instead of statements): a hidden variable `%case<n>` gets the value, the rest is
     a chain of `if` nodes (a 6th item "when" for the messages) with `==` comparisons (`cmp` nodes with
     a 4th item "when": never lifted to arrays). A string held by the hidden variable of a `case` on
     the program level stays until the end (or until that `case` runs again), as any global's.

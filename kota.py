@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.6"            # see RELEASE_NOTES.md
+VERSION = "10.6.1"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -490,7 +490,7 @@ class Parser:
     self.no_in_depth = None             # set while the bounds of `for i=a::` are read: `::` is not the operator "in" there
     self.renames = []                   # names of the loop variables of the list comprehensions being parsed: {name: hidden name}
     self.nblock = 0                     # how many blocks are open in the current scope (a function body is one block)
-    self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` / `case` there takes `else` / `when` on that line only
+    self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` there takes `else` / `elif` on that line only
     self.ctx = []                       # open '(' / '{' (innermost last)
     self.warnings = []
 
@@ -1172,12 +1172,18 @@ class Parser:
       self.i = save
     return ("if", cond, then, els, line)
 
+  def brace_ahead(self):                    # is '{' next, maybe on a later line?
+    j = self.i
+    while self.t[j][0] == "nl":
+      j += 1
+    return self.t[j][:2] == ("op", "{")
+
   def case_stmt(self, line):                # after 'case'
-    """case [e]: / when v,...: block / [when ...] / [else block]  ->  a chain of `if` over a hidden variable that holds e"""
+    """case [e] block, where the block holds `when v,... block` and then maybe `else block`  ->  a chain of
+        `if` over a hidden variable that holds e"""
     subject = None
-    if not self.is_(":"):
+    if not (self.is_(":") or self.brace_ahead()):
       subject = self.expr()
-    self.expect(":")
     pre, var = [], None
     if subject is not None:
       name = f"%case{self.ntemp}"
@@ -1185,24 +1191,21 @@ class Parser:
       self.declare(name, None, line)
       pre.append(("assign", name, subject, line, None))
       var = ("var", name, line, None)
-    clauses, els, first = [], [], True
-    while True:
-      save = self.i
-      self.skip_nl()
-      if self.peek()[0] == "indent" and first:
-        self.next()
-        self.skip_nl()
-        self.err("'when' and 'else' must be at the same indentation as their 'case'")
+    clauses, els = [], None
+
+    def item():                             # one `when` or the `else`
+      nonlocal els
       k, v, ln = self.peek()
-      word = v if k == "kw" else None
-      if word not in ("when", "else") or self.when_line not in (None, ln) or (first and word != "when"):
-        self.i = save
-        break
+      if els is not None:
+        self.err("'else' must be the last in 'case'")
+      if k != "kw" or v != "when" and not (v == "else" and clauses):
+        if not clauses:
+          self.err("'case' needs a 'when'")
+        self.err(f"expected 'when' or 'else' in 'case', found {describe(self.peek())}")
       self.next()
-      first = False
-      if word == "else":
-        els = self.block()
-        break
+      if v == "else":
+        els = self.block(when=ln)
+        return
       cond = None
       while True:
         value = self.expr()
@@ -1212,11 +1215,51 @@ class Parser:
         if not self.accept(","):
           break
       clauses.append((cond, self.block(when=ln), ln))
-    if first:
+
+    self.case_block(item)
+    if not clauses:
       self.err("'case' needs a 'when'")
+    els = els or []
     for cond, body, ln in reversed(clauses):
       els = [("if", cond, body, els, ln, "when")]
     return ("block", pre + els) if pre else els[0]
+
+  def case_block(self, item):               # the block of a `case`: the three forms of block_, of items instead of statements
+    if self.brace_ahead():
+      self.skip_nl()
+      self.next()
+      self.ctx.append("{")
+      while True:
+        self.skip_seps()
+        if self.accept("}"):
+          self.ctx.pop()
+          return
+        if self.peek()[0] == "eof":
+          self.err("missing '}'")
+        item()
+    if not self.accept(":"):
+      self.err(f"expected '{{' or ':' after 'case', found {describe(self.peek())}")
+    if self.peek()[0] != "nl":              # on one line:  case x: when 1: a else: b
+      while True:
+        item()
+        if self.t[self.i - 1][0] in ("nl", "dedent"):
+          return                            # the line (or a nested indented block) is finished
+        self.accept(";")
+        if self.peek()[:2] not in (("kw", "when"), ("kw", "else")):
+          return
+    self.skip_nl()
+    if self.peek()[0] != "indent":
+      self.err("expected an indented block after ':'")
+    self.next()
+    while True:
+      self.skip_seps()
+      if self.peek()[0] == "dedent":
+        self.next()
+        self.closed_at = self.i
+        return
+      if self.peek()[0] == "eof":
+        return
+      item()
 
   def print_item(self):                   # one item of 'print' (and the report of 'assert'): a string literal (static) or an expression
     save = (self.i, len(self.ctx))

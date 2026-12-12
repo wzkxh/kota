@@ -1,30 +1,28 @@
--- XChaCha20 in Kota (based on purexchacha20.py, xchacha20.py, and testxchacha20.py)
+-- XChaCha20 in Kota © 2026
 
-function mask32(x):
-  return x & #ffffffff
+KEY_SIZE, BLOCK_SIZE = 32, 64
+HNONCE_SIZE, CNONCE_SIZE, XNONCE_SIZE = 16, 12, 24
 
-function add32(x,y):
-  return (x + y) & #ffffffff
+function mask32(x): return x&#ffffffff
 
-function rotl32(v,n):
-  u = v & #ffffffff
-  return ( (u << n) & #ffffffff ) | ( u >> (32 - n) )
+function add32(x,y): return (x+y)&#ffffffff
+
+function rotl32(v,n): u=v&#ffffffff; return u<<n&#ffffffff|u>>(32-n)
 
 function quarter_round(st,a,b,c,d):
   blk = st
   blk[a] = add32(blk[a],blk[b])
-  blk[d] = rotl32(blk[d] ~ blk[a],16)
+  blk[d] = rotl32(blk[d]~blk[a],16)
   blk[c] = add32(blk[c],blk[d])
-  blk[b] = rotl32(blk[b] ~ blk[c],12)
+  blk[b] = rotl32(blk[b]~blk[c],12)
   blk[a] = add32(blk[a],blk[b])
-  blk[d] = rotl32(blk[d] ~ blk[a],8)
+  blk[d] = rotl32(blk[d]~blk[a],8)
   blk[c] = add32(blk[c],blk[d])
-  blk[b] = rotl32(blk[b] ~ blk[c],7)
+  blk[b] = rotl32(blk[b]~blk[c],7)
   return blk
 
-function chacha20_permute(st):
-  blk = st
-  for r=0..10:
+function chacha20_permute(blk):
+  for r=..10:
     blk = quarter_round(blk,0,4,8,12)
     blk = quarter_round(blk,1,5,9,13)
     blk = quarter_round(blk,2,6,10,14)
@@ -40,12 +38,12 @@ function words_from_bytes(b):
   if n == 0:
     return 0$0
   res = n$0
-  for i=0..n:
+  for i=..n:
     b0 = b@(4*i)
-    b1 = b@(4*i + 1)
-    b2 = b@(4*i + 2)
-    b3 = b@(4*i + 3)
-    res[i] = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+    b1 = b@(4*i+1)
+    b2 = b@(4*i+2)
+    b3 = b@(4*i+3)
+    res[i] = b0 | b1<<8 | b2<<16 | b3<<24
   return res
 
 function bytes_from_words(w):
@@ -53,16 +51,16 @@ function bytes_from_words(w):
   if n == 0:
     return ''
   out_bytes = (4*n)$0
-  for i=0..n:
+  for i=..n:
     u = w[i] & #ffffffff
     out_bytes[4*i] = u & #ff
-    out_bytes[4*i + 1] = (u >> 8) & #ff
-    out_bytes[4*i + 2] = (u >> 16) & #ff
-    out_bytes[4*i + 3] = (u >> 24) & #ff
+    out_bytes[4*i+1] = u>>8 & #ff
+    out_bytes[4*i+2] = u>>16 & #ff
+    out_bytes[4*i+3] = u>>24 & #ff
   return 'c'$out_bytes
 
 -- Key rule: append byte length formatted as DDD (3 decimal digits),
--- repeat the resulting byte string, and slice to `need` bytes (32 for a key).
+-- repeat the resulting byte string, and slice to `need` bytes (KEY_SIZE for a key).
 function stretch_str_to_len(s,need):
   assert need >= 0, 'target length must be non-negative'
   if need == 0:
@@ -74,79 +72,72 @@ function stretch_str_to_len(s,need):
   return buf[0:need]
 
 function key_to_32bytes(key_str):
-  return stretch_str_to_len(key_str,32)
+  return stretch_str_to_len(key_str,KEY_SIZE)
 
 function hchacha20(key32,nonce16):
-  assert |key32 == 32, 'hchacha20 requires a 32-byte key'
-  assert |nonce16 == 16, 'hchacha20 requires a 16-byte nonce'
+  assert |key32 == KEY_SIZE, 'hchacha20 requires a '+KEY_SIZE+'-byte key'
+  assert |nonce16 == HNONCE_SIZE, 'hchacha20 requires a '+HNONCE_SIZE+'-byte nonce'
   cw = words_from_bytes('expand 32-byte k')
   kw = words_from_bytes(key32)
   iw = words_from_bytes(nonce16)
-  init_st = [
-    cw[0], cw[1], cw[2], cw[3],
-    kw[0], kw[1], kw[2], kw[3],
-    kw[4], kw[5], kw[6], kw[7],
-    iw[0], iw[1], iw[2], iw[3]
-  ]
+  init_st = [cw[0],cw[1],cw[2],cw[3],
+             kw[0],kw[1],kw[2],kw[3],
+             kw[4],kw[5],kw[6],kw[7],
+             iw[0],iw[1],iw[2],iw[3]]
   permuted = chacha20_permute(init_st)
-  out_words = [
-    permuted[0], permuted[1], permuted[2], permuted[3],
-    permuted[12], permuted[13], permuted[14], permuted[15]
-  ]
+  out_words = permuted[0 1 2 3 12 13 14 15]
   return bytes_from_words(out_words)
 
 function chacha20_block(key32,counter,nonce12):
-  assert |key32 == 32, 'chacha20_block requires a 32-byte key'
-  assert |nonce12 == 12, 'chacha20_block requires a 12-byte nonce'
+  assert |key32 == KEY_SIZE, 'chacha20_block requires a '+KEY_SIZE+'-byte key'
+  assert |nonce12 == CNONCE_SIZE, 'chacha20_block requires a '+CNONCE_SIZE+'-byte nonce'
   cw = words_from_bytes('expand 32-byte k')
   kw = words_from_bytes(key32)
   nw = words_from_bytes(nonce12)
-  orig = [
-    cw[0], cw[1], cw[2], cw[3],
-    kw[0], kw[1], kw[2], kw[3],
-    kw[4], kw[5], kw[6], kw[7],
-    mask32(counter), nw[0], nw[1], nw[2]
-  ]
+  orig = [cw[0],cw[1],cw[2],cw[3],
+          kw[0],kw[1],kw[2],kw[3],
+          kw[4],kw[5],kw[6],kw[7],
+          mask32(counter),nw[0],nw[1],nw[2]]
   work = chacha20_permute(orig)
-  for i=0..16:
+  for i=..16:
     work[i] = add32(work[i],orig[i])
   return bytes_from_words(work)
 
 function xchacha20_stream_from_key32(key32,nonce24,length):
-  assert |key32 == 32, 'xchacha20 requires a 32-byte key'
-  assert |nonce24 == 24, 'xchacha20 requires a 24-byte nonce'
+  assert |key32 == KEY_SIZE, 'xchacha20 requires a '+KEY_SIZE+'-byte key'
+  assert |nonce24 == XNONCE_SIZE, 'xchacha20 requires a '+XNONCE_SIZE+'-byte nonce'
   if length <= 0:
     return ''
-  subkey = hchacha20(key32,nonce24[0:16])
-  chacha_nonce = '^00^00^00^00' + nonce24[16:24]
+  subkey = hchacha20(key32,nonce24[0:HNONCE_SIZE])
+  chacha_nonce = '^00^00^00^00' + nonce24[HNONCE_SIZE:XNONCE_SIZE]
   out = ''
-  num_blocks = (length + 63) \ 64
-  for blk=0..num_blocks:
-    offset = 64*blk
+  num_blocks = (length + BLOCK_SIZE - 1) \ BLOCK_SIZE
+  for blk=..num_blocks:
+    offset = BLOCK_SIZE*blk
     rem = length - offset
-    take = rem < 64 ? rem ! 64
+    take = rem < BLOCK_SIZE ? rem ! BLOCK_SIZE
     ks = chacha20_block(subkey,blk,chacha_nonce)
-    out += ks[0:take]
+    out += ks[:take]
   return out
 
 function xchacha20_crypt_with_counter(key,nonce24,msg,counter):
-  assert |nonce24 == 24, 'xchacha20 requires a 24-byte nonce'
+  assert |nonce24 == XNONCE_SIZE, 'xchacha20 requires a '+XNONCE_SIZE+'-byte nonce'
   k32 = key_to_32bytes(key)
   m_len = |msg
   if m_len == 0:
     return ''
-  subkey = hchacha20(k32,nonce24[0:16])
-  chacha_nonce = '^00^00^00^00' + nonce24[16:24]
+  subkey = hchacha20(k32,nonce24[0:HNONCE_SIZE])
+  chacha_nonce = '^00^00^00^00' + nonce24[HNONCE_SIZE:XNONCE_SIZE]
   out = ''
-  num_blocks = (m_len + 63) \ 64
-  for blk=0..num_blocks:
-    offset = 64*blk
+  num_blocks = (m_len + BLOCK_SIZE - 1) \ BLOCK_SIZE
+  for blk=..num_blocks:
+    offset = BLOCK_SIZE*blk
     rem = m_len - offset
-    take = rem < 64 ? rem ! 64
-    ks = chacha20_block( subkey, (counter + blk) & #ffffffff, chacha_nonce )
-    msg_chunk = msg[offset : offset + take]
-    ks_chunk = ks[0:take]
-    out += msg_chunk ~ ks_chunk
+    take = rem < BLOCK_SIZE ? rem ! BLOCK_SIZE
+    ks = chacha20_block( subkey, (counter+blk)&#ffffffff, chacha_nonce )
+    msg_chunk = msg[offset : offset+take]
+    ks_chunk = ks[:take]
+    out += msg_chunk~ks_chunk
   return out
 
 function xchacha20_encrypt(key,nonce24,plaintext):
@@ -155,19 +146,10 @@ function xchacha20_encrypt(key,nonce24,plaintext):
 function xchacha20_decrypt(key,nonce24,ciphertext):
   return xchacha20_crypt_with_counter(key,nonce24,ciphertext,0)
 
-function hex_byte(b):
-  hi = (b >> 4) & #0f
-  lo = b & #0f
-  digits = '0123456789abcdef'
-  return digits[hi] + digits[lo]
+function to_hex(s): return ['02x'$(s@i) for i=..|s]/''
 
-function to_hex(s):
-  out = ''
-  for i=0..|s:
-    out += hex_byte(s@i)
-  return out
-
--- Test vectors from testxchacha20.py (draft-arciszewski-xchacha-03)
+-- Test vectors from
+-- github:/oconnor663/pure_python_salsa_chacha/blob/main/chacha20/test_chacha20.py
 function run_tests():
   -- 1. HChaCha20 vector
   h_key = '^00^01^02^03^04^05^06^07^08^09^0a^0b^0c^0d^0e^0f' +
@@ -177,7 +159,7 @@ function run_tests():
   h_got = to_hex(hchacha20(h_key,h_in))
   assert h_got == h_exp, 'hchacha20 vector mismatch: ' + h_got
 
-  -- 2. XChaCha20 stream & XOR vectors (starting at block 1 -> skip first 64 bytes)
+  -- 2. XChaCha20 stream & XOR vectors (starting at block 1 -> skip first block)
   pt = 'The dhole (pronounced "dole") is also known as the Asiatic wild dog, ' +
        'red dog, and whistling dog. It is about the size of a German shepherd ' +
        'but looks more like a long-legged fox. This highly elusive and skilled ' +
@@ -207,18 +189,17 @@ function run_tests():
             'd0f5bbdc270c65b1749a6efff1fbaa09536175ccd29fb9e6057b307320d31683' +
             '8a9c71f70b5b5907a66f7ea49aadc409'
 
-  BLOCK_SIZE = 64
   stream_len = |exp_stream \ 2
   full_stream = xchacha20_stream_from_key32( vec_key, vec_nonce, stream_len + BLOCK_SIZE )
   got_stream = to_hex(full_stream[BLOCK_SIZE:])
   assert got_stream == exp_stream, 'xchacha20 stream vector mismatch: ' + got_stream
-  full_xor = xchacha20_crypt_with_counter( vec_key, vec_nonce, ('^00'*64) + pt, 0 )
-  got_xor = to_hex(full_xor[64:])
+  full_xor = xchacha20_crypt_with_counter( vec_key, vec_nonce, '^00'*BLOCK_SIZE+pt, 0 )
+  got_xor = to_hex(full_xor[BLOCK_SIZE:])
   assert got_xor == exp_xor, 'xchacha20 xor vector mismatch'
 
   -- 3. Plain-text str key encryption / decryption round-trip (with DDD + repeat + cut)
-  pw_key = 'T0pSecr3t'
-  assert stretch_str_to_len(pw_key,32) == 'T0pSecr3t009T0pSecr3t009T0pSecr3', 'key stretching mismatch'
+  pw_key = 'T0pSecr3t'; full_key = 'T0pSecr3t009T0pSecr3t009T0pSecr3'
+  assert stretch_str_to_len(pw_key,KEY_SIZE) == full_key, 'key stretching mismatch'
   nonce24 = '0123456789abcdef01234567'
   secret_msg = 'Attack at dawn with XChaCha20!'
   cipher = xchacha20_encrypt(pw_key,nonce24,secret_msg)

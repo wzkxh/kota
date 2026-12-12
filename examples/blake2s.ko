@@ -1,0 +1,162 @@
+-- BLAKE2s in Kota (RFC 7693)
+
+KEY_SIZE = 32
+BLOCK_SIZE = 64
+DIGEST_SIZE = 32
+HASH_WORDS = 8
+STATE_WORDS = 16
+DOUBLE_ROUNDS = 10
+
+IV = [#6a09e667,#bb67ae85,#3c6ef372,#a54ff53a,
+      #510e527f,#9b05688c,#1f83d9ab,#5be0cd19]
+
+-- Flattened 1D SIGMA (10 double-rounds * 16 indices = 160 ints)
+SIGMA = [
+  0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
+  14,10,4,8,9,15,13,6,1,12,0,2,11,7,5,3,
+  11,8,12,0,5,2,15,13,10,14,3,6,7,1,9,4,
+  7,9,3,1,13,12,11,14,2,6,5,10,4,0,15,8,
+  9,0,5,7,2,4,10,15,14,1,11,12,6,8,3,13,
+  2,12,6,10,0,11,8,3,4,13,7,5,15,14,1,9,
+  12,5,1,15,14,13,4,10,0,7,6,3,9,2,8,11,
+  13,11,7,14,12,1,3,9,5,0,15,4,8,6,2,10,
+  6,15,14,9,11,3,0,8,12,2,13,7,1,4,10,5,
+  10,2,8,4,7,6,1,5,15,11,9,14,3,12,13,0
+]
+
+function mask32(x): return x&#ffffffff
+
+function add32(x,y): return (x+y)&#ffffffff
+
+function rotr32(v,n):
+  u = v&#ffffffff
+  return (u>>n) | ((u<<(32-n))&#ffffffff)
+
+function blake2s_g(v,a,b,c,d,mx,my):
+  st = v
+  st[a] = add32(add32(st[a],st[b]),mx)
+  st[d] = rotr32(st[d]~st[a],16)
+  st[c] = add32(st[c],st[d])
+  st[b] = rotr32(st[b]~st[c],12)
+  st[a] = add32(add32(st[a],st[b]),my)
+  st[d] = rotr32(st[d]~st[a],8)
+  st[c] = add32(st[c],st[d])
+  st[b] = rotr32(st[b]~st[c],7)
+  return st
+
+function pad_block64(chunk):
+  n = |chunk
+  assert n <= BLOCK_SIZE, 'block exceeds BLOCK_SIZE'
+  if n == BLOCK_SIZE:
+    return chunk
+  return chunk + '^00'*(BLOCK_SIZE-n)
+
+function words_from_block64(blk64):
+  res = STATE_WORDS$0
+  for i=..STATE_WORDS:
+    b0 = blk64@(4*i)
+    b1 = blk64@(4*i+1)
+    b2 = blk64@(4*i+2)
+    b3 = blk64@(4*i+3)
+    res[i] = b0 | b1<<8 | b2<<16 | b3<<24
+  return res
+
+function bytes_from_words_le(w):
+  n = $w
+  if n == 0:
+    return ''
+  out_bytes = (4*n)$0
+  for i=..n:
+    u = w[i]&#ffffffff
+    out_bytes[4*i] = u&#ff
+    out_bytes[4*i+1] = (u>>8)&#ff
+    out_bytes[4*i+2] = (u>>16)&#ff
+    out_bytes[4*i+3] = (u>>24)&#ff
+  return 'c'$out_bytes
+
+function blake2s_compress(h,m,t_lo,t_hi,is_last):
+  v = STATE_WORDS$0
+  for i=..HASH_WORDS:
+    v[i] = h[i]
+    v[i+HASH_WORDS] = IV[i]
+  v[12] = v[12]~mask32(t_lo)
+  v[13] = v[13]~mask32(t_hi)
+  if is_last:
+    v[14] = v[14]~#ffffffff
+
+  for r=..DOUBLE_ROUNDS:
+    off = STATE_WORDS*r
+    v = blake2s_g(v,0,4,8,12,m[SIGMA[off]],m[SIGMA[off+1]])
+    v = blake2s_g(v,1,5,9,13,m[SIGMA[off+2]],m[SIGMA[off+3]])
+    v = blake2s_g(v,2,6,10,14,m[SIGMA[off+4]],m[SIGMA[off+5]])
+    v = blake2s_g(v,3,7,11,15,m[SIGMA[off+6]],m[SIGMA[off+7]])
+    v = blake2s_g(v,0,5,10,15,m[SIGMA[off+8]],m[SIGMA[off+9]])
+    v = blake2s_g(v,1,6,11,12,m[SIGMA[off+10]],m[SIGMA[off+11]])
+    v = blake2s_g(v,2,7,8,13,m[SIGMA[off+12]],m[SIGMA[off+13]])
+    v = blake2s_g(v,3,4,9,14,m[SIGMA[off+14]],m[SIGMA[off+15]])
+
+  out_h = HASH_WORDS$0
+  for i=..HASH_WORDS:
+    out_h[i] = h[i]~v[i]~v[i+HASH_WORDS]
+  return out_h
+
+function blake2s_keyed(msg,key,out_len):
+  assert out_len >= 1 & out_len <= DIGEST_SIZE, 'invalid digest length'
+  k_len = |key
+  assert k_len <= KEY_SIZE, 'key exceeds KEY_SIZE'
+
+  h = HASH_WORDS$0
+  for i=..HASH_WORDS:
+    h[i] = IV[i]
+  -- Parameter block word 0: digest_len | (key_len << 8) | (fanout=1 << 16) | (depth=1 << 24)
+  h[0] = h[0] ~ out_len ~ (k_len<<8) ~ (1<<16) ~ (1<<24)
+
+  -- Build stream of 64-byte blocks (key block first if keyed)
+  stream = ''
+  if k_len > 0:
+    stream += pad_block64(key)
+  stream += msg
+
+  total_bytes = |stream
+  if total_bytes == 0:
+    m0 = words_from_block64(pad_block64(''))
+    h = blake2s_compress(h,m0,0,0,1)
+    return bytes_from_words_le(h)[:out_len]
+
+  num_blocks = (total_bytes + BLOCK_SIZE - 1) \ BLOCK_SIZE
+  for blk=..num_blocks:
+    start = BLOCK_SIZE*blk
+    stop = start + BLOCK_SIZE
+    if stop > total_bytes:
+      stop = total_bytes
+    blk_bytes = pad_block64(stream[start:stop])
+    m = words_from_block64(blk_bytes)
+
+    -- Byte counter at end of block (adjusting for 64-byte key block when keyed)
+    raw_end = stop
+    if k_len > 0:
+      raw_end = raw_end - BLOCK_SIZE
+    if raw_end < 0:
+      raw_end = 0
+    t_lo = raw_end&#ffffffff
+    t_hi = (raw_end>>32)&#ffffffff
+    is_last = (blk == num_blocks - 1) ? 1 ! 0
+    h = blake2s_compress(h,m,t_lo,t_hi,is_last)
+
+  return bytes_from_words_le(h)[:out_len]
+
+function blake2s(msg):
+  return blake2s_keyed(msg,'',DIGEST_SIZE)
+
+function to_hex(s): return ['02x'$(s@i) for i=..|s]/''
+
+-- https://million.tools/blake2s/ etc
+D0 = '69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9'
+D1 = '4a0d129873403037c2cd9b9048203687f6233fb6738956e0349bd4320fec3e90'
+D2 = '508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982'
+D3 = '9aec6806794561107e594b1f6a8a6b0c92a0cba9acf5e5e93cca06f781813b0b'
+assert to_hex(blake2s('')) == D0, '^'^' digest mismatch'
+assert to_hex(blake2s('a')) == D1, '^'a^' digest mismatch'
+assert to_hex(blake2s('abc')) == D2, '^'abc^' digest mismatch'
+assert to_hex(blake2s('hello world')) == D3,'^'hello world^' digest mismatch'
+

@@ -10,8 +10,7 @@ function add32(x,y): return (x+y)&#ffffffff
 
 function rotl32(v,n): u=v&#ffffffff; return u<<n&#ffffffff|u>>(32-n)
 
-function quarter_round(st,a,b,c,d):
-  blk = st
+function quarter_round(blk,a,b,c,d):
   blk[a] = add32(blk[a],blk[b])
   blk[d] = rotl32(blk[d]~blk[a],16)
   blk[c] = add32(blk[c],blk[d])

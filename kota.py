@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "10.9"            # see RELEASE_NOTES.md
+VERSION = "11.0"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -36,6 +36,17 @@ DEBUG_HEAP = False         # True: the program counts its allocations and frees 
 
 class CompileError(Exception):
   pass
+
+
+LINE_STEP = 1_000_000      # line numbers of an included file (the n-th, from 1) are n * LINE_STEP + the line in that file
+
+
+def localize(msg, files):
+  """the `line N` of a message from an included file -> `line M in name` (files[n]: the name of the n-th file)"""
+  def one(m):
+    n = int(m[1])
+    return m[0] if n < LINE_STEP else f"line {n % LINE_STEP} in {files[n // LINE_STEP]}"
+  return re.sub(r"\bline (\d+)", one, msg)
 
 
 # ----------------------------------------------------------------------------
@@ -70,7 +81,7 @@ def dn2ymd(dn):
   return (c - 4716 if month > 2 else c - 4715, month, day)
 
 
-def strip_comments(src):
+def strip_comments(src, base=0):
   """Take the comments out of the source.
     Comments:  -- to end of line;   # to end of line (a hash followed by a space or the end of the line, but not right after a
                digit: `2#` starts a binary literal; #ff is a hex literal);
@@ -99,7 +110,7 @@ def strip_comments(src):
         k = len(m[1])
         end = src.find("]" * k, m.end())
         if end == -1:
-          line = src.count("\n", 0, i) + 1
+          line = src.count("\n", 0, i) + 1 + base
           raise CompileError(f"line {line}: comment '{m[0]}' is never closed")
         end += k
         out.append(BLANK + LINE * src.count("\n", i, end))
@@ -219,8 +230,8 @@ def show_char(c):
   return "^u%04x" % o if o < 0x10000 else "^U%06x" % o
 
 
-def tokenize(src):
-  toks, pos, line, n = [], 0, 1, len(src)
+def tokenize(src, base=0):                 # base: added to the line numbers (an included file, see LINE_STEP)
+  toks, pos, line, n = [], 0, 1 + base, len(src)
   paren, paren_line, paren_char = 0, 0, "("
   paren_saved = []              # paren state of the enclosing level while inside '{ }'
   stacks = [[]]                 # one indentation stack per open '{'
@@ -542,6 +553,14 @@ class Parser:
     self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` there takes `else` / `elif` on that line only
     self.ctx = []                       # open '(' / '{' (innermost last)
     self.warnings = []
+    self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
+    self.included = set()               # the files already read (an include of one of them is skipped)
+    self.cur_dir = os.getcwd()          # the directory of the file being parsed: includes are found there
+
+  def set_source(self, path):           # the main file (None: the source is not a file: includes are searched in the current directory)
+    if path is not None:
+      self.cur_dir = os.path.dirname(os.path.abspath(path))
+      self.included.add(os.path.normcase(os.path.realpath(path)))
 
   # -- helpers
   def peek(self):
@@ -613,7 +632,40 @@ class Parser:
       self.skip_seps()
       if self.peek()[0] == "eof":
         return stmts
-      stmts.append(self.stmt())
+      if self.is_("%"):
+        stmts.extend(self.include())
+      else:
+        stmts.append(self.stmt())
+
+  def include(self):                      # %"file.ko"  at the top level of a file: the statements of that file, once
+    line = self.next()[2]
+    t = self.next()
+    if t[0] != "str":
+      raise CompileError(f"line {line}: expected a file name in quotes after '%'")
+    try:
+      name = t[1][0].decode("utf-8")
+    except UnicodeDecodeError:
+      raise CompileError(f"line {line}: bad file name") from None
+    self.end_stmt()
+    path = os.path.join(self.cur_dir, name)
+    key = os.path.normcase(os.path.realpath(path))
+    if key in self.included:
+      return []
+    self.included.add(key)
+    try:
+      with open(path, encoding="utf-8") as f:
+        text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+      raise CompileError(f"line {line}: cannot read '{name}': {getattr(e, 'strerror', None) or e}") from None
+    base = len(self.files) * LINE_STEP
+    self.files.append(name)
+    toks = tokenize(strip_comments(text.replace("\r\n", "\n"), base), base)
+    saved = self.t, self.i, self.closed_at, self.cur_dir
+    self.t, self.i, self.closed_at, self.cur_dir = toks, 0, -1, os.path.dirname(path)
+    try:
+      return self.program()
+    finally:
+      self.t, self.i, self.closed_at, self.cur_dir = saved
 
   def brace_block(self):
     self.expect("{")
@@ -1368,7 +1420,7 @@ class Parser:
         self.end_stmt()
         if not CHECK_ASSERTS:
           return ("skip",)
-        head = f"assertion failed (line {line})"
+        head = f"assertion failed ({localize(f'line {line}', self.files)})"
         self.strings.append((head + (": " if item or text else "")).encode())
         items = [("str", len(self.strings) - 1)]
         if item:
@@ -1422,6 +1474,8 @@ class Parser:
         self.next()
         return self.assign(v, None)
       return self.expr_stmt()
+    if k == "op" and v == "%":
+      self.err("an include %'file' is only allowed at the top level of a file")
     if k == "op" and v == "!":                              # '!' at the start of a statement is a short 'print'
       self.next()
       return self.print_stmt(line)
@@ -8050,14 +8104,24 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
 
 
 # ----------------------------------------------------------------------------
-def compile_source(src, warnings=None):
+def compile_source(src, warnings=None, path=None):       # path: the file of src, if it is one: includes are searched in its directory
   parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
+  parser.set_source(path)
+  try:
+    return compile_parsed(parser, warnings)
+  except CompileError as e:
+    if len(parser.files) == 1:
+      raise
+    raise CompileError(localize(str(e), parser.files)) from None
+
+
+def compile_parsed(parser, warnings):
   ast = parser.program()
   checker = Checker(parser.global_scope)
   checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
   checker.run(ast)
   if warnings is not None:
-    warnings.extend(parser.warnings)
+    warnings.extend(localize(w, parser.files) for w in parser.warnings)
   init = InitCheck(parser.global_scope)
   init.run(ast)
   asm = CodeGen(parser.global_scope, parser.strings, parser.byte_strings, parser.text_strings, parser.fn_globals,
@@ -8100,7 +8164,7 @@ def main():
         text = f.read()
     else:
       text = args.command
-    exe = compile_source(text, warnings)
+    exe = compile_source(text, warnings, args.source)
   except CompileError as e:
     print(f"{name}: error: {e}", file=sys.stderr)
     return 1

@@ -1796,3 +1796,20 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   stack, tests it without releasing, and releases it only when y is taken. `compound_node` builds the
   value of every `op=` for items, slices and dictionaries.
 
+54. Version 11.0: include `%"file.ko"`
+- **Owner's decisions:** the statement `%"file"` / `%'file'` includes the text of that file, from the
+  same directory; a file is included once. For now it is a text include; later it is to become a
+  module (names with a leading underscore local to their file), nothing of that is done yet.
+- **Taken by me:** only at the top level of a file (inside a block the first include would decide
+  where the names live, and the later ones are skipped); the included file is read, tokenized and
+  parsed on its own, so it must hold whole statements (no block or bracket is opened in one file and
+  closed in another); a nested include is searched in the directory of the including file; the
+  files are told apart by their real path (`normcase(realpath)`), the main file counts as included, so
+  a cycle ends; a missing or unreadable file is a compile error at the `%` line. `%` stays binary
+  after an operand, so after a statement on the same line `;` is needed.
+- **Implementation:** `Parser.include` is called from `Parser.program` and splices the statements of
+  the file into the list; the tokens of the n-th file (from 1) have the lines `n * LINE_STEP + line`
+  (`tokenize(src, base)`, `strip_comments(src, base)`), so nothing else in the compiler changed;
+  `localize` turns every `line N` with N >= LINE_STEP of an error, a warning or an `assert` text into
+  `line M in name`. `compile_source(src, warnings, path)` takes the path of the main file; rt.py and
+  annotate_tests.py pass it. The tests include files from `tests/inc/` (rt.py reads only `tests/*.ko`).

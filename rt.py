@@ -65,7 +65,7 @@ def run_one(path, outdir, emu):
   try:
     kota.DEBUG_HEAP = name.startswith("heap_")         # heap_*.ko: the program prints "heap: allocs=A frees=F live=L" before it ends
     kota.ROUND_HALF_UP = "half_up" in name             # *half_up*.ko: compiled with ROUND_HALF_UP
-    exe_bytes = kota.compile_source(src, warnings)
+    exe_bytes = kota.compile_source(src, warnings, path)
     compile_error = None
   except kota.CompileError as e:
     exe_bytes, compile_error = None, str(e)

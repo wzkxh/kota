@@ -1,0 +1,5 @@
+-- the include is a statement: ; after it, comments, blank lines
+%"inc/inc_b.ko"; x = B+1
+%'inc/inc_b.ko' -- again: skipped
+assert x == 6
+print 'ok'

@@ -1,0 +1,9 @@
+-- %"file" includes a file once: the same directory, inside it relative to that file, a repeat is skipped
+%"inc/inc_a.ko"
+%'inc/inc_b.ko'
+%"inc/../inc/inc_a.ko"
+assert A == 10 && B == 5
+assert va == 15
+assert fa(2) == 25
+assert counter == 1                       -- inc_b.ko ran once
+print 'ok'

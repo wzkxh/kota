@@ -570,6 +570,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `case [expr] block` of `when v,... block` ... `[else block]` | choice among several blocks, see below |
+| `%"file.ko"`, `%'file.ko'` | include: the statements of that file stand here. The name is a string literal, the file is looked for in the directory of the file that includes it (`-c`: the current directory). A file is included once: a later include of it, also from another file, does nothing. Only at the top level of a file (not inside a block or a function); the included file is a whole program text: its blocks and brackets are closed in it. Errors and `assert` reports in it name the file: `line 2 in inc/b.ko` |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
 | `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
@@ -793,8 +794,9 @@ could not be allocated). A failed `assert` prints `assertion failed (line N): ..
 error, same exit code 1). Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
-`file: error: line N: message`, `file: warning: line N: message`. The texts are fixed by
-`tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
+`file: error: line N: message`, `file: warning: line N: message` (a line of an included file:
+  `line N in name`). The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error`
+  files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
   `'[...k]' is not allowed`, `a range in an expression needs its end`,
@@ -885,7 +887,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | ^ | global variable (prefix), power; `^=` |
 | $ | shape, reshape/format |
 | _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
-| @ | upper-level variable (prefix); code of a character `s@i`, `s@ii`, date component `d@k` |
+| @ | upper-level variable (prefix); code of a character `s@i`, `s@ii`, date component `d@k` (binary) |
 | () | expressions, parameters, arguments, fold `(v=start; e for header)` |
 | [] | array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, dictionary item `d[k]`, `d[k] = v`, `d[k;w]`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`, `s[i..j]` |
 | #[] | dictionary literal `#[k:v,...]` |

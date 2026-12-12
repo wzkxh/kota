@@ -1,0 +1,2 @@
+print 'in the include'
+assert 1 == 2

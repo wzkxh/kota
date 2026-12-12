@@ -61,13 +61,13 @@ def has_semicolon(code):
   return False
 
 
-def run_src(src, heap=False, half_up=False):
+def run_src(src, heap=False, half_up=False, path=None):
   with tempfile.TemporaryDirectory() as d:
     exe = os.path.join(d, "t.exe")
     kota.DEBUG_HEAP = heap                                 # heap_*.ko: the program prints its allocation counters
     kota.ROUND_HALF_UP = half_up                           # *half_up*.ko: compiled with ROUND_HALF_UP
     try:
-      open(exe, "wb").write(kota.compile_source(src))
+      open(exe, "wb").write(kota.compile_source(src, None, path))
     finally:
       kota.DEBUG_HEAP = False
       kota.ROUND_HALF_UP = False
@@ -96,7 +96,7 @@ def annotate_runtime_test(name, whole_output, wrong=None):
   for n, (i, code) in enumerate(cands):                  # mark every candidate print with a unique marker in the output
     args = code[5:].strip()
     inst[i] = f"print '^01', '{n}', '^02'" + (f", {args}" if args else "")
-  out, _, _ = run_src("\n".join(inst), name.startswith("heap_"), "half_up" in name)
+  out, _, _ = run_src("\n".join(inst), name.startswith("heap_"), "half_up" in name, path)
   parts = re.split(rb"\x01(\d+)\x02", out)
   segs, counts = {}, {}
   for k in range(1, len(parts), 2):
@@ -155,7 +155,7 @@ def annotate_error_test(name):
     return None
   want = open(RESULTS + name + ".error").read().strip()
   try:
-    kota.compile_source(src)
+    kota.compile_source(src, None, path)
     return None
   except kota.CompileError as e:
     msg = str(e)
@@ -170,7 +170,7 @@ def annotate_error_test(name):
   new = list(lines)
   new[n] = (lines[n].rstrip() if idx < 0 else lines[n][:idx]) + ("  " if idx < 0 else "") + note
   try:
-    kota.compile_source("\n".join(new))
+    kota.compile_source("\n".join(new), None, path)
     return None
   except kota.CompileError as e:
     if str(e) != msg:                                     # the comment itself changes the error: leave it to a human

@@ -2,6 +2,7 @@
 
 KEY_SIZE, BLOCK_SIZE = 32, 64
 HNONCE_SIZE, CNONCE_SIZE, XNONCE_SIZE = 16, 12, 24
+STATE_WORDS, DOUBLE_ROUNDS = 16, 10
 
 function mask32(x): return x&#ffffffff
 
@@ -22,7 +23,7 @@ function quarter_round(st,a,b,c,d):
   return blk
 
 function chacha20_permute(blk):
-  for r=..10:
+  for r=..DOUBLE_ROUNDS:
     blk = quarter_round(blk,0,4,8,12)
     blk = quarter_round(blk,1,5,9,13)
     blk = quarter_round(blk,2,6,10,14)
@@ -99,7 +100,7 @@ function chacha20_block(key32,counter,nonce12):
           kw[4],kw[5],kw[6],kw[7],
           mask32(counter),nw[0],nw[1],nw[2]]
   work = chacha20_permute(orig)
-  for i=..16:
+  for i=..STATE_WORDS:
     work[i] = add32(work[i],orig[i])
   return bytes_from_words(work)
 

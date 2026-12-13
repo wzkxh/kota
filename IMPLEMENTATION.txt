@@ -1847,7 +1847,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   constant `CHECK_OVERFLOW`, True by default like `CHECK_BOUNDS`); a way to wrap on purpose (an
   unsigned addition for a crc) is for later. `++n` makes a float of an int (`++x` of a float is `x`).
 - **Taken by me:** checked: `+ - * ^` (and so `op=`), `-x`, `|x`, `\` of the smallest int by -1;
-  not checked: shifts, rotations, `& | ~`, which are about bits. `% -1` is 0 (no error; the `idiv`
+  not checked: shifts, rotations, `& | ~`, which are about bits. `x % -1` is 0 (no error; the `idiv`
   instruction traps for the smallest int / -1, so -1 is handled before it, also without the check).
   The power checks every `imul`, and does not square the base after the last bit of the exponent
   (it could overflow without need: `3^39`). `++n` is checked under the same flag: the float is

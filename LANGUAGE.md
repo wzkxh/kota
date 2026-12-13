@@ -248,7 +248,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `|a % b| < |b|`. For ints always `a \ b * b + a % b == a`. Floats follow the same definitions (the
   identity holds for floats up to rounding: `(-7 \ 3.2) * 3.2 + -7 % 3.2` is `-7.000000000000001`).
   Division or modulo by zero (also `0.0`, `-0.0`) is a runtime error for ints and floats.
-  `-9223372036854775808 \ -1` is an integer overflow (`... % -1` is 0).
+  `-9223372036854775808 \ -1` is an integer overflow (`x % -1` is 0).
 - **Integer overflow:** an int result of `+`, `-`, `*`, `^` (also in `+=` and so on, and item by item for
   arrays), of `-x`, of `|x` and of `\` that does not fit into -2^63 ... 2^63-1 is the runtime error
   `integer overflow`. The bit operations and shifts (`& | ~ << >> +> <* *>`) do not check: they work
@@ -780,7 +780,7 @@ constant; a name with a lowercase letter is a variable.
 - Any second assignment (`NAME = ...`, `NAME += ...`) is an error.
 
 ### Library functions
-Functions without names: `\11` to `\99` (always two digits; `\0` is the null function). A library
+Functions without names: `\10` to `\99` (always two digits; `\0` is the null function). A library
 function has versions, chosen at compile time by the types of the arguments, as for the operators;
 no version for the given types is a compile error. Nothing is converted: `\11(1)` is an error, `\11(1.0)`
 is right. A name is made by assignment: `sin = \11; cos = \12`, then `sin(x)`. Such a name is an alias:

@@ -34,3 +34,9 @@ function mk(k): return [k,k+1,k*2]
 print mk(3)  -- => 3 4 6
 function mkf(k): return [k,2]
 print mkf(1.5)  -- => 1.5 2.0
+-- a function body needs `:` or `{}`, not both (`: {}` works too, see next above)
+function nb() { ^n += 1; return n }
+function nc(): return 7
+n = 0
+nl = [nb(),nb(),nc()]
+assert nl[0] == 1 && nl[1] == 2 && nl[2] == 7

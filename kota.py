@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.12"            # see RELEASE_NOTES.md
+VERSION = "11.12.13"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.12"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -1878,7 +1878,7 @@ class Parser:
     if k == "op" and v == "\\" and self.peek()[0] == "num":                  # \11 ... \99: a library function
       n = self.next()[1]
       if n not in LIB:
-        raise CompileError(f"line {line}: there is no library function \\{n}" + ("" if n > 10 else " (they are \\11 to \\99; \\0 is the null function)"))
+        raise CompileError(f"line {line}: there is no library function \\{n}" + ("" if n >= 10 else " (they are \\10 to \\99; \\0 is the null function)"))
       return ("libfn", n, line)
     if (k == "kw" and v == "function") or (k == "op" and v == "\\"):
       return ("fnlit", self.parse_function(None, line, literal=True))

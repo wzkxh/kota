@@ -8,3 +8,5 @@ print 'tab[^t] caret ^^ dq ^" sq ^''
 print "q: ^" and ^' and ^^"      -- => q: " and ' and ^
 print 'AB^43^44'                 -- => ABCD
 print "caf^e9: ^u00e9 ^U00263a"  -- => café: é ☺
+assert 'a^nb'@1 == 10 && 'a^rb'@1 == 13 && 'a^@b'@1 == 0 && |'a^@b' == 3     -- ^n new line, ^r carriage return, ^@ the zero byte
+assert "a^nb"@1 == 10 && "a^rb"@1 == 13 && "a^@b"@1 == 0 && |"a^@b" == 3

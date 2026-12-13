@@ -8,6 +8,10 @@
 ;;;   Digits are made with the x87 unit in extended precision (the control word is set here, Windows starts with 53 bits).
 ;;; rt_fpow        in: xmm0 = x, xmm1 = y   out: xmm0 = x^y, edx = 0 ok / 1 zero to a negative power / 2 negative base
 ;;;                with a fractional exponent
+;;; rt_fsin, rt_fcos, rt_ftan   in: xmm0 = x   out: xmm0 = sin x, cos x, tan x (library functions \11 \12 \13; x87 fsin / fcos / fptan in
+;;;                extended precision, then rounded to a double). |x| >= 2^63 and inf give nan (the x87 unit does not reduce them).
+;;; rt_fexp        in: xmm0 = x   out: xmm0 = e^x (library function \17); x >= 800 gives inf, x <= -800 gives 0.0, nan stays nan
+;;; rt_flog        in: xmm0 = x   out: xmm0 = ln x, edx = 0 ok / 1 x is 0 or negative (library function \18); nan stays nan
 ;;; rt_fmod        in: xmm0 = x, xmm1 = y (y must not be 0, the caller checks)   out: xmm0 = x mod y, sign of x (like C fmod)
 ;;; rt_fmod
   movq rsi, xmm0
@@ -422,4 +426,132 @@ done:
   mov rax, rdi
   sub rax, r15
   add rsp, 64
+  ret
+
+;;; rt_fsin
+  sub rsp, 24
+  mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest
+  fldcw word ptr [rsp+16]
+  movsd qword ptr [rsp], xmm0
+  fld qword ptr [rsp]
+  fsin
+  fnstsw ax
+  test ah, 4                     ; C2: the argument was not reduced (|x| >= 2^63)
+  jnz no_result
+  fstp qword ptr [rsp]
+  movsd xmm0, qword ptr [rsp]
+  add rsp, 24
+  ret
+no_result:
+  fstp st(0)
+  add rsp, 24
+  mov rax, 0x7FF8000000000000
+  movq xmm0, rax
+  ret
+;;; rt_fcos
+  sub rsp, 24
+  mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest
+  fldcw word ptr [rsp+16]
+  movsd qword ptr [rsp], xmm0
+  fld qword ptr [rsp]
+  fcos
+  fnstsw ax
+  test ah, 4                     ; C2: the argument was not reduced (|x| >= 2^63)
+  jnz no_result
+  fstp qword ptr [rsp]
+  movsd xmm0, qword ptr [rsp]
+  add rsp, 24
+  ret
+no_result:
+  fstp st(0)
+  add rsp, 24
+  mov rax, 0x7FF8000000000000
+  movq xmm0, rax
+  ret
+;;; rt_ftan
+  sub rsp, 24
+  mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest
+  fldcw word ptr [rsp+16]
+  movsd qword ptr [rsp], xmm0
+  fld qword ptr [rsp]
+  fptan
+  fnstsw ax
+  test ah, 4                     ; C2: the argument was not reduced (|x| >= 2^63)
+  jnz no_result
+  fstp st(0)                     ; the 1.0 of fptan
+  fstp qword ptr [rsp]
+  movsd xmm0, qword ptr [rsp]
+  add rsp, 24
+  ret
+no_result:
+  fstp st(0)
+  add rsp, 24
+  mov rax, 0x7FF8000000000000
+  movq xmm0, rax
+  ret
+;;; rt_fexp
+  mov rdx, 0x4089000000000000    ; 800.0
+  movq xmm1, rdx
+  ucomisd xmm0, xmm1
+  ja too_big
+  mov rdx, 0xC089000000000000    ; -800.0
+  movq xmm1, rdx
+  ucomisd xmm1, xmm0
+  ja too_small
+  sub rsp, 24
+  mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest
+  fldcw word ptr [rsp+16]
+  movsd qword ptr [rsp], xmm0
+  fld qword ptr [rsp]            ; x
+  fldl2e
+  fmulp st(1), st                ; t = x * log2(e)
+  fld st(0)
+  frndint                        ; n
+  fsub st(1), st                 ; st1 = t - n
+  fxch st(1)                     ; st0 = fraction, st1 = n
+  f2xm1
+  fld1
+  faddp st(1), st                ; 2^fraction
+  fscale                         ; * 2^n
+  fstp st(1)
+  fstp qword ptr [rsp]
+  movsd xmm0, qword ptr [rsp]
+  add rsp, 24
+  ret
+too_big:
+  mov rax, 0x7FF0000000000000
+  movq xmm0, rax
+  ret
+too_small:
+  xorpd xmm0, xmm0
+  ret
+
+;;; rt_flog
+  movq rax, xmm0
+  mov rcx, rax
+  shl rcx, 1
+  mov rdx, 0xFFE0000000000000
+  cmp rcx, rdx
+  ja is_nan
+  test rcx, rcx
+  jz domain
+  test rax, rax
+  js domain
+  sub rsp, 24
+  mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest
+  fldcw word ptr [rsp+16]
+  movsd qword ptr [rsp], xmm0
+  fldln2
+  fld qword ptr [rsp]
+  fyl2x                          ; ln(2) * log2(x)
+  fstp qword ptr [rsp]
+  movsd xmm0, qword ptr [rsp]
+  add rsp, 24
+  xor edx, edx
+  ret
+is_nan:
+  xor edx, edx
+  ret
+domain:
+  mov edx, 1
   ret

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.0"            # see RELEASE_NOTES.md
+VERSION = "11.11"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.11"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -543,7 +543,8 @@ class Parser:
                     b"runtime error: arrays of different lengths in an operation\n",
                     b"runtime error: key not found in the dictionary\n",
                     b"runtime error: the float does not fit into an int\n",
-                    b"runtime error: bad date or date component in '@'\n"]
+                    b"runtime error: bad date or date component in '@'\n",
+                    b"runtime error: logarithm of a number that is not above zero\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1866,6 +1867,11 @@ class Parser:
     if k == "op" and v == "\\" and self.peek()[0] == "num" and self.peek()[1] == 0:     # \0: the null function (no function: calling it is an error, as for an unset function)
       self.next()
       return ("nullfn", line)
+    if k == "op" and v == "\\" and self.peek()[0] == "num":                  # \11 ... \99: a library function
+      n = self.next()[1]
+      if n not in LIB:
+        raise CompileError(f"line {line}: there is no library function \\{n}" + ("" if n > 10 else " (they are \\11 to \\99; \\0 is the null function)"))
+      return ("libfn", n, line)
     if (k == "kw" and v == "function") or (k == "op" and v == "\\"):
       return ("fnlit", self.parse_function(None, line, literal=True))
     if k == "str":
@@ -1989,6 +1995,24 @@ FLOAT = Ty("float")
 STR = Ty("str")
 TEXT = Ty("text")
 VOID = Ty("void")                       # the result of a function that returns no value: only a call statement may use it
+# Library functions \11 ... \99 (no names): {number: (name for the messages, [versions])}; a version is (argument kinds, result kind, how it is made):
+#   ("f1", routine): a float -> float routine of the runtime (xmm0 in and out); with a third item the routine returns edx != 0 for a domain error (jump to that label)
+#   ("replace",): `s / a / b` (split, then join)
+LIB = {
+  11: ("sin", [(("float",), "float", ("f1", "rt_fsin"))]),
+  12: ("cos", [(("float",), "float", ("f1", "rt_fcos"))]),
+  13: ("tan", [(("float",), "float", ("f1", "rt_ftan"))]),
+  17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
+  18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
+  31: ("replace", [(("str", "str", "str"), "str", ("replace",)), (("text", "text", "text"), "text", ("replace",))]),
+}
+LIB_TY = {"float": FLOAT, "str": STR, "text": TEXT}
+
+
+def lib_versions(n):
+  return "; ".join("(" + ",".join(v[0]) + ")" + v[1] for v in LIB[n][1])
+
+
 ARITH_OPS = ("+", "-", "*", "%", "^")      # float if either side is float (`/` is always float, `\\` always int)
 
 
@@ -2004,6 +2028,8 @@ def show(t, seen=()):
     return t.kind
   if t.kind == "var":
     return "?"
+  if t.kind == "lib":
+    return "\\" + str(t.ret)
   if t.kind == "array":
     return "[]" + show(t.params[0], seen)
   if t.kind == "dict":
@@ -2032,6 +2058,9 @@ def unify_raw(a, b, seen=None):
     v.ref = o
   elif a.kind != b.kind or (a.kind in ("fn", "tuple") and len(a.params) != len(b.params)):
     raise Mismatch()
+  elif a.kind == "lib":
+    if a.ret != b.ret:
+      raise Mismatch()
   elif a.kind == "array":
     unify_raw(a.params[0], b.params[0], seen)
   elif a.kind == "dict":
@@ -2158,7 +2187,7 @@ class Checker(Resolver):
     """t must be a number (int or float); with strings=True also a str or a text (`?`, unary + and -); with strings="print" also an array;
     with strings="truth" also a function, an array or a dictionary (a truth value: a function is true, only an unset function is false; an array or a dictionary is true if it is not empty)"""
     t = prune(t)
-    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple") \
+    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple", "lib") \
        or (t.kind in ("array", "dict") and strings not in ("truth", "print")):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
@@ -2459,6 +2488,26 @@ class Checker(Resolver):
         return False
       if t.kind == "int":
         self.err(line, f"type mismatch in operand of '{'<<' if op == 'lo' else '>>'}': expected a float, a str or a text, found int")
+      return True
+    if kind == "libcall":               # \NN(args): the version of the library function that has these argument types
+      _, res, n, ats, e, line = c
+      pts = [prune(t) for t in ats]
+      cands = [v for v in LIB[n][1] if len(v[0]) == len(pts) and all(p.kind == "var" or p.kind == k for p, k in zip(pts, v[0]))]
+      if not cands:
+        self.err(line, f"type mismatch in the call of \\{n} ({LIB[n][0]}): no version for ({','.join(show(p) for p in pts)}); the versions are {lib_versions(n)}")
+      if len(cands) > 1:
+        return False
+      v = cands[0]
+      for i, (t, k) in enumerate(zip(ats, v[0]), 1):
+        self.unify(t, LIB_TY[k], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
+      self.unify(res, LIB_TY[v[1]], line, f"in \\{n}")
+      self.types[("lib", id(e))] = v
+      if v[2][0] == "replace":          # replace(s,a,b) is  s / a / b  (split at a, join with b): the code generator compiles that node
+        T = LIB_TY[v[1]]
+        inner = ("bin", "/", e[2][0], e[2][1])
+        outer = ("bin", "/", inner, e[2][2])
+        self.types[id(inner)], self.types[id(outer)] = Ty("array", [T]), T
+        self.types[("libnode", id(e))] = outer
       return True
     if kind == "nullfn":                # \0 must become a function
       _, res, line = c
@@ -2785,6 +2834,11 @@ class Checker(Resolver):
           continue
         if c[0] == "lohi":                                      # <<x, >>x of an unknown type: an int (the step says it is an error)
           unify_raw(prune(c[1]), INT)
+          continue
+        if c[0] == "libcall":                                   # the arguments of a library function that nothing decided: ints (the step then says there is no such version)
+          for t in c[3]:
+            if prune(t).kind == "var":
+              unify_raw(prune(t), INT)
           continue
         if c[0] == "nullfn":                                    # \0 that nothing made a function: an int (the step then says so)
           unify_raw(prune(c[1]), INT)
@@ -3238,6 +3292,8 @@ class Checker(Resolver):
       return res
     if k == "dnew":                     # an empty dictionary; the types of the keys and the values come from what is stored later (a dictionary comprehension)
       return Ty("dict", [Ty("var"), Ty("var")])
+    if k == "libfn":                    # \NN: a library function; its type says which one (the call picks the version by the types of the arguments)
+      return Ty("lib", [], e[1])
     if k == "nullfn":                   # \0: a null function; its type (a function) comes from what is done with it
       res = Ty("var")
       self.constrain(("nullfn", res, e[1]))
@@ -3427,6 +3483,10 @@ class Checker(Resolver):
         self.err(cl, "type mismatch in call: a dictionary is not a function (d[k] is the value of the key k)")
       if ct.kind in ("int", "float", "void", "array", "tuple"):
         self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a tuple' if ct.kind == 'tuple' else 'a float'} is not a function")
+      if ct.kind == "lib":              # the version is picked when the types of the arguments are known (see step "libcall")
+        res = Ty("var")
+        self.constrain(("libcall", res, ct.ret, ats, e, cl))
+        return res
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -3838,7 +3898,7 @@ class InitCheck(Resolver):
 
   def expr(self,e,st):
     k = e[0]
-    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","nullfn","readline"):
+    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","nullfn","libfn","readline"):
       return
     if k == "var":
       self.read(e,st)
@@ -3952,6 +4012,27 @@ FLOAT_RT = {
     "c6072d48f7d848ffc748c7c16400000031d248f7f14885c00f84070000000430880748ffc74889d048c7c10a00000031d248"
     "f7f10430880748ffc780c230881748ffc7e928000000c7076e616e004883c703e919000000c707696e66004883c703e90a00"
     "0000c707302e30004883c7034889f84c29f84883c440c3"
+  ),
+  "rt_fsin": bytes.fromhex(
+    "4883ec1866c74424107f03d96c2410f20f110424dd0424d9fedfe0f6c4040f850d000000dd1c24f20f1004244883c418c3dd"
+    "d84883c41848b8000000000000f87f66480f6ec0c3"
+  ),
+  "rt_fcos": bytes.fromhex(
+    "4883ec1866c74424107f03d96c2410f20f110424dd0424d9ffdfe0f6c4040f850d000000dd1c24f20f1004244883c418c3dd"
+    "d84883c41848b8000000000000f87f66480f6ec0c3"
+  ),
+  "rt_ftan": bytes.fromhex(
+    "4883ec1866c74424107f03d96c2410f20f110424dd0424d9f2dfe0f6c4040f850f000000ddd8dd1c24f20f1004244883c418"
+    "c3ddd84883c41848b8000000000000f87f66480f6ec0c3"
+  ),
+  "rt_fexp": bytes.fromhex(
+    "48ba000000000000894066480f6eca660f2ec10f875300000048ba00000000000089c066480f6eca660f2ec80f874a000000"
+    "4883ec1866c74424107f03d96c2410f20f110424dd0424d9eadec9d9c0d9fcdce9d9c9d9f0d9e8dec1d9fdddd9dd1c24f20f"
+    "1004244883c418c348b8000000000000f07f66480f6ec0c3660f57c0c3"
+  ),
+  "rt_flog": bytes.fromhex(
+    "66480f7ec04889c148d1e148ba000000000000e0ff4839d10f873c0000004885c90f84360000004885c00f882d0000004883"
+    "ec1866c74424107f03d96c2410f20f110424d9eddd0424d9f1dd1c24f20f1004244883c41831d2c331d2c3ba01000000c3"
   ),
 }
 # ---- END FLOAT_RT
@@ -4962,7 +5043,7 @@ class CodeGen(Resolver):
       a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
       a.emit(0xBA, struct.pack("<I", 1 if vk in PTR_KINDS else 0))   # mov edx,values are objects
       a.call("rt_dict_new")
-    elif k == "nullfn":                                  # \0: the null function
+    elif k == "nullfn" or k == "libfn":                  # \0: the null function; \NN: a library function (a name for it: only its type matters, calls do not use the value)
       a.emit(0x31, 0xC0)                                 # xor eax,eax
     elif k == "in":                                      # x::c: an item of the array, a substring of the string, a key of the dictionary: 0 or 1
       ck, xk = self.tk(e[2]), self.tk(e[1])
@@ -5516,6 +5597,18 @@ class CodeGen(Resolver):
         self.incref()
     elif k == "fnlit":
       self.make_closure(e[1])
+    elif k == "call" and ("lib", id(e)) in self.types:   # a library function: no call, the code of the version
+      v = self.types[("lib", id(e))]
+      if v[2][0] == "replace":
+        self.expr(self.types[("libnode", id(e))])
+      else:                                            # a float routine: xmm0 -> xmm0
+        self.expr(e[2][0])
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)           # movq xmm0,rax
+        a.call(v[2][1])
+        if len(v[2]) > 2:                              # edx != 0: the argument is not in the domain
+          a.emit(0x85, 0xD2)                           # test edx,edx
+          a.jcc(5, v[2][2])                            # jne
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)           # movq rax,xmm0
     elif k == "call":
       _, callee, args, line = e
       for arg in args:
@@ -6456,7 +6549,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

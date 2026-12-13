@@ -1,4 +1,6 @@
 ## Not in the language (yet)
+- version 11.0 = version 65
+
 - delete a[i] for array and dict;
 - array ops: take drop delete etc;
 - dict scalar ops - on the same keys, not actually needed;

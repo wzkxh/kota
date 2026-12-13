@@ -1727,8 +1727,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 
 49. Version 10.6: `case`, `!` alone, the blanks, the byte order mark
 - **Owner's decisions:** `case [expr]:` / `when expr[,expr]... block` / `[else block]` (10.6.1: `case`
-  is a header with a block of its own, before it `when` stood at the indentation of `case`),
-  no fall through, without `expr` the first true `when`; `!` continues a line only as
+  is a header with a block of its own, before it `when` stood at the indentation of `case`), no fall through, without `expr` the first true `when`; `!` continues a line only as
   the `!` of `c ? a ! b`; the blanks are ^09..^0D and ^20, for a text also the Unicode spaces; a BOM
   is dropped by str -> text; `++` of arrays is called append / pair.
 - **Taken by me (not specified):**
@@ -1813,3 +1812,31 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `localize` turns every `line N` with N >= LINE_STEP of an error, a warning or an `assert` text into
   `line M in name`. `compile_source(src, warnings, path)` takes the path of the main file; rt.py and
   annotate_tests.py pass it. The tests include files from `tests/inc/` (rt.py reads only `tests/*.ko`).
+
+55. Version 11.11: library functions `\11` ... `\99`
+- **Owner's decisions:** functions without names, `\11` to `\99` (two digits, `\0` stays the null
+  function), several versions of one number chosen by the types of the arguments as for the
+  operators; no names in the language: `sin = \11` makes one. The first set: sin, cos, tan, exp, log,
+  replace. Arity and optional parameters are left for later. Where the names are made (a file
+  included at the top, a default preamble) is not decided.
+- **Taken by me:** only float arguments for the float functions (no conversion of an int: as for
+  all calls); `log` of 0 and of a negative number is a runtime error, as the square root of a
+  negative number and the division by zero are (nan stays nan); sin, cos and tan of inf and of
+  |x| >= 2^63 are nan (the x87 unit does not reduce them: C2); exp is inf from 800 up and 0.0 from
+  -800 down (nan stays nan); `replace` with an empty pattern is the split into characters joined
+  with the new text (`'abc'` -> `'a-b-c'`), what falls out of `s / a / b`; a library function is
+  not a value of a function type: its name can be copied but not passed, stored in an array or
+  returned (an argument gives `type mismatch ... found \11`).
+- **Implementation:** the table `LIB` (number -> name and versions). The parser makes the node
+  `libfn` for `\NN` (an unknown number is an error); its type is `Ty("lib", [], NN)`, which
+  unifies only with the same number, so a variable that is assigned `\11` has that type: an
+  alias. A call whose callee has this type becomes the constraint `libcall`: it waits until the
+  argument types leave one version (a type that nothing decides becomes int, and then the step says
+  there is no such version), unifies the arguments and the result with it and stores the version
+  in `types[("lib", id(call))]`. The code generator compiles a call with this key to the version:
+  a float routine (`movq xmm0,rax`, call, `movq rax,xmm0`; `log` also tests edx for
+  `rt_badlog`) or, for `replace`, the node `(s / a) / b` that the checker made and typed
+  (`types[("libnode", id(call))]`). The routines `rt_fsin`, `rt_fcos`, `rt_ftan`, `rt_fexp`,
+  `rt_flog` are in tools/float_rt.asm (x87, extended precision, like `rt_fpow`).
+- **Check:** the x87 functions of Unicorn are about 4e-15 off (see NOTES.md), so the tests compare
+  with a tolerance (1e-12) and print only the special values.

@@ -699,8 +699,7 @@ print (\(a,b):=a*b)(6,7)
     `-inf` and `nan` are written as such (blanks, never zeros).
   - A string value of the other string type is converted to the type of the format with UTF-8:
     `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a
-    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped);
-    `'s'$s` and `"t"$t` change nothing (but pad or cut, the width and the precision of a
+    `text` (a byte order mark, the bytes EF BB BF, at the start is dropped); `'s'$s` and `"t"$t` change nothing (but pad or cut, the width and the precision of a
     `str` count bytes, of a `text` characters, after the conversion). `'s'$t` and `"t"$s` are
     errors.
   - There must be exactly one value (not a function, an array, a dictionary or void). A format that
@@ -772,10 +771,31 @@ constant; a name with a lowercase letter is a variable.
   inside a function. Parameters cannot have such names.
 - Any second assignment (`NAME = ...`, `NAME += ...`) is an error.
 
+### Library functions
+Functions without names: `\11` to `\99` (always two digits; `\0` is the null function). A library
+function has versions, chosen at compile time by the types of the arguments, as for the operators;
+no version for the given types is a compile error. Nothing is converted: `\11(1)` is an error, `\11(1.0)`
+is right. A name is made by assignment: `sin = \11; cos = \12`, then `sin(x)`. Such a name is an alias:
+it must not get another value, and it can be copied (`f = sin`), but it cannot be passed to a function,
+stored in an array or returned (a library function is no value of a function type). Calls can be nested and are
+expressions of the type of the version. They do not work on arrays item by item.
+
+| function | versions | meaning |
+|---|---|---|
+| `\11(x)` | float -> float | sine (x in radians) |
+| `\12(x)` | float -> float | cosine |
+| `\13(x)` | float -> float | tangent |
+| `\17(x)` | float -> float | e to the power x; `inf` from 800 up, 0.0 from -800 down |
+| `\18(x)` | float -> float | natural logarithm; a runtime error for x <= 0 |
+| `\31(s,a,b)` | str,str,str -> str; text,text,text -> text | in `s` every `a` is replaced with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between the characters |
+
+`\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.
+
 ## 8. Runtime errors
 Written to standard output, exit code 1: `runtime error: division by zero` (`/ \ %` with a zero
 divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`),
+`runtime error: logarithm of a number that is not above zero` (`\18(x)` with `x <= 0`),
 `runtime error: bad number in a string` (`+s`, `++s`), `runtime error: bad format` (a format that is
 bad or does not fit the value), `runtime error: array index out of range` (`a[i]` and `a[i] = v`,
 see CHECK_BOUNDS), `runtime error: bad date or date component in '@'`,
@@ -794,9 +814,8 @@ could not be allocated). A failed `assert` prints `assertion failed (line N): ..
 error, same exit code 1). Very deep recursion overflows the 1 MB stack and crashes.
 
 ## 9. Compile errors and warnings
-`file: error: line N: message`, `file: warning: line N: message` (a line of an included file:
-  `line N in name`). The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error`
-  files (`.warn` for warnings).
+`file: error: line N: message`, `file: warning: line N: message` (a line of an included file: `line N in name`). The texts are fixed by
+`tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
   `'[...k]' is not allowed`, `a range in an expression needs its end`,
@@ -808,9 +827,8 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
   `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`,
   `the array of an item assignment must be a variable` (the character is written with the escapes of
   strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
-  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),
-  `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms),
-  `hex literal too large`,
+  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets), `bad number '12ab'` (with
+  a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`,
   `bad binary literal`, `binary literal too large`, `bad number '1.5abc...'`,
   `a float needs digits after the dot` / `before the dot`, `float literal too large`,
   `integer literal too large`.
@@ -867,7 +885,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | ' | byte string `str` |
 | " | unicode string `text` |
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
-| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
+| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement (also alone) |
 | ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
 | / | square root/words, float division/split/join; `/=` |
 | % | modulo (floored), find in a string; `%=` |
@@ -878,7 +896,7 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 | + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right |
 | - | negative/string reverse, minus/remove characters; `-=` |
 | < | floor to int/less; `<=` ≤; `<<` floor/lower case, shift left/starts with, `<*` rotate left |
-| > | ceiling to int/read file/read line/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
+| > | ceiling to int/read file/read line `>0`/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
 | : | start block, unary - nothing; `::` prime test; membership, loop `for e::a`, `for k,v::d` |

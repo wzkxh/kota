@@ -131,5 +131,15 @@ with tempfile.TemporaryDirectory() as d:
   check("no warning by default", "warning" not in e)
   code, o, e = run(["-c", "1+2\nprint 1", "+w"])
   check("+w: a warning about an unused value", "warning" in e)
+  # pragmas in the file; the command line decides
+  prog = "%-t\nx = 9223372036854775807\nprint x+1"
+  code, o, e = run(["-c", prog])
+  check("%-t in the file: the ints wrap", code == 0 and o == "-9223372036854775808\n")
+  code, o, e = run(["-c", prog, "+t"])
+  check("+t on the command line wins over %-t in the file", "integer overflow" in o)
+  code, o, e = run(["-c", "%+t\nx = 9223372036854775807\nprint x+1", "-t"])
+  check("-t on the command line wins over %+t in the file", code == 0 and o == "-9223372036854775808\n")
+  code, o, e = run(["-c", "x = 1+2\n%-t\nprint x"])
+  check("a pragma after code that depends on it is an error", code == 1 and not ran)
 print("all fine" if not failures else f"{failures} failed")
 sys.exit(1 if failures else 0)

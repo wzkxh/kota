@@ -837,6 +837,18 @@ variables that may be unassigned (+), `-b` array bounds (+), `-t` too big number
 overflow (+), `-a` asserts (+: off drops them), `-w` warns about an unused value (-), `-r` rounds
 half up (-), `-g` the heap statistics (-). `kota.py -h` lists all the options.
 
+### Pragmas: `%-x` and `%+x`
+The statement `%-x` (off) or `%+x` (on) sets the same switch from inside the program (`x` is one of
+`i b t a w r g`, as on the command line). Written directly at the top level of a file (an
+included file too) it is for the whole program; written directly in the body of a function it is for
+that function (a function inside it starts with the switches of the function around it). Not inside an
+`if`, a loop or another block. `%+g` / `%-g` is for the whole program only (not in a function).
+A pragma must come before any code that depends on the switch, else it is an error: *`'%-t' is too late`*.
+That code is: `i` reading a variable; `b` an index `a[i]` or a slice; `t` `+ - * ^`, `-x`, `|x`, `++x`
+and `op=`; `a` an `assert`; `w` an expression statement that is not a call; `r` `&x` and `&&x`.
+A switch that was given on the command line is not changed by a pragma (the command line wins; the
+pragma is not an error then).
+
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message` (a line of an included file: `line N in name`). The texts are fixed by
 `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).

@@ -1,0 +1,2 @@
+x = 1+2
+%-t  -- ERROR: '%-t' is too late: code that depends on this switch was compiled at line 1

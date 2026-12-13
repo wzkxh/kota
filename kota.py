@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.14"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.14"
+VERSION = "11.15"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -170,6 +170,9 @@ CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
+FLAG_NAMES = {"i": "CHECK_INIT", "b": "CHECK_BOUNDS", "t": "CHECK_OVERFLOW", "a": "CHECK_ASSERTS", "w": "WARN_UNUSED_VALUE", "r": "ROUND_HALF_UP", "g": "DEBUG_HEAP"}
+
+
 class PVar(tuple):                      # `%V` (a preprocessor variable): a str literal; `if %V:` keeps or drops the code at compile time
   pass
 
@@ -177,11 +180,6 @@ class PVar(tuple):                      # `%V` (a preprocessor variable): a str 
 class Chk(tuple):                       # an arithmetic node written by the user: a result that does not fit is a runtime error (CHECK_OVERFLOW);
   pass                                  # the nodes made by the compiler (steps of loops, indexes) are plain tuples and wrap around
 
-
-def compound_node(op, cur, v, line):    # the value of  cur op= v
-  if op == "?!":
-    return ("elvis", cur, v, line)
-  return ("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else Chk(("bin", op, cur, v))
 
 
 def continues(tok):
@@ -488,6 +486,9 @@ class Scope:
     self.ret_value_line = None          # line of the first `return expr` of this function (None: no value is returned: the function is void)
     self.ret_naked_line = None          # line of the first `return` without a value
     self.ret_arity = None               # how many values every `return` of this function gives (None: none yet)
+    self.flags = dict(parent.flags) if parent is not None else {}   # the switches of this scope (letters of FLAG_NAMES); a function starts with those of the scope around it
+    self.used = {}                      # switch -> the line of the first code of this scope that depends on it (a pragma after it is too late)
+    self.local_flags = set()            # the switches that a pragma set in this scope
 
 
 def render_tokens(toks):
@@ -523,6 +524,9 @@ class Parser:
     self.t = toks
     self.i = 0
     self.global_scope = Scope("<main>", None)
+    self.global_scope.flags = {f: globals()[n] for f, n in FLAG_NAMES.items()}     # the switches of the program: the defaults or the command line, then the pragmas
+    self.fixed = set()                  # the switches given on the command line: a pragma does not change them
+    self.scopes = [self.global_scope]   # all the scopes
     self.scope = self.global_scope
     self.vars = self.global_scope.slots   # name -> index (global variables)
     self.fn_globals = set()             # names assigned as ^x inside some function
@@ -648,10 +652,52 @@ class Parser:
       self.skip_seps()
       if self.peek()[0] == "eof":
         return stmts
-      if self.is_("%"):
+      if self.is_("%") and self.t[self.i + 1][0] == "str":
         stmts.extend(self.include())
       else:
         stmts.append(self.stmt())
+
+  def use(self, f, line):                 # code that depends on the switch f is compiled here: a pragma for f after it is too late
+    sc = self.scope
+    while sc is not None:
+      sc.used.setdefault(f, line)
+      if f in sc.local_flags:
+        break                               # this scope has its own value
+      sc = sc.parent
+
+  def chk(self, node):                    # an arithmetic node written by the user: checked for overflow if the switch t is on
+    line = self.t[self.i - 1][2]
+    self.use("t", line)
+    return Chk(node) if self.scope.flags["t"] else node
+
+  def compound(self, op, cur, v, line):   # the value of  cur op= v
+    if op == "?!":
+      return ("elvis", cur, v, line)
+    self.use("t", line)
+    if op in ("&&", "||"):
+      return ("and" if op == "&&" else "or", cur, v)
+    return Chk(("bin", op, cur, v)) if self.scope.flags["t"] else ("bin", op, cur, v)
+
+  def pragma(self, line):                 # %+x, %-x: the switch x (a letter of FLAG_NAMES) on / off, for the program (at its top level) or for the function it is in
+    self.next()                           # %
+    k, sign, _ = self.next()
+    k2, f, _ = self.peek()
+    if k != "op" or sign not in ("+", "-") or k2 != "id" or f not in FLAG_NAMES:
+      raise CompileError(f"line {line}: expected a file name in quotes or a switch (%+x or %-x, x is one of {' '.join(FLAG_NAMES)}) after '%'")
+    self.next()
+    if self.nblock != (0 if self.scope.parent is None else 1):
+      raise CompileError(f"line {line}: '%{sign}{f}' can only be written directly at the top level of the program or of a function (not inside an 'if', a loop or another block)")
+    if f == "g" and self.scope.parent is not None:
+      raise CompileError(f"line {line}: '%{sign}g' works on the whole program: it cannot be inside a function")
+    self.end_stmt()
+    if f in self.fixed:                   # the command line decides
+      return ("skip",)
+    sc = self.scope
+    if f in sc.used:
+      raise CompileError(f"line {line}: '%{sign}{f}' is too late: code that depends on this switch was compiled at line {sc.used[f]}")
+    sc.flags[f] = sign == "+"
+    sc.local_flags.add(f)
+    return ("skip",)
 
   def include(self):                      # %"file.ko"  at the top level of a file: the statements of that file, once
     line = self.next()[2]
@@ -842,7 +888,7 @@ class Parser:
         raise CompileError(f"line {line}: constant '{name}' cannot be changed")
       cur = ("var", name, line, mode)
       bop = COMPOUND[op]
-      e = compound_node(bop, cur, e, line)
+      e = self.compound(bop, cur, e, line)
     self.end_stmt()
     nodes = []
     for tname, tmode, tline in reversed(targets):          # the last target first
@@ -1185,7 +1231,7 @@ class Parser:
       pre = []
       ref = self.item_ref(t, pre)
       cur = ("slice", e[1], ref[0], ref[1], line, e[5])
-      return ("block", pre + [("exprstmt", ("sstore", e[1], ref[0], ref[1], compound_node(op, cur, v, line), line, e[5]), line)])
+      return ("block", pre + [("exprstmt", ("sstore", e[1], ref[0], ref[1], self.compound(op, cur, v, line), line, e[5]), line)])
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in ("=", ","):
       raise CompileError(f"line {line}: an item of a dictionary with a default value cannot be assigned: write d[k] = v")
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # d[k;w] op= v  ->  k' = k; d[k'] = d[k';w] op v
@@ -1196,7 +1242,7 @@ class Parser:
       pre = []
       ref = self.item_ref(t, pre)
       cur = ("dget", e[1], ref, e[3], line)
-      return ("block", pre + [("exprstmt", ("istore", e[1], ref, compound_node(op, cur, v, line), line), line)])
+      return ("block", pre + [("exprstmt", ("istore", e[1], ref, self.compound(op, cur, v, line), line), line)])
     if e[0] == "index" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i] op= v  ->  i' = i; a[i'] = a[i'] op v   (the index is computed once)
       t = self.target_of(e, line)
       op = COMPOUND[self.next()[1]]
@@ -1205,9 +1251,11 @@ class Parser:
       pre = []
       ref = self.item_ref(t, pre)
       cur = ("index", e[1], ref, line)
-      return ("block", pre + [("exprstmt", ("istore", e[1], ref, compound_node(op, cur, v, line), line), line)])
+      return ("block", pre + [("exprstmt", ("istore", e[1], ref, self.compound(op, cur, v, line), line), line)])
     self.end_stmt()
-    if WARN_UNUSED_VALUE and e[0] != "call":               # off by default
+    if e[0] != "call":
+      self.use("w", line)
+    if self.scope.flags["w"] and e[0] != "call":               # off by default
       self.warnings.append(f"line {line}: the value of this expression is not used")
     return ("exprstmt", e, line)
 
@@ -1458,7 +1506,8 @@ class Parser:
         text = render_tokens(self.t[start:self.i])
         item = self.print_item() if self.accept(",") else None
         self.end_stmt()
-        if not CHECK_ASSERTS:
+        self.use("a", line)
+        if not self.scope.flags["a"]:
           return ("skip",)
         head = f"assertion failed ({localize(f'line {line}', self.files)})"
         self.strings.append((head + (": " if item or text else "")).encode())
@@ -1515,7 +1564,9 @@ class Parser:
         return self.assign(v, None)
       return self.expr_stmt()
     if k == "op" and v == "%":
-      self.err("an include %'file' is only allowed at the top level of a file")
+      if self.t[self.i + 1][0] == "str":
+        self.err("an include %'file' is only allowed at the top level of a file")
+      return self.pragma(line)
     if k == "op" and v == "!":                              # '!' at the start of a statement is a short 'print'
       self.next()
       return self.print_stmt(line)
@@ -1635,6 +1686,7 @@ class Parser:
     if len(params) > MAX_PARAMS:
       raise CompileError(f"line {line}: too many parameters (at most {MAX_PARAMS})")
     fn = Scope(name or "<function>", self.scope, params)
+    self.scopes.append(fn)
     fn.line = line
     self.nfuncs += 1
     fn.label = f"fn{self.nfuncs}_{name or 'anon'}"
@@ -1715,14 +1767,14 @@ class Parser:
     if not names:
       return first
     if len(names) == 1:
-      return Chk(("bin", names[0], xs[0], xs[1]))
+      return self.chk(("bin", names[0], xs[0], xs[1]))
     return ("cmp", names, xs)
 
   def left(self, ops, operand):                       # left-associative binary level
     l = operand()
     while self.peek()[0] == "op" and self.peek()[1] in ops:
       op = self.next()[1]
-      l = Chk(("bin", op, l, operand()))
+      l = self.chk(("bin", op, l, operand()))
     return l
 
   def eq(self):
@@ -1763,7 +1815,7 @@ class Parser:
     e = self.unary()
     if self.is_("^"):
       self.next()
-      return Chk(("bin", "^", e, self.power()))
+      return self.chk(("bin", "^", e, self.power()))
     if self.is_("$"):                               # n$x: reshape, the level of ^ (right to left)
       line = self.next()[2]
       return ("reshape", e, self.power(), line)
@@ -1789,7 +1841,7 @@ class Parser:
         return ("num", n)
       if self.peek()[0] == "flt":                     # fold -1.5
         return ("flt", -self.next()[1])
-      return Chk(("neg", self.unary()))
+      return self.chk(("neg", self.unary()))
     if self.accept("!"):
       return ("not", self.unary())
     if self.accept("~"):
@@ -1797,17 +1849,20 @@ class Parser:
     if self.accept("?"):                            # a random number; after an operand `?` is the conditional
       return ("rand", self.unary())
     if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text (after an operand `|` is bitwise or)
-      return Chk(("abs", self.unary()))
+      return self.chk(("abs", self.unary()))
     if self.is_("$"):                               # $a: the number of items of an array (after an operand `$` is the reshape)
       line = self.next()[2]
       return ("size", self.unary(), line)
     if self.accept("::"):                           # ::n: 1 if the int n is prime, else 0 (after an operand `::` is the membership)
       return ("prime", self.unary())
     if self.accept("++"):                           # ++s: the float in a str or a text (after an operand `++` appends or pairs)
+      self.use("t", self.t[self.i - 1][2])
       return ("pfloat", self.unary())
     if self.accept("&&"):                           # &&x: the float x rounded, a float (after an operand `&&` is the logical and)
+      self.use("r", self.t[self.i - 1][2])
       return ("fround", self.unary())
     if self.accept("&"):                            # &x: the float x rounded, an int; &s: the str or text s without the blanks at both ends (after an operand `&` is the bitwise and)
+      self.use("r", self.t[self.i - 1][2])
       return ("amp", self.unary())
     if self.is_("<"):                               # <x: the floor of a float, an int (after an operand `<` is the comparison)
       line = self.next()[2]
@@ -1853,6 +1908,7 @@ class Parser:
         if sep is None:
           self.expect("]")
           self.ctx.pop()
+          self.use("b", line)
           e = ("index", e, lo, line)
           continue
         if sep == "..." and lo is None:
@@ -1865,6 +1921,7 @@ class Parser:
           self.warnings.append(f"line {line}: '[m...]' is the same as '[m..]': use the '..' form")
         self.expect("]")
         self.ctx.pop()
+        self.use("b", line)
         e = ("slice", e, lo, hi, line, sep == "..." and hi is not None)
         continue
       line = self.next()[2]
@@ -1900,6 +1957,7 @@ class Parser:
         return ("arr", "float", [float(x) for x in items])
       return ("arr", "int", items)
     if k == "id":
+      self.use("i", line)
       for names in reversed(self.renames):
         if v in names:
           return ("var", names[v], line, None)
@@ -1909,6 +1967,7 @@ class Parser:
       if k2 != "id":
         raise CompileError(f"line {line}: expected a variable name after '{v}'")
       self.use_marked(name, v, line)
+      self.use("i", line)
       return ("var", name, line, v)
     if k == "op" and v == "\\" and self.peek()[0] == "num" and self.peek()[1] == 0:     # \0: the null function (no function: calling it is an error, as for an unset function)
       self.next()
@@ -4523,8 +4582,9 @@ DICT_RT = {
 
 class CodeGen(Resolver):
   def __init__(self, gscope, strings, byte_strings, text_strings, fn_globals, types, env, init):
-    self.check_reads = init.check_reads if CHECK_INIT else set()     # reads that check the hidden flag of a variable
-    self.flagged = init.flagged if CHECK_INIT else set()             # variables that have a hidden flag
+    self.init_any = getattr(gscope, "init_any", CHECK_INIT)           # is the init check on anywhere (see the pragmas): then the variables keep their hidden flags
+    self.check_reads = init.check_reads if self.init_any else set()  # reads that check the hidden flag of a variable
+    self.flagged = init.flagged if self.init_any else set()          # variables that have a hidden flag
     self.uninit_stubs = {}
     self.types = types                  # id(expression node) -> Ty, from the Checker
     self.env = env                      # variable key -> Ty, from the Checker (the kinds of the variables: which ones hold objects)
@@ -4686,7 +4746,7 @@ class CodeGen(Resolver):
   def var_load(self, name, line, mode=None, check=False):
     a, sc = self.a, self.scope
     r = self.lookup(name,sc,line,mode)
-    check = check and CHECK_INIT
+    check = check and self.scope.flags["i"]
     if r[0] == "g":
       if check:
         a.rip([0x48,0x8B,0x05],"var:?init:" + name)      # mov rax,[flag]
@@ -4720,7 +4780,7 @@ class CodeGen(Resolver):
       self.release()
       a.emit(0x58)                                         # pop rax
     r = self.lookup(name,sc,line,mode)
-    flag = CHECK_INIT and self.key_of(r) in self.flagged
+    flag = self.init_any and self.key_of(r) in self.flagged
     if r[0] == "g":
       a.rip([0x48,0x89,0x05],"var:" + name)              # mov [var],rax
       if flag:
@@ -4860,7 +4920,7 @@ class CodeGen(Resolver):
     a = self.a
     if off is not None:
       a.emit(0x48, 0x8B, 0x44, 0x24, off)                # mov rax,[rsp+off]
-    if CHECK_BOUNDS:
+    if self.scope.flags["b"]:
       a.call("rt_arr_slot")
       a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
       a.jcc(4, "rt_badindex")
@@ -4914,7 +4974,7 @@ class CodeGen(Resolver):
       a.jcc(5, "rt_badlen")                              # jne
     self.cow_array(base, objs)
     self.var_load(base[1], base[2], base[3], False)      # rax = the array of the variable
-    flags = (1 if objs else 0) | (2 if CHECK_BOUNDS else 0)
+    flags = (1 if objs else 0) | (2 if self.scope.flags["b"] else 0)
     if objs:
       a.emit(0x50)                                       # push rax   (the target)
       self.len_of_slot(16)                               # rcx = the count of indexes
@@ -4953,7 +5013,7 @@ class CodeGen(Resolver):
     """rax = a float: rax = the float rounded: 'near' (the nearest whole number, a tie to the even one; ROUND_HALF_UP: a tie up), 'floor' or 'ceil'"""
     a = self.a
     a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)                 # movq xmm0,rax
-    if mode == "near" and ROUND_HALF_UP:                 # floor(x), plus 1 when x - floor(x) >= 0.5
+    if mode == "near" and self.scope.flags["r"]:                 # floor(x), plus 1 when x - floor(x) >= 0.5
       a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC8, 0x09)         # roundsd xmm1,xmm0,9    xmm1 = floor(x)
       a.emit(0x66, 0x0F, 0x28, 0xD1)                     # movapd xmm2,xmm1
       a.emit(0xF2, 0x0F, 0x5C, 0xD0)                     # subsd xmm2,xmm0        floor(x) - x
@@ -5023,7 +5083,7 @@ class CodeGen(Resolver):
     self.release()
 
   def ovf(self, e):                                        # after an int operation the flags tell an overflow: a runtime error, for a node written by the user
-    if CHECK_OVERFLOW and isinstance(e, Chk):
+    if isinstance(e, Chk):
       self.a.jcc(0, "rt_overflow")                         # jo
 
   def parse_string(self, kind, routine):
@@ -5404,7 +5464,7 @@ class CodeGen(Resolver):
       kind = self.tk(e[1])
       objs = kind == "array" and self.elem_kind(e[1]) in PTR_KINDS
       csize = 4 if kind == "text" else 1
-      chk = 1 if CHECK_BOUNDS else 0
+      chk = 1 if self.scope.flags["b"] else 0
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the source)
       self.expr(e[2])
@@ -5469,7 +5529,7 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
         a.emit(0x79, 0x03)                                 # jns +3
         a.emit(0x48, 0x01, 0xC1)                           # add rcx,rax   (from the end)
-        if CHECK_BOUNDS:
+        if self.scope.flags["b"]:
           a.emit(0x48, 0x39, 0xC1)                         # cmp rcx,rax
           a.jcc(3, "rt_badstrindex")                       # jae
         if kind == "text":
@@ -5495,7 +5555,7 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x85, 0xC9)                           # test rcx,rcx
       a.emit(0x79, 0x03)                                 # jns +3
       a.emit(0x48, 0x01, 0xC1)                           # add rcx,rax   (from the end)
-      if CHECK_BOUNDS:
+      if self.scope.flags["b"]:
         a.emit(0x48, 0x39, 0xC1)                         # cmp rcx,rax
         a.jcc(3, "rt_badstrindex")                       # jae
       a.emit(0x51)                                       # push rcx   (the index)
@@ -5763,7 +5823,7 @@ class CodeGen(Resolver):
       tx = self.tk(e[1])
       if tx == "int":
         a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0)             # cvtsi2sd xmm0,rax
-        if CHECK_OVERFLOW:
+        if self.scope.flags["t"]:
           a.emit(0xF2, 0x48, 0x0F, 0x2C, 0xD0)           # cvttsd2si rdx,xmm0   (back: 2^63 gives the smallest int)
           a.emit(0x48, 0x39, 0xC2)                       # cmp rdx,rax
           a.jcc(5, "rt_inexact")                         # jne
@@ -6448,7 +6508,7 @@ class CodeGen(Resolver):
       a.jmp(self.loops[-1][0])
     elif k == "exit":
       self.expr(s[1])
-      if DEBUG_HEAP:
+      if self.g.flags["g"]:
         a.emit(0x50)                                   # push rax
         a.call("rt_heapstats")
         a.emit(0x58)                                   # pop rax
@@ -6479,7 +6539,7 @@ class CodeGen(Resolver):
     a.rip([0x48, 0x89, 0x05], "heap")
     self.hoist(self.g)
     self.stmts(ast)
-    if DEBUG_HEAP:
+    if self.g.flags["g"]:
       a.call("rt_heapstats")
     a.emit(0x31, 0xC9)                                   # xor ecx,ecx
     self.exit_process()
@@ -6972,7 +7032,7 @@ class CodeGen(Resolver):
     a.jcc(4, "rt_nomem")                                 # HeapAlloc failed: runtime error, exit code 1
     a.emit(0x48, 0xC7, 0x00, 8, 0, 0, 0)                 # mov qword [rax],8     header
     a.emit(0x48, 0x83, 0xC0, 0x08)                       # add rax,8             the object itself
-    if DEBUG_HEAP:
+    if self.g.flags["g"]:
       a.rip([0x48, 0xFF, 0x05], "allocs")                # inc qword [allocs]
     a.emit(epilogue)
 
@@ -7943,7 +8003,7 @@ class CodeGen(Resolver):
     a.rip([0x48, 0x8B, 0x0D], "heap")  # mov rcx, [rip+heap]
     a.emit(0x31, 0xD2)  # xor edx, edx
     a.rip([0xFF, 0x15], "HeapFree")  # call [rip+HeapFree]
-    if DEBUG_HEAP:
+    if self.g.flags["g"]:
       a.rip([0x48, 0xFF, 0x05], "frees")                 # inc qword [frees]
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
@@ -8045,7 +8105,7 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    if DEBUG_HEAP:                                       # rt_heapstats: prints "heap: allocs=A frees=F live=L" (before exit)
+    if self.g.flags["g"]:                                       # rt_heapstats: prints "heap: allocs=A frees=F live=L" (before exit)
       ia = len(self.strings); self.strings.append(b"heap: allocs=")
       ib = len(self.strings); self.strings.append(b" frees=")
       ic = len(self.strings); self.strings.append(b" live=")
@@ -8381,10 +8441,11 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
 
 
 # ----------------------------------------------------------------------------
-def compile_source(src, warnings=None, path=None, defines=None):       # path: the file of src, if it is one: includes are searched in its directory
+def compile_source(src, warnings=None, path=None, defines=None, fixed=()):       # fixed: the switches (letters) that the command line gave: pragmas do not change them       # path: the file of src, if it is one: includes are searched in its directory
   parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
   parser.set_source(path)
   parser.defines = defines or {}
+  parser.fixed = set(fixed)
   try:
     return compile_parsed(parser, warnings)
   except CompileError as e:
@@ -8396,6 +8457,7 @@ def compile_source(src, warnings=None, path=None, defines=None):       # path: t
 def compile_parsed(parser, warnings):
   ast = parser.program()
   ast += parser.library()
+  parser.global_scope.init_any = any(sc.flags["i"] for sc in parser.scopes)      # a function with the init check on needs the hidden flags of the variables
   checker = Checker(parser.global_scope)
   checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
   checker.run(ast)
@@ -8459,10 +8521,13 @@ preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is tha
   global CHECK_INIT, CHECK_BOUNDS, CHECK_OVERFLOW, CHECK_ASSERTS, WARN_UNUSED_VALUE, ROUND_HALF_UP, DEBUG_HEAP
   for n, v in DEFAULTS.items():
     globals()[n] = v
+  fixed = set()
+  dest_letter = {"init": "i", "bounds": "b", "overflow": "t", "asserts": "a", "warn": "w", "round": "r", "heap": "g"}
   for dest, n in (("init", "CHECK_INIT"), ("bounds", "CHECK_BOUNDS"), ("overflow", "CHECK_OVERFLOW"), ("asserts", "CHECK_ASSERTS"),
                   ("warn", "WARN_UNUSED_VALUE"), ("round", "ROUND_HALF_UP"), ("heap", "DEBUG_HEAP")):
     if getattr(args, dest) is not None:
       globals()[n] = getattr(args, dest)
+      fixed.add(dest_letter[dest])
   defines = {}
   for d in args.define:
     name, _, value = d.partition("=")
@@ -8479,7 +8544,7 @@ preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is tha
         text = f.read()
     else:
       text = args.command
-    exe = compile_source(text, warnings, args.source, defines)
+    exe = compile_source(text, warnings, args.source, defines, fixed)
   except CompileError as e:
     print(f"{name}: error: {e}", file=sys.stderr)
     return 1

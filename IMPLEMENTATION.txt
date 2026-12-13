@@ -1901,3 +1901,28 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   parser. `Parser.dropping` (a counter) stops `fn_def` from registering a function. `if_stmt`
   returns `("block", stmts)` of the branch that is taken for a `PVar` condition.
 - **Tests:** `pp_basic` (`results/pp_basic.defs`), `pp_none`; tools/test_cli.py for the switches.
+
+59. Version 11.15: pragmas `%-x` / `%+x`
+- **Owner's decisions:** `%-i %+i ...` at the statement level, working on the whole program or on the
+  function they are in; a latch: when code that needs a switch is compiled the switch is marked as used,
+  and a pragma for a used switch is an error (it comes too late); the command line options overrule
+  the pragmas of the file.
+- **Taken by me:** a single letter per pragma, directly at the top level of a file or in a function
+  body (like a constant; not in blocks); `g` (the heap statistics) is for the whole program only, so
+  not in a function. The compiler has several passes, so "compiled" means "parsed": the parser marks
+  the use where it makes the node (`Parser.use`): `i` reading a variable (a plain assignment is no use),
+  `b` an index or a slice, `t` the arithmetic nodes, `++x` and `op=`, `a` an assert, `w` an expression
+  statement that is not a call, `r` `&x` `&&x`. A function that has not set the switch itself passes the
+  use on to the scope around it (so a top level pragma after a function that uses the switch is an
+  error). A function starts with a copy of the switches of the scope around it when it is parsed.
+  A pragma for a switch of the command line is skipped (no error).
+- **Implementation:** `Scope.flags` (the letters of `FLAG_NAMES`), `Scope.used`, `Scope.local_flags`; the
+  global scope gets the module constants (the defaults or the command line) when the `Parser` is
+  made, `compile_source(..., fixed)` the letters of the command line. The code generator reads
+  `self.scope.flags[...]` (bounds, rounding, `++n` check, the init check of a read) and `self.g.flags["g"]`
+  (the heap statistics); the overflow check is decided by the parser: only the nodes made as `Chk`
+  (when `t` is on there) are checked. The hidden init flags of the variables are kept if any
+  scope has `i` on (`init_any`), because a read in one function can check a variable that another
+  one sets. `Parser.compound` replaced `compound_node`.
+- **Tests:** pragma_* (a program, a function, a nested function, each switch), err_pragma_*, warn_pragma,
+  and tools/test_cli.py for the command line against the pragmas.

@@ -1957,9 +1957,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   by `for`): a str or a text is replaced by `|s` (`lift_size`), the user's `$s` is still an error.
   Folding is done where the parser makes the `+` node: `fold_strings`, only two `bstr` or two
   `btext` (a `%V` value is not folded); the pragma switch `n` is not touched by it. The unpacking
-  needs one value that is not a call: a call is the old several-values form, and a function that
-  returns an array there is an error with the advice `t = f(); a, b = t` (the call path stores the
-  values in a buffer and cannot take an array). The parser makes
+  takes a value that is not a call in the parser: for a call see section 63
+  (until 11.18 it was an error). The parser makes
   `%k = array; unpackchk; %j = %k[j]; targets = %j`: `unpackchk` compares the length
   (`rt_badunpack`, string 29). Hex strings are one token (`#'...'`, `hexstr`); the text form
   `#"..."` is an error with a hint, so nothing is decided for it.
@@ -1967,3 +1966,15 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   again (every other line of them is the same); new `heap_31_fold_strings` shows 0 allocations.
 - **-h:** no epilog; one line per switch: `-i: off, +i: on (check ... [+])`, the default from `DEFAULTS`;
   `Help` prints `-d, --define V[=X]`.
+
+63. Version 11.19: `a, b = f()` with an array
+- **Owner's decision:** a function that returns an array of that many items can be assigned to the
+  variables, as in Python; no scatter operator for now.
+- **Taken by me:** the checker used to unify the type of the call with a tuple at once; now `first` and
+  `rest` make constraints that wait until the type of the call is known (the function may be defined
+  below the call): an array gives the item type, several values give the tuple as before; a call that
+  nothing decides is taken as several values. For an array the code of `first` (`unpackarr` in `types`)
+  checks the length (`rt_badunpack`), copies the items 1 ... N-1 into the result buffer slots `ret:j-1`
+  that the `rest` nodes read (with an increment of the reference count for the items that are objects),
+  keeps the first item in rax and releases the array. So the code of `rest` did not change. Checked: the
+  live count of objects does not grow in a loop (heap_32_unpack_call).

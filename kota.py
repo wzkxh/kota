@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.18"            # see RELEASE_NOTES.md
+VERSION = "11.19"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.12"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -2412,6 +2412,9 @@ class Checker(Resolver):
       else:
         self.constrain(("dtype", t, line, what, is_key))
 
+  def unify_raw_safe(self, a, b):
+    unify_raw(a, b)
+
   def lift_size(self, e):                 # the length of the string of a `for`: |s
     new = ("abs", e[1])
     self.types[id(new)] = INT
@@ -2709,6 +2712,25 @@ class Checker(Resolver):
         return False
       if t.kind == "int":
         self.err(line, f"type mismatch in operand of '{'<<' if op == 'lo' else '>>'}': expected a float, a str or a text, found int")
+      return True
+    if kind == "first":                 # a, b = f(): the type of the call is known: several values (a tuple) or an array of that many items
+      _, tf, r0, tup, node, line = c
+      t = prune(tf)
+      if t.kind == "var":
+        return False
+      if t.kind == "array":
+        self.types[("unpackarr", id(node))] = True
+        self.unify(r0, t.params[0], line, "in a multiple assignment")
+      else:
+        self.unify(tup, tf, line, "in a multiple assignment")
+        self.unify(r0, tup.params[0], line, "in a multiple assignment")
+      return True
+    if kind == "rest":                  # the value number j of that call
+      _, tf, rj, j = c
+      t = prune(tf)
+      if t.kind == "var":
+        return False
+      self.unify_raw_safe(rj, t.params[0] if t.kind == "array" else t.params[j])
       return True
     if kind == "libcall":               # \NN(args): the version of the library function that has these argument types
       _, res, n, ats, e, line = c
@@ -3058,6 +3080,9 @@ class Checker(Resolver):
           continue
         if c[0] == "lohi":                                      # <<x, >>x of an unknown type: an int (the step says it is an error)
           unify_raw(prune(c[1]), INT)
+          continue
+        if c[0] == "first":                                     # a call that nothing decided: several values
+          unify_raw(prune(c[1]), c[3])
           continue
         if c[0] == "libcall":                                   # the arguments of a library function that nothing decided: ints (the step then says there is no such version)
           for t in c[3]:
@@ -3695,12 +3720,13 @@ class Checker(Resolver):
     if k == "first":                    # a, b = f(): the call and its first value (the function returns e[2] values)
       tup = Ty("tuple", [Ty("var") for _ in range(e[2])])
       tf = self.expr(e[1], sc, line, True)
-      if prune(tf).kind == "array":
-        self.err(line, "the function returns an array, not several values: assign it to a variable first (t = f(); a, b = t)")
-      self.unify(tup, tf, line, "in a multiple assignment")
-      return tup.params[0]
+      r0 = Ty("var")                    # the call may return several values, or an array (then its items are the values): decided when its type is known
+      self.constrain(("first", tf, r0, tup, e, line))
+      return r0
     if k == "rest":                     # the value number e[1] of that call (e[2] is the id of the call node)
-      return prune(self.types[e[2]]).params[e[1]]
+      rj = Ty("var")
+      self.constrain(("rest", self.types[e[2]], rj, e[1]))
+      return rj
     if k == "bstr":
       return STR
     if k == "btext":
@@ -5267,6 +5293,24 @@ class CodeGen(Resolver):
         a.emit(0x31, 0xC0)                               # xor eax,eax
     elif k == "first":                                   # a, b = f(): the call; its first value is in rax, the others in the result buffer
       self.expr(e[1])
+      if ("unpackarr", id(e)) in self.types:             # the call gave an array of e[2] items: the items go where the values of a call would be
+        n, obj = e[2], self.tk(e) in PTR_KINDS
+        a.emit(0x50)                                     # push rax   (the array)
+        a.emit(0x48, 0x8B, 0x10)                         # mov rdx,[rax]   (its length)
+        a.emit(0x48, 0x83, 0xFA, n)                      # cmp rdx,N
+        a.jcc(5, "rt_badunpack")                         # jne
+        for j in list(range(1, n)) + [0]:
+          a.emit(0x48, 0x8B, 0x14, 0x24)                 # mov rdx,[rsp]
+          a.emit(0x48, 0x8B, 0x52, 0x10)                 # mov rdx,[rdx+16]   (the data)
+          a.emit(0x48, 0x8B, 0x82, struct.pack("<i", 8 * j))   # mov rax,[rdx+8j]
+          if obj:
+            self.incref()
+          if j:
+            a.rip([0x48, 0x89, 0x05], f"ret:{j - 1}")    # mov [ret:j-1],rax
+        a.emit(0x50)                                     # push rax   (the first item)
+        self.release_slot(8)                             # the array
+        a.emit(0x58)                                     # pop rax
+        a.emit(0x48, 0x83, 0xC4, 0x08)                   # add rsp,8
     elif k == "rest":                                    # the value number e[1]: from the result buffer (nothing has run since the call)
       a.rip([0x48, 0x8B, 0x05], f"ret:{e[1] - 1}")       # mov rax,[ret:j-1]
     elif k == "arr":                                     # 1 2 3: a new array object with the items inside (one reference)

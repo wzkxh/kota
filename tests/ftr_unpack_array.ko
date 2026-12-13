@@ -15,4 +15,17 @@ assert p == 20 && q == 10
 h = [1.5,2.5]
 f,g = h
 assert f+g == 4.0
+-- the same with a call: a function that returns an array of that many items
+function pair(): return [1,3]
+a,b = pair()
+assert a == 1 && b == 3
+function words(k): return ["x"+k, "yy"+k, "zzz"+k]
+w1,w2,w3 = words(7)
+assert w1 == "x7" && w2 == "yy7" && w3 == "zzz7"
+function several(): return 4, "s"                     -- several values, as before
+m,n = several()
+assert m == 4 && n == "s"
+a,b = later()                                         -- a function that is defined below
+assert a == 7 && b == 8
+function later(): return [7,8]
 print 'ok'

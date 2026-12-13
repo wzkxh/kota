@@ -1,6 +1,16 @@
 ## Not in the language (yet)
-- version 11.19 = version 75
-- make manual/tutorial
+- float literals: #inf -#inf #nan #pi #tau ^number;
+- repr(x) to print representation of object; \30;
+- module/import/export; see PLAN-modules.md;
+- >names -- export; \<m; \<m,m2; \<\*m,\*m2,m3 -- import (\*='scatter': global);
+- preamble.ko with base definitions; opt. -p; paths;
+- exit [rc,[msg]];
+- lift ops for all suitable unary and binary ops on arrays;
+- revise blocks. one-line :-block is actually more than that;
+- revise ranges. array in expr, for, compreh/fold, when;
+- think of restructuring LANGUAGE.md. take from other languages. not to miss anything;
+- make manual/tutorial;
+- estimate what is needed to re-write kota.py in Kota;
 - delete a[i] for array and dict; delete x for array;
 - dict scalar ops - on the same keys, not actually needed;
 - real import/export/modules;
@@ -32,7 +42,6 @@
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
 - overloaded fns: f(1), f(1.5) - how specify w/o types? not sure;
 - maybe string literals in one table;
-- float literals: #i #n #p #t #inf -#inf #nan #pi #tau (or like in J?) `^1` `@1`;
 - print -0.0 as 0.0; unclear if needed;
 - sets, tuples;
 - structures; classes;
@@ -54,19 +63,23 @@
 - optimization - of the compiler; split ka.py into several files? ask;
 - option to print out AST. This is rather optional;
 - option to print out Assembler listing. This is VERY optional;
-- like in PL/I, dump vars with their types. Very optional too.
+- like in PL/I, dump vars with their types. Very optional too;
+- opts/pragmas: inline fns; struct packing;
+- comparison tolerance (abs(a-b) and CT\*max(|a,|b))), output.precision -- don't do;
 
-inline fns; struct packing
+---
 
-Comparison tolerance, output.precision -- not worth, don't do
--- abs(a-b) and CT\*max(abs(a),abs(b))
-
-integer overflow. it's integer overflow which hardware doesn't detect. so we have a flag
-to checking that too. (also for MININT/-1, MININT\*-1, -MININT)
-
-zerodiv - always. hardware traps it.
-
-zdiv, fp overflow etc - hw or software?
+add `delete` statement - delete elements of array or dictionary. special syntax because
+it's not an assignment, not a call (although it could be, like in J, like even now can
+be done in array/dict comprehension) i.e. i hope it's more efficient to do it in place
+w/o creation of new array/dict.
+  /a[i] -- remove i-th item from array
+  /a[ii] -- remove items with the indexes. ii can be: i j k or any expression yielding
+          array of int, special forms: ranges i.e. : i: :j i:j .. i.. ..j i..j
+          ... i... ...j i...j (... i... are discouraged)
+  /a[]==v -- remove values v (actually maybe other comparisons < > etc, test fn?)
+  /d[k] -- remove item with key k
+  /d[kk] -- remove items with key in array kk; maybe also : .. (delete all)
 
 ---
 
@@ -86,4 +99,13 @@ A few observations:
 - Concatenation creates a new value, as you intend.
 - Empty string is simply length zero; no allocation.
 - str: 0 or 1-7 bytes (ascii?); text: 0 or 1 wide unicode or 1-7 bytes (or ascii)
+
+---
+
+integer overflow. it's integer overflow which hardware doesn't detect. so we have a flag
+to checking that too. (also for MININT/-1, MININT\*-1, -MININT)
+
+zerodiv - always. hardware traps it.
+
+zdiv, fp overflow etc - hw or software?
 

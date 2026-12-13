@@ -38,6 +38,13 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   (`python tools/annotate_tests.py [names] [--whole-output]` adds them from the real behaviour,
   `--check` verifies that the existing ones still tell the truth: run it after a change of
   behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `err_*` tests.
+- **Names of the tests (user, 11.16):** `NNN_name` (numbered, the old ones), `err_*` (a compile error),
+  `rt_*` (a runtime error), `warn_*` (a warning), `heap_*` (heap statistics), and `ftr_*` for the
+  tests of a feature (include, library functions, arguments, preprocessor, pragmas, overflow checks):
+  `ftr_pp_none.ko`. No new classes of names. Helper files of a test: `tests/inc/` (included files),
+  `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
+- **Loops (user, 11.16):** never `while 1:` (also in tests and in the library written in Kota):
+  the endless loop is `for:`; the compiler warns about `while 1`.
 - **Brackets (user, 6.3):** blanks between arguments -> blanks also after `(` and before `)`:
   `f( first, second )`; short cases (a few arguments, short names) -> no blanks: `f(a,b)`,
   `fn(T1,T2)->R`. Same for `[]`. Use it in new code and docs; fix old code only when it is free.

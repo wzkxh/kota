@@ -1813,8 +1813,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `line M in name`. `compile_source(src, warnings, path)` takes the path of the main file; rt.py and
   annotate_tests.py pass it. The tests include files from `tests/inc/` (rt.py reads only `tests/*.ko`).
 
-55. Version 11.11: library functions `\11` ... `\99`
-- **Owner's decisions:** functions without names, `\11` to `\99` (two digits, `\0` stays the null
+55. Version 11.11: library functions `\10` ... `\99`
+- **Owner's decisions:** functions without names, `\10` to `\99` (two digits, `\0` stays the null
   function), several versions of one number chosen by the types of the arguments as for the
   operators; no names in the language: `sin = \11` makes one. The first set: sin, cos, tan, exp, log,
   replace. Arity and optional parameters are left for later. Where the names are made (a file
@@ -1863,7 +1863,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `wrap`), `rt_ovf_*` (one error each), `rt_ovf_inexact`. Old tests that showed the wrap around:
   the set `WRAPS` in rt.py.
 
-57. Version 11.13: the arguments of the program, `\91()`
+57. Version 11.13: the arguments of the program, `\90()` (`\91` until 11.16)
 - **Owner's decisions:** the simplest thing for now: a library function that returns the array of
   the arguments as `str` (not `text`); no names added to the language; the environment later.
 - **Taken by me:** the program name is not in the array (as in Perl, Ruby, Java, C#, Haskell; C,
@@ -1871,12 +1871,12 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   first word). The rules of the Windows C runtime (the 2008 one: `""` inside quotes is a quote); the
   name of the program has no escapes. Lone surrogates of UTF-16 are kept as code points.
 - **Implementation:** the first library function written in Kota: `KOTA_LIB[n] = (name, source)`. The
-  parser turns `\91` into the variable `kota_lib91` and notes the number; after the program, `Parser.library`
-  parses the sources (`parse_text`, as an include, the file name `library \91`) and the statements are added
+  parser turns `\90` into the variable `kota_lib90` and notes the number; after the program, `Parser.library`
+  parses the sources (`parse_text`, as an include, the file name `library \90`) and the statements are added
   to the program, where the function is hoisted like any other. The only machine code is
-  `rt_cmdline` (`\90()`: GetCommandLineW, the length, a str with the bytes); the source of `\91` makes
+  `rt_cmdline` (`\1()`: GetCommandLineW, the length, a str with the bytes); the source of `\90` makes
   the units (`raw@(2*i)+256*raw@(2*i+1)`), splits them, joins the surrogates, and encodes each argument:
-  `'t'$("c"$codes)`. So an argument is a real value: `args = \91` can be passed to a function.
+  `'t'$("c"$codes)`. So an argument is a real value: `args = \90` can be passed to a function.
 - **Tests:** tests/results/NAME.args has the arguments (rt.py: the emulator gets `C:\test\prog.exe ` +
   the line; on Windows the exe is started with it). A quoted program name was checked by hand only.
 
@@ -1926,3 +1926,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   one sets. `Parser.compound` replaced `compound_node`.
 - **Tests:** pragma_* (a program, a function, a nested function, each switch), err_pragma_*, warn_pragma,
   and tools/test_cli.py for the command line against the pragmas.
+
+60. Version 11.16: small decisions
+- **Owner's decisions:** `\90()` is the array of the arguments; the command line as raw text is internal;
+  no `while 1:` (`for:` is the endless loop), the compiler warns about it; one prefix for the tests of
+  the features (`ftr_`); library functions start at `\10`.
+- **Taken by me:** the internal function is `\1` in `LIB` and may be written only by the source of
+  a library function (`Parser.in_library`; in a user program it is "no library function \1"); the
+  warning is for a condition that is a number literal other than 0 (`while 1`, `while 2`); other
+  constant conditions are not looked at. The old tests that have `while 1` (006_while_break_continue,
+  heap_30_stdin, heap_5_control, err_unclosed_brace) were left as they are: the warning does not
+  change what they test (rt.py compares warnings only for a test with a NAME.warn file).

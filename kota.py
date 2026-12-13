@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.15"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.15"
+VERSION = "11.16"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.12"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -572,6 +572,7 @@ class Parser:
     self.warnings = []
     self.defines = {}                   # the preprocessor variables (-dV=X): name -> str
     self.dropping = 0                   # > 0: parsing the code of an `if %V:` that is not compiled (what it defines does not exist)
+    self.in_library = False             # parsing the source of a library function written in Kota: it may use the internal functions \1 ...
     self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
     self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
     self.included = set()               # the files already read (an include of one of them is skipped)
@@ -721,23 +722,23 @@ class Parser:
       raise CompileError(f"line {line}: cannot read '{name}': {getattr(e, 'strerror', None) or e}") from None
     return self.parse_text(text, name, os.path.dirname(path))
 
-  def parse_text(self, text, name, directory):       # the statements of a text that is another file (an include, a library function)
+  def parse_text(self, text, name, directory, library=False):       # the statements of a text that is another file (an include, a library function)
     base = len(self.files) * LINE_STEP
     self.files.append(name)
     toks = tokenize(strip_comments(text.replace("\r\n", "\n"), base), base)
-    saved = self.t, self.i, self.closed_at, self.cur_dir
-    self.t, self.i, self.closed_at, self.cur_dir = toks, 0, -1, directory
+    saved = self.t, self.i, self.closed_at, self.cur_dir, self.in_library
+    self.t, self.i, self.closed_at, self.cur_dir, self.in_library = toks, 0, -1, directory, library
     try:
       return self.program()
     finally:
-      self.t, self.i, self.closed_at, self.cur_dir = saved
+      self.t, self.i, self.closed_at, self.cur_dir, self.in_library = saved
 
   def library(self):                                 # the functions of KOTA_LIB that the program uses (a library function that uses another one: the loop goes on)
     stmts, done = [], set()
     while self.kota_libs - done:
       n = min(self.kota_libs - done)
       done.add(n)
-      stmts += self.parse_text(KOTA_LIB[n][1], f"library \\{n}", self.cur_dir)
+      stmts += self.parse_text(KOTA_LIB[n][1], f"library \\{n}", self.cur_dir, True)
     return stmts
 
   def brace_block(self):
@@ -1525,6 +1526,8 @@ class Parser:
       if v == "while":
         self.next()
         cond = self.expr()
+        if cond[0] == "num" and cond[1] != 0:
+          self.warnings.append(f"line {line}: 'while {cond[1]}' is an endless loop: write it as 'for:' (leave it with 'break')")
         self.loop_depth += 1
         body = self.block()
         self.loop_depth -= 1
@@ -1972,12 +1975,12 @@ class Parser:
     if k == "op" and v == "\\" and self.peek()[0] == "num" and self.peek()[1] == 0:     # \0: the null function (no function: calling it is an error, as for an unset function)
       self.next()
       return ("nullfn", line)
-    if k == "op" and v == "\\" and self.peek()[0] == "num":                  # \11 ... \99: a library function
+    if k == "op" and v == "\\" and self.peek()[0] == "num":                  # \10 ... \99: a library function
       n = self.next()[1]
       if n in KOTA_LIB:                                                         # a function that the compiler adds to the program (see library)
         self.kota_libs.add(n)
         return ("var", KOTA_LIB[n][0], line, None)
-      if n not in LIB:
+      if n not in LIB or (n < 10 and not self.in_library):
         raise CompileError(f"line {line}: there is no library function \\{n}" + ("" if n >= 10 else " (they are \\10 to \\99; \\0 is the null function)"))
       return ("libfn", n, line)
     if (k == "kw" and v == "function") or (k == "op" and v == "\\"):
@@ -2103,7 +2106,7 @@ FLOAT = Ty("float")
 STR = Ty("str")
 TEXT = Ty("text")
 VOID = Ty("void")                       # the result of a function that returns no value: only a call statement may use it
-# Library functions \11 ... \99 (no names): {number: (name for the messages, [versions])}; a version is (argument kinds, result kind, how it is made):
+# Library functions \10 ... \99 (no names): {number: (name for the messages, [versions])}; a version is (argument kinds, result kind, how it is made):
 #   ("f1", routine): a float -> float routine of the runtime (xmm0 in and out); with a third item the routine returns edx != 0 for a domain error (jump to that label)
 #   ("replace",): `s / a / b` (split, then join)
 LIB = {
@@ -2112,18 +2115,18 @@ LIB = {
   13: ("tan", [(("float",), "float", ("f1", "rt_ftan"))]),
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
-  90: ("command line", [((), "str", ("cmdline",))]),
+  1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
   31: ("replace", [(("str", "str", "str"), "str", ("replace",)), (("text", "text", "text"), "text", ("replace",))]),
 }
 LIB_TY = {"float": FLOAT, "str": STR, "text": TEXT}
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
-  91: ("kota_lib91", """-- \\91(): the arguments of the program: an array of str (UTF-8), the program name is not one of them.
--- \\90() is the command line as the bytes of UTF-16 (little endian); the rules are those of the C runtime of Windows
+  90: ("kota_lib90", """-- \\90(): the arguments of the program: an array of str (UTF-8), the program name is not one of them.
+-- \\1() (only a library function can write it) is the command line as the bytes of UTF-16 (little endian); the rules are those of the C runtime of Windows
 -- (blanks separate; "..." joins; 2n backslashes and a quote: n backslashes, a quote that starts / ends; 2n+1: n backslashes and a quote).
-function kota_lib91():
-  raw = \\90()
+function kota_lib90():
+  raw = \\1()
   n = |raw \\ 2
   u = [raw@(2*i)+256*raw@(2*i+1) for i=..n]
   i = 0
@@ -2134,7 +2137,7 @@ function kota_lib91():
   else:
     while i < n && u[i] != 32 && u[i] != 9: i += 1
   res = 0$''
-  while 1:
+  for:
     while i < n && (u[i] == 32 || u[i] == 9): i += 1
     if i >= n: break
     cur = 0$0

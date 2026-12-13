@@ -1,0 +1,11 @@
+-- a switch inside a function works for that function only (code of the function that comes before it must not depend on it)
+big = 9223372036854775807
+function wrap(a,b):
+  %-t
+  return a+b
+function wrap2(a,b):
+  %-t
+  function inner(x): return x+b                  -- a function inside starts with the switches of the one around it
+  return inner(a)
+assert wrap(big,1) == -big-1 && wrap2(big,1) == -big-1
+print 'ok'

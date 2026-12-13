@@ -1,0 +1,8 @@
+-- %-a in a function drops the asserts of that function only
+function quiet():
+  %-a
+  assert 1 == 2
+  return 7
+assert quiet() == 7
+assert 1 == 1
+print 'ok'

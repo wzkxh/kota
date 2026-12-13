@@ -1,0 +1,10 @@
+n = 0
+while 1:  -- WARNING: line 2: 'while 1' is an endless loop: write it as 'for:' (leave it with 'break')
+  n += 1
+  if n > 2: break
+while 0: n += 100
+while n < 5: n += 1
+for:
+  n += 1
+  if n > 6: break
+assert n == 7

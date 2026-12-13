@@ -7,7 +7,7 @@ long = >0
 assert |long==301 && long@299==#7a
 !"s"$ >0                           -- utf-8 comes as it is
 n = 0
-while 1:
+for:
   s = >0
   if !s: break
   assert s=='last'                  -- no newline at the end of the input

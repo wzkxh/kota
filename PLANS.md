@@ -10,9 +10,10 @@
 - d[ ['a','b','c'] ] = 1 2 3;
 - int literal in float op - convert to float at compile time -- now one command - fast;
 - built-ins like %DATE, %FILENAME, %MAIN etc -- no;
-- sort -- see examples;
+- multi-dimension (2D, 3D) arrays, probably not array of array but matrix, tensor;
+- sort -- see examples; but better to have sum, sort as built-ins;
 - big integers -- see examples;
-- integer overflow detection as option; pragmas & cli options (##pragmas);
+- standard library (functions and/or operators); map; preamble;
 - \>1 read one char interactively;
 - stmt blocks inside expr: \: body | \{ body } -- must have return|=
 - string array indexing a[i..j].[k..l] b.[k..l];
@@ -44,7 +45,6 @@
 - `#'...'` hex strings;
 - `"^ctrl..."` multi-line strings, with/without indents, with/without interpretation, etc.
 - more operations on strings, numbers;
-- standard library (functions and/or operators); map;
 - env;
 - `function f(x):y` === `f=\(x):y`? stackless? i doubt;
 - ? m3 Jan...Dec, m4 January...December, d3 001...365 (or n1,n2,n3)
@@ -56,40 +56,10 @@
 - option to print out Assembler listing. This is VERY optional;
 - like in PL/I, dump vars with their types. Very optional too.
 
----
-
-## pragmas
-
-command line options and pragmas
-
--wuv - warn unused vars                 %+w
--civ + check init                       %-i
--cas + check assert                     %-a
--cio   check integer overlow            %-v
--cbd + check bounds (range, stack)      %-b
--cnl   check null?                      %-n
--zdv   check zerodiv?                   %-z
--cfp   check fp (result inf,nan,ufl)?   %+f
--rhu - round half up
--dbh - debug heap
-
--e -c -o -k -v -h already present
-
-zdiv, fp overflow etc - hw or software?
-
 inline fns; struct packing
 
 Comparison tolerance, output.precision -- not worth, don't do
 -- abs(a-b) and CT\*max(abs(a),abs(b))
-
-i think at file level it must be this way: when a piece of code is compiled that needs
-such flag (i.e. int a = b + c;), a global file flag is set "flag is used" (if it was
-set as compiler option, fine). naturally, initially it's "flag not used". then when we
-see construction #pragma check(ovf,on), we check this flag - if it's not yet used, great,
-we just set this option. if it is 'used' - it means that the flag is set later than it
-should have been. That "latch" or "seal" mechanism (flag_used state tracking) is a
-classic, rock-solid compiler design pattern the moment any code actually consumes it.
-OVF.is_locked = true
 
 integer overflow. it's integer overflow which hardware doesn't detect. so we have a flag
 to checking that too. (also for MININT/-1, MININT\*-1, -MININT)

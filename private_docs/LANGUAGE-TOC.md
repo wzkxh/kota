@@ -6,6 +6,7 @@ level 3: run-in headings inside a `###` part. The numbers are the lines of `LANG
 Entries with a link are real headings.
 
 - [1. Lexical structure](#1-lexical-structure) (9)
+  - Source, Line Endings, Indentation
   - Comments (14)
   - Identifiers (23)
   - Keywords (24)

@@ -19,24 +19,19 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
     of as many `]` (`--[[[ a[b[0]] ]]]`). The whole comment, newlines included, counts as one blank:
     it does not end a statement. A line is indented by the spaces before its first character or
     comment. An unclosed comment is an error.
-  - `--` inside a string is text.
+  - `--` and `#` inside a string is text.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
-  assert case when`. `\` is a synonym of `function` where an operand or statement is expected.
+  assert case when`. `\` (read: λ) is a synonym of `function` where an operand or statement is
+  expected. `=` is a synonym of `return`.  `!` is a synonym of `print`.
 
-### Integer and negative literals
-- **Integer literals:** decimal digits, -9223372036854775808 ... 9223372036854775807. `_` may
+### Integer literals
+- **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_` may
   separate digits (`1_000_000`), not at the start or the end and not doubled. Hexadecimal `#ff`,
   `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011`
   (base 2 only) may use all 64 bits: `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones
   are -1.
-- **Negative literals:** an underscore directly before a number makes it negative, as one literal:
-  `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`, `_1_000`. `_` followed by a digit or by `#` and a digit
-  or letter always starts such a number (so `_5` is not a name; `_N`, `_x`, `__5` are names); `_2x`
-  is a bad number. `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2,
-  `5 _3` is an array. The range is as for `-`: `_9223372036854775808` is allowed. For a hexadecimal
-  or binary literal the 64 bits are negated: `_#ffffffffffffffff` is 1.
-- **Date literals** `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
+- **Date literals**: `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
   of days since 1968.05.24 (TJD; earlier dates are negative). Before 1582.10.15 the calendar is
   Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
 
@@ -45,6 +40,14 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   with optional `_` between digits: `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`, no infinity or NaN literal (yet). Too large for a double is an error, too small
   gives 0.0 or a denormal.
+
+### Negative literals
+- **Negative literals**: an underscore directly before a number makes it negative, as one literal:
+  `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`, `_1_000`. `_` followed by a digit or by `#` and a digit
+  or letter always starts such a number (so `_5` is not a name; `_N`, `_x`, `__5` are names); `_2x`
+  is a bad number. `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2,
+  `5 _3` is an array. The range is as for `-`: `_9223372036854775808` is allowed. For a hexadecimal
+  or binary literal the 64 bits are negated: `_#ffffffffffffffff` is 1. Also for the float literals.
 
 ### String literals
 - **String literals:** `'...'` is a byte string (`str`), `"..."` a unicode string (`text`). A string
@@ -60,70 +63,75 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   - A string may contain the byte 0 (a `text` may contain U+0000).
   - String literals are not joined by writing them one after another: `'a' 'b'` is an error. Use `+`
     (a line may end with it), or a comma between the items of `print`. Two literals of the same kind
-    joined with `+` (`'abc' + 'def'`) are one literal made by the compiler.
+    joined with `+` (`'abc' + 'def'`) are one literal made by the compiler at the compile time.
   - A hex string `#'01020304 05ff'`: the `str` of these bytes (two hex digits make a byte, blanks are
     ignored; an odd number of digits is an error). No hex form of a `text`.
-  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. `''` and `""` are the
-    empty string.
-  - Output is UTF-8: a `str` is written as it is, a `text` is encoded.
+  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. That is you can't write
+    s[2] = 'x'. `''` and `""` are the empty string.
+  - Output is UTF-8: a `str` is written as it is, a `text` is encoded before printing.
 
 ### Array literals and the general array form
 - **Array literals:** two or more number literals one after another (separated by blanks, on one
   line) are an array: `1 2 _5 999 #FF`, `3.0 5.0 6`. If one of them is a float all items are floats
   (the ints are converted). There is no such literal for an array of 0 or 1 items; use `[x]` or
   `1$x` for one item and `0$x` for none (see 5).
-- **General array form:** `[e,...]`, one or more expressions of any complexity separated by commas.
+- **General array form:** (not actually a literal, but a primary expression) `[e,...]`, one or more
+  expressions of any complexity separated by commas.
   Newlines inside the brackets are allowed, their indentation does not matter. All items are numbers
   (if all are ints: an array of int, else an array of float, the ints are converted), or all are
   `str`, or all are `text`, or all are functions of one type (the same parameter types and the same
   result type). Items cannot be arrays. They are evaluated from left to right. `[1, 2.5]` is
   `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
 
+### Dictionary literals
+- **General dictionary form:** (not actually a literal, but a primary expression) `#[e:e,...]`, a
+  sequence of key-value pairs. `#[` is one token. No dictionaries with default value for absent keys.
+- **Empty dictionary:** (expression too) `e#:e`. `#:` is one token, the operator that makes an empty
+  dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
+
 ### Operators and other tokens
-- **`#[`** is one token, the start of a dictionary literal or comprehension, and `#:` is one token,
-  the operator that makes an empty dictionary from two examples of types (see 5); neither is a
-  comment or a hexadecimal literal (`0#:0` is `0`, `#:`, `0`).
-- **Unicode forms (experimental, 10.1.1):** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`,
-  `∈` is `::`; the lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`,
-  `λx:=x*2`, `for i=1…3`, `a ≡ b`). Inside strings and comments they are ordinary characters. The
-  compiler constant `UNICODE_ALIASES` (True) set to False makes them errors again.
+- **Unicode forms:** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`, `∈` is `::`; the lexer
+  makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`,
+  `a ≡ b`). They don't require spaces around them. Inside strings and comments they are ordinary
+  characters.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of
   existing sources and programs from other languages, and for the ease of copying code and constants
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
   `#ff` / `2#...` literals.
-- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? ?! = (
-  ) [ ] { } ; , : @ $` and the assignment forms
+- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? ?! = ( ) [ ] { } ; , : @ $` and the assignment forms
   `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>= ?!=`.
 
 ## 2. Values and types
+- **Types**
 Seven types, and `void` for a function without a result:
-- **int** - 64-bit signed integer (two's complement); a result that does not fit is a runtime error;
-- **float** - 64-bit IEEE 754 number;
-- **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts
-  bytes;
-- **text** - immutable Unicode string (a sequence of characters, code points); its length counts
-  characters;
-- **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
-- **array** - a one-dimensional sequence of values of one type (length 0 or more); written `[]T` in
-  compiler messages. The items are ints, floats, strs, texts or functions (not arrays, not
-  dictionaries), made by array literals (see 1), `n$x` (see 5) and `[e,...]`. An array is a value,
-  as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change `a`,
-  and a function cannot change the array of its caller (it returns the new one). (The copy is made
-  lazily, at the first change of an array that is also held elsewhere.) A closure shares the
-  variable, as always. Its items can be assigned (`a[i] = v`).
-- **dictionary** - a table of entries `key:value` in the order in which the keys were first added;
-  written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are ints,
-  strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or functions
-  (not arrays, not dictionaries); made by `#[k:v,...]`, `0#:0` (empty) or a dictionary comprehension
-  (see 5). A dictionary is a value, as an array is: assignment, passing and returning give a copy
-  (made lazily, at the first change of a dictionary that is also held elsewhere), so
-  `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an empty dictionary
-  of ints with int values, and a comprehension without pairs is one (see 5); it is false as a truth
-  value. There is no way to delete an entry.
-- **void** - the result of a function that returns no value (see 7). Only a call statement may use
-  it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an
-  expression.
+  - **int** - 64-bit signed integer (two's complement); a result that does not fit is a runtime error;
+  - **float** - 64-bit IEEE 754 number;
+  - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts
+    bytes;
+  - **text** - immutable Unicode string (a sequence of characters, code points); its length counts
+    characters;
+  - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
+  - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `[]T` in
+    compiler messages. The items are ints, floats, strs, texts or functions (not arrays, not
+    dictionaries), made by array literals (see 1), `n$x` (see 5) and `[e,...]`. An array is a value,
+    as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change `a`,
+    and a function cannot change the array of its caller (it returns the new one). (The copy is made
+    lazily, at the first change of an array that is also held elsewhere.) A closure shares the
+    variable, as always. Its items can be assigned (`a[i] = v`).
+  - **dictionary** - a table of entries `key:value` in the order in which the keys were first added;
+    written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are ints,
+    strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or functions
+    (not arrays, not dictionaries); made by `#[k:v,...]`, `0#:0` (empty) or a dictionary comprehension
+    (see 5). A dictionary is a value, as an array is: assignment, passing and returning give a copy
+    (made lazily, at the first change of a dictionary that is also held elsewhere), so
+    `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an empty dictionary
+    of ints with int values, and a comprehension without pairs is one (see 5); it is false as a truth
+    value. There is no way to delete an entry (yet).
+  - **void** - the result of a function that returns no value (see 7). Only a call statement may use
+    it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an
+    expression.
 
+- **Type inference**
 Types are checked at compile time, never written, and inferred:
 - A variable has the type of the first value assigned to it; later values must have the same type.
 - A parameter gets its type from its use in the body and from the calls; a function has one
@@ -204,9 +212,10 @@ Types are checked at compile time, never written, and inferred:
 
 ## 4. Blocks
 A block follows `if cond`, `elif cond`, `else`, `while cond`, `until cond`, the header of `for`,
-`function name(...)`, `function(...)`, `case [expr]`, `when values`, the `else` of `case`. Three forms:
+`function name(...)`, `function(...)`, `case [expr]`, `when values`, the `else` of `case`.
+Three forms:
 1. **Braces** `{ ... }`; layout is free; the `{` may be on the next line. These blocks are mainly
-   for usage in one line.
+   for usage in one line. Using them for multi-line blocks is discouraged.
 2. **Indented:** (like Python) `:` at the end of the line and more-indented lines. The block ends
    when the indentation returns. Extra indentation after a line not ending in `:` and a dedent to an
    unknown column are errors.
@@ -553,7 +562,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   characters (a code that does not fit ends it); an empty result is the empty string.
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
-  (expression continues on the next line).
+  (expression continues on the next line). It returns 0 or 1.
 - **First true**, `x ?! y`: `x` if it is true, else `y`; `x` is computed once, `y` only if needed
   (`name = s ?! 'anonymous'`). It is `x ? x ! y` with `x` computed once: the types follow the rules
   of the branches of the conditional, and both sides must have a value. `x ?!= y` is

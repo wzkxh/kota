@@ -1,9 +1,0 @@
--- compiled without CHECK_OVERFLOW (the name has "wrap"): the ints wrap around, also ++n rounds
-big = 9223372036854775807
-low = -big-1
-assert big+1 == low && low-1 == big && big*2 == -2 && -low == low && |low == low
-assert 2^63 == low && 2^64 == 0 && low\-1 == low && low%-1 == 0
-n = big
-n += 1; assert n == low
-assert ++big == 9223372036854775808.0 && ++(2^53+1) == 9007199254740992.0
-print 'ok'

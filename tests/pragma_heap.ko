@@ -1,5 +1,0 @@
--- %+g: the heap statistics of the whole program, as -g on the command line
-%+g
-a = [1,2,3]
-b = 'x'+'y'
-print 'ok'

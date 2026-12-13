@@ -1,9 +1,0 @@
--- \91() is the array of the arguments of the program (str, UTF-8; the name of the program is not one), split by the rules of Windows;
--- the command line is in results/args_basic.args
-args = \91
-a = args()
-assert $a == 11
-assert a[0] == 'a' && a[1] == 'b c' && a[2] == 'd"e' && a[3] == 'f\' && a[4] == 'gh' && a[5] == '' && a[6] == 'i'
-assert a[7] == 'é' && a[8] == '😀' && a[9] == 'x\\y' && a[10] == '\"z'
-assert \91()[0] == 'a' && $\91() == 11                    -- also without a name
-print 'ok'

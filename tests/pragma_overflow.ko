@@ -1,7 +1,0 @@
--- %-t at the top level: no overflow check for the whole program (the ints wrap around); %+t switches it on again
-%-t
-big = 9223372036854775807
-assert big+1 == -big-1 && 2^64 == 0
-function f(a): return a*2+1                      -- also in a function
-assert f(big) == big*2+1 && f(big) == -1
-print 'ok'

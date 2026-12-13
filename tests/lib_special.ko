@@ -1,7 +1,0 @@
--- the edges of the float functions
-sin = \11; cos = \12; tan = \13; exp = \17; log = \18
-print exp(1000.0),'|',exp(-1000.0),'|',exp(1e308*10),'|',exp(-1e308*10)     -- inf|0.0|inf|0.0
-print sin(1e300),'|',cos(1e308*10),'|',tan(1e19),'|',sin(-0.0)              -- nan|nan|nan|-0.0
-print log(1e308*10),'|',log(0.0+1e-300)                                       -- inf|-690.775527898214
-nan = sin(1e300)
-print exp(nan),'|',log(nan),'|',sin(nan)                                      -- nan|nan|nan

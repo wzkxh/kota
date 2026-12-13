@@ -9,8 +9,7 @@ print '.3g'$(sum(work_py)/sum(work_ka)) -- 9.64
 -- j: echo work_py % work_ka
 -- j: echo (+/work_py) % +/work_ka
 
---[[
-                   old  7.4
+--[[               old  7.4
 collatz_steps      4.8  9.0
 fibonacci         16.3 11.6
 primes             7.5 17.4

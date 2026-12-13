@@ -13,7 +13,7 @@ history: they keep the names of their time (ka.py, .ka, old test numbers).
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
 
-## Version 11.18
+## Version 11.18 = 74
 - `for c::string` and `[f(c) for c::string]`: the characters of a `str` or a `text`.
 - `'abc' + 'def'` (two literals of the same kind) is one literal, made by the compiler (the heap
   statistics of 12 tests changed: fewer allocations, the same output).
@@ -21,13 +21,13 @@ history: they keep the names of their time (ka.py, .ka, old test numbers).
   is checked); `#'01020304 05ff'`: a hex string.
 - `-h` explains each switch in one line with its default; the preprocessor text is in LANGUAGE.md only.
 
-## Version 11.17
+## Version 11.17 = 73
 - The switches for the numbers and the memory are `-n +n` (too big numbers, the int overflow; it was
   `-t`) and `-m +m` (memory: the heap statistics; it was `-g`); the pragmas are `%-n %+n %-m %+m`.
 - The lines of the `.md` and `.txt` files are at most 105 characters (the paragraphs were wrapped at 100;
   the rows of the tables cannot be wrapped).
 
-## Version 11.16
+## Version 11.16 = 72
 - The arguments of the program are `\90()` (they were `\91()`); the raw command line is internal now
   (`\1()`, only in the library functions written in Kota), no longer a library function of the user.
 - `while 1:` (a constant that is not 0) gets the warning "write it as 'for:'". The library source and
@@ -36,13 +36,13 @@ history: they keep the names of their time (ka.py, .ka, old test numbers).
   the library functions in all the texts; the date of the version is the real one (it was moved a day
   forward with each version since 11.13 by mistake).
 
-## Version 11.15
+## Version 11.15 = 71
 - Pragmas: the statements `%-x` and `%+x` (x is `i b n a w r m`) switch a check off / on inside the
   program: for the whole program at the top level, for a function in its body. A pragma after code that
   depends on the switch is an error (too late). The command line wins over a pragma.
 - `%1` and the like: the error text now also names the switches.
 
-## Version 11.14
+## Version 11.14 = 70
 - Command line: the switches `-i +i` (init), `-b +b` (bounds), `-n +n` (too big numbers), `-a +a`
   (asserts), `-w +w` (warn unused), `-r +r` (round half up), `-m +m` (heap statistics); `-` is off,
   `+` is on.
@@ -50,17 +50,17 @@ history: they keep the names of their time (ka.py, .ka, old test numbers).
   defined); `if %V:` compiles its block only if V is defined.
 - `x = %5` is an error again, with a new text (`%` needs the name of a variable now).
 
-## Version 11.13
+## Version 11.13 = 69
 - `\91()` is the array of the arguments of the program (str, UTF-8, without the program name; the
   Windows rules for blanks, quotes and backslashes). `\90()` is the whole command line as UTF-16 bytes.
 - tools/emu.py fakes GetCommandLineW (`cmdline=`); rt.py reads `tests/results/NAME.args`.
 
-## Version 11.12.13
+## Version 11.12.13 = 68
 - Library functions are `\10` to `\99` (the error text and LANGUAGE.md said `\11`).
 - tests: `^n ^r ^@` in 026_strings, a function body with `{}` only and with `:` only in
   097_array_general (asserts: the expected outputs did not change).
 
-## Version 11.12
+## Version 11.12 = 67
 - Integer overflow is a runtime error (`CHECK_OVERFLOW = True` in kota.py; False: the ints wrap
   around as before): `+ - * ^` (also `+=`, ... and item by item for arrays), `-x`, `|x` and
   `-9223372036854775808 \ -1` (it was a crash of the processor). Shifts and bit operations are not
@@ -70,13 +70,13 @@ history: they keep the names of their time (ka.py, .ka, old test numbers).
 - rt.py compiles `*wrap*.ko` and three old tests that show the wrap around (013_int_limits, 023_power,
   076_abs_length) without `CHECK_OVERFLOW`; `err_pfloat_int` now tests `++f` of a function.
 
-## Version 11.11
+## Version 11.11 = 66
 - Library functions without names, `\10` to `\99`, with versions chosen by the types of the arguments.
   A name is made by assignment: `sin = \11`. Now: `\11` sin, `\12` cos, `\13` tan, `\17` exp,
   `\18` log (natural), all float -> float; `\31(s,a,b)` replace, for str and for text.
 - `log` of 0 or of a negative number is a runtime error.
 
-## Version 11.0
+## Version 11.0 = 65
 - Include: the statement `%"file.ko"` (or `%'file.ko'`) includes that file, found in the directory
   of the including file; every file is included once. Only at the top level of a file. Errors and
   `assert` reports in an included file say `line N in name`.

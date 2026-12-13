@@ -5,7 +5,7 @@ kota.py program.ko           # -> program.exe
 kota.py program.ko -o p.exe  # -> p.exe
 kota.py -e program.ko        # compile, run the .exe, delete it (Windows); -e -k keeps the .exe
 kota.py -c "print 1+2"       # compile the text, run & delete .exe; -c … -k keeps yyyymmdd_HHMMSS.exe
-kota.py -t +b -dDEBUG=2 p.ko # switches: -x off, +x on (-i init, -b bounds, -t too big numbers, -a asserts, -w warn, -r round half up, -g heap); -d: preprocessor variable
+kota.py -n +b -dDEBUG=2 p.ko # switches -x off, +x on; -d: a preprocessor variable
 
 rt.py                # on Windows: compiles and RUNS every test
 rt.py -k closure -v  # subset, verbose
@@ -35,9 +35,9 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
 ## Resuming work in a new Claude chat
 Upload this folder (or the zip) and write, for example:
 
-> We continue the Kota compiler. Read NOTES.md, LANGUAGE.md, IMPLEMENTATION.txt and RELEASE_NOTES.md first,
-> then let's work on: \<what you want\>.
-> At the end update the docs, run the tests (`python rt.py --emu`), and give me a new zip.
+> We continue the Kota compiler. Read NOTES.md, LANGUAGE.md, IMPLEMENTATION.txt and RELEASE_NOTES.md
+> first, then let's work on: \<what you want\>. At the end update the docs, run the tests
+> (`python rt.py --emu`), and give me a new zip.
 
 After that, run `python rt.py` on Windows and send Claude the failing output (use `-v`).
 

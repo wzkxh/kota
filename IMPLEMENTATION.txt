@@ -1,6 +1,6 @@
 IMPLEMENTATION - decisions of the Kota language and compiler: what was chosen, why, what else was
 possible, what is open
-=========================================================================================================================
+====================================================================================================
 Where things are: README.md = the files and how to run. LANGUAGE.md = what the language is (the
 user's view, short and exact). This file = the internals worth knowing: decisions, reasons,
 alternatives, memory layouts, algorithms, known issues; it completes LANGUAGE.md. LIBRARY.txt = the
@@ -1726,10 +1726,11 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `heap_18` use `/`), `separator_op`. `codes_to_string` (`'c'$ii`) joins with `/` now.
 
 49. Version 10.6: `case`, `!` alone, the blanks, the byte order mark
-- **Owner's decisions:** `case [expr]:` / `when expr[,expr]... block` / `[else block]` (10.6.1: `case`
-  is a header with a block of its own, before it `when` stood at the indentation of `case`), no fall through, without `expr` the first true `when`; `!` continues a line only as
-  the `!` of `c ? a ! b`; the blanks are ^09..^0D and ^20, for a text also the Unicode spaces; a BOM
-  is dropped by str -> text; `++` of arrays is called append / pair.
+- **Owner's decisions:** `case [expr]:` / `when expr[,expr]... block` / `[else block]` (10.6.1:
+  `case` is a header with a block of its own, before it `when` stood at the indentation of `case`),
+  no fall through, without `expr` the first true `when`; `!` continues a line only as the `!` of
+  `c ? a ! b`; the blanks are ^09..^0D and ^20, for a text also the Unicode spaces; a BOM is dropped
+  by str -> text; `++` of arrays is called append / pair.
 - **Taken by me (not specified):**
   - `when` compares as `==` of scalars; arrays and dictionaries are an error (`==` of arrays is item
     by item, `===` would be another meaning of `when`). Several values of a `case:` without `expr`
@@ -1870,21 +1871,23 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   Python, Go have it at 0); a switch is one line in the source of `kota_lib91` (do not skip the
   first word). The rules of the Windows C runtime (the 2008 one: `""` inside quotes is a quote); the
   name of the program has no escapes. Lone surrogates of UTF-16 are kept as code points.
-- **Implementation:** the first library function written in Kota: `KOTA_LIB[n] = (name, source)`. The
-  parser turns `\90` into the variable `kota_lib90` and notes the number; after the program, `Parser.library`
-  parses the sources (`parse_text`, as an include, the file name `library \90`) and the statements are added
-  to the program, where the function is hoisted like any other. The only machine code is
-  `rt_cmdline` (`\1()`: GetCommandLineW, the length, a str with the bytes); the source of `\90` makes
-  the units (`raw@(2*i)+256*raw@(2*i+1)`), splits them, joins the surrogates, and encodes each argument:
-  `'t'$("c"$codes)`. So an argument is a real value: `args = \90` can be passed to a function.
+- **Implementation:** the first library function written in Kota: `KOTA_LIB[n] = (name, source)`.
+  The parser turns `\90` into the variable `kota_lib90` and notes the number; after the program,
+  `Parser.library` parses the sources (`parse_text`, as an include, the file name `library \90`) and
+  the statements are added to the program, where the function is hoisted like any other. The only
+  machine code is `rt_cmdline` (`\1()`: GetCommandLineW, the length, a str with the bytes); the
+  source of `\90` makes the units (`raw@(2*i)+256*raw@(2*i+1)`), splits them, joins the surrogates,
+  and encodes each argument: `'t'$("c"$codes)`. So an argument is a real value: `args = \90` can be
+  passed to a function.
 - **Tests:** tests/results/NAME.args has the arguments (rt.py: the emulator gets `C:\test\prog.exe ` +
   the line; on Windows the exe is started with it). A quoted program name was checked by hand only.
 
 58. Version 11.14: command line switches and preprocessor variables
-- **Owner's decisions:** `-i +i -b +b -t +t -a +a -w +w -r +r -g +g` (`-` off, `+` on; defaults + + + + - - -;
-  `t` is for "too big numbers", the int overflow); `-dV`, `-d V`, `-dV=X`, `-d V=X` (X any string, `-dV` is '1'),
-  many of them; `%V` in the program is `''` if V is not defined, else the string; `if %V:` should
-  not compile its code when V is not defined, if possible.
+- **Owner's decisions:** `-i +i -b +b -n +n -a +a -w +w -r +r -m +m` (`-` off, `+` on; defaults + +
+  + + - - -; `n` is for "numbers", the int overflow; `m` for "memory", the heap statistics; they
+  were `t` and `g` until 11.16); `-dV`, `-d V`, `-dV=X`, `-d V=X` (X any string, `-dV` is '1'), many
+  of them; `%V` in the program is `''` if V is not defined, else the string; `if %V:` should not
+  compile its code when V is not defined, if possible.
 - **Taken by me:** `%V` is the unary `%` (it was an error before; after an operand `%` is still the
   remainder, and `%'file'` at the start of a top-level statement is still the include); the
   value is a `str` literal made by the parser (`PVar`, a tuple subclass: the node knows it is a
@@ -1908,22 +1911,22 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   and a pragma for a used switch is an error (it comes too late); the command line options overrule
   the pragmas of the file.
 - **Taken by me:** a single letter per pragma, directly at the top level of a file or in a function
-  body (like a constant; not in blocks); `g` (the heap statistics) is for the whole program only, so
+  body (like a constant; not in blocks); `m` (the heap statistics) is for the whole program only, so
   not in a function. The compiler has several passes, so "compiled" means "parsed": the parser marks
   the use where it makes the node (`Parser.use`): `i` reading a variable (a plain assignment is no use),
-  `b` an index or a slice, `t` the arithmetic nodes, `++x` and `op=`, `a` an assert, `w` an expression
+  `b` an index or a slice, `n` the arithmetic nodes, `++x` and `op=`, `a` an assert, `w` an expression
   statement that is not a call, `r` `&x` `&&x`. A function that has not set the switch itself passes the
   use on to the scope around it (so a top level pragma after a function that uses the switch is an
   error). A function starts with a copy of the switches of the scope around it when it is parsed.
   A pragma for a switch of the command line is skipped (no error).
-- **Implementation:** `Scope.flags` (the letters of `FLAG_NAMES`), `Scope.used`, `Scope.local_flags`; the
-  global scope gets the module constants (the defaults or the command line) when the `Parser` is
-  made, `compile_source(..., fixed)` the letters of the command line. The code generator reads
-  `self.scope.flags[...]` (bounds, rounding, `++n` check, the init check of a read) and `self.g.flags["g"]`
-  (the heap statistics); the overflow check is decided by the parser: only the nodes made as `Chk`
-  (when `t` is on there) are checked. The hidden init flags of the variables are kept if any
-  scope has `i` on (`init_any`), because a read in one function can check a variable that another
-  one sets. `Parser.compound` replaced `compound_node`.
+- **Implementation:** `Scope.flags` (the letters of `FLAG_NAMES`), `Scope.used`,
+  `Scope.local_flags`; the global scope gets the module constants (the defaults or the command line)
+  when the `Parser` is made, `compile_source(..., fixed)` the letters of the command line. The code
+  generator reads `self.scope.flags[...]` (bounds, rounding, `++n` check, the init check of a read)
+  and `self.g.flags["m"]` (the heap statistics); the overflow check is decided by the parser: only
+  the nodes made as `Chk` (when `n` is on there) are checked. The hidden init flags of the variables
+  are kept if any scope has `i` on (`init_any`), because a read in one function can check a variable
+  that another one sets. `Parser.compound` replaced `compound_node`.
 - **Tests:** pragma_* (a program, a function, a nested function, each switch), err_pragma_*, warn_pragma,
   and tools/test_cli.py for the command line against the pragmas.
 
@@ -1937,3 +1940,10 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   constant conditions are not looked at. The old tests that have `while 1` (006_while_break_continue,
   heap_30_stdin, heap_5_control, err_unclosed_brace) were left as they are: the warning does not
   change what they test (rt.py compares warnings only for a test with a NAME.warn file).
+
+61. Version 11.17: the letters `n` and `m`; the width of the text files
+- **Owner's decisions:** `-n +n` for the number (overflow) check, `-m +m` for the heap statistics
+  (they were `-t` and `-g`); the lines of the `.md` and `.txt` files wrap at 100 +- 5 characters.
+- **Taken by me:** only the paragraphs and the listings that had a line over 105 were wrapped again;
+  nothing short was joined. The rows of the tables (LANGUAGE.md, README.md) are one line each in Markdown
+  and stay as they are. The benchmark results in `performance/*.txt` are data and were not touched.

@@ -65,9 +65,9 @@ bytes via `Asm`) -> `build_pe` (PE32+ writer). `compile_source(src, warnings=Non
 ### Source preparation and lexer
 - No TAB check: the lexer simply has no rule for it (error outside strings/comments).
 - `strip_comments` is string-aware. `--` and `#` comments become spaces; `--[[ ... ]]` (2+ brackets,
-  10.7) becomes U+DC00 plus U+DC01 per newline inside (lexer: blank, line count only). `# ` (hash + space, or
-  hash at the end of a line, not right after a digit) comments to the end of the line; the scan loop
-  for plain text stops at `#` as well as at quotes and `-`.
+  10.7) becomes U+DC00 plus U+DC01 per newline inside (lexer: blank, line count only). `# ` (hash +
+  space, or hash at the end of a line, not right after a digit) comments to the end of the line; the
+  scan loop for plain text stops at `#` as well as at quotes and `-`.
 - Token = `(kind, value, line)`; kinds `num hex flt id kw str op nl indent dedent eof`. `hex` tokens
   (also binary literals) carry the value wrapped to signed 64 bit; `flt` carries a Python float;
   `str` carries `(bytes, 'b'|'u')`. Strings are scanned by hand (`lex_string`). Numbers: `flt` regex
@@ -305,12 +305,11 @@ then globals.
 `kota.py source [-o out.exe]`; `-e` compiles, runs the .exe and deletes it (the exit code is the
 program's); `-k` (with `-e` or `-c`) keeps it; `-c TEXT` takes the source from the command line
 (implies running). `run_exe()` is the one place that starts a program (Windows only);
-`python tools/test_cli.py` replaces it by the emulator. Decisions: IMPLEMENTATION.txt section 15 and 58 (the switches
-`-i -b -t -a -w -r -g` with `-` off and `+` on, `-dV[=X]`; `main()` sets the module constants from `DEFAULTS`
-and the options each time, so tests can call it in a loop; `rt.py` sets them by the name of the test and
-reads `NAME.defs` for the preprocessor variables).
-The compile-time constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of
-kota.py.
+`python tools/test_cli.py` replaces it by the emulator. Decisions: IMPLEMENTATION.txt section 15 and
+58 (the switches `-i -b -n -a -w -r -m` with `-` off and `+` on, `-dV[=X]`; `main()` sets the module
+constants from `DEFAULTS` and the options each time, so tests can call it in a loop; `rt.py` sets
+them by the name of the test and reads `NAME.defs` for the preprocessor variables). The compile-time
+constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of kota.py.
 
 ## 2. Testing and tools
 - `python rt.py [-k name] [-v] [--emu] [--keep]`; the programs are `tests/NAME.ko`, what they must

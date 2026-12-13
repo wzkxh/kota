@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.16"            # see RELEASE_NOTES.md
+VERSION = "11.17"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.12"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -170,7 +170,7 @@ CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
-FLAG_NAMES = {"i": "CHECK_INIT", "b": "CHECK_BOUNDS", "t": "CHECK_OVERFLOW", "a": "CHECK_ASSERTS", "w": "WARN_UNUSED_VALUE", "r": "ROUND_HALF_UP", "g": "DEBUG_HEAP"}
+FLAG_NAMES = {"i": "CHECK_INIT", "b": "CHECK_BOUNDS", "n": "CHECK_OVERFLOW", "a": "CHECK_ASSERTS", "w": "WARN_UNUSED_VALUE", "r": "ROUND_HALF_UP", "m": "DEBUG_HEAP"}
 
 
 class PVar(tuple):                      # `%V` (a preprocessor variable): a str literal; `if %V:` keeps or drops the code at compile time
@@ -668,16 +668,16 @@ class Parser:
 
   def chk(self, node):                    # an arithmetic node written by the user: checked for overflow if the switch t is on
     line = self.t[self.i - 1][2]
-    self.use("t", line)
-    return Chk(node) if self.scope.flags["t"] else node
+    self.use("n", line)
+    return Chk(node) if self.scope.flags["n"] else node
 
   def compound(self, op, cur, v, line):   # the value of  cur op= v
     if op == "?!":
       return ("elvis", cur, v, line)
-    self.use("t", line)
+    self.use("n", line)
     if op in ("&&", "||"):
       return ("and" if op == "&&" else "or", cur, v)
-    return Chk(("bin", op, cur, v)) if self.scope.flags["t"] else ("bin", op, cur, v)
+    return Chk(("bin", op, cur, v)) if self.scope.flags["n"] else ("bin", op, cur, v)
 
   def pragma(self, line):                 # %+x, %-x: the switch x (a letter of FLAG_NAMES) on / off, for the program (at its top level) or for the function it is in
     self.next()                           # %
@@ -688,8 +688,8 @@ class Parser:
     self.next()
     if self.nblock != (0 if self.scope.parent is None else 1):
       raise CompileError(f"line {line}: '%{sign}{f}' can only be written directly at the top level of the program or of a function (not inside an 'if', a loop or another block)")
-    if f == "g" and self.scope.parent is not None:
-      raise CompileError(f"line {line}: '%{sign}g' works on the whole program: it cannot be inside a function")
+    if f == "m" and self.scope.parent is not None:
+      raise CompileError(f"line {line}: '%{sign}m' works on the whole program: it cannot be inside a function")
     self.end_stmt()
     if f in self.fixed:                   # the command line decides
       return ("skip",)
@@ -1859,7 +1859,7 @@ class Parser:
     if self.accept("::"):                           # ::n: 1 if the int n is prime, else 0 (after an operand `::` is the membership)
       return ("prime", self.unary())
     if self.accept("++"):                           # ++s: the float in a str or a text (after an operand `++` appends or pairs)
-      self.use("t", self.t[self.i - 1][2])
+      self.use("n", self.t[self.i - 1][2])
       return ("pfloat", self.unary())
     if self.accept("&&"):                           # &&x: the float x rounded, a float (after an operand `&&` is the logical and)
       self.use("r", self.t[self.i - 1][2])
@@ -5826,7 +5826,7 @@ class CodeGen(Resolver):
       tx = self.tk(e[1])
       if tx == "int":
         a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0)             # cvtsi2sd xmm0,rax
-        if self.scope.flags["t"]:
+        if self.scope.flags["n"]:
           a.emit(0xF2, 0x48, 0x0F, 0x2C, 0xD0)           # cvttsd2si rdx,xmm0   (back: 2^63 gives the smallest int)
           a.emit(0x48, 0x39, 0xC2)                       # cmp rdx,rax
           a.jcc(5, "rt_inexact")                         # jne
@@ -6511,7 +6511,7 @@ class CodeGen(Resolver):
       a.jmp(self.loops[-1][0])
     elif k == "exit":
       self.expr(s[1])
-      if self.g.flags["g"]:
+      if self.g.flags["m"]:
         a.emit(0x50)                                   # push rax
         a.call("rt_heapstats")
         a.emit(0x58)                                   # pop rax
@@ -6542,7 +6542,7 @@ class CodeGen(Resolver):
     a.rip([0x48, 0x89, 0x05], "heap")
     self.hoist(self.g)
     self.stmts(ast)
-    if self.g.flags["g"]:
+    if self.g.flags["m"]:
       a.call("rt_heapstats")
     a.emit(0x31, 0xC9)                                   # xor ecx,ecx
     self.exit_process()
@@ -7035,7 +7035,7 @@ class CodeGen(Resolver):
     a.jcc(4, "rt_nomem")                                 # HeapAlloc failed: runtime error, exit code 1
     a.emit(0x48, 0xC7, 0x00, 8, 0, 0, 0)                 # mov qword [rax],8     header
     a.emit(0x48, 0x83, 0xC0, 0x08)                       # add rax,8             the object itself
-    if self.g.flags["g"]:
+    if self.g.flags["m"]:
       a.rip([0x48, 0xFF, 0x05], "allocs")                # inc qword [allocs]
     a.emit(epilogue)
 
@@ -8006,7 +8006,7 @@ class CodeGen(Resolver):
     a.rip([0x48, 0x8B, 0x0D], "heap")  # mov rcx, [rip+heap]
     a.emit(0x31, 0xD2)  # xor edx, edx
     a.rip([0xFF, 0x15], "HeapFree")  # call [rip+HeapFree]
-    if self.g.flags["g"]:
+    if self.g.flags["m"]:
       a.rip([0x48, 0xFF, 0x05], "frees")                 # inc qword [frees]
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
@@ -8108,7 +8108,7 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    if self.g.flags["g"]:                                       # rt_heapstats: prints "heap: allocs=A frees=F live=L" (before exit)
+    if self.g.flags["m"]:                                       # rt_heapstats: prints "heap: allocs=A frees=F live=L" (before exit)
       ia = len(self.strings); self.strings.append(b"heap: allocs=")
       ib = len(self.strings); self.strings.append(b" frees=")
       ic = len(self.strings); self.strings.append(b" live=")
@@ -8497,9 +8497,9 @@ def main():
                                prefix_chars="-+", formatter_class=argparse.RawDescriptionHelpFormatter,
                                epilog="""switches: -x off, +x on (the default in brackets):
   -i +i  check variables that may be unassigned (+)    -b +b  check array bounds (+)
-  -t +t  check too big numbers (int overflow) (+)      -a +a  check asserts (+)
+  -n +n  check too big numbers (int overflow) (+)      -a +a  check asserts (+)
   -w +w  warn about an unused value (-)                -r +r  round half up (-)
-  -g +g  debug heap: print the allocations (-)
+  -m +m  debug heap: print the allocations (-)
 preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is that str, '' if V is not defined;
   `if %V:` compiles its block only if V is defined (not empty); -d can be repeated: -dA=b -d c=d""")
   ap.add_argument("source", nargs="?", help="the Kota source file (.ko)")
@@ -8511,8 +8511,8 @@ preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is tha
                    help="Kota source text instead of a file: compile, run, delete (like python -c)" )
   ap.add_argument("-v", "--version", action="version",
                    version=f"Kota Compiler Version {VERSION} {VERS_DATE}")
-  for letter, dest, what in (("i", "init", "variables that may be unassigned"), ("b", "bounds", "array indexes"), ("t", "overflow", "too big numbers (int overflow)"),
-                             ("a", "asserts", "asserts"), ("w", "warn", "unused values"), ("r", "round", "rounding half up"), ("g", "heap", "debug heap")):
+  for letter, dest, what in (("i", "init", "variables that may be unassigned"), ("b", "bounds", "array indexes"), ("n", "overflow", "too big numbers (int overflow)"),
+                             ("a", "asserts", "asserts"), ("w", "warn", "unused values"), ("r", "round", "rounding half up"), ("m", "heap", "debug heap")):
     ap.add_argument("-" + letter, "+" + letter, dest=dest, action=OnOff, help=f"-{letter}: off, +{letter}: on ({what})")
   ap.add_argument("-d", "--define", action="append", default=[], metavar="V[=X]", help="define the preprocessor variable V (as '1', or as the str X)")
   args = ap.parse_args()
@@ -8525,7 +8525,7 @@ preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is tha
   for n, v in DEFAULTS.items():
     globals()[n] = v
   fixed = set()
-  dest_letter = {"init": "i", "bounds": "b", "overflow": "t", "asserts": "a", "warn": "w", "round": "r", "heap": "g"}
+  dest_letter = {"init": "i", "bounds": "b", "overflow": "n", "asserts": "a", "warn": "w", "round": "r", "heap": "m"}
   for dest, n in (("init", "CHECK_INIT"), ("bounds", "CHECK_BOUNDS"), ("overflow", "CHECK_OVERFLOW"), ("asserts", "CHECK_ASSERTS"),
                   ("warn", "WARN_UNUSED_VALUE"), ("round", "ROUND_HALF_UP"), ("heap", "DEBUG_HEAP")):
     if getattr(args, dest) is not None:

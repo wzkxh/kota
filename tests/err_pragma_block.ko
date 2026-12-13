@@ -1,2 +1,2 @@
 if 1:
-  %-t  -- ERROR: '%-t' can only be written directly at the top level of the program or of a function
+  %-n  -- ERROR: '%-n' can only be written directly at the top level of the program or of a function

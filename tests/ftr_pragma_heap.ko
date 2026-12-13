@@ -1,5 +1,5 @@
--- %+g: the heap statistics of the whole program, as -g on the command line
-%+g
+-- %+m: the heap statistics of the whole program, as -m on the command line
+%+m
 a = [1,2,3]
 b = 'x'+'y'
 print 'ok'

@@ -49,8 +49,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 ### String literals
 - **String literals:** `'...'` is a byte string (`str`), `"..."` a unicode string (`text`). A string
   cannot contain a raw newline.
-  - Escape character `^`: `^@` the character 0 (the same as `^00`), `^n` LF (newline), `^t` TAB, `^r` CR, `^^` caret, `^"` quote, `^'`
-    apostrophe (both quotes in both kinds).
+  - Escape character `^`: `^@` the character 0 (the same as `^00`), `^n` LF (newline), `^t` TAB,
+    `^r` CR, `^^` caret, `^"` quote, `^'` apostrophe (both quotes in both kinds).
   - `^XX` (two hex digits, `^e9`, `^E9`, `^00`): the byte XX in a byte string; the character U+00XX
     in a unicode string.
   - `^uXXXX` (4 hex digits), `^UXXXXXX` (6 hex digits): a Unicode character (to 10FFFF, no
@@ -134,11 +134,11 @@ Types are checked at compile time, never written, and inferred:
 - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
   `function q(x): return x`).
 - **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^`, `< <= > >= == !=`, `&& ||`
-  and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`, `c ? a ! b`, `x ?! y`,
-  `assert`, `case:` and the clauses of loops) and by `print`. **Floats only:** the unary `<<` `>>`
-  `&&` (floor, ceiling, round to a float) and `<` `>` `&` (to an int). **Ints only:** the unary `~`
-  and `::`, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have forms for strings too) and
-  `exit`.
+  and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`,
+  `c ? a ! b`, `x ?! y`, `assert`, `case:` and the clauses of loops) and by `print`. **Floats
+  only:** the unary `<<` `>>` `&&` (floor, ceiling, round to a float) and `<` `>` `&` (to an int).
+  **Ints only:** the unary `~` and `::`, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have
+  forms for strings too) and `exit`.
 - **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
   signature), by `++`, `!`, `&& ||` and conditions.
 - **Strings** (`str`, `text`) are accepted by:
@@ -166,18 +166,17 @@ Types are checked at compile time, never written, and inferred:
   cannot both be called).
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and
   `text` branches must match exactly.
-- **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the same
-  type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and `d[k;w]`,
-  by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`, by `x::d`
-  (is `x` a key). Nothing else (no `==`, no operators, no slices,
-  no deleting). A parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the
-  calls say (an array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
-- **Arrays** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the same type),
-  `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]` `a[i..j]`
-  `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or float by
-  binary
-  `/` (join), and every scalar operator, item by item (section 5, operators on arrays). Nothing else
-  yet.
+- **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of
+  the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and
+  `d[k;w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`,
+  by `x::d` (is `x` a key). Nothing else (no `==`, no operators, no slices, no deleting). A
+  parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an
+  array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
+- **Arrays** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the
+  same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]`
+  `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or
+  float by binary `/` (join), and every scalar operator, item by item (section 5, operators on
+  arrays). Nothing else yet.
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is
   false, any other string is true; an array is true if its length is not 0, a dictionary if it has
   entries; a function is true (only an unset function, see 8, is false: `if f`, `while f`, `!f`,
@@ -256,11 +255,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   off (False: the ints wrap around, a bit faster).
 - **Float arithmetic** is IEEE 754 double arithmetic; too large results become `inf`/`-inf`,
   `inf - inf` is `nan`. Float comparisons are exact; a comparison with NaN is false except `!=`.
-- **Power** `a ^ b`: int ^ int is an int (see integer overflow); a negative exponent is a runtime error. If an
-  operand is a float the result is a float: with an integer-valued exponent any base is allowed
-  (`10.0 ^ -2`, `(-2.0) ^ 3`); with a fractional exponent the base must be positive (otherwise a
-  runtime error). `0.0 ^ negative` is division by zero; `x ^ 0` is 1. Unary operators bind tighter
-  than `^`: `-2^2` is `(-2)^2` = 4.
+- **Power** `a ^ b`: int ^ int is an int (see integer overflow); a negative exponent is a runtime
+  error. If an operand is a float the result is a float: with an integer-valued exponent any base is
+  allowed (`10.0 ^ -2`, `(-2.0) ^ 3`); with a fractional exponent the base must be positive
+  (otherwise a runtime error). `0.0 ^ negative` is division by zero; `x ^ 0` is 1. Unary operators
+  bind tighter than `^`: `-2^2` is `(-2)^2` = 4.
 - **Bit operators** `& | ~` (xor) and unary `~` (not) work on the
   64 bits as unsigned bits (`~0` is -1, `-1 & #ff` is 255). Comparisons treat ints as signed. They
   work on a `str` too (not on a `text`), byte by byte, and give a new `str`: `'abcd' & 'ABCD'`, `~s`
@@ -364,18 +363,18 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Operators on arrays**, as in APL and J: a scalar operator with an array operand is made for
   every item and gives a new array. `a + 1`, `1 + a` and `a + b` (two arrays of the same length) are
   arrays; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give arrays
-  of 0 and 1) and for the unary `+ - ~ / | ? << >> :: ++ && & <` (`-a`, `|a`, `::a`: the prime test of every
-  item, `<<a`...) and `>a` (read a file or the ceiling for every item). The item types combine as for scalars:
-  `a + 0.5` of an int array is a float array, `w + '!'` of an array of str is an array of str
-  (`w * 2`, `-w`, `|w`, `w == 'bb'` too). Arrays of different lengths are the runtime error
-  `arrays of different lengths in an operation`; an empty array gives an empty array. `a op= x` is
-  `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for `a += 0.5`). Not
-  item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole array), unary and
-  binary `$` and `===`, the join `array / sep`, the split `s / sep` and the words `/s` (a str on the
-  right of `/`, or an array of ints, floats or strings with a str on the right, is a split or a join).
-  A comparison chain `a < b <= c` is for
-  scalars only. Operands of unknown type (a parameter of a function) are decided by the calls:
-  `function f(x): return x * 2` works for ints, floats and arrays, one type for each function.
+  of 0 and 1) and for the unary `+ - ~ / | ? << >> :: ++ && & <` (`-a`, `|a`, `::a`: the prime test
+  of every item, `<<a`...) and `>a` (read a file or the ceiling for every item). The item types
+  combine as for scalars: `a + 0.5` of an int array is a float array, `w + '!'` of an array of str
+  is an array of str (`w * 2`, `-w`, `|w`, `w == 'bb'` too). Arrays of different lengths are the
+  runtime error `arrays of different lengths in an operation`; an empty array gives an empty array.
+  `a op= x` is `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for
+  `a += 0.5`). Not item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole
+  array), unary and binary `$` and `===`, the join `array / sep`, the split `s / sep` and the words
+  `/s` (a str on the right of `/`, or an array of ints, floats or strings with a str on the right,
+  is a split or a join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown
+  type (a parameter of a function) are decided by the calls: `function f(x): return x * 2` works for
+  ints, floats and arrays, one type for each function.
 - **Read a file**, unary `>s` (after an operand `>` is the comparison) of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at
@@ -697,19 +696,20 @@ print (\(a,b):=a*b)(6,7)
     is 0 to 255 (a byte), for a `text` format any Unicode code point except the surrogates D800 to
     DFFF, else the runtime error `bad character code`; the width works as for strings, the zero flag
     and `,` `_` are errors; with an array of ints as the value the format must be exactly `c` and
-    the result is the string of all the characters: `'c'$97 98` is `'ab'`, `"c"$1103 1104` is `"яа"`,
-    the empty array gives the empty string); for a string `s` if the value is a `str`, `t` if the value is a `text`
-    (the letter says the type of the value; with the other type, or with a number, it is an error);
-    no letter: any string. A negative number has `-` in front (`x`, `b` too: `'x'$-255` is `-ff`).
+    the result is the string of all the characters: `'c'$97 98` is `'ab'`, `"c"$1103 1104` is
+    `"яа"`, the empty array gives the empty string); for a string `s` if the value is a `str`, `t`
+    if the value is a `text` (the letter says the type of the value; with the other type, or with a
+    number, it is an error); no letter: any string. A negative number has `-` in front (`x`, `b`
+    too: `'x'$-255` is `-ff`).
   - Rounding: a 5 is rounded up (`'.2f'$2.675` is `2.68`, `'.0f'$2.5` is `3`): the number is first
     rounded to 15 significant digits. At most 17 significant digits are made, the digits after them
     are zeros (`'.17e'$0.1`); the 16th and the 17th digit may differ by 1 from the exact one. `inf`,
     `-inf` and `nan` are written as such (blanks, never zeros).
   - A string value of the other string type is converted to the type of the format with UTF-8:
     `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a
-    `text` (a byte order mark, the bytes EF BB BF, at the start is dropped); `'s'$s` and `"t"$t` change nothing (but pad or cut, the width and the precision of a
-    `str` count bytes, of a `text` characters, after the conversion). `'s'$t` and `"t"$s` are
-    errors.
+    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped); `'s'$s` and `"t"$t`
+    change nothing (but pad or cut, the width and the precision of a `str` count bytes, of a `text`
+    characters, after the conversion). `'s'$t` and `"t"$s` are errors.
   - There must be exactly one value (not a function, an array, a dictionary or void). A format that
     is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
     `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
@@ -782,11 +782,12 @@ constant; a name with a lowercase letter is a variable.
 ### Library functions
 Functions without names: `\10` to `\99` (always two digits; `\0` is the null function). A library
 function has versions, chosen at compile time by the types of the arguments, as for the operators;
-no version for the given types is a compile error. Nothing is converted: `\11(1)` is an error, `\11(1.0)`
-is right. A name is made by assignment: `sin = \11; cos = \12`, then `sin(x)`. Such a name is an alias:
-it must not get another value, and it can be copied (`f = sin`), but it cannot be passed to a function,
-stored in an array or returned (a library function is no value of a function type). Calls can be nested and are
-expressions of the type of the version. They do not work on arrays item by item.
+no version for the given types is a compile error. Nothing is converted: `\11(1)` is an error,
+`\11(1.0)` is right. A name is made by assignment: `sin = \11; cos = \12`, then `sin(x)`. Such a
+name is an alias: it must not get another value, and it can be copied (`f = sin`), but it cannot be
+passed to a function, stored in an array or returned (a library function is no value of a function
+type). Calls can be nested and are expressions of the type of the version. They do not work on
+arrays item by item.
 
 | function | versions | meaning |
 |---|---|---|
@@ -805,15 +806,15 @@ Written to standard output, exit code 1: `runtime error: division by zero` (`/ \
 divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`),
 `runtime error: logarithm of a number that is not above zero` (`\18(x)` with `x <= 0`),
-`runtime error: integer overflow` and `runtime error: the int is not exact as a float` (see CHECK_OVERFLOW),
-`runtime error: bad number in a string` (`+s`, `++s`), `runtime error: bad format` (a format that is
-bad or does not fit the value), `runtime error: array index out of range` (`a[i]` and `a[i] = v`,
-see CHECK_BOUNDS), `runtime error: bad date or date component in '@'`,
-`runtime error: key not found in the dictionary` (`d[k]` with a key that is not
-in `d`), `runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS),
-`runtime error: slice out of range` (`a[i..j] = v` outside of the array), `runtime error: the
-assigned array has a different length than the slice or the index array` (`a[i..j] = v`,
-`a[ii] = v`), `runtime error: negative repeat count` (`s * n` with a negative `n`),
+`runtime error: integer overflow` and `runtime error: the int is not exact as a float` (see
+CHECK_OVERFLOW), `runtime error: bad number in a string` (`+s`, `++s`), `runtime error: bad format`
+(a format that is bad or does not fit the value), `runtime error: array index out of range` (`a[i]`
+and `a[i] = v`, see CHECK_BOUNDS), `runtime error: bad date or date component in '@'`,
+`runtime error: key not found in the dictionary` (`d[k]` with a key that is not in `d`),
+`runtime error: string index out of range` (`s[i]`, `s[ii]`, see CHECK_BOUNDS),
+`runtime error: slice out of range` (`a[i..j] = v` outside of the array),
+`runtime error: the assigned array has a different length than the slice or the index array`
+(`a[i..j] = v`, `a[ii] = v`), `runtime error: negative repeat count` (`s * n` with a negative `n`),
 `runtime error: arrays of different lengths in an operation`, `runtime error: bad array size` (`n$x`
 with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` with an empty array
 `x` and `n > 0`), `runtime error: power of a negative number with a fractional exponent`,
@@ -832,25 +833,26 @@ is not taken is parsed (its syntax must be right) but not compiled, so it may co
 compile for this program (a type error, a function that does not exist), and a function defined in
 it does not exist. Any other use of `%V` is an ordinary `str` (also `if !%V`, `%V == 'x'`).
 The switches of the command line, `-x` off and `+x` on (in brackets the default): `-i` checks
-variables that may be unassigned (+), `-b` array bounds (+), `-t` too big numbers, the int
+variables that may be unassigned (+), `-b` array bounds (+), `-n` too big numbers, the int
 overflow (+), `-a` asserts (+: off drops them), `-w` warns about an unused value (-), `-r` rounds
-half up (-), `-g` the heap statistics (-). `kota.py -h` lists all the options.
+half up (-), `-m` the heap statistics (-). `kota.py -h` lists all the options.
 
 ### Pragmas: `%-x` and `%+x`
 The statement `%-x` (off) or `%+x` (on) sets the same switch from inside the program (`x` is one of
-`i b t a w r g`, as on the command line). Written directly at the top level of a file (an
-included file too) it is for the whole program; written directly in the body of a function it is for
-that function (a function inside it starts with the switches of the function around it). Not inside an
-`if`, a loop or another block. `%+g` / `%-g` is for the whole program only (not in a function).
-A pragma must come before any code that depends on the switch, else it is an error: *`'%-t' is too late`*.
-That code is: `i` reading a variable; `b` an index `a[i]` or a slice; `t` `+ - * ^`, `-x`, `|x`, `++x`
-and `op=`; `a` an `assert`; `w` an expression statement that is not a call; `r` `&x` and `&&x`.
-A switch that was given on the command line is not changed by a pragma (the command line wins; the
-pragma is not an error then).
+`i b n a w r m`, as on the command line). Written directly at the top level of a file (an included
+file too) it is for the whole program; written directly in the body of a function it is for that
+function (a function inside it starts with the switches of the function around it). Not inside an
+`if`, a loop or another block. `%+m` / `%-m` is for the whole program only (not in a function). A
+pragma must come before any code that depends on the switch, else it is an error:
+*`'%-n' is too late`*. That code is: `i` reading a variable; `b` an index `a[i]` or a slice; `n`
+`+ - * ^`, `-x`, `|x`, `++x` and `op=`; `a` an `assert`; `w` an expression statement that is not a
+call; `r` `&x` and `&&x`. A switch that was given on the command line is not changed by a pragma
+(the command line wins; the pragma is not an error then).
 
 ## 9. Compile errors and warnings
-`file: error: line N: message`, `file: warning: line N: message` (a line of an included file: `line N in name`). The texts are fixed by
-`tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).
+`file: error: line N: message`, `file: warning: line N: message` (a line of an included file:
+`line N in name`). The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error`
+files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
   `'[...k]' is not allowed`, `a range in an expression needs its end`,
@@ -862,11 +864,11 @@ pragma is not an error then).
   `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`,
   `the array of an item assignment must be a variable` (the character is written with the escapes of
   strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
-  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets), `bad number '12ab'` (with
-  a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms), `hex literal too large`,
-  `bad binary literal`, `binary literal too large`, `bad number '1.5abc...'`,
-  `a float needs digits after the dot` / `before the dot`, `float literal too large`,
-  `integer literal too large`.
+  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),
+  `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms),
+  `hex literal too large`, `bad binary literal`, `binary literal too large`,
+  `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`,
+  `float literal too large`, `integer literal too large`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`,
   `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
@@ -920,7 +922,7 @@ pragma is not an error then).
 | ' | byte string `str` |
 | " | unicode string `text` |
 | # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
-| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement (also alone) |
+| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
 | ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
 | / | square root/words, float division/split/join; `/=` |
 | % | modulo (floored), find in a string; `%=` |
@@ -931,7 +933,7 @@ pragma is not an error then).
 | + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right |
 | - | negative/string reverse, minus/remove characters; `-=` |
 | < | floor to int/less; `<=` ≤; `<<` floor/lower case, shift left/starts with, `<*` rotate left |
-| > | ceiling to int/read file/read line `>0`/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
+| > | ceiling to int/read file/read line/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
 | : | start block, unary - nothing; `::` prime test; membership, loop `for e::a`, `for k,v::d` |

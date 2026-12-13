@@ -1,0 +1,18 @@
+-- a, b, c = array: the items of an array go to the variables (the array must have that many items)
+a,b,c = 1 2 3
+assert a == 1 && b == 2 && c == 3
+x,y = ["xxx","yyyyy"]
+assert x == "xxx" && y == "yyyyy"
+s = 'abcdefgh'
+i = 1
+b0,b1,b2,b3 = s@(2*i..2*i+4)
+assert b0 == 99 && b1 == 100 && b2 == 101 && b3 == 102
+v = [10,20]
+p,q = v
+assert p == 10 && q == 20
+p,q = q,p                                             -- values separated by commas: as before
+assert p == 20 && q == 10
+h = [1.5,2.5]
+f,g = h
+assert f+g == 4.0
+print 'ok'

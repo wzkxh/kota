@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.17"            # see RELEASE_NOTES.md
+VERSION = "11.18"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.12"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -147,6 +147,8 @@ TOKEN_RE = re.compile(r"""
     (?P<ws>[ \r\udc00]+)              # \udc00: a --[[ ]] comment (BLANK)
   | (?P<cnl>\udc01)                   # a newline inside it (LINE)
   | (?P<nl>\n)
+  | (?P<hexstr>\#'[^'\n]*')
+  | (?P<hextext>\#"[^"\n]*")
   | (?P<hex>\#(?![\[:])\w*)
   | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number, an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
@@ -320,6 +322,16 @@ def tokenize(src, base=0):                 # base: added to the line numbers (an
         if v == float("inf"):
           raise CompileError(f"line {line}: float literal too large")
         toks.append(("flt", v, line))
+      elif kind == "hextext":
+        raise CompileError(f"line {line}: a hex string is written with single quotes: #'01 02 ff' (a str of these bytes); there is no hex form of a text")
+      elif kind == "hexstr":                               # #'01020304 05ff': the str of these bytes (blanks are ignored)
+        body = text[2:-1]
+        digits = body.replace(" ", "").replace("\t", "")
+        if not re.fullmatch(r"[0-9a-fA-F]*", digits):
+          raise CompileError(f"line {line}: bad hex string {text} (only hex digits and blanks: #'01 02 ff')")
+        if len(digits) % 2:
+          raise CompileError(f"line {line}: bad hex string {text}: an odd number of hex digits (two digits make a byte)")
+        toks.append(("str", (bytes.fromhex(digits), "b"), line))
       elif kind == "num" and "#" in text:                  # binary literal 2#0001_1011
         m = re.fullmatch(r"2#([01]+(?:_[01]+)*)", text)
         if not m:
@@ -560,7 +572,8 @@ class Parser:
                     b"runtime error: bad date or date component in '@'\n",
                     b"runtime error: logarithm of a number that is not above zero\n",
                     b"runtime error: integer overflow\n",
-                    b"runtime error: the int is not exact as a float\n"]
+                    b"runtime error: the int is not exact as a float\n",
+                    b"runtime error: the number of values is not the number of variables\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1023,7 +1036,7 @@ class Parser:
       skip1, skip2 = t1[0] == "_", t2 is not None and t2[0] == "_"      # `_` is a placeholder: nothing is assigned
       arr = self.expr()
       ar, n, c = self.hidden(line), self.hidden(line), self.hidden(line)
-      init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array or a dictionary after '::')")), hset(c, ("num", 0))]
+      init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array, a dictionary or a string after '::')", True)), hset(c, ("num", 0))]
       cond = ("bin", "<", hv(c), hv(n))
       body = []
       if not comp:
@@ -1192,11 +1205,21 @@ class Parser:
       raise CompileError(f"line {line}: {len(targets)} variables but {len(exprs)} values in a multiple assignment")
     self.end_stmt()
     nodes, temps = list(pre), []
+    array = unpack and exprs[0][0] != "call"                   # a, b, c = [x, y, z]  /  = 1 2 3  /  = s@i..j: the items of an array (its length must be the number of variables)
+    if array:
+      arr = f"%{self.ntemp}"
+      self.ntemp += 1
+      self.declare(arr, None, line)
+      self.use("b", line)
+      nodes.append(("assign", arr, exprs[0], line, None))
+      nodes.append(("exprstmt", ("unpackchk", ("var", arr, line, None), len(targets), line), line))
     for j in range(len(targets)):
       name = f"%{self.ntemp}"
       self.ntemp += 1
       self.declare(name, None, line)
-      if not unpack:
+      if array:
+        e = ("index", ("var", arr, line, None), ("num", j), line)
+      elif not unpack:
         e = exprs[j]
       elif j == 0:
         e = ("first", exprs[0], len(targets))              # the call, its first value
@@ -1777,8 +1800,19 @@ class Parser:
     l = operand()
     while self.peek()[0] == "op" and self.peek()[1] in ops:
       op = self.next()[1]
-      l = self.chk(("bin", op, l, operand()))
+      r = operand()
+      folded = self.fold_strings(op, l, r)
+      l = folded if folded is not None else self.chk(("bin", op, l, r))
     return l
+
+  def fold_strings(self, op, l, r):                    # 'abc' + 'def' is the literal 'abcdef', made now (not by the program); also for texts
+    if op == "+" and l[0] == r[0] == "bstr" and not isinstance(l, PVar) and not isinstance(r, PVar):
+      self.byte_strings.append(self.byte_strings[l[1]] + self.byte_strings[r[1]])
+      return ("bstr", len(self.byte_strings) - 1)
+    if op == "+" and l[0] == r[0] == "btext":
+      self.text_strings.append(self.text_strings[l[1]] + self.text_strings[r[1]])
+      return ("btext", len(self.text_strings) - 1)
+    return None
 
   def eq(self):
     first = self.cmp()
@@ -2378,6 +2412,11 @@ class Checker(Resolver):
       else:
         self.constrain(("dtype", t, line, what, is_key))
 
+  def lift_size(self, e):                 # the length of the string of a `for`: |s
+    new = ("abs", e[1])
+    self.types[id(new)] = INT
+    self.types[("lifted", id(e))] = new
+
   def need_array(self, t, line, what):
     """t must be an array (an unknown type becomes array of an unknown type); returns the array type"""
     t = prune(t)
@@ -2721,13 +2760,13 @@ class Checker(Resolver):
       if t.kind == "dict":
         self.unify(res, t.params[0] if node[3] == "k" else t.params[1], line, "in 'for'")
         return True
-      if t.kind != "array":
-        self.err(line, f"type mismatch in 'for': expected an array or a dictionary after '::', found {show(t)}")
+      if t.kind not in ("array", "str", "text"):
+        self.err(line, f"type mismatch in 'for': expected an array, a dictionary or a string after '::', found {show(t)}")
       if node[3] == "k":
         self.unify(res, INT, line, "in 'for'")
         new = node[2]
       else:
-        self.unify(res, t.params[0], line, "in 'for'")
+        self.unify(res, t.params[0] if t.kind == "array" else t, line, "in 'for'")      # the item of a string: a string of one character
         new = ("index", node[1], node[2], line)
       self.types[id(new)] = res
       self.types[("lifted", id(node))] = new
@@ -2751,11 +2790,14 @@ class Checker(Resolver):
       else:
         self.constrain(("istore", ta, ti, tv, line))
       return True
-    if kind == "sized":                 # $x of a type that was not known: an array or a dictionary
-      _, t, line, what = c
+    if kind == "sized":                 # $x of a type that was not known: an array or a dictionary (for `for`: also a str or a text)
+      _, t, line, what, loop = c
       t = prune(t)
       if t.kind == "var":
         return False
+      if loop is not None and t.kind in ("str", "text"):
+        self.lift_size(loop)
+        return True
       if t.kind not in ("array", "dict"):
         self.err(line, f"type mismatch {what}: expected an array or a dictionary, found {show(t)}")
       return True
@@ -3548,11 +3590,23 @@ class Checker(Resolver):
         if x is not None:
           self.unify(INT, self.expr(x, sc, e[4]), e[4], "in a bound of a range")
       return Ty("array", [INT])
-    if k == "size":                     # $a, $d
+    if k == "unpackchk":                # a, b = array: the length of the array must be the number of the variables (e[2])
+      ts = self.expr(e[1], sc, e[3])
+      if prune(ts).kind == "var":
+        self.constrain(("sized", ts, e[3], "in a multiple assignment (the value is an array, or a call that returns several values)", None))
+      else:
+        self.need_array(ts, e[3], "in a multiple assignment (the value is an array, or a call that returns several values)")
+      size = ("size", e[1], e[3], "")
+      self.types[id(size)] = INT
+      self.types[("unpack", id(e))] = size
+      return INT
+    if k == "size":                     # $a, $d (and the length of what `for` goes through: the 5th item is True: then a str or a text is the length |s)
       ts = self.expr(e[1], sc, e[2])
       what = e[3] if len(e) > 3 else "in operand of '$' (only an array or a dictionary has a shape)"
-      if prune(ts).kind == "var":                       # a parameter: an array or a dictionary, the calls decide (an array if nothing says)
-        self.constrain(("sized", ts, e[2], what))
+      if len(e) > 4 and prune(ts).kind in ("str", "text"):
+        self.lift_size(e)
+      elif prune(ts).kind == "var":                     # a parameter: an array or a dictionary, the calls decide (an array if nothing says)
+        self.constrain(("sized", ts, e[2], what, e if len(e) > 4 else None))
       elif prune(ts).kind != "dict":
         self.need_array(ts, e[2], what)
       return INT
@@ -3640,7 +3694,10 @@ class Checker(Resolver):
       return Ty("tuple", ts)
     if k == "first":                    # a, b = f(): the call and its first value (the function returns e[2] values)
       tup = Ty("tuple", [Ty("var") for _ in range(e[2])])
-      self.unify(tup, self.expr(e[1], sc, line, True), line, "in a multiple assignment")
+      tf = self.expr(e[1], sc, line, True)
+      if prune(tf).kind == "array":
+        self.err(line, "the function returns an array, not several values: assign it to a variable first (t = f(); a, b = t)")
+      self.unify(tup, tf, line, "in a multiple assignment")
       return tup.params[0]
     if k == "rest":                     # the value number e[1] of that call (e[2] is the id of the call node)
       return prune(self.types[e[2]]).params[e[1]]
@@ -5784,6 +5841,10 @@ class CodeGen(Resolver):
         self.incref()
     elif k == "fnlit":
       self.make_closure(e[1])
+    elif k == "unpackchk":                               # a, b = array: its length must be e[2]
+      self.expr(self.types[("unpack", id(e))])           # rax = the length
+      a.emit(0x48, 0x83, 0xF8, e[2])                     # cmp rax,N
+      a.jcc(5, "rt_badunpack")                           # jne
     elif k == "call" and ("lib", id(e)) in self.types:   # a library function: no call, the code of the version
       v = self.types[("lib", id(e))]
       if v[2][0] == "replace":
@@ -6766,7 +6827,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
@@ -8484,6 +8545,13 @@ def run_exe(path):
 DEFAULTS = {n: globals()[n] for n in ("CHECK_INIT", "CHECK_BOUNDS", "CHECK_OVERFLOW", "CHECK_ASSERTS", "WARN_UNUSED_VALUE", "ROUND_HALF_UP", "DEBUG_HEAP")}
 
 
+class Help(argparse.HelpFormatter):       # `-d, --define V[=X]` (not `-d V[=X], --define V[=X]`)
+  def _format_action_invocation(self, action):
+    if not action.option_strings or action.nargs == 0:
+      return super()._format_action_invocation(action)
+    return ", ".join(action.option_strings) + " " + self._format_args(action, self._get_default_metavar_for_optional(action))
+
+
 class OnOff(argparse.Action):             # -x: off, +x: on
   def __init__(self, option_strings, dest, **kw):
     super().__init__(option_strings, dest, nargs=0, default=None, **kw)
@@ -8494,14 +8562,7 @@ class OnOff(argparse.Action):             # -x: off, +x: on
 
 def main():
   ap = argparse.ArgumentParser(description="Compile a Kota program to a Windows x64 .exe (and run it with -e or -c)",
-                               prefix_chars="-+", formatter_class=argparse.RawDescriptionHelpFormatter,
-                               epilog="""switches: -x off, +x on (the default in brackets):
-  -i +i  check variables that may be unassigned (+)    -b +b  check array bounds (+)
-  -n +n  check too big numbers (int overflow) (+)      -a +a  check asserts (+)
-  -w +w  warn about an unused value (-)                -r +r  round half up (-)
-  -m +m  debug heap: print the allocations (-)
-preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is that str, '' if V is not defined;
-  `if %V:` compiles its block only if V is defined (not empty); -d can be repeated: -dA=b -d c=d""")
+                               prefix_chars="-+", formatter_class=Help)
   ap.add_argument("source", nargs="?", help="the Kota source file (.ko)")
   ap.add_argument("-o", "--output", help="the name of the .exe")
   ap.add_argument( "-e", "--execute", action="store_true",
@@ -8511,9 +8572,12 @@ preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is tha
                    help="Kota source text instead of a file: compile, run, delete (like python -c)" )
   ap.add_argument("-v", "--version", action="version",
                    version=f"Kota Compiler Version {VERSION} {VERS_DATE}")
-  for letter, dest, what in (("i", "init", "variables that may be unassigned"), ("b", "bounds", "array indexes"), ("n", "overflow", "too big numbers (int overflow)"),
-                             ("a", "asserts", "asserts"), ("w", "warn", "unused values"), ("r", "round", "rounding half up"), ("m", "heap", "debug heap")):
-    ap.add_argument("-" + letter, "+" + letter, dest=dest, action=OnOff, help=f"-{letter}: off, +{letter}: on ({what})")
+  for letter, dest, what in (("i", "init", "check variables that may be not initialized"), ("b", "bounds", "check string/array bounds"),
+                             ("n", "overflow", "check too big numbers/int overflow"), ("a", "asserts", "check asserts"),
+                             ("w", "warn", "warn about unused values"), ("r", "round", "floating-point round half up"),
+                             ("m", "heap", "debug heap/print memory allocations")):
+    default = "+" if DEFAULTS[FLAG_NAMES[letter]] else "-"
+    ap.add_argument("-" + letter, "+" + letter, dest=dest, action=OnOff, help=f"-{letter}: off, +{letter}: on ({what} [{default}])")
   ap.add_argument("-d", "--define", action="append", default=[], metavar="V[=X]", help="define the preprocessor variable V (as '1', or as the str X)")
   args = ap.parse_args()
   if args.command is not None and args.source:

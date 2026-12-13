@@ -1,1 +1,1 @@
-line 1: type mismatch in 'for' (the loop needs an array or a dictionary after '::'): expected an array, found int
+line 1: type mismatch in 'for' (the loop needs an array, a dictionary or a string after '::'): expected an array, found int

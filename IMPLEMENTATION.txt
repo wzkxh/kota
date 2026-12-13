@@ -1947,3 +1947,23 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Taken by me:** only the paragraphs and the listings that had a line over 105 were wrapped again;
   nothing short was joined. The rows of the tables (LANGUAGE.md, README.md) are one line each in Markdown
   and stay as they are. The benchmark results in `performance/*.txt` are data and were not touched.
+
+62. Version 11.18: strings in `for`, folded literals, array unpacking, hex strings
+- **Owner's decisions:** `for c::'abcd'` and `[foo(c) for c::'abcd']` should work; `'abc' + 'def'` should
+  be computed by the compiler; `a, b, c = 1 2 3` and `x, y = ["xxx", "yyyyy"]` (the sizes must fit);
+  `#'01020304 05ff'` for hex strings (blanks ignored).
+- **Taken by me:** the items of a str are one-byte strs (as `s[i]`), of a text one-character texts;
+  `for` still evaluates the string once. The loop uses the node `size` with a fifth item True (made
+  by `for`): a str or a text is replaced by `|s` (`lift_size`), the user's `$s` is still an error.
+  Folding is done where the parser makes the `+` node: `fold_strings`, only two `bstr` or two
+  `btext` (a `%V` value is not folded); the pragma switch `n` is not touched by it. The unpacking
+  needs one value that is not a call: a call is the old several-values form, and a function that
+  returns an array there is an error with the advice `t = f(); a, b = t` (the call path stores the
+  values in a buffer and cannot take an array). The parser makes
+  `%k = array; unpackchk; %j = %k[j]; targets = %j`: `unpackchk` compares the length
+  (`rt_badunpack`, string 29). Hex strings are one token (`#'...'`, `hexstr`); the text form
+  `#"..."` is an error with a hint, so nothing is decided for it.
+- **Heap tests:** the folding removes allocations: 12 expected files with `heap:` lines were made
+  again (every other line of them is the same); new `heap_31_fold_strings` shows 0 allocations.
+- **-h:** no epilog; one line per switch: `-i: off, +i: on (check ... [+])`, the default from `DEFAULTS`;
+  `Help` prints `-d, --define V[=X]`.

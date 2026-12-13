@@ -1,0 +1,1 @@
+x = #"41"  -- ERROR: a hex string is written with single quotes

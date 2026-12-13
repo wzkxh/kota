@@ -18,12 +18,14 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.11"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.11"
+VERSION = "11.12"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.12"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
                            # a bad index reads or writes other memory)
+CHECK_OVERFLOW = True      # an int result that does not fit into 64 bits (`+ - * ^`, `-x`, `|x`, the smallest int `\\` -1) and an int that is not exact
+                           # as a float (`++n`) are runtime errors (False: the int wraps around, as in C; a bit faster)
 CHECK_ASSERTS = True       # `assert` statements are checked at run time;
                            # False: they are parsed and dropped (no code, nothing evaluated)
 WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
@@ -168,10 +170,14 @@ CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
+class Chk(tuple):                       # an arithmetic node written by the user: a result that does not fit is a runtime error (CHECK_OVERFLOW);
+  pass                                  # the nodes made by the compiler (steps of loops, indexes) are plain tuples and wrap around
+
+
 def compound_node(op, cur, v, line):    # the value of  cur op= v
   if op == "?!":
     return ("elvis", cur, v, line)
-  return ("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else ("bin", op, cur, v)
+  return ("and" if op == "&&" else "or", cur, v) if op in ("&&", "||") else Chk(("bin", op, cur, v))
 
 
 def continues(tok):
@@ -544,7 +550,9 @@ class Parser:
                     b"runtime error: key not found in the dictionary\n",
                     b"runtime error: the float does not fit into an int\n",
                     b"runtime error: bad date or date component in '@'\n",
-                    b"runtime error: logarithm of a number that is not above zero\n"]
+                    b"runtime error: logarithm of a number that is not above zero\n",
+                    b"runtime error: integer overflow\n",
+                    b"runtime error: the int is not exact as a float\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1675,14 +1683,14 @@ class Parser:
     if not names:
       return first
     if len(names) == 1:
-      return ("bin", names[0], xs[0], xs[1])
+      return Chk(("bin", names[0], xs[0], xs[1]))
     return ("cmp", names, xs)
 
   def left(self, ops, operand):                       # left-associative binary level
     l = operand()
     while self.peek()[0] == "op" and self.peek()[1] in ops:
       op = self.next()[1]
-      l = ("bin", op, l, operand())
+      l = Chk(("bin", op, l, operand()))
     return l
 
   def eq(self):
@@ -1723,7 +1731,7 @@ class Parser:
     e = self.unary()
     if self.is_("^"):
       self.next()
-      return ("bin", "^", e, self.power())
+      return Chk(("bin", "^", e, self.power()))
     if self.is_("$"):                               # n$x: reshape, the level of ^ (right to left)
       line = self.next()[2]
       return ("reshape", e, self.power(), line)
@@ -1743,7 +1751,7 @@ class Parser:
         return ("num", n)
       if self.peek()[0] == "flt":                     # fold -1.5
         return ("flt", -self.next()[1])
-      return ("neg", self.unary())
+      return Chk(("neg", self.unary()))
     if self.accept("!"):
       return ("not", self.unary())
     if self.accept("~"):
@@ -1751,7 +1759,7 @@ class Parser:
     if self.accept("?"):                            # a random number; after an operand `?` is the conditional
       return ("rand", self.unary())
     if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text (after an operand `|` is bitwise or)
-      return ("abs", self.unary())
+      return Chk(("abs", self.unary()))
     if self.is_("$"):                               # $a: the number of items of an array (after an operand `$` is the reshape)
       line = self.next()[2]
       return ("size", self.unary(), line)
@@ -2396,6 +2404,14 @@ class Checker(Resolver):
       if t.kind not in ("str", "text"):
         self.err(line, f"type mismatch {what}: expected a str or a text, found {show(t)}")
       return True
+    if kind == "tofloat":               # ++x: a str or a text is parsed, an int is converted, a float stays
+      _, t, line, what = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      if t.kind not in ("str", "text", "int", "float"):
+        self.err(line, f"type mismatch {what}: expected a str, a text, an int or a float, found {show(t)}")
+      return True
     if kind == "isfloat":               # an operand that must be a float
       _, t, line, what = c
       t = prune(t)
@@ -2829,8 +2845,8 @@ class Checker(Resolver):
           if pa.kind == "array" and prune(pa.params[0]).kind == "var" and c[0] == "sbin":
             unify_raw(prune(pa.params[0]), INT)
             continue
-        if c[0] in ("isstr", "isfloat", "nofloat", "usqrt", "amp"):  # an operand of an unknown type: a str, a float, an int, an int, a float
-          unify_raw(prune(c[1] if c[0] in ("isstr", "isfloat", "nofloat") else c[2]), {"isstr": STR, "isfloat": FLOAT, "nofloat": INT, "usqrt": INT, "amp": FLOAT}[c[0]])
+        if c[0] in ("isstr", "tofloat", "isfloat", "nofloat", "usqrt", "amp"):  # an operand of an unknown type: a str, a str, a float, an int, an int, a float
+          unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat", "nofloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "nofloat": INT, "usqrt": INT, "amp": FLOAT}[c[0]])
           continue
         if c[0] == "lohi":                                      # <<x, >>x of an unknown type: an int (the step says it is an error)
           unify_raw(prune(c[1]), INT)
@@ -3069,7 +3085,7 @@ class Checker(Resolver):
     cnt = ("elemlen", ("size", av, line, ""), ("size", hv(t), line, ""), line) if x_array else ("size", av, line, "")
     init = [("assign", t, ("typed", v[3]), line, None), ("assign", n, cnt, line, None), ("assign", c, ("num", 0), line, None)]
     x = ("index", hv(t), hv(c), line) if x_array else hv(t)
-    item = ("bin", v[1], ("index", av, hv(c), line), x) + v[4:]
+    item = type(v)(("bin", v[1], ("index", av, hv(c), line), x) + v[4:])
     loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("exprstmt", ("istore", av, hv(c), item, line), line)],
             [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
     stmts = init + [loop]
@@ -3238,7 +3254,7 @@ class Checker(Resolver):
     n, c = self.hidden_var(sc), self.hidden_var(sc)
     init += [("assign", n, cnt, line, None), ("assign", c, ("num", 0), line, None)]
     its = [("index", hv(nm), hv(c), line) if nm in arrs else hv(nm) for nm in names]
-    item = ("bin", e[1], its[0], its[1]) + e[4:] if k == "bin" else ("cmp", e[1], its) + e[3:] if k == "cmp" else (k, its[0]) + e[2:]
+    item = type(e)(("bin", e[1], its[0], its[1]) + e[4:]) if k == "bin" else ("cmp", e[1], its) + e[3:] if k == "cmp" else type(e)((k, its[0]) + e[2:])
     loop = ("loop", [], ("bin", "<", hv(c), hv(n)), [("cpush", item, line)],
             [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
     comp = ("comp", init, hv(n), [loop], line)
@@ -3572,7 +3588,7 @@ class Checker(Resolver):
       self.constrain(("usqrt", res, self.expr(e[1], sc, line), line))
       return res
     if k == "pfloat":                   # ++s: the float in a str or a text
-      self.constrain(("isstr", self.expr(e[1], sc, line), line, "in operand of '++'"))
+      self.constrain(("tofloat", self.expr(e[1], sc, line), line, "in operand of '++'"))
       return FLOAT
     if k == "fround":                   # &&x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '&&'"))
@@ -4902,6 +4918,10 @@ class CodeGen(Resolver):
     self.a.emit(0x48, 0x8B, 0x44, 0x24, off)               # mov rax,[rsp+off]
     self.release()
 
+  def ovf(self, e):                                        # after an int operation the flags tell an overflow: a runtime error, for a node written by the user
+    if CHECK_OVERFLOW and isinstance(e, Chk):
+      self.a.jcc(0, "rt_overflow")                         # jo
+
   def parse_string(self, kind, routine):
     """rax = an owned str / text: rax = the int (rt_parse_int) or the float bits (rt_parse_float) in it; a bad string is a runtime error; the string is released"""
     a = self.a
@@ -5632,9 +5652,18 @@ class CodeGen(Resolver):
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
         a.emit(0x66, 0x0F, 0x3A, 0x0B, 0xC0, 0x09 if k == "lo" else 0x0A)   # roundsd xmm0,xmm0,9 (floor) / 10 (ceil)
         a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
-    elif k == "pfloat":                                  # ++s: the float in the string
+    elif k == "pfloat":                                  # ++s: the float in the string; ++n: the int as a float; ++x: the float
       self.expr(e[1])
-      self.parse_string(self.tk(e[1]), "rt_parse_float")
+      tx = self.tk(e[1])
+      if tx == "int":
+        a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0)             # cvtsi2sd xmm0,rax
+        if CHECK_OVERFLOW:
+          a.emit(0xF2, 0x48, 0x0F, 0x2C, 0xD0)           # cvttsd2si rdx,xmm0   (back: 2^63 gives the smallest int)
+          a.emit(0x48, 0x39, 0xC2)                       # cmp rdx,rax
+          a.jcc(5, "rt_inexact")                         # jne
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)             # movq rax,xmm0
+      elif tx != "float":
+        self.parse_string(tx, "rt_parse_float")
     elif k == "sqrt" and self.tk(e[1]) in ("int", "float"):   # /x: sqrtsd; a negative argument (not -0.0, not nan) is a runtime error
       self.expr(e[1])
       if self.tk(e[1]) == "float":
@@ -5655,6 +5684,7 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x0F, 0xBA, 0xF8, 0x3F)           # btc rax,63   (flip the sign bit)
       else:
         a.emit(0x48, 0xF7, 0xD8)                       # neg rax
+        self.ovf(e)                                    # the smallest int has no negative
     elif k == "bnot" and self.tk(e[1]) == "str":         # ~s: every byte inverted (a new str)
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the string, owned)
@@ -5750,6 +5780,7 @@ class CodeGen(Resolver):
         a.emit(0x48, 0xC1, 0xF9, 0x3F)                 # sar rcx,63   (all ones if negative)
         a.emit(0x48, 0x31, 0xC8)                       # xor rax,rcx
         a.emit(0x48, 0x29, 0xC8)                       # sub rax,rcx
+        self.ovf(e)                                    # |the smallest int|
     elif k == "rand":                                    # ?x
       self.expr(e[1])
       tx = self.tk(e[1])
@@ -6045,10 +6076,13 @@ class CodeGen(Resolver):
         a.label(le)
       elif op == "+":
         a.emit(0x48, 0x01, 0xC8)                     # add rax,rcx
+        self.ovf(e)
       elif op == "-":
         a.emit(0x48, 0x29, 0xC8)                     # sub rax,rcx
+        self.ovf(e)
       elif op == "*":
         a.emit(0x48, 0x0F, 0xAF, 0xC1)               # imul rax,rcx
+        self.ovf(e)
       elif op == "&":
         a.emit(0x48, 0x21, 0xC8)                     # and rax,rcx
       elif op == "|":
@@ -6061,14 +6095,17 @@ class CodeGen(Resolver):
         a.jcc(8, "rt_negexp")                        # js
         a.emit(0x48, 0xC7, 0xC2, 1, 0, 0, 0)         # mov rdx,1   (result)
         a.label(lp)
-        a.emit(0x48, 0x85, 0xC9)
-        a.jcc(4, dn)                                 # exponent exhausted
+        a.emit(0x48, 0x85, 0xC9)                     # test rcx,rcx
+        a.jcc(4, dn)                                 # exponent 0
         a.emit(0xF6, 0xC1, 0x01)                     # test cl,1
         a.jcc(4, sk)
         a.emit(0x48, 0x0F, 0xAF, 0xD0)               # imul rdx,rax
+        self.ovf(e)
         a.label(sk)
-        a.emit(0x48, 0x0F, 0xAF, 0xC0)               # imul rax,rax
         a.emit(0x48, 0xD1, 0xE9)                     # shr rcx,1
+        a.jcc(4, dn)                                 # the exponent is exhausted: no more squaring (it could overflow without need)
+        a.emit(0x48, 0x0F, 0xAF, 0xC0)               # imul rax,rax
+        self.ovf(e)
         a.jmp(lp)
         a.label(dn)
         a.emit(0x48, 0x89, 0xD0)                     # mov rax,rdx
@@ -6100,6 +6137,16 @@ class CodeGen(Resolver):
       elif op in ("\\", "%"):
         a.emit(0x48, 0x85, 0xC9)                     # test rcx,rcx
         a.jcc(4, "rt_divzero")
+        dv, dend = a.new_label("dv_n"), a.new_label("dv_e")
+        a.emit(0x48, 0x83, 0xF9, 0xFF)               # cmp rcx,-1   (idiv traps for the smallest int / -1)
+        a.jcc(5, dv)                                 # jne
+        if op == "\\":
+          a.emit(0x48, 0xF7, 0xD8)                   # neg rax
+          self.ovf(e)
+        else:
+          a.emit(0x31, 0xC0)                         # xor eax,eax   (the remainder is 0)
+        a.jmp(dend)
+        a.label(dv)
         a.emit(0x48, 0x99, 0x48, 0xF7, 0xF9)         # cqo; idiv rcx   (rax = quotient toward zero, rdx = remainder with the sign of the dividend)
         lf = a.new_label("fl_ok")                    # floor: if the remainder is not 0 and has the other sign than the divisor,
         a.emit(0x48, 0x85, 0xD2)                     # the quotient is one less and the remainder is bigger by the divisor
@@ -6114,6 +6161,7 @@ class CodeGen(Resolver):
         a.label(lf)
         if op == "%":
           a.emit(0x48, 0x89, 0xD0)                 # mov rax,rdx
+        a.label(dend)
       else:
         a.emit(0x48, 0x39, 0xC8)                     # cmp rax,rcx
         a.emit(0x0F, CMP_SETCC[op], 0xC0)            # setcc al
@@ -6549,7 +6597,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))

@@ -94,7 +94,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 
 ## 2. Values and types
 Seven types, and `void` for a function without a result:
-- **int** - 64-bit signed integer (two's complement, arithmetic wraps);
+- **int** - 64-bit signed integer (two's complement); a result that does not fit is a runtime error;
 - **float** - 64-bit IEEE 754 number;
 - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts
   bytes;
@@ -248,10 +248,15 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `|a % b| < |b|`. For ints always `a \ b * b + a % b == a`. Floats follow the same definitions (the
   identity holds for floats up to rounding: `(-7 \ 3.2) * 3.2 + -7 % 3.2` is `-7.000000000000001`).
   Division or modulo by zero (also `0.0`, `-0.0`) is a runtime error for ints and floats.
-  `-9223372036854775808 \ -1` raises a hardware exception.
+  `-9223372036854775808 \ -1` is an integer overflow (`... % -1` is 0).
+- **Integer overflow:** an int result of `+`, `-`, `*`, `^` (also in `+=` and so on, and item by item for
+  arrays), of `-x`, of `|x` and of `\` that does not fit into -2^63 ... 2^63-1 is the runtime error
+  `integer overflow`. The bit operations and shifts (`& | ~ << >> +> <* *>`) do not check: they work
+  on the 64 bits. The compiler constant `CHECK_OVERFLOW` at the top of kota.py (True) turns the checks
+  off (False: the ints wrap around, a bit faster).
 - **Float arithmetic** is IEEE 754 double arithmetic; too large results become `inf`/`-inf`,
   `inf - inf` is `nan`. Float comparisons are exact; a comparison with NaN is false except `!=`.
-- **Power** `a ^ b`: int ^ int is an int (wraps); a negative exponent is a runtime error. If an
+- **Power** `a ^ b`: int ^ int is an int (see integer overflow); a negative exponent is a runtime error. If an
   operand is a float the result is a float: with an integer-valued exponent any base is allowed
   (`10.0 ^ -2`, `(-2.0) ^ 3`); with a fractional exponent the base must be positive (otherwise a
   runtime error). `0.0 ^ negative` is division by zero; `x ^ 0` is 1. Unary operators bind tighter
@@ -393,6 +398,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`.
   `/-0.0` is `-0.0`, NaN stays NaN,
   a negative number is a runtime error.
+- **Number as a float:** `++n` is the int `n` as a float, `++x` is the float `x` as it is; with
+  `CHECK_OVERFLOW` an int that a float cannot keep exactly (it needs more than 53 bits: above 2^53 in
+  size, unless it is a multiple of a power of 2) is the runtime error `the int is not exact as a float`.
 - **Number in a string:** `+s` is the int, `++s` is the float in a `str` or a `text` (`+'42'` is 42,
   `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
@@ -796,6 +804,7 @@ Written to standard output, exit code 1: `runtime error: division by zero` (`/ \
 divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
 `runtime error: square root of a negative number` (`/x` with `x < 0`),
 `runtime error: logarithm of a number that is not above zero` (`\18(x)` with `x <= 0`),
+`runtime error: integer overflow` and `runtime error: the int is not exact as a float` (see CHECK_OVERFLOW),
 `runtime error: bad number in a string` (`+s`, `++s`), `runtime error: bad format` (a format that is
 bad or does not fit the value), `runtime error: array index out of range` (`a[i]` and `a[i] = v`,
 see CHECK_BOUNDS), `runtime error: bad date or date component in '@'`,

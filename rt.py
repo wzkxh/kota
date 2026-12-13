@@ -32,6 +32,9 @@ sys.path.insert(0, os.path.join(HERE, "tools"))
 import kota  # noqa: E402
 
 
+# older tests that show the wrap around of the ints (before 11.12 the only behavior): compiled without CHECK_OVERFLOW
+WRAPS = {"013_int_limits", "023_power", "076_abs_length"}
+
 def read(path, mode="r"):
   if not os.path.exists(path):
     return None
@@ -65,6 +68,7 @@ def run_one(path, outdir, emu):
   try:
     kota.DEBUG_HEAP = name.startswith("heap_")         # heap_*.ko: the program prints "heap: allocs=A frees=F live=L" before it ends
     kota.ROUND_HALF_UP = "half_up" in name             # *half_up*.ko: compiled with ROUND_HALF_UP
+    kota.CHECK_OVERFLOW = "wrap" not in name and name not in WRAPS   # *wrap*.ko and WRAPS: compiled without CHECK_OVERFLOW (the ints wrap around)
     exe_bytes = kota.compile_source(src, warnings, path)
     compile_error = None
   except kota.CompileError as e:

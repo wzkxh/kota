@@ -1,0 +1,5 @@
+-- ++n of an int that a float cannot keep
+x = 2^53+1
+print 'a'
+print ++x
+print 'not reached'

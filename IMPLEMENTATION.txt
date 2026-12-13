@@ -1840,3 +1840,25 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `rt_flog` are in tools/float_rt.asm (x87, extended precision, like `rt_fpow`).
 - **Check:** the x87 functions of Unicorn are about 4e-15 off (see NOTES.md), so the tests compare
   with a tolerance (1e-12) and print only the special values.
+
+56. Version 11.12: integer overflow checks and `++n`
+- **Owner's decisions:** the ints are to be good numbers: no silent wrap around wherever it can
+  be avoided, an option to turn the checks off (the compiler options will come; for now the
+  constant `CHECK_OVERFLOW`, True by default like `CHECK_BOUNDS`); a way to wrap on purpose (an
+  unsigned addition for a crc) is for later. `++n` makes a float of an int (`++x` of a float is `x`).
+- **Taken by me:** checked: `+ - * ^` (and so `op=`), `-x`, `|x`, `\` of the smallest int by -1;
+  not checked: shifts, rotations, `& | ~`, which are about bits. `% -1` is 0 (no error; the `idiv`
+  instruction traps for the smallest int / -1, so -1 is handled before it, also without the check).
+  The power checks every `imul`, and does not square the base after the last bit of the exponent
+  (it could overflow without need: `3^39`). `++n` is checked under the same flag: the float is
+  converted back (`cvttsd2si`) and compared, 2^63 comes back as the smallest int so it fails too;
+  its own message `the int is not exact as a float`.
+- **Implementation:** the nodes written by the user (`bin`, `neg`, `abs` of the parser, also the
+  `op=` nodes) are made as `Chk(...)`, a subclass of tuple, so the loop steps, the counts and the
+  indexes that the compiler makes (plain tuples) do not check; the lifts over arrays keep the class
+  (`type(e)(...)`). `CodeGen.ovf(e)` emits `jo rt_overflow` after the instruction when the flag
+  is on and the node is a `Chk`. Two new messages (27, 28), labels `rt_overflow` and `rt_inexact`.
+  The checker has the constraint `tofloat` (str, text, int, float) for `pfloat`.
+- **Tests:** `ovf_ok` (the limits that fit), `ovf_wrap` (compiled without the check: its name has
+  `wrap`), `rt_ovf_*` (one error each), `rt_ovf_inexact`. Old tests that showed the wrap around:
+  the set `WRAPS` in rt.py.

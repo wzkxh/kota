@@ -1,1 +1,1 @@
-line 1: unexpected '%' in expression
+line 1: expected the name of a preprocessor variable after '%'

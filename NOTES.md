@@ -298,7 +298,10 @@ then globals.
 `kota.py source [-o out.exe]`; `-e` compiles, runs the .exe and deletes it (the exit code is the
 program's); `-k` (with `-e` or `-c`) keeps it; `-c TEXT` takes the source from the command line
 (implies running). `run_exe()` is the one place that starts a program (Windows only);
-`python tools/test_cli.py` replaces it by the emulator. Decisions: IMPLEMENTATION.txt section 15.
+`python tools/test_cli.py` replaces it by the emulator. Decisions: IMPLEMENTATION.txt section 15 and 58 (the switches
+`-i -b -t -a -w -r -g` with `-` off and `+` on, `-dV[=X]`; `main()` sets the module constants from `DEFAULTS`
+and the options each time, so tests can call it in a loop; `rt.py` sets them by the name of the test and
+reads `NAME.defs` for the preprocessor variables).
 The compile-time constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of
 kota.py.
 

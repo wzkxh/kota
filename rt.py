@@ -13,6 +13,7 @@ Test files (same base name; the programs are in tests/, everything else in tests
     tests/NAME.ko                program
     tests/results/NAME.expected  expected stdout            (runtime tests)
     tests/results/NAME.in        stdin to feed              (optional)
+    tests/results/NAME.defs      the preprocessor variables, one per line: V or V=X  (optional)
     tests/results/NAME.args      the arguments after the program name, one line  (optional)
     tests/results/NAME.exit      expected exit code         (optional, default 0)
     tests/results/NAME.warn      text that must appear in a compiler warning (optional)
@@ -70,7 +71,10 @@ def run_one(path, outdir, emu):
     kota.DEBUG_HEAP = name.startswith("heap_")         # heap_*.ko: the program prints "heap: allocs=A frees=F live=L" before it ends
     kota.ROUND_HALF_UP = "half_up" in name             # *half_up*.ko: compiled with ROUND_HALF_UP
     kota.CHECK_OVERFLOW = "wrap" not in name and name not in WRAPS   # *wrap*.ko and WRAPS: compiled without CHECK_OVERFLOW (the ints wrap around)
-    exe_bytes = kota.compile_source(src, warnings, path)
+    defs = {}                                          # NAME.defs: the preprocessor variables (-d), one per line: V or V=X
+    for d in (read(base + ".defs") or "").splitlines():
+      defs[d.partition("=")[0]] = d.partition("=")[2] if "=" in d else "1"
+    exe_bytes = kota.compile_source(src, warnings, path, defs)
     compile_error = None
   except kota.CompileError as e:
     exe_bytes, compile_error = None, str(e)

@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.13"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.13"
+VERSION = "11.14"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.14"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -168,6 +168,10 @@ SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 # a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
 CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
+
+
+class PVar(tuple):                      # `%V` (a preprocessor variable): a str literal; `if %V:` keeps or drops the code at compile time
+  pass
 
 
 class Chk(tuple):                       # an arithmetic node written by the user: a result that does not fit is a runtime error (CHECK_OVERFLOW);
@@ -562,6 +566,8 @@ class Parser:
     self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` there takes `else` / `elif` on that line only
     self.ctx = []                       # open '(' / '{' (innermost last)
     self.warnings = []
+    self.defines = {}                   # the preprocessor variables (-dV=X): name -> str
+    self.dropping = 0                   # > 0: parsing the code of an `if %V:` that is not compiled (what it defines does not exist)
     self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
     self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
     self.included = set()               # the files already read (an include of one of them is skipped)
@@ -1280,18 +1286,31 @@ class Parser:
 
   def if_stmt(self, line):                # after 'if' / 'elif'
     cond = self.expr()
-    then = self.block()
+    const = isinstance(cond, PVar)        # `if %V:` is decided now: the branch that is not taken is parsed, then dropped (what it defines does not exist)
+    keep = const and bool(self.byte_strings[cond[1]])
+    self.dropping += const and not keep
+    try:
+      then = self.block()
+    finally:
+      self.dropping -= const and not keep
     els = []
     save = self.i
     self.skip_nl()
     if self.when_line not in (None, self.peek()[2]):  # an `if` on the line of a `when`: a later `else` is not its own
       self.i = save
-    elif self.accept("elif"):
-      els = [self.if_stmt(self.t[self.i - 1][2])]
-    elif self.accept("else"):
-      els = [self.stmt()] if self.is_("if") else self.block()
     else:
-      self.i = save
+      self.dropping += const and keep
+      try:
+        if self.accept("elif"):
+          els = [self.if_stmt(self.t[self.i - 1][2])]
+        elif self.accept("else"):
+          els = [self.stmt()] if self.is_("if") else self.block()
+        else:
+          self.i = save
+      finally:
+        self.dropping -= const and keep
+    if const:
+      return ("block", then if keep else els)
     return ("if", cond, then, els, line)
 
   def range_bounded(self):                  # a value of `when`: an expression, or a range with both bounds
@@ -1630,10 +1649,11 @@ class Parser:
   def fn_def(self):
     _, _, line = self.next()                       # 'function' or '\\'
     _, name, _ = self.next()
-    if any(f.name == name for f in self.scope.named_fns):
+    if not self.dropping and any(f.name == name for f in self.scope.named_fns):
       raise CompileError(f"line {line}: function '{name}' is already defined in this scope")
     fn = self.parse_function(name, line, literal=False)
-    self.scope.named_fns.append(fn)
+    if not self.dropping:
+      self.scope.named_fns.append(fn)
     self.declare(name, None, line)
     return ("fn", fn)
 
@@ -1753,6 +1773,12 @@ class Parser:
     return e
 
   def unary(self):
+    if self.accept("%"):                            # %V: the preprocessor variable V, a str: its value, '' if it is not defined
+      t = self.next()
+      if t[0] != "id":
+        raise CompileError(f"line {t[2]}: expected the name of a preprocessor variable after '%'")
+      self.byte_strings.append(self.defines.get(t[1], "").encode("utf-8"))
+      return PVar(("bstr", len(self.byte_strings) - 1))
     if self.accept("+"):                            # +x: a number as it is (after an operand `+` is the sum)
       return ("pos", self.unary())
     if self.accept("-"):
@@ -8355,9 +8381,10 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
 
 
 # ----------------------------------------------------------------------------
-def compile_source(src, warnings=None, path=None):       # path: the file of src, if it is one: includes are searched in its directory
+def compile_source(src, warnings=None, path=None, defines=None):       # path: the file of src, if it is one: includes are searched in its directory
   parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
   parser.set_source(path)
+  parser.defines = defines or {}
   try:
     return compile_parsed(parser, warnings)
   except CompileError as e:
@@ -8389,8 +8416,27 @@ def run_exe(path):
   return subprocess.call([os.path.abspath(path)])
 
 
+DEFAULTS = {n: globals()[n] for n in ("CHECK_INIT", "CHECK_BOUNDS", "CHECK_OVERFLOW", "CHECK_ASSERTS", "WARN_UNUSED_VALUE", "ROUND_HALF_UP", "DEBUG_HEAP")}
+
+
+class OnOff(argparse.Action):             # -x: off, +x: on
+  def __init__(self, option_strings, dest, **kw):
+    super().__init__(option_strings, dest, nargs=0, default=None, **kw)
+
+  def __call__(self, parser, ns, values, option_string=None):
+    setattr(ns, self.dest, option_string.startswith("+"))
+
+
 def main():
-  ap = argparse.ArgumentParser(description="Compile a Kota program to a Windows x64 .exe (and run it with -e or -c)")
+  ap = argparse.ArgumentParser(description="Compile a Kota program to a Windows x64 .exe (and run it with -e or -c)",
+                               prefix_chars="-+", formatter_class=argparse.RawDescriptionHelpFormatter,
+                               epilog="""switches: -x off, +x on (the default in brackets):
+  -i +i  check variables that may be unassigned (+)    -b +b  check array bounds (+)
+  -t +t  check too big numbers (int overflow) (+)      -a +a  check asserts (+)
+  -w +w  warn about an unused value (-)                -r +r  round half up (-)
+  -g +g  debug heap: print the allocations (-)
+preprocessor: -dV defines V as '1', -dV=X as the str X; in the program %V is that str, '' if V is not defined;
+  `if %V:` compiles its block only if V is defined (not empty); -d can be repeated: -dA=b -d c=d""")
   ap.add_argument("source", nargs="?", help="the Kota source file (.ko)")
   ap.add_argument("-o", "--output", help="the name of the .exe")
   ap.add_argument( "-e", "--execute", action="store_true",
@@ -8400,12 +8446,29 @@ def main():
                    help="Kota source text instead of a file: compile, run, delete (like python -c)" )
   ap.add_argument("-v", "--version", action="version",
                    version=f"Kota Compiler Version {VERSION} {VERS_DATE}")
+  for letter, dest, what in (("i", "init", "variables that may be unassigned"), ("b", "bounds", "array indexes"), ("t", "overflow", "too big numbers (int overflow)"),
+                             ("a", "asserts", "asserts"), ("w", "warn", "unused values"), ("r", "round", "rounding half up"), ("g", "heap", "debug heap")):
+    ap.add_argument("-" + letter, "+" + letter, dest=dest, action=OnOff, help=f"-{letter}: off, +{letter}: on ({what})")
+  ap.add_argument("-d", "--define", action="append", default=[], metavar="V[=X]", help="define the preprocessor variable V (as '1', or as the str X)")
   args = ap.parse_args()
   if args.command is not None and args.source:
     ap.error("a source file and -c cannot be used together")
   if args.command is None and not args.source:
     ap.error("a source file or -c is required")
   run = args.execute or args.command is not None
+  global CHECK_INIT, CHECK_BOUNDS, CHECK_OVERFLOW, CHECK_ASSERTS, WARN_UNUSED_VALUE, ROUND_HALF_UP, DEBUG_HEAP
+  for n, v in DEFAULTS.items():
+    globals()[n] = v
+  for dest, n in (("init", "CHECK_INIT"), ("bounds", "CHECK_BOUNDS"), ("overflow", "CHECK_OVERFLOW"), ("asserts", "CHECK_ASSERTS"),
+                  ("warn", "WARN_UNUSED_VALUE"), ("round", "ROUND_HALF_UP"), ("heap", "DEBUG_HEAP")):
+    if getattr(args, dest) is not None:
+      globals()[n] = getattr(args, dest)
+  defines = {}
+  for d in args.define:
+    name, _, value = d.partition("=")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+      ap.error(f"-d: bad name of a preprocessor variable: '{name}'")
+    defines[name] = value if "=" in d else "1"
   if args.keep and not run:
     ap.error("-k is used together with -e or -c")
   name = args.source if args.command is None else "<command>"
@@ -8416,7 +8479,7 @@ def main():
         text = f.read()
     else:
       text = args.command
-    exe = compile_source(text, warnings, args.source)
+    exe = compile_source(text, warnings, args.source, defines)
   except CompileError as e:
     print(f"{name}: error: {e}", file=sys.stderr)
     return 1

@@ -1879,3 +1879,25 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `'t'$("c"$codes)`. So an argument is a real value: `args = \91` can be passed to a function.
 - **Tests:** tests/results/NAME.args has the arguments (rt.py: the emulator gets `C:\test\prog.exe ` +
   the line; on Windows the exe is started with it). A quoted program name was checked by hand only.
+
+58. Version 11.14: command line switches and preprocessor variables
+- **Owner's decisions:** `-i +i -b +b -t +t -a +a -w +w -r +r -g +g` (`-` off, `+` on; defaults + + + + - - -;
+  `t` is for "too big numbers", the int overflow); `-dV`, `-d V`, `-dV=X`, `-d V=X` (X any string, `-dV` is '1'),
+  many of them; `%V` in the program is `''` if V is not defined, else the string; `if %V:` should
+  not compile its code when V is not defined, if possible.
+- **Taken by me:** `%V` is the unary `%` (it was an error before; after an operand `%` is still the
+  remainder, and `%'file'` at the start of a top-level statement is still the include); the
+  value is a `str` literal made by the parser (`PVar`, a tuple subclass: the node knows it is a
+  preprocessor value). Only the condition `%V` itself is folded; `!%V` and `%V == 'x'` are ordinary
+  (run time) expressions. An empty value counts as not defined (it is a false `str`). The branch that
+  is not taken is parsed and dropped: the syntax is checked, and nothing it defines exists (a `function`
+  is not registered, so a name can be defined in both branches), nothing of it is type checked or
+  compiled; a dropped include is not possible (an include is at the top level of a file only: it is
+  still an error inside an `if`). The same variables are seen by the included files. A bad name in
+  `-d` is a usage error. `argparse` has `prefix_chars="-+"`; a source file name or `-c` text that
+  starts with `+` or `-` needs care.
+- **Implementation:** `main()` resets the constants (`DEFAULTS`) and sets those that were given
+  (`OnOff` action: `-x` False, `+x` True), `compile_source(..., defines)` puts the dict into the
+  parser. `Parser.dropping` (a counter) stops `fn_def` from registering a function. `if_stmt`
+  returns `("block", stmts)` of the branch that is taken for a `PVar` condition.
+- **Tests:** `pp_basic` (`results/pp_basic.defs`), `pp_none`; tools/test_cli.py for the switches.

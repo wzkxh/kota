@@ -824,6 +824,19 @@ with a negative `n`), `runtime error: an empty array cannot be extended` (`n$x` 
 could not be allocated). A failed `assert` prints `assertion failed (line N): ...` (not a runtime
 error, same exit code 1). Very deep recursion overflows the 1 MB stack and crashes.
 
+### Preprocessor variables and the command line
+`%V` (a name after `%` in an expression: the unary `%`) is a `str`: the value of the variable `V` given
+on the command line, `''` if it is not defined. `-dV` defines `V` as `'1'`, `-dV=X` (or `-d V=X`) as
+the `str` `X`; `-d` can be repeated (`-dA=b -d c=d`). An empty value is the same as not defined.
+`if %V: ...` (exactly that condition; also after `elif`) is decided at compile time: the block that
+is not taken is parsed (its syntax must be right) but not compiled, so it may contain what does not
+compile for this program (a type error, a function that does not exist), and a function defined in
+it does not exist. Any other use of `%V` is an ordinary `str` (also `if !%V`, `%V == 'x'`).
+The switches of the command line, `-x` off and `+x` on (in brackets the default): `-i` checks
+variables that may be unassigned (+), `-b` array bounds (+), `-t` too big numbers, the int
+overflow (+), `-a` asserts (+: off drops them), `-w` warns about an unused value (-), `-r` rounds
+half up (-), `-g` the heap statistics (-). `kota.py -h` lists all the options.
+
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message` (a line of an included file: `line N in name`). The texts are fixed by
 `tests/err_*.ko` and their `tests/results/err_*.error` files (`.warn` for warnings).

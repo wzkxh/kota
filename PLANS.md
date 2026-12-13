@@ -11,7 +11,7 @@
 - revise ranges: array in expr, rear/write index, for, compreh/fold, when, delete;
 - think of restructuring LANGUAGE.md. take from other languages. not to miss anything;
 - make manual/tutorial;
-- estimate what is needed to re-write kota.py in Kota;
+- estimate what is needed to re-write compiler kota.py in Kota;
 - delete a[i] for array and dict; delete x for array;
 - dict scalar ops - on the same keys, not actually needed;
 - real import/export/modules;
@@ -59,7 +59,7 @@
 - ? h1 1...12, h2 01...12, a1 a/p, a2 am/pm, A1 A/P, A2 AM/PM, w4 Monday...Sunday
 - checking that every path of a function returns a value of the declared kind;
 - optimization - of the target program;
-- optimization - of the compiler; split ka.py into several files? ask;
+- optimization - of the compiler; split kota.py into several files? ask;
 - option to print out AST. This is rather optional;
 - option to print out Assembler listing. This is VERY optional;
 - like in PL/I, dump vars with their types. Very optional too;

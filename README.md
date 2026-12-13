@@ -7,6 +7,22 @@ kota.py -e program.ko        # compile, run the .exe, delete it (Windows); -e -k
 kota.py -c "print 1+2"       # compile the text, run & delete .exe; -c … -k keeps yyyymmdd_HHMMSS.exe
 kota.py -n +b -dDEBUG=2 p.ko # switches -𝘹 off, +𝘹 on; -d: a preprocessor variable
 
+options:
+  -h, --help           show this help message and exit
+  -o, --output OUTPUT  the name of the .exe
+  -e, --execute        compile, run the .exe, delete it (the exit code is the one of the program)
+  -k, --keep           with -e or -c: do not delete the .exe
+  -c, --command TEXT   Kota source text instead of a file: compile, run, delete (like python -c)
+  -v, --version        show program's version number and exit
+  -i, +i               -i: off, +i: on (check variables that may be not initialized [+])
+  -b, +b               -b: off, +b: on (check string/array bounds [+])
+  -n, +n               -n: off, +n: on (check too big numbers/int overflow [+])
+  -a, +a               -a: off, +a: on (check asserts [+])
+  -w, +w               -w: off, +w: on (warn about unused values [-])
+  -r, +r               -r: off, +r: on (floating-point round half up [-])
+  -m, +m               -m: off, +m: on (debug heap/print memory allocations [-])
+  -d, --define V[=X]   define the preprocessor variable V (as '1', or as the str X)
+
 rt.py                # on Windows: compiles and RUNS every test
 rt.py -k closure -v  # subset, verbose
 rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicorn pefile)

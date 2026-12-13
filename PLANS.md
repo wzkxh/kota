@@ -2,12 +2,13 @@
 - float literals: #inf -#inf #nan #pi #tau ^number;
 - repr(x) to print representation of object; \30;
 - module/import/export; see PLAN-modules.md;
-- >names -- export; \<m; \<m,m2; \<\*m,\*m2,m3 -- import (\*='scatter': global);
+- \>names -- export; \<m; \<m,m2; \<\*m,\*m2,m3 -- import (\*='scatter': global);
+- standard library (functions and/or operators); map; preamble;
 - preamble.ko with base definitions; opt. -p; paths;
 - exit [rc,[msg]];
 - lift ops for all suitable unary and binary ops on arrays;
 - revise blocks. one-line :-block is actually more than that;
-- revise ranges. array in expr, for, compreh/fold, when;
+- revise ranges: array in expr, rear/write index, for, compreh/fold, when, delete;
 - think of restructuring LANGUAGE.md. take from other languages. not to miss anything;
 - make manual/tutorial;
 - estimate what is needed to re-write kota.py in Kota;
@@ -15,15 +16,14 @@
 - dict scalar ops - on the same keys, not actually needed;
 - real import/export/modules;
 - short strings 0-7 chars kept in 64-bit words;
-- flexible string representation: 1/2/4 byts per chars as needed;
+- flexible string representation: 1/2/4 byts per chars as needed; see at bottom;
 - array ops: take drop etc;
 - d[ ['a','b','c'] ] = 1 2 3;
 - int literal in float op - convert to float at compile time -- now one command - fast;
-- built-ins like %DATE, %FILENAME, %MAIN etc -- no;
+- built-ins like %DATE, %FILENAME, %MAIN etc -- no; although %MAIN -- yes;
 - multi-dimension (2D, 3D) arrays, probably not array of array but matrix, tensor;
 - sort -- see examples; but better to have sum, sort as built-ins;
 - big integers -- see examples;
-- standard library (functions and/or operators); map; preamble;
 - \>1 read one char interactively;
 - stmt blocks inside expr: \: body | \{ body } -- must have return|=
 - string array indexing a[i..j].[k..l] b.[k..l];
@@ -31,18 +31,18 @@
 - error processing: return res,error; error gets to \_error - either check it later or;
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
 - maybe try-catch expression like expr or_else expr_when_failure;
-- ask about exceptions;
+- ask about exceptions; discuss;
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
-- print/! --> put -- maybe no; get;
+- print/! --> put -- maybe no; get; probably \nn fns;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
 - named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
 - fn(x) <=> fn x; statement fn x,y,...;
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
 - overloaded fns: f(1), f(1.5) - how specify w/o types? not sure;
-- maybe string literals in one table;
-- print -0.0 as 0.0; unclear if needed;
+- optimization: maybe string literals in one table;
+- print -0.0 as 0.0; unclear if needed; probably not;
 - sets, tuples;
 - structures; classes;
 - enums;
@@ -51,11 +51,10 @@
 - `else` on loops -- not sure;
 - `break 2` or `break break`;
 - radix 3..36 literals 3#122 8#377 36#zzz;
-- `#'...'` hex strings;
 - `"^ctrl..."` multi-line strings, with/without indents, with/without interpretation, etc.
 - more operations on strings, numbers;
-- env;
-- `function f(x):y` === `f=\(x):y`? stackless? i doubt;
+- env (note, on windows it's case-insens.);
+- `function f(x):y` === `f=\(x):y`? stackless? i doubt it;
 - ? m3 Jan...Dec, m4 January...December, d3 001...365 (or n1,n2,n3)
 - ? h1 1...12, h2 01...12, a1 a/p, a2 am/pm, A1 A/P, A2 AM/PM, w4 Monday...Sunday
 - checking that every path of a function returns a value of the declared kind;
@@ -72,10 +71,10 @@
 add `delete` statement - delete elements of array or dictionary. special syntax because
 it's not an assignment, not a call (although it could be, like in J, like even now can
 be done in array/dict comprehension) i.e. i hope it's more efficient to do it in place
-w/o creation of new array/dict.
+w/o creation of a new array/dict.
   /a[i] -- remove i-th item from array
   /a[ii] -- remove items with the indexes. ii can be: i j k or any expression yielding
-          array of int, special forms: ranges i.e. : i: :j i:j .. i.. ..j i..j
+          array of int; special forms: ranges i.e. : i: :j i:j .. i.. ..j i..j
           ... i... ...j i...j (... i... are discouraged)
   /a[]==v -- remove values v (actually maybe other comparisons < > etc, test fn?)
   /d[k] -- remove item with key k

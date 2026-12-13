@@ -1,43 +1,35 @@
 ## Not in the language (yet)
-- version 11.0 = version 65
-
-- delete a[i] for array and dict;
-- array ops: take drop delete etc;
-- dict scalar ops - on the same keys, not actually needed;
-- d[ ['a','b','c'] ] = 1 2 3;
-- preprocessor (`%V`): if %V: ... 10^+%V (str) and -dV and -dV=100; optimize if 0: ...;
-- include/import: `%literalstr`; don't import twice; \_var - no export;
-- int literal in float op - convert to float at compile time; one command - fast;
-- parameters (argv argc env);
-- built-ins like %DATE, %FILENAME, %MAIN etc. -- no;
+- version 11.19 = version 75
 - make manual/tutorial
-- date 2026.11.29 (and time 11:06:23) and timestamp literals;
-- date and timestamp parts with @: d@1 2 3 7 \_3; ts@1 2 3 4 5 6 7 \_3 \_6 0
+- delete a[i] for array and dict; delete x for array;
+- dict scalar ops - on the same keys, not actually needed;
+- real import/export/modules;
+- short strings 0-7 chars kept in 64-bit words;
+- flexible string representation: 1/2/4 byts per chars as needed;
+- array ops: take drop etc;
+- d[ ['a','b','c'] ] = 1 2 3;
+- int literal in float op - convert to float at compile time -- now one command - fast;
+- built-ins like %DATE, %FILENAME, %MAIN etc -- no;
 - sort -- see examples;
 - big integers -- see examples;
 - integer overflow detection as option; pragmas & cli options (##pragmas);
-- \>0 \>1 read line from stdin, read one char interactively;
-- input (no way to read a value yet); get;
-- map fn? probably no b/c list compreh. is enough;
+- \>1 read one char interactively;
 - stmt blocks inside expr: \: body | \{ body } -- must have return|=
 - string array indexing a[i..j].[k..l] b.[k..l];
 - each substr: a.[k..m], each fn?: a.fn(...);
 - error processing: return res,error; error gets to \_error - either check it later or;
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
-- maybe try-catch expression (d.get(k,m)) like expr or_else expr_when_failure;
+- maybe try-catch expression like expr or_else expr_when_failure;
 - ask about exceptions;
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
-- print/! --> put -- maybe no;
-- sys/lib fns \10....99; fn aliases \name = \fn;
+- print/! --> put -- maybe no; get;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
 - named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
 - fn(x) <=> fn x; statement fn x,y,...;
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
 - overloaded fns: f(1), f(1.5) - how specify w/o types? not sure;
-- short strings 0-7 chars kept in 64-bit words;
-- flexible string representation: 1/2/4 byts per chars as needed;
 - maybe string literals in one table;
 - float literals: #i #n #p #t #inf -#inf #nan #pi #tau (or like in J?) `^1` `@1`;
 - print -0.0 as 0.0; unclear if needed;
@@ -52,8 +44,8 @@
 - `#'...'` hex strings;
 - `"^ctrl..."` multi-line strings, with/without indents, with/without interpretation, etc.
 - more operations on strings, numbers;
-- standard library (functions and/or operators);
-- modules, import;
+- standard library (functions and/or operators); map;
+- env;
 - `function f(x):y` === `f=\(x):y`? stackless? i doubt;
 - ? m3 Jan...Dec, m4 January...December, d3 001...365 (or n1,n2,n3)
 - ? h1 1...12, h2 01...12, a1 a/p, a2 am/pm, A1 A/P, A2 AM/PM, w4 Monday...Sunday

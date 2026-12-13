@@ -225,6 +225,9 @@ double rt_ftan(double x);          // fptan, the 1.0 it pushes is dropped; the s
 double rt_fexp(double x);          // 2^(x * log2 e) as in rt_fpow (n = round(t), f2xm1, fscale); x > 800: inf, x < -800: 0.0; nan stays nan
 double rt_flog(double x, int *err);// fldln2, fyl2x; x == 0 or x < 0 (also -0.0, -inf): *err (edx) = 1; nan stays nan; the caller jumps to rt_badlog
 
+// 11.13 (the library function \90): a new str with the UTF-16 bytes of GetCommandLineW() (\91 splits it, in Kota)
+str   rt_cmdline(void);
+
 double rt_fpow(double x, double y, int *err)         // xmm0 = x, xmm1 = y, result in xmm0, edx = *err
 {                                                    // err: 0 ok, 1 = 0 to a negative power (division by zero), 2 = negative base with a fractional exponent
   *err = 0;

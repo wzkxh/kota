@@ -13,6 +13,7 @@ Test files (same base name; the programs are in tests/, everything else in tests
     tests/NAME.ko                program
     tests/results/NAME.expected  expected stdout            (runtime tests)
     tests/results/NAME.in        stdin to feed              (optional)
+    tests/results/NAME.args      the arguments after the program name, one line  (optional)
     tests/results/NAME.exit      expected exit code         (optional, default 0)
     tests/results/NAME.warn      text that must appear in a compiler warning (optional)
     tests/err_NAME.ko + tests/results/err_NAME.error : the compiler must FAIL, and its message must
@@ -46,15 +47,15 @@ def norm(b):
   return b.replace(b"\r\n", b"\n")
 
 
-def run_exe(exe, stdin, emu):
+def run_exe(exe, stdin, emu, args=None):
   if emu:
     import emu as emumod
-    out, code, err = emumod.run_pe(exe, stdin)
+    out, code, err = emumod.run_pe(exe, stdin, cmdline=None if args is None else "C:\\test\\prog.exe " + args)
     if err:
       return norm(out), code, err
     return norm(out), code, None
   try:
-    p = subprocess.run([exe], input=stdin, capture_output=True, timeout=30)
+    p = subprocess.run(exe if args is None else f'"{exe}" {args}', input=stdin, capture_output=True, timeout=30)
   except subprocess.TimeoutExpired:
     return b"", None, "timeout (30 s)"
   return norm(p.stdout), p.returncode, None
@@ -96,7 +97,8 @@ def run_one(path, outdir, emu):
   stdin = read(base + ".in", "rb") or b""
   want_out = (read(base + ".expected", "rb") or b"").replace(b"\r\n", b"\n")
   want_code = int((read(base + ".exit") or "0").strip())
-  out, code, err = run_exe(exe, stdin, emu)
+  args = read(base + ".args")                           # NAME.args: the arguments of the command line, as Windows gets them (optional)
+  out, code, err = run_exe(exe, stdin, emu, args.rstrip("\r\n") if args is not None else None)
   problems = []
   if err:
     problems.append(err)

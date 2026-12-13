@@ -795,6 +795,8 @@ expressions of the type of the version. They do not work on arrays item by item.
 | `\13(x)` | float -> float | tangent |
 | `\17(x)` | float -> float | e to the power x; `inf` from 800 up, 0.0 from -800 down |
 | `\18(x)` | float -> float | natural logarithm; a runtime error for x <= 0 |
+| `\90()` | -> str | the command line of the program as the bytes of UTF-16 (little endian), with the program name |
+| `\91()` | -> []str | the arguments of the program, UTF-8, without the program name; the split is done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works, `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments: the empty array. Written in Kota: a real function, so `args = \91` can be passed and stored like any function |
 | `\31(s,a,b)` | str,str,str -> str; text,text,text -> text | in `s` every `a` is replaced with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between the characters |
 
 `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.

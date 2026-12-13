@@ -2,16 +2,21 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 11.12.13)
+## Current state (version 11.13)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 710 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 712 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 11.13
+- `\91()` is the array of the arguments of the program (str, UTF-8, without the program name; the
+  Windows rules for blanks, quotes and backslashes). `\90()` is the whole command line as UTF-16 bytes.
+- tools/emu.py fakes GetCommandLineW (`cmdline=`); rt.py reads `tests/results/NAME.args`.
 
 ## Version 11.12.13
 - Library functions are `\10` to `\99` (the error text and LANGUAGE.md said `\11`).

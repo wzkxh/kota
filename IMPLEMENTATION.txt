@@ -1862,3 +1862,20 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Tests:** `ovf_ok` (the limits that fit), `ovf_wrap` (compiled without the check: its name has
   `wrap`), `rt_ovf_*` (one error each), `rt_ovf_inexact`. Old tests that showed the wrap around:
   the set `WRAPS` in rt.py.
+
+57. Version 11.13: the arguments of the program, `\91()`
+- **Owner's decisions:** the simplest thing for now: a library function that returns the array of
+  the arguments as `str` (not `text`); no names added to the language; the environment later.
+- **Taken by me:** the program name is not in the array (as in Perl, Ruby, Java, C#, Haskell; C,
+  Python, Go have it at 0); a switch is one line in the source of `kota_lib91` (do not skip the
+  first word). The rules of the Windows C runtime (the 2008 one: `""` inside quotes is a quote); the
+  name of the program has no escapes. Lone surrogates of UTF-16 are kept as code points.
+- **Implementation:** the first library function written in Kota: `KOTA_LIB[n] = (name, source)`. The
+  parser turns `\91` into the variable `kota_lib91` and notes the number; after the program, `Parser.library`
+  parses the sources (`parse_text`, as an include, the file name `library \91`) and the statements are added
+  to the program, where the function is hoisted like any other. The only machine code is
+  `rt_cmdline` (`\90()`: GetCommandLineW, the length, a str with the bytes); the source of `\91` makes
+  the units (`raw@(2*i)+256*raw@(2*i+1)`), splits them, joins the surrogates, and encodes each argument:
+  `'t'$("c"$codes)`. So an argument is a real value: `args = \91` can be passed to a function.
+- **Tests:** tests/results/NAME.args has the arguments (rt.py: the emulator gets `C:\test\prog.exe ` +
+  the line; on Windows the exe is started with it). A quoted program name was checked by hand only.

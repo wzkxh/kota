@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.12.13"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.12"
+VERSION = "11.13"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.13"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -562,6 +562,7 @@ class Parser:
     self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` there takes `else` / `elif` on that line only
     self.ctx = []                       # open '(' / '{' (innermost last)
     self.warnings = []
+    self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
     self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
     self.included = set()               # the files already read (an include of one of them is skipped)
     self.cur_dir = os.getcwd()          # the directory of the file being parsed: includes are found there
@@ -666,15 +667,26 @@ class Parser:
         text = f.read()
     except (OSError, UnicodeDecodeError) as e:
       raise CompileError(f"line {line}: cannot read '{name}': {getattr(e, 'strerror', None) or e}") from None
+    return self.parse_text(text, name, os.path.dirname(path))
+
+  def parse_text(self, text, name, directory):       # the statements of a text that is another file (an include, a library function)
     base = len(self.files) * LINE_STEP
     self.files.append(name)
     toks = tokenize(strip_comments(text.replace("\r\n", "\n"), base), base)
     saved = self.t, self.i, self.closed_at, self.cur_dir
-    self.t, self.i, self.closed_at, self.cur_dir = toks, 0, -1, os.path.dirname(path)
+    self.t, self.i, self.closed_at, self.cur_dir = toks, 0, -1, directory
     try:
       return self.program()
     finally:
       self.t, self.i, self.closed_at, self.cur_dir = saved
+
+  def library(self):                                 # the functions of KOTA_LIB that the program uses (a library function that uses another one: the loop goes on)
+    stmts, done = [], set()
+    while self.kota_libs - done:
+      n = min(self.kota_libs - done)
+      done.add(n)
+      stmts += self.parse_text(KOTA_LIB[n][1], f"library \\{n}", self.cur_dir)
+    return stmts
 
   def brace_block(self):
     self.expect("{")
@@ -1877,6 +1889,9 @@ class Parser:
       return ("nullfn", line)
     if k == "op" and v == "\\" and self.peek()[0] == "num":                  # \11 ... \99: a library function
       n = self.next()[1]
+      if n in KOTA_LIB:                                                         # a function that the compiler adds to the program (see library)
+        self.kota_libs.add(n)
+        return ("var", KOTA_LIB[n][0], line, None)
       if n not in LIB:
         raise CompileError(f"line {line}: there is no library function \\{n}" + ("" if n >= 10 else " (they are \\10 to \\99; \\0 is the null function)"))
       return ("libfn", n, line)
@@ -2012,9 +2027,72 @@ LIB = {
   13: ("tan", [(("float",), "float", ("f1", "rt_ftan"))]),
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
+  90: ("command line", [((), "str", ("cmdline",))]),
   31: ("replace", [(("str", "str", "str"), "str", ("replace",)), (("text", "text", "text"), "text", ("replace",))]),
 }
 LIB_TY = {"float": FLOAT, "str": STR, "text": TEXT}
+
+# Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
+KOTA_LIB = {
+  91: ("kota_lib91", """-- \\91(): the arguments of the program: an array of str (UTF-8), the program name is not one of them.
+-- \\90() is the command line as the bytes of UTF-16 (little endian); the rules are those of the C runtime of Windows
+-- (blanks separate; "..." joins; 2n backslashes and a quote: n backslashes, a quote that starts / ends; 2n+1: n backslashes and a quote).
+function kota_lib91():
+  raw = \\90()
+  n = |raw \\ 2
+  u = [raw@(2*i)+256*raw@(2*i+1) for i=..n]
+  i = 0
+  if n > 0 && u[0] == 34:                         -- the program name: up to the next quote, no escapes
+    i = 1
+    while i < n && u[i] != 34: i += 1
+    i += 1
+  else:
+    while i < n && u[i] != 32 && u[i] != 9: i += 1
+  res = 0$''
+  while 1:
+    while i < n && (u[i] == 32 || u[i] == 9): i += 1
+    if i >= n: break
+    cur = 0$0
+    inq = 0
+    while i < n && (inq || (u[i] != 32 && u[i] != 9)):
+      c = u[i]
+      if c == 92:
+        nb = 0
+        while i < n && u[i] == 92:
+          nb += 1
+          i += 1
+        if i < n && u[i] == 34:
+          for q=..nb\\2: cur ++= 92
+          if nb % 2 == 1:
+            cur ++= 34
+            i += 1
+        else:
+          for q=..nb: cur ++= 92
+      elif c == 34:
+        if inq && i+1 < n && u[i+1] == 34:
+          cur ++= 34
+          i += 2
+        else:
+          inq = 1-inq
+          i += 1
+      else:
+        cur ++= c
+        i += 1
+    cp = 0$0                                      -- the UTF-16 units -> code points
+    k = 0
+    m = $cur
+    while k < m:
+      x = cur[k]
+      if x >= 55296 && x < 56320 && k+1 < m && cur[k+1] >= 56320 && cur[k+1] < 57344:
+        cp ++= 65536+(x-55296)*1024+(cur[k+1]-56320)
+        k += 2
+      else:
+        cp ++= x
+        k += 1
+    res ++= 't'$("c"$cp)
+  return res
+"""),
+}
 
 
 def lib_versions(n):
@@ -5621,6 +5699,8 @@ class CodeGen(Resolver):
       v = self.types[("lib", id(e))]
       if v[2][0] == "replace":
         self.expr(self.types[("libnode", id(e))])
+      elif v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
+        a.call("rt_cmdline")
       else:                                            # a float routine: xmm0 -> xmm0
         self.expr(e[2][0])
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)           # movq xmm0,rax
@@ -7253,6 +7333,36 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
+    # rt_cmdline: -> rax = a new str with the bytes (UTF-16, little endian) of the command line (GetCommandLineW)
+    a.label("rt_cmdline")
+    L_cl_loop, L_cl_done = a.new_label("cl_loop"), a.new_label("cl_done")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x30)  # sub rsp, 0x30
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.rip([0xFF, 0x15], "GetCommandLineW")
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax   the command line
+    a.emit(0x48, 0x89, 0xC2)  # mov rdx, rax
+    a.label(L_cl_loop)
+    a.emit(0x66, 0x83, 0x3A, 0x00)  # cmp word ptr [rdx], 0
+    a.jcc(4, L_cl_done)  # je cl_done
+    a.emit(0x48, 0x83, 0xC2, 0x02)  # add rdx, 2
+    a.jmp(L_cl_loop)
+    a.label(L_cl_done)
+    a.emit(0x48, 0x2B, 0x55, 0xF8)  # sub rdx, [rbp-8]   the length in bytes
+    a.emit(0x48, 0x89, 0x55, 0xF0)  # mov [rbp-16], rdx
+    a.emit(0x48, 0x8D, 0x4A, 0x08)  # lea rcx, [rdx+8]
+    a.call("rt_alloc")
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, [rbp-16]
+    a.emit(0x48, 0x89, 0x10)  # mov [rax], rdx   the length of the str
+    a.emit(0x48, 0x8D, 0x78, 0x08)  # lea rdi, [rax+8]
+    a.emit(0x48, 0x8B, 0x75, 0xF8)  # mov rsi, [rbp-8]
+    a.emit(0x48, 0x89, 0xD1)  # mov rcx, rdx
+    a.emit(0xFC)  # cld
+    a.emit(0xF3, 0xA4)  # rep movsb
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
     # rt_readline (>0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
     # Locals: [rbp-8] handle, -16 the str, -24 capacity, -32 length, -40 count read, -48 the byte, -56 the new str while growing.
     a.label("rt_readline")
@@ -8121,7 +8231,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW"]
 
 
 def align(x, a):
@@ -8258,6 +8368,7 @@ def compile_source(src, warnings=None, path=None):       # path: the file of src
 
 def compile_parsed(parser, warnings):
   ast = parser.program()
+  ast += parser.library()
   checker = Checker(parser.global_scope)
   checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
   checker.run(ast)

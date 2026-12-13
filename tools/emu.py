@@ -9,14 +9,14 @@ emu.py - run a Windows x64 console .exe produced by kota.py inside a CPU emulato
 
 Library use:  stdout, exit_code, error = run_pe(path, stdin=b"...")
 Faked API: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (files of the host, read only), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
-GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
+GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetCommandLineW (cmdline=, default `C:\\test\\prog.exe`), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
 given as run_pe(..., now=datetime, unix_us=microseconds)). Checks stack alignment at every call.
 """
 import struct
 import sys
 
 
-def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None):
+def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None):
   import pefile
   from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE, UcError
   from unicorn.x86_const import (UC_X86_REG_RSP, UC_X86_REG_RIP, UC_X86_REG_RAX, UC_X86_REG_RCX,
@@ -103,6 +103,11 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None):
       import time
       us = unix_us if unix_us is not None else int(time.time() * 1_000_000)
       uc.mem_write(rcx, struct.pack("<Q", us * 10 + 116444736000000000))
+    elif name == "GetCommandLineW":               # the command line (a str): the program name and the arguments as Windows gives them
+      raw = (cmdline if cmdline is not None else "C:\\test\\prog.exe").encode("utf-16-le", "surrogatepass") + b"\0\0"
+      rax = heap[0]
+      heap[0] += (len(raw) + 15) // 16 * 16
+      uc.mem_write(rax, raw)
     elif name == "GetProcessHeap":
       rax = 1
     elif name == "HeapAlloc":

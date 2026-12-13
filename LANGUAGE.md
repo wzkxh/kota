@@ -63,10 +63,10 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   - A string may contain the byte 0 (a `text` may contain U+0000).
   - String literals are not joined by writing them one after another: `'a' 'b'` is an error. Use `+`
     (a line may end with it), or a comma between the items of `print`. Two literals of the same kind
-    joined with `+` (`'abc' + 'def'`) are one literal made by the compiler at the compile time.
+    joined with `+` (`'abc' + 'def'`) are one literal made by the compiler at compile time.
   - A hex string `#'01020304 05ff'`: the `str` of these bytes (two hex digits make a byte, blanks are
     ignored; an odd number of digits is an error). No hex form of a `text`.
-  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. That is you can't write
+  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. That is, you can't write
     s[2] = 'x'. `''` and `""` are the empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded before printing.
 
@@ -98,8 +98,9 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   existing sources and programs from other languages, and for the ease of copying code and constants
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
   `#ff` / `2#...` literals.
-- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? ?! = ( ) [ ] { } ; , : @ $` and the assignment forms
-  `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<= >>= +>= <*= *>= ?!=`.
+- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? ?!
+  = ( ) [ ] { } ; , : @ $` and the assignment forms   `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<=
+  >>= +>= <*= *>= ?!=`.
 
 ## 2. Values and types
 - **Types**
@@ -131,19 +132,18 @@ Seven types, and `void` for a function without a result:
     it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an
     expression.
 
-- **Type inference**
-Types are checked at compile time, never written, and inferred:
-- A variable has the type of the first value assigned to it; later values must have the same type.
-- A parameter gets its type from its use in the body and from the calls; a function has one
-  signature. `function f(a): print "x"` called as `f(1)` is `f(int)`; `f(f)` is then an error.
-- A function's result type is the type of its `return` expressions, which must agree. A function
-  with no `return expr` at all is void: `fn(int)->void`. A function has either a value on all its
-  `return`s or on none: `return 5` and a bare `return` in one function is an error. That a function
-  with a result returns it on every path (also at the end of the body) is not checked: the result of
-  a path without `return` is not defined.
-- Calls check the number and types of the arguments. Calling a number is an error.
-- Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
-  `function q(x): return x`).
+- **Type inference** Types are checked at compile time, never written, and inferred:
+  - A variable has the type of the first value assigned to it; later values must have the same type.
+  - A parameter gets its type from its use in the body and from the calls; a function has one
+    signature. `function f(a): print "x"` called as `f(1)` is `f(int)`; `f(f)` is then an error.
+  - A function's result type is the type of its `return` expressions, which must agree. A function
+    with no `return expr` at all is void: `fn(int)->void`. A function has either a value on all its
+    `return`s or on none: `return 5` and a bare `return` in one function is an error. That a function
+    with a result returns it on every path (also at the end of the body) is not checked: the result of
+    a path without `return` is not defined.
+  - Calls check the number and types of the arguments. Calling a number is an error.
+  - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
+    `function q(x): return x`).
 - **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^`, `< <= > >= == !=`, `&& ||`
   and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`,
   `c ? a ! b`, `x ?! y`, `assert`, `case:` and the clauses of loops) and by `print`. **Floats
@@ -562,7 +562,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   characters (a code that does not fit ends it); an empty result is the empty string.
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
-  (expression continues on the next line). It returns 0 or 1.
+  (expression continues on the next line).
 - **First true**, `x ?! y`: `x` if it is true, else `y`; `x` is computed once, `y` only if needed
   (`name = s ?! 'anonymous'`). It is `x ? x ! y` with `x` computed once: the types follow the rules
   of the branches of the conditional, and both sides must have a value. `x ?!= y` is

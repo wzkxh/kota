@@ -155,3 +155,5 @@ assert to_hex(blake2s('a')) == D1, '^'a^' digest mismatch'
 assert to_hex(blake2s('abc')) == D2, '^'abc^' digest mismatch'
 assert to_hex(blake2s('hello world')) == D3,'^'hello world^' digest mismatch'
 
+print 'All Blake2s tests passed!'
+

@@ -1,0 +1,76 @@
+
+
+* **2. Values and types**
+* Core Types & `void` (`int`, `float`, `str`, `text`, `function`, `array`, `dictionary`, `void`)
+* Type Inference, Function Signatures & Operator Support
+* Truthiness & Null Function (`\0`)
+
+
+* **3. Statements and lines**
+* Statement Terminators & Line Continuations
+* Blank & Comment-Only Lines
+
+
+* **4. Blocks**
+* Block Forms (Braces, Indented, One-line)
+* Nesting, `skip`, `else`/`elif` Attachment & Scope Behavior
+
+
+* **5. Expressions**
+* Precedence Table (Levels 12 to 1)
+* Arithmetic, Bitwise & Shift/Rotate Operators
+* Division, Modulo, Floats & Power
+* Bit Operators (`&`, `|`, `~`) & Shifts/Rotates
+
+
+* Unary & String/Sequence Operators
+* Unary Plus, Negation/Reverse, Floor/Ceiling/Case (`<<`, `>>`), Abs/Length (`|`), Prime Test (`::`)
+* Blanks, Words (`/s`), Strip (`&s`), Split/Join (`/`) & String Search/Remove/Prefix/Suffix (`-`, `\`, `%`, `<<`, `>>`)
+* Number-String Addition, Append/Pair (`++`) & Character Code (`@`)
+
+
+* Array, File, Rounding, Square Root & String Number Parsing
+* Operators on Arrays
+* File Reading (`>s`), Rounding/Floor/Ceiling, Square Root (`/x`) & Number in a String (`+s`, `++s`)
+
+
+* Indexing, Slicing, Ranges, Dictionaries & Membership
+* String Indexing/Slicing, Slices & Index Arrays
+* Ranges in Expressions & Array Indexing
+* Dictionary Literals, Items, Comprehensions & Empty Dictionaries (`#:`)
+* Membership (`::`), Shape (`$a`), Reshape (`n$x`), Random (`?x`) & Time (`?1`, `?'...'`)
+
+
+* Conditionals (`? ... ! ...`), Chained Comparisons & Array/Dictionary Equality (`===`)
+
+
+* **6. Statements**
+* Assignments, `op=`, `print`/`!` & Control Flow (`if`, `while`, `until`, `for`, `break`, `continue`)
+* Functions, `assert`, `return`/`=`, `exit`, `skip`, Blocks & Expression Statements
+* The `case` Statement
+* Printing Floats
+
+
+* **7. Functions and scope**
+* Function Definitions, `void` & Multiple Return Values
+* Format Strings (`$`)
+* Calling, Hoisting & Recursion
+* Scope
+* Constants
+
+
+* **8. Runtime errors**
+* **9. Compile errors and warnings**
+* Lexical
+* Layout / Syntax
+* Names
+* Constants
+* Void and Return
+* Types
+
+
+* **10. Characters (JFYI)**
+
+
+
+Would you like a breakdown of any specific section or a summary of a particular feature?

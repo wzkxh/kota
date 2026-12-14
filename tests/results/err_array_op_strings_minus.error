@@ -1,1 +1,1 @@
-in right operand of '-': expected a str or a text, found int
+in right operand of '-': expected a str, a text or an int, found float

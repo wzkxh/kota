@@ -412,6 +412,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   `tools/fuzz_repr.py`); `exit rc[,msg]` (rc is required again); `1e_3` = `1e-3`; section 66.
   Planned by the user for later: `s~~re` (match of a str), `x~~y` (approximate equality of floats);
   section 65.
+- 79: `<*s` reads a file (node `rfile`), `<<0` a line, `>x` is the node `iceil`; `s/i` `s%i` `s-i`
+  (take or pad, center, drop) are `str_int_lift` rewritings; section 67.
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

@@ -2,16 +2,23 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 78)
+## Current state (version 79)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 747 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 749 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 79
+- Read a file: `<*s` (it was `>s`). `>x` is only the ceiling of a float now.
+- Read a line: `<<0` (it was `>0`).
+- New str / text operators with an int: `s/i` take or pad, `s%i` center, `s-i` drop.
+- Tests and `examples/md5.ko` use the new operators; three `err_*` tests that relied on str with an int
+  being an error use a float now; new `166_take_pad`, `heap_33_take_pad`.
 
 ## Version 78
 - New library function `\30(x)` (repr): the value as source text (int, float, str, text, arrays,

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "78"            # see RELEASE_NOTES.md
+VERSION = "79"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.14"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -1924,15 +1924,19 @@ class Parser:
     if self.is_("<"):                               # <x: the floor of a float, an int (after an operand `<` is the comparison)
       line = self.next()[2]
       return ("ifloor", self.unary(), line)
-    if self.is_(">"):                               # >s: the content of the file named s, a str (after an operand `>` is the comparison)
+    if self.is_(">"):                               # >x: the ceiling of a float, an int (after an operand `>` is the comparison)
       line = self.next()[2]
-      if self.peek()[:2] == ("num", 0):               # >0 (experimental): the next line of stdin, a str
-        self.next()
-        return ("readline", line)
+      return ("iceil", self.unary(), line)
+    if self.is_("<*"):                              # <*s: the content of the file named s, a str (after an operand `<*` is the rotation)
+      line = self.next()[2]
       return ("rfile", self.unary(), line)
     if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text (after an operand `/` is the division)
       return ("sqrt", self.unary())
-    if self.accept("<<"):                           # <<x: lower case of a str / text, floor of a float, the previous prime of an int (after an operand `<<` is the shift)
+    if self.is_("<<"):                              # <<x: lower case of a str / text, floor of a float; <<0: a line of stdin (after an operand `<<` is the shift)
+      line = self.next()[2]
+      if self.peek()[:2] == ("num", 0) and self.t[self.i + 1][0] not in ("num", "hex", "flt"):     # (`<<0 1.5` is the floor of an array)
+        self.next()
+        return ("readline", line)
       return ("lo", self.unary())
     if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float, the next prime of an int (after an operand `>>` is the shift)
       return ("hi", self.unary())
@@ -2847,6 +2851,11 @@ class Checker(Resolver):
           self.err(line, f"type mismatch in left operand of '/': expected an array of str, text, int or float, found {show(a)}")
         self.unify(res, b, line, "in '/'")
         return True
+      if op == "/" and a.kind in S and b.kind not in S and b.kind != "var":   # s / i: take or pad
+        if b.kind != "int":
+          self.err(line, f"type mismatch in right operand of '/': expected a str, a text or an int, found {show(b)}")
+        self.take_lift(e, sc, line, res, a)
+        return True
       if (a.kind in S or b.kind in S) and op in ("/", "\\", "<<", ">>"):
         if a.kind == "var":                              # the left side decides what the operation is
           return False
@@ -3087,6 +3096,11 @@ class Checker(Resolver):
           return f"type mismatch in {'left' if t is a else 'right'} operand of '+': " + \
                  (f"expected str, found {show(t)}" if k == "str" else f"cannot mix text and {show(t)}")
         self.result(res, self.same_string(a, b, line, bad), line, op)
+        return True
+      if op in ("-", "%") and a.kind in S and b.kind not in S and b.kind != "var":   # s - i: drop; s % i: center
+        if b.kind != "int":
+          self.err(line, f"type mismatch in right operand of '{op}': expected a str, a text or an int, found {show(b)}")
+        (self.drop_lift if op == "-" else self.center_lift)(e, sc, line, res, a)
         return True
       if op in ("-", "%") and (a.kind in S or b.kind in S):   # s1 - s2: the characters of s2 removed from s1; s1 % s2: the position of s2 in s1 (-1: none)
         if a.kind not in S and a.kind != "var" or b.kind not in S and b.kind != "var":
@@ -3384,7 +3398,7 @@ class Checker(Resolver):
 
   # -- operations on arrays (version 9.5): `a + 1`, `1 + a`, `a + b`, `-a`, `a < 3` ... apply the scalar operation to every item and give a new array.
   # The checker rewrites such an operation into a list comprehension over hidden variables (`lift`): the code generator then compiles that.
-  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "rand", "bnot", "prime", "rfile", "abs", "pfloat", "fround", "amp", "ifloor")
+  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "rand", "bnot", "prime", "rfile", "abs", "pfloat", "fround", "amp", "ifloor", "iceil")
 
   def lift_operands(self, e):
     return [e[2], e[3]] if e[0] == "bin" else e[2] if e[0] == "cmp" else [e[1]]
@@ -3611,6 +3625,53 @@ class Checker(Resolver):
     new = ("fold", [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None)], [], body, line)
     self.types[("lifted", id(e))] = new
     self.result(res, self.expr(new, sc, line), line, "%")
+
+  def blanks(self, kind, count):
+    """a node of `count` blanks, a str or a text"""
+    if kind == "str":
+      self.byte_strings.append(b" ")
+      lit = ("bstr", len(self.byte_strings) - 1)
+    else:
+      self.text_strings.append([32])
+      lit = ("btext", len(self.text_strings) - 1)
+    return ("bin", "*", lit, count)
+
+  def str_int_lift(self, e, sc, line, res, st, body):
+    """a fold for a str / text s and an int i: t = s; k = i; n = |t|; the value is body(t, k, n)"""
+    t, k, n = (self.hidden_var(sc) for _ in range(3))
+    init = [("assign", t, ("typed", e[2]), line, None), ("assign", k, ("typed", e[3]), line, None),
+            ("assign", n, ("abs", self.hv_(t, line)), line, None)]
+    new = ("fold", init, [], body(lambda: self.hv_(t, line), lambda: self.hv_(k, line), lambda: self.hv_(n, line)), line)
+    self.types[("lifted", id(e))] = new
+    self.result(res, self.expr(new, sc, line), line, e[1])
+
+  def take_lift(self, e, sc, line, res, st):
+    """s / i: the first |i| characters of s (the last ones if i < 0); a shorter s is filled with blanks at the end (i < 0: at the front)"""
+    def body(t, k, n):
+      neg = lambda: ("bin", "<", k(), ("num", 0))
+      m = lambda: ("cond", neg(), ("bin", "-", ("num", 0), k()), k(), line)
+      fill = lambda: self.blanks(st.kind, ("bin", "-", m(), n()))
+      cut = ("cond", neg(), ("slice", t(), ("bin", "-", n(), m()), n(), line, False), ("slice", t(), ("num", 0), m(), line, False), line)
+      pad = ("cond", neg(), ("bin", "+", fill(), t()), ("bin", "+", t(), fill()), line)
+      return ("cond", ("bin", "<=", m(), n()), cut, pad, line)
+    self.str_int_lift(e, sc, line, res, st, body)
+
+  def drop_lift(self, e, sc, line, res, st):
+    """s - i: s without its first i characters (without the last -i if i < 0)"""
+    def body(t, k, n):
+      end = ("cond", ("bin", "<=", k(), ("bin", "-", ("num", 0), n())), ("num", 0), ("bin", "+", n(), k()), line)
+      start = ("cond", ("bin", ">", k(), n()), n(), k(), line)
+      return ("cond", ("bin", "<", k(), ("num", 0)), ("slice", t(), ("num", 0), end, line, False), ("slice", t(), start, n(), line, False), line)
+    self.str_int_lift(e, sc, line, res, st, body)
+
+  def center_lift(self, e, sc, line, res, st):
+    """s % i: s in the middle of i characters (an odd blank goes to the end); s as it is if it has i characters or more"""
+    def body(t, k, n):
+      room = lambda: ("bin", "-", k(), n())
+      half = lambda: ("bin", "\\", room(), ("num", 2))
+      padded = ("bin", "+", ("bin", "+", self.blanks(st.kind, half()), t()), self.blanks(st.kind, ("bin", "-", room(), half())))
+      return ("cond", ("bin", "<=", k(), n()), t(), padded, line)
+    self.str_int_lift(e, sc, line, res, st, body)
 
   def count_lift(self, e, sc, line):
     """s1 \\ s2: how many times s2 is in s1 (not overlapping): the number of pieces of s1 / s2 less one (the length of s1 plus one for an empty s2)"""
@@ -4041,6 +4102,9 @@ class Checker(Resolver):
     if k == "ifloor":                   # <x: the floor of a float, an int
       self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '<'"))
       return INT
+    if k == "iceil":                    # >x: the ceiling of a float, an int
+      self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '>'"))
+      return INT
     if k == "amp":                      # &s: a str or a text stripped (the blanks at both ends removed)
       res = Ty("var")
       self.constrain(("amp", res, self.expr(e[1], sc, line), line, e, sc))
@@ -4064,16 +4128,14 @@ class Checker(Resolver):
     if k == "prime":                    # *n: 1 if the int n is a prime number, else 0
       self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '*'")
       return INT
-    if k == "readline":                 # >0: a line of stdin
+    if k == "readline":                 # <<0: a line of stdin
       return STR
-    if k == "rfile":                    # >s: the file named s (a str or a text): a str; >x of a float: its ceiling, an int
+    if k == "rfile":                    # <*s: the file named s (a str or a text): a str
       t = prune(self.expr(e[1], sc, e[2]))
       if t.kind == "var":
-        self.unify(STR, t, e[2], "in operand of '>' (a file name)")
-      elif t.kind == "float":           # >x: the ceiling of a float, an int
-        return INT
+        self.unify(STR, t, e[2], "in operand of '<*' (a file name)")
       elif t.kind not in ("str", "text"):
-        self.err(e[2], f"type mismatch in operand of '>' (a file name): expected a str or a text (or a float), found {show(t)}")
+        self.err(e[2], f"type mismatch in operand of '<*' (a file name): expected a str or a text, found {show(t)}")
       return STR
     if k == "abs":                      # |x: int -> int, float -> float, str or text -> int (the length)
       res = Ty("var")
@@ -4946,7 +5008,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "rfile", "pfloat", "fround", "amp", "ifloor", "sblank", "tblank"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "rfile", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -6189,9 +6251,9 @@ class CodeGen(Resolver):
     elif k == "fround":                                  # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.expr(e[1])
       self.round_rax("near")
-    elif k in ("bnot", "ifloor") or (k == "rfile" and self.tk(e[1]) == "float"):   # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
+    elif k in ("bnot", "ifloor", "iceil"):               # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
       self.expr(e[1])
-      self.round_rax({"bnot": "near", "ifloor": "floor", "rfile": "ceil"}[k])
+      self.round_rax({"bnot": "near", "ifloor": "floor", "iceil": "ceil"}[k])
       self.float_to_int_rax()
     elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the words of s (blanks and control characters separate them), an array of the same type
       self.expr(e[1])
@@ -6202,9 +6264,9 @@ class CodeGen(Resolver):
       self.release_slot(8)
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
-    elif k == "readline":                                # >0: a line of stdin
+    elif k == "readline":                                # <<0: a line of stdin
       a.call("rt_readline")
-    elif k == "rfile":                                   # >s: the content of the file named s (a str: the bytes of the file); a bad name or no such file is a runtime error
+    elif k == "rfile":                                   # <*s: the content of the file named s (a str: the bytes of the file); a bad name or no such file is a runtime error
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the name, owned)
       if self.tk(e[1]) == "str":
@@ -7612,7 +7674,7 @@ class CodeGen(Resolver):
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
 
-    # ---- version 9.1: rt_read_file (the operator >s) and rt_split (%s)
+    # ---- version 9.1: rt_read_file (the operator <*s) and rt_split (%s)
     # rt_read_file: rax = the name of the file as a text (code points; 0 = empty) -> rax = a new str with the bytes of the file (0 if the file is empty). A bad name (empty, longer than 1000 characters),
     # a file that cannot be opened or read: runtime error. The name is converted to UTF-16 in a buffer on the stack. Locals: [rbp-8] handle, -16 size, -24 the str, -32 count read, -40 write position, -48 remaining.
     a.label("rt_read_file")
@@ -7752,7 +7814,7 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    # rt_readline (>0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
+    # rt_readline (<<0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
     # Locals: [rbp-8] handle, -16 the str, -24 capacity, -32 length, -40 count read, -48 the byte, -56 the new str while growing.
     a.label("rt_readline")
     L_rl_loop, L_rl_store, L_rl_done, L_rl_empty, L_rl_end = (a.new_label(n) for n in ("rl_loop", "rl_store", "rl_done", "rl_empty", "rl_end"))

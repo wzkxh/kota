@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "11.19"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.12"
+VERSION = "76"             # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.14"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -154,7 +154,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::"}     # ∀ … λ ≡ ∈
@@ -521,7 +521,7 @@ def render_tokens(toks):
     else:
       t = v
     operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]"))
-    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "<<", ">>", ">", "&", "&&", "++", "::", "<") and not operand_before
+    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "<<", ">>", ">", "&", "~~", "++", "*", "<") and not operand_before
     if out and not prefix and t not in (")", "]", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[")):
       out.append(" ")
     out.append(t)
@@ -1611,7 +1611,7 @@ class Parser:
         self.i += 2
         return self.assign(t1[1], v)
       return self.expr_stmt()
-    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "?", "|", "/", "<<", ">>", "&", "&&", "++", "::", "<")):
+    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "~~", "?", "|", "/", "<<", ">>", "&", "++", "*", "<")):
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
 
@@ -1881,8 +1881,12 @@ class Parser:
       return self.chk(("neg", self.unary()))
     if self.accept("!"):
       return ("not", self.unary())
-    if self.accept("~"):
+    if self.accept("~"):                            # ~x: bitwise not of an int or a str; the float x rounded, an int (after an operand `~` is xor)
+      self.use("r", self.t[self.i - 1][2])
       return ("bnot", self.unary())
+    if self.accept("~~"):                           # ~~x: the float x rounded, a float
+      self.use("r", self.t[self.i - 1][2])
+      return ("fround", self.unary())
     if self.accept("?"):                            # a random number; after an operand `?` is the conditional
       return ("rand", self.unary())
     if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text (after an operand `|` is bitwise or)
@@ -1890,16 +1894,12 @@ class Parser:
     if self.is_("$"):                               # $a: the number of items of an array (after an operand `$` is the reshape)
       line = self.next()[2]
       return ("size", self.unary(), line)
-    if self.accept("::"):                           # ::n: 1 if the int n is prime, else 0 (after an operand `::` is the membership)
+    if self.accept("*"):                            # *n: 1 if the int n is prime, else 0 (after an operand `*` is the multiplication)
       return ("prime", self.unary())
     if self.accept("++"):                           # ++s: the float in a str or a text (after an operand `++` appends or pairs)
       self.use("n", self.t[self.i - 1][2])
       return ("pfloat", self.unary())
-    if self.accept("&&"):                           # &&x: the float x rounded, a float (after an operand `&&` is the logical and)
-      self.use("r", self.t[self.i - 1][2])
-      return ("fround", self.unary())
-    if self.accept("&"):                            # &x: the float x rounded, an int; &s: the str or text s without the blanks at both ends (after an operand `&` is the bitwise and)
-      self.use("r", self.t[self.i - 1][2])
+    if self.accept("&"):                            # &s: the str or text s without the blanks at both ends (after an operand `&` is the bitwise and)
       return ("amp", self.unary())
     if self.is_("<"):                               # <x: the floor of a float, an int (after an operand `<` is the comparison)
       line = self.next()[2]
@@ -2628,13 +2628,17 @@ class Checker(Resolver):
       if t.kind != "float":
         self.err(line, f"type mismatch {what}: expected a float, found {show(t)}")
       return True
-    if kind == "nofloat":               # ~x: not for a float (the rounding moved to && and &)
-      _, t, line, what = c
+    if kind == "bnot":                  # ~x: a float: rounded, an int; an int (bitwise not) or a str (every byte inverted): the type of x
+      _, res, t, line = c
       t = prune(t)
       if t.kind == "var":
         return False
       if t.kind == "float":
-        self.err(line, f"type mismatch {what}: expected an int or a str, found float (to round a float use '&&' or '&')")
+        self.unify(res, INT, line, "in '~'")
+      elif t.kind == "text":
+        self.err(line, "type mismatch in operand of '~': expected a number or a str, found text (a text has no bytes to negate)")
+      else:
+        self.unify(res, t, line, "in '~'")
       return True
     if kind == "usqrt":                 # /x: a number: the square root (a float); a str or a text: the words (an array of the same type)
       _, res, t, line = c
@@ -2648,17 +2652,15 @@ class Checker(Resolver):
       else:
         self.err(line, f"type mismatch in operand of '/': expected a number or a string, found {show(t)}")
       return True
-    if kind == "amp":                   # &x: a float: rounded, an int; a str or a text: stripped
+    if kind == "amp":                   # &s: a str or a text, stripped
       _, res, t, line, e, sc = c
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind == "float":
-        self.unify(res, INT, line, "in '&'")
-      elif t.kind in ("str", "text"):
+      if t.kind in ("str", "text"):
         self.strip_lift(e, sc, line, res)
       else:
-        self.err(line, f"type mismatch in operand of '&': expected a float, a str or a text, found {show(t)}")
+        self.err(line, f"type mismatch in operand of '&': expected a str or a text, found {show(t)}")
       return True
     if kind == "sbin":                  # a / b, a \\ b, a << b, a >> b: numbers, or strings (split / join, count, starts with, ends with)
       _, res, a, b, line, op, e, sc = c
@@ -3075,8 +3077,13 @@ class Checker(Resolver):
           if pa.kind == "array" and prune(pa.params[0]).kind == "var" and c[0] == "sbin":
             unify_raw(prune(pa.params[0]), INT)
             continue
-        if c[0] in ("isstr", "tofloat", "isfloat", "nofloat", "usqrt", "amp"):  # an operand of an unknown type: a str, a str, a float, an int, an int, a float
-          unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat", "nofloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "nofloat": INT, "usqrt": INT, "amp": FLOAT}[c[0]])
+        if c[0] == "bnot":                                      # ~x of an unknown type: the type of the result, else an int
+          unify_raw(prune(c[2]), prune(c[1]))
+          if prune(c[2]).kind == "var":
+            unify_raw(prune(c[2]), INT)
+          continue
+        if c[0] in ("isstr", "tofloat", "isfloat", "usqrt", "amp"):  # an operand of an unknown type: a str, a str, a float, an int, a str
+          unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "usqrt": INT, "amp": STR}[c[0]])
           continue
         if c[0] == "lohi":                                      # <<x, >>x of an unknown type: an int (the step says it is an error)
           unify_raw(prune(c[1]), INT)
@@ -3839,13 +3846,13 @@ class Checker(Resolver):
     if k == "pfloat":                   # ++s: the float in a str or a text
       self.constrain(("tofloat", self.expr(e[1], sc, line), line, "in operand of '++'"))
       return FLOAT
-    if k == "fround":                   # &&x: a float rounded (to the nearest whole number, a tie to the even one), a float
-      self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '&&'"))
+    if k == "fround":                   # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
+      self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '~~'"))
       return FLOAT
     if k == "ifloor":                   # <x: the floor of a float, an int
       self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '<'"))
       return INT
-    if k == "amp":                      # &x: a float rounded, an int; a str or a text: stripped (the blanks at both ends removed)
+    if k == "amp":                      # &s: a str or a text stripped (the blanks at both ends removed)
       res = Ty("var")
       self.constrain(("amp", res, self.expr(e[1], sc, line), line, e, sc))
       return res
@@ -3856,18 +3863,17 @@ class Checker(Resolver):
     if k == "not":
       self.need_num(self.expr(e[1], sc, line), line, e[2] if len(e) > 2 else "in operand of '!'", "truth")
       return INT
-    if k == "bnot":                     # ~x has the type of x: int (bitwise not), a str (every byte inverted)
+    if k == "bnot":                     # ~x: int (bitwise not) and str (every byte inverted): the type of x; a float: rounded, an int
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '~'", True)
-      self.constrain(("nofloat", t, line, "in operand of '~'"))
-      if prune(t).kind == "text":
-        self.err(line, "type mismatch in operand of '~': expected a number or a str, found text (a text has no bytes to negate)")
-      return t
+      res = Ty("var")
+      self.constrain(("bnot", res, t, line))
+      return res
     if k in ("sblank", "tblank"):       # made by strip_lift: is the code of a character a blank (0 or 1)
       self.expr(e[1], sc, line)
       return INT
-    if k == "prime":                    # ::n: 1 if the int n is a prime number, else 0
-      self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '::'")
+    if k == "prime":                    # *n: 1 if the int n is a prime number, else 0
+      self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '*'")
       return INT
     if k == "readline":                 # >0: a line of stdin
       return STR
@@ -5988,15 +5994,15 @@ class CodeGen(Resolver):
         self.release_slot(16)                            # a
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
-    elif k == "bnot":                                    # ~x: int: bitwise not (a float is an error of the checker)
+    elif k == "bnot" and self.tk(e[1]) != "float":       # ~n: bitwise not
       self.expr(e[1])
       a.emit(0x48, 0xF7, 0xD0)                           # not rax
-    elif k == "fround":                                  # &&x: a float rounded (to the nearest whole number, a tie to the even one), a float
+    elif k == "fround":                                  # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.expr(e[1])
       self.round_rax("near")
-    elif k in ("amp", "ifloor") or (k == "rfile" and self.tk(e[1]) == "float"):   # &x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
+    elif k in ("bnot", "ifloor") or (k == "rfile" and self.tk(e[1]) == "float"):   # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
       self.expr(e[1])
-      self.round_rax({"amp": "near", "ifloor": "floor", "rfile": "ceil"}[k])
+      self.round_rax({"bnot": "near", "ifloor": "floor", "rfile": "ceil"}[k])
       self.float_to_int_rax()
     elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the words of s (blanks and control characters separate them), an array of the same type
       self.expr(e[1])
@@ -6032,7 +6038,7 @@ class CodeGen(Resolver):
       a.emit(0x41, 0xB8, 1 if k == "sblank" else 4, 0, 0, 0)   # mov r8d,size of a character
       a.call("rt_is_blank")                            # ZF = 1 for a blank
       a.emit(0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0)       # sete al; movzx eax,al
-    elif k == "prime":                                   # ::n
+    elif k == "prime":                                   # *n
       self.expr(e[1])
       a.call("rt_isprime")                               # rax = 1 if n is prime, else 0
     elif k == "abs":                                     # |x

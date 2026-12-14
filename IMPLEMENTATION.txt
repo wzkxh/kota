@@ -726,8 +726,8 @@ them are the binary operators as before.
   1.0) and for numbers above 2^52, and half away from zero needs a sign test and more code; the IEEE
   mode is exact and the shortest. If the owner wants ties away from zero: add the sign-copied 0.5
   and `roundsd` 11 (truncate) - about eight instructions - but the 0.5 problem above returns. The
-  checker: `~x` has the type of `x` (int: bitwise not; float: round); before 8.1 a float was an
-  error.
+  checker: `~x` of an int is the bitwise not (an int), of a float the rounding (an int since 76, see
+  section 64).
 - **Square root `/x`:** `cvtsi2sd` for an int, then
   `xorps xmm1,xmm1; ucomisd xmm1,xmm0; ja rt_badsqrt; sqrtsd xmm0,xmm0`. `ja` is true only for a
   negative number: `-0.0` is equal to 0 (the result is `-0.0` by IEEE, no special code) and NaN is
@@ -1978,3 +1978,17 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   that the `rest` nodes read (with an increment of the reference count for the items that are objects),
   keeps the first item in rax and releases the array. So the code of `rest` did not change. Checked: the
   live count of objects does not grow in a loop (heap_32_unpack_call).
+
+64. Version 76: `~` and `~~` round, `*n` is the prime test; simple version numbers
+- **Owner's decisions:** the rounding to an int moves from `&x` to `~x`, the rounding to a float from
+  `&&x` to the new operator `~~x`; the prime test moves from `::n` to `*n`; versions are numbered 76,
+  77, ... (11.19 was 75). `&` as a unary operator is only the strip of a str / text now.
+- **Taken by me:** `~~` is one token, matched before `~=`, so two nots are written `~ ~x`; unary `~~`
+  of an int is an error, as `&&` of an int was. `**` is not a token: `a**2` is `a * (*2)`.
+- **Types:** the result of `~x` depends on the operand (float: int, else the same type), so it is the
+  constraint `("bnot", res, t, line)`; if nothing decides the operand, it takes the type of the result
+  and else int. The constraint `nofloat` is gone; an undecided operand of `&` is a str now.
+- **Code:** the parser still makes `bnot`; the code generator chooses by the type of the operand
+  (float: `round_rax("near")` and `float_to_int_rax`). The switch `r` (round half up) is marked as used
+  by every `~` and `~~`, also a `~` of an int, because the parser does not know the types (as `&s`
+  did before): `%+r` after such a `~` is "too late".

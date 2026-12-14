@@ -33,6 +33,9 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   the documents) are welcome.
 - **Version:** the `VERSION` constant in `kota.py` (no command line option for it, the user asked
   for none). Bump it for every delivery to the user and add an entry on top of RELEASE_NOTES.md.
+  Since 76 (user) versions are plain numbers: 76, 77, ... (the zip: `kota76.zip`).
+- Side files of the owner, not part of a version: `characters.txt` (characters: syntax, context, types,
+  meaning, result) and `ops.xlsx` (draft table of operators, B2:K32); update them when asked.
 - **Style:** 2 spaces per indentation level in `.py` and `.ko` files (also continuation lines).
   Tests carry `-- =>` comments with the result of a statement
   (`python tools/annotate_tests.py [names] [--whole-output]` adds them from the real behaviour,
@@ -330,7 +333,7 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   (`-e -k -c` with the emulator).
 - Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints
   `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
-  the numbered tests run 01..132 without gaps or duplicates; a new numbered test takes the next
+  the numbered tests run 001..163 without gaps or duplicates; a new numbered test takes the next
   number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
@@ -401,6 +404,9 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 10.2: the default of a dictionary item is `d[k;w]` (`Parser.postfix`: `;` after the index, a comma
   is an error: it is kept free for `m[i,j]`); the tests of 10 .. 10.1.1 are written densely;
   IMPLEMENTATION.txt section 44.
+
+- 76: `~x` of a float and `~~x` round (to int / float), `*n` is the prime test, `&x` only strips;
+  IMPLEMENTATION.txt section 64.
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

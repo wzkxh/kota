@@ -1,42 +1,91 @@
-float math
+# float math
 
-abs(x) = x<0?-x!x
-min(x,y) = x<y?x!y
-max(x,y) = x>y?x!y
-sqrt(x) - cpu has it
-floor(x) - toward -∞
-ceil(x) - toward +∞
-round(x) round-half-to-even
+- abs(x) = |x -- x<0?-x!x
+min(x,y) = x<y?x!y = \21
+max(x,y) = x>y?x!y = \22
+- sqrt(x) = /x -- cpu has it
+- floor(x) = <x <<x -- toward -∞
+- ceil(x) = >x >>x -- toward +∞
+- round(x) = ~x ~~x -- round-half-to-even
 - trunc(x) toward 0 -- x>=0 ? floor(x) ! -floor(-x)
-- pow(x,y),mod/rem/fmod(x,y) - op
-log(x)
-exp(x)
-sin(x)
-cos(s)
-- tan(x) = sin(x)/cos(x)
-atan2(y,x) - arctg(y/x) but better
+- pow(x,y) = x^y
+- mod/rem/fmod(x,y) = x%y
+sin(x) = \11
+cos(s) = \12
+- tan(x) = \13 -- sin(x)/cos(x)
+atan2(y,x) = \14 =- arctg(y/x) but better
+exp(x) = \15
+log(x) = \16
 - log10(x) = log(x) * INV_LN10 ≈0.4342944819032518
 - log2(x) = log(x) * INV_LN2 ≈1.4426950408889634
 - hypot(x,y) = sqrt(x*x+y*y)
-isnan(x)
-isinf(x)
-isfinite(x)
+isnan(x) = \17
+isinf(x) = \18
+isfinite(x) = \10
 
-int math
+# int math
 
-abs(x) = x<0?-x!x
-min(x,y) = x<y?x!y
-max(x,y) = x>y?x!y
+- abs(x) = |x = x<0?-x!x
+min(x,y) = x<y?x!y = \21
+max(x,y) = x>y?x!y = \22
 - div,mod - op -7 rem 3 = -1, -7 mod 3 = 2, 7 rem -3 = 1, 7 mod -3 = -2
 - sign(x) = x<0?-1!x==0?0!1
 - pow(x,y) op
 - lcm(x,y),gcd(x,y) - in tests
 - fact(x),perm(x,y),comb(x,y) - in tests
-sqrt(x) - float
-to_int(x)  - from float; from string
-to_float(x) - from int; from string
+- sqrt(x) = /x -- float
+- to_int(x) = <x >x ~x +s -- from float; from string
+- to_float(x) = ++x ++s -- from int; from string
 
+# string
 
+- len(x) = |x
+- slice(s,i,j) = s[i:j]
+substr(s,i,n) = s[i:i+n]
+- left(s,i),mid(s,i,n),right(s,n),take(s,n),drop(s,n)
+- concat(s1,s2,...) = s1+s2+...
+- join(a,sep) = a/sep
+- find(s,sub) = s%sub -1 if not found
+find(s,sub,start)/rfind(s,sub[,start])
+- contains(s,sub) = sub::s
+- startswith(s,sub) = s<<sub
+- endswith(s,sub) = s>>sub
+- split(s,sep) = s/sep
+trim(s)/strip(s)/ltstrip(s)/rstrip(s) = &s
+replace(s,old,new[,o2,n2]...)
+- lower(s)/upper(s) = <<s/>>s
+- format(...) = '...'$...
+padleft(s,n,c)/padright(s,n,c)
+isalpha(s),isdigit(s),isalnum(s),isspace(s)
+- count(s,sub) = s\sub
+- reverse(s) = -s
+- repeat(s,n) = s*n
+- char_at(s,i) = s[i]
+- ord(s[,i]) = s@i
+- chr(i) = 'c'$i
+match_re(s,re)
+find_re(s,re)
+replace_re(s,re,...)
+encode(s) = 't'$s
+decode(s) = "s"$s
+repr(x) = \30
+
+# date/time
+
+now()/now_utc()
+parse_dt(s,fmt)/from_iso(s)
+format_dt(dt,fmt)/to_iso(dt)
+make_date(y,m,d)
+make_ts(y,m,d,h,m,s,mks)
+get(d,'y'|'m'|'d')
+get(ts,'y'|'m'|'d'|'H'|'M'|'S'|'f'|'w')
+- add_days(d,n)/add_ts(ts,n/...)
+- diff_days(d,d)/diff_seconds(d,d)/diff_ts(d,d,'y'|...)
+weekday(s) -> 1-7
+trunc_day(ts) -> d -- to other cats.
+- tz, utc conversion to_tz,to_utc,to_local,epoch_s/epoch_ms
+- day_of_year,week_of_year,is_leap_year
+- days_in_month(y,m)
 
   - os/file system: open/close, read/write, properties, dir, start, current_time;
   - strings: replace, regex;
@@ -44,8 +93,39 @@ to_float(x) - from int; from string
   - time, date, etc;
   - json;
 
+# array
 
-os/sys
+# files
+
+read(path)          \77
+write(path,data)    \78
+append(path,data)   \79
+open(path,r/w/a)    \70
+close(h)            \76
+read(h,len)         \71
+write(h,data,len)   \72
+seek(h,pos)         \73
+tell(h)             \74
+exists(path)              \80
+isfile(path)/isdir(path)  \81 \82
+remove(path)        \88
+listdir(path)       \86
+mkdir(path)         \85
+rename(src,dst)
+stat(path)/filesize(path)/ctime(path)/mtime(path) \83
+pathjoin(x,y,z)
+dirname(path)/basename(path)/ext(path)
+copyfile(src,dst)
+tempfile()/tempdir()
+
+# os/sys
+
+sleep(n)                   \90
+getenv(name[,default])     \91
+exec(pgm,args[,nowait])    \92
+currentdir()               \93
+changedir(path)            \94
+
 start process [wait] path [args...] -> rc
 dir path -> list of strings (skipping . and ..) add \\* dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY
 filestat -> dir/file/other size created modified

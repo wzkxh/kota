@@ -1,6 +1,7 @@
 ## Not in the language (yet)
 - float literals: #inf -#inf #nan #pi #tau ^number;
 - repr(x) to print representation of object; \30;
+- arrays match a~\~b; str match s~\~re; float approx eq x~\~y; see CT below;
 - module/import/export; see PLAN-modules.md;
 - \>names -- export; \<m; \<m,m2; \<\*m,\*m2,m3 -- import (\*='scatter': global);
 - standard library (functions and/or operators); map; preamble;
@@ -12,9 +13,8 @@
 - think of restructuring LANGUAGE.md. take from other languages. not to miss anything;
 - make manual/tutorial;
 - estimate what is needed to re-write compiler kota.py in Kota;
-- delete a[i] for array and dict; delete x for array;
+- delete a[i] for array and dict; delete x for array; see below;
 - dict scalar ops - on the same keys, not actually needed;
-- real import/export/modules;
 - short strings 0-7 chars kept in 64-bit words;
 - flexible string representation: 1/2/4 byts per chars as needed; see at bottom;
 - array ops: take drop etc;

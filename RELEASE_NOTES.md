@@ -2,16 +2,26 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 11.19)
+## Current state (version 76)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 741 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 742 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 76
+- Versions are numbered simply now: 76 follows 11.19 (= 75).
+- Round to an int: `~x` of a float (it was `&x`). `~x` of an int or a str is the bitwise not, as before.
+- Round to a float: the new operator `~~x` (it was `&&x`). `~~` is one token (two nots: `~ ~x`).
+- Prime test: `*n` (it was `::n`). `::` is only the membership and the loop separator.
+- `&x` is only the strip of a str or a text now.
+- Tests, benchmarks and tools use the new operators; `err_bnot_float` became `err_amp_float`; new
+  `163_round_prime_ops`.
+- characters.txt and ops.xlsx (side files) are updated to the present language.
 
 ## Version 11.19 = 75
 - `a, b = f()` also when `f` returns an array: the items go to the variables (the length is checked),

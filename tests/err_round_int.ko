@@ -1,1 +1,1 @@
-x = &&5  -- ERROR: type mismatch in operand of '&&': expected a float, found int
+x = ~~5  -- ERROR: type mismatch in operand of '~~': expected a float, found int

@@ -1,6 +1,6 @@
 -- %+r: round half up, for the whole program or for a function
 function up():
   %+r
-  return &2.5
-assert up() == 3 && &2.5 == 2 && &3.5 == 4 && &(-2.5) == -2
+  return ~2.5
+assert up() == 3 && ~2.5 == 2 && ~3.5 == 4 && ~(-2.5) == -2
 print 'ok'

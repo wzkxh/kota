@@ -36,8 +36,9 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
 
 ### Float literals
-- **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits`; digits are 0-9
-  with optional `_` between digits: `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
+- **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
+  `_`: `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`,
+  `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`. Too large for a double is an error, too small gives 0.0 or a denormal.
   Named floats (lower case): `#inf`, `#nan`, `#pi`, `#tau` (2 pi); they are number literals
   (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf` ... `_#tau`.
@@ -614,7 +615,7 @@ no `else`.
 | `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
 | `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
-| `exit [rc[, msg]]` | end the program with the exit code `rc` (int; absent: 0; the end of the file exits with 0). `msg`: one item as in `print`, printed (with a new line) before the exit |
+| `exit rc[, msg]` | end the program with the exit code `rc` (int; the end of the file exits with 0). `msg`: one item as in `print`, printed (with a new line) before the exit |
 | `skip` | the empty statement |
 | `{ ... }` | a block as a statement (see 4) |
 | `expr` | an expression as a statement; the value is discarded; usually a call |
@@ -813,6 +814,7 @@ arrays item by item.
 | `\17(x)` | float -> float | e to the power x; `inf` from 800 up, 0.0 from -800 down |
 | `\18(x)` | float -> float | natural logarithm; a runtime error for x <= 0 |
 | `\90()` | -> []str | the arguments of the program, UTF-8, without the program name; the split is done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works, `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments: the empty array. Written in Kota: a real function, so `args = \91` can be passed and stored like any function |
+| `\30(x)` | any value -> str | repr: `x` written as source text, which the compiler reads back as the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str: valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`; empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error |
 | `\31(s,a,b)` | str,str,str -> str; text,text,text -> text | in `s` every `a` is replaced with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between the characters |
 
 `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "77"            # see RELEASE_NOTES.md
+VERSION = "78"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.14"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -151,7 +151,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<hextext>\#"[^"\n]*")
   | (?P<hex>\#(?![\[:])\w*)
   | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number, an int
-  | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
+  | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*)
   | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
@@ -317,10 +317,10 @@ def tokenize(src, base=0):                 # base: added to the line numbers (an
         pass
       elif kind == "cnl":
         line += 1
-      elif kind == "flt":                                  # 1.5   1.5e-3   2e10   (digits may contain '_')
+      elif kind == "flt":                                  # 1.5   1.5e-3 (or 1.5e_3)   2e10   (digits may contain '_')
         if pos < n and (src[pos].isalnum() or src[pos] == "_" or (src[pos] == "." and src[pos + 1:pos + 2] != ".")):
           raise CompileError(f"line {line}: bad number '{text}{src[pos]}...'")
-        v = float(text.replace("_", ""))
+        v = float(text.replace("e_", "e-").replace("E_", "E-").replace("_", ""))
         if v == float("inf"):
           raise CompileError(f"line {line}: float literal too large")
         toks.append(("flt", v, line))
@@ -594,6 +594,7 @@ class Parser:
     self.dropping = 0                   # > 0: parsing the code of an `if %V:` that is not compiled (what it defines does not exist)
     self.in_library = False             # parsing the source of a library function written in Kota: it may use the internal functions \1 ...
     self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
+    self.repr_names = set()             # the entries of REPR_LIB to add (the second pass: see compile_source)
     self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
     self.included = set()               # the files already read (an include of one of them is skipped)
     self.cur_dir = os.getcwd()          # the directory of the file being parsed: includes are found there
@@ -755,6 +756,14 @@ class Parser:
 
   def library(self):                                 # the functions of KOTA_LIB that the program uses (a library function that uses another one: the loop goes on)
     stmts, done = [], set()
+    names = set(self.repr_names)                     # the functions of \\30 and those that they call
+    while True:
+      more = {d for n in names for d in repr_lib(n)[0]} - names
+      if not more:
+        break
+      names |= more
+    for n in sorted(names):
+      stmts += self.parse_text(repr_lib(n)[1], "library \\30", self.cur_dir, True)
     while self.kota_libs - done:
       n = min(self.kota_libs - done)
       done.add(n)
@@ -1578,13 +1587,11 @@ class Parser:
           raise CompileError(f"line {line}: '{v}' outside of a loop")
         self.end_stmt()
         return (v,)
-      if v == "exit":                                 # exit [rc[, message]]
+      if v == "exit":                                 # exit rc[, message]
         self.next()
-        e, item = ("num", 0), None
-        if not self.at_end():
-          e = self.expr()
-          if (not self.ctx or self.ctx[-1] == "{") and self.accept(","):     # (as in `return`)
-            item = self.print_item()
+        e, item = self.expr(), None
+        if (not self.ctx or self.ctx[-1] == "{") and self.accept(","):     # (as in `return`)
+          item = self.print_item()
         self.end_stmt()
         if item:                                      # the message is printed as by `print`, then the exit
           return ("block", [("print", [item], line), ("exit", e, line)])
@@ -2163,6 +2170,7 @@ LIB = {
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
+  30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str", "str", "str"), "str", ("replace",)), (("text", "text", "text"), "text", ("replace",))]),
 }
 LIB_TY = {"float": FLOAT, "str": STR, "text": TEXT}
@@ -2228,6 +2236,148 @@ function kota_lib90():
   return res
 """),
 }
+
+
+# \\30(x), repr: the Kota functions behind it. Only those that the program needs are added: the checker knows the type of x after the first pass,
+# and if a function is missing the program is compiled again with it (see compile_source).
+REPR_LIB = {
+  "int": ((), r"""function kota_repr_int(n):
+  if 0: n = 0                                     -- the type of the parameter, also where no call says it (the same in all of these)
+  s = ''+n
+  if n < 0: s = '_'+s[1..]
+  return s
+"""),
+  # the bytes of a str that is valid UTF-8 stay as they are (only ASCII controls are escaped); else all bytes >= 127 are escaped
+  "str": ((), r"""function kota_repr_sc(c, k, raw):
+  if c == '^'' || c == '^^': return '^^'+c
+  if k == 10: return '^^n'
+  if k == 9: return '^^t'
+  if k == 13: return '^^r'
+  if k < 32 || k == 127 || (k > 127 && !raw): return '^^'+'02x'$k
+  return c
+function kota_repr_str(s):
+  if 0: s = ''
+  t = ""$s                                        -- a byte that is not of UTF-8 is here a surrogate U+DC80 ... U+DCFF
+  raw = 1
+  for i=..|t: if t@i >= 56320 && t@i < 56576: raw = 0
+  return '^''+[kota_repr_sc(s[i], s@i, raw) for i=..|s]/''+'^''
+"""),
+  "text": (("str",), r"""function kota_repr_tc(c, k):
+  if c == "^"" || c == "^^": return "^^"+c
+  if k == 10: return "^^n"
+  if k == 9: return "^^t"
+  if k == 13: return "^^r"
+  if k < 32 || (k >= 127 && k < 160): return "^^"+"02x"$k
+  return c
+function kota_repr_text(t):
+  if 0: t = ""
+  for i=..|t: if t@i >= 56320 && t@i < 56576: return '""$'+kota_repr_str(''$t)     -- no literal has a surrogate
+  return ''$("^""+[kota_repr_tc(t[i], t@i) for i=..|t]/""+"^"")
+"""),
+  # the shortest digits that are read back as the same float: the exact decimal values of the float and of the middles to its two neighbours
+  "float": ((), r"""function kota_repr_big(k, f, n):                  -- the digits of k*f^n
+  d = 0$0
+  while k > 0: { d ++= k%1000000000; k \= 1000000000 }
+  step = f == 2 ? 30 ! 13
+  while n > 0:
+    j = n < step ? n ! step
+    m = f^j
+    c = 0
+    for i=..$d:
+      v = d[i]*m+c
+      d[i] = v%1000000000
+      c = v\1000000000
+    while c > 0: { d ++= c%1000000000; c \= 1000000000 }
+    n -= j
+  r = ''+d[$d-1]
+  i = $d-2
+  while i >= 0: { r += '09d'$d[i]; i -= 1 }
+  return r
+function kota_repr_float(x):
+  if 0: x = 0.0
+  if x != x: return '#nan'
+  if x < 0.0 || ''+x == '-0.0': return '_'+kota_repr_float(-x)
+  if x == #inf: return '#inf'
+  if x == 0.0: return '0.0'
+  m = x
+  e = 0
+  while m >= 9007199254740992.0: { m /= 2; e += 1 }
+  while m < 4503599627370496.0 && e > _1074: { m *= 2; e -= 1 }
+  k = ~m                                          -- x = k*2^e
+  even = k%2 == 0
+  gap = k == 4503599627370496 && e > _1074 ? 1 ! 2
+  e -= 2
+  f = 2
+  n = e
+  p = 0                                           -- the values are digits*10^p
+  if e < 0: { f = 5; n = -e; p = e }
+  v = kota_repr_big(4*k, f, n)
+  hi = kota_repr_big(4*k+2, f, n)
+  lo = kota_repr_big(4*k-gap, f, n)
+  w = |hi+1
+  v = '0'*(w-|v)+v
+  lo = '0'*(w-|lo)+lo
+  hi = '0'*(w-|hi)+hi
+  first = 0
+  while v@first == 48: first += 1
+  cut = first
+  r = ''
+  for:
+    cut += 1
+    down = v[0..cut]+'0'*(w-cut)
+    i = cut-1
+    while down@i == 57: i -= 1
+    up = down[0..i]+''+(down@i-47)+'0'*(w-i-1)
+    dok = even ? lo <= down && down <= hi ! lo < down && down < hi
+    uok = cut < w && (even ? lo <= up && up <= hi ! lo < up && up < hi)     -- (cut = w: `down` is v itself)
+    if dok && uok:                                -- both: the nearer one, a tie to the even digit
+      rest = v[cut..w]
+      half = '5'+'0'*(w-cut-1)
+      if rest > half || (rest == half && down@(cut-1)%2 == 1): dok = 0
+    if dok: { r = down; break }
+    if uok: { r = up; break }
+  i = 0
+  while r@i == 48: i += 1
+  j = w
+  while r@(j-1) == 48: j -= 1
+  d = r[i..j]
+  x10 = w-i-1+p                                   -- the exponent of the first digit
+  n = |d
+  if x10 < _4 || x10 >= 15:
+    s = d[0..1]
+    if n > 1: s += '.'+d[1..n]
+    return s+'e'+(x10 < 0 ? '-' ! '+')+'02d'$|x10
+  if x10 < 0: return '0.'+'0'*(-x10-1)+d
+  if n <= x10+1: return d+'0'*(x10+1-n)+'.0'
+  return d[0..x10+1]+'.'+d[x10+1..n]
+"""),
+}
+REPR_ZERO = {"int": "0", "float": "0.0", "str": "''", "text": '""'}
+
+
+def repr_lib(name):
+  """-> (the names needed by it, its source) of an entry of REPR_LIB; arrays ("[]int") and dictionaries ("str:int") are made here"""
+  if name in REPR_LIB:
+    return REPR_LIB[name]
+  if name.startswith("[]"):
+    t = name[2:]
+    empty = "0$" + REPR_ZERO[t]
+    return ((t,), f"""function kota_repr_a_{t}(a):
+  if 0: a = {empty}
+  if !$a: return '{empty.replace("'", "^'")}'
+  return '['+[kota_repr_{t}(x) for x::a]/','+']'
+""")
+  k, v = name.split(":")
+  empty = f"{REPR_ZERO[k]}#:{REPR_ZERO[v]}"
+  return ((k, v), f"""function kota_repr_d_{k}_{v}(d):
+  if 0: d = {empty}
+  if !$d: return '{empty.replace("'", "^'")}'
+  return '#['+[kota_repr_{k}(k)+':'+kota_repr_{v}(v) for k,v::d]/','+']'
+""")
+
+
+def repr_function(name):
+  return "kota_repr_" + (name if name in REPR_LIB else "a_" + name[2:] if name.startswith("[]") else "d_" + name.replace(":", "_"))
 
 
 def lib_versions(n):
@@ -2356,6 +2506,7 @@ class Checker(Resolver):
     self.comp_stack = []                # the array types of the list comprehensions being checked
     self.nelem = 0                      # numbers the hidden variables of the operations on arrays (version 9.5)
     self.normal_ok = set()              # ids of the operations that are scalar after all (see lift_decision)
+    self.repr_names, self.repr_missing = set(), set()     # \\30: the functions of REPR_LIB that are in the program, that are not
     self.print_checks = []              # (type, line) of the arrays that are printed: an array of functions cannot be
 
   def format_literal(self, callee):
@@ -2748,8 +2899,10 @@ class Checker(Resolver):
       self.unify_raw_safe(rj, t.params[0] if t.kind == "array" else t.params[j])
       return True
     if kind == "libcall":               # \NN(args): the version of the library function that has these argument types
-      _, res, n, ats, e, line = c
+      _, res, n, ats, e, line, sc = c
       pts = [prune(t) for t in ats]
+      if n == 30:
+        return self.repr_call(res, pts, e, sc, line)
       cands = [v for v in LIB[n][1] if len(v[0]) == len(pts) and all(p.kind == "var" or p.kind == k for p, k in zip(pts, v[0]))]
       if not cands:
         self.err(line, f"type mismatch in the call of \\{n} ({LIB[n][0]}): no version for ({','.join(show(p) for p in pts)}); the versions are {lib_versions(n)}")
@@ -3105,6 +3258,8 @@ class Checker(Resolver):
           unify_raw(prune(c[1]), c[3])
           continue
         if c[0] == "libcall":                                   # the arguments of a library function that nothing decided: ints (the step then says there is no such version)
+          if c[2] == 30 and any(o[0] in ("index", "slice", "in", "entry", "ustore", "sized", "istore") for o in self.pending):
+            continue                                            # (\\30 takes any type: what makes the value an array or a string comes first)
           for t in c[3]:
             if prune(t).kind == "var":
               unify_raw(prune(t), INT)
@@ -3359,6 +3514,27 @@ class Checker(Resolver):
     joined = ("bin", "/", comp, ("slice", e[1], ("num", 0), ("num", 0), line, False))
     self.types[("lifted", id(e))] = joined
     self.expr(joined, sc, line)
+
+  def repr_call(self, res, pts, e, sc, line):
+    """\\30(x): a call of the function of REPR_LIB for the type of x; False: the type is not known yet"""
+    if len(pts) != 1:
+      self.err(line, "type mismatch in the call of \\30 (repr): it takes one value")
+    t = pts[0]
+    scalar = ("int", "float", "str", "text")
+    parts = [prune(p) for p in t.params] if t.kind in ("array", "dict") else [t]
+    if any(p.kind == "var" for p in parts):
+      return False
+    if any(p.kind not in scalar for p in parts):
+      what = "a function" if any(p.kind in ("fn", "lib") for p in parts) else show(t)
+      self.err(line, f"type mismatch in the call of \\30 (repr): {what} has no literal form")
+    name = "[]" + parts[0].kind if t.kind == "array" else parts[0].kind + ":" + parts[1].kind if t.kind == "dict" else t.kind
+    if name in self.repr_names:
+      call = ("call", ("var", repr_function(name), line, None), [("typed", e[2][0])], line)
+      self.types[("lifted", id(e))] = call
+      self.expr(call, sc, line)
+    else:
+      self.repr_missing.add(name)                   # the program is compiled again with it
+    return True
 
   def strip_lift(self, e, sc, line, res):
     """&s as (t = s; n = |t|; i = 0; j = n; while i < n && blank(t@i): i += 1; while j > i && blank(t@(j-1)): j -= 1; t[i..j]),
@@ -3769,8 +3945,8 @@ class Checker(Resolver):
       if ct.kind in ("int", "float", "void", "array", "tuple"):
         self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a tuple' if ct.kind == 'tuple' else 'a float'} is not a function")
       if ct.kind == "lib":              # the version is picked when the types of the arguments are known (see step "libcall")
-        res = Ty("var")
-        self.constrain(("libcall", res, ct.ret, ats, e, cl))
+        res = STR if ct.ret == 30 else Ty("var")     # (\\30 gives a str whatever it takes)
+        self.constrain(("libcall", res, ct.ret, ats, e, cl, sc))
         return res
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
@@ -8569,16 +8745,26 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
 
 # ----------------------------------------------------------------------------
 def compile_source(src, warnings=None, path=None, defines=None, fixed=()):       # fixed: the switches (letters) that the command line gave: pragmas do not change them       # path: the file of src, if it is one: includes are searched in its directory
-  parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
-  parser.set_source(path)
-  parser.defines = defines or {}
-  parser.fixed = set(fixed)
-  try:
-    return compile_parsed(parser, warnings)
-  except CompileError as e:
-    if len(parser.files) == 1:
-      raise
-    raise CompileError(localize(str(e), parser.files)) from None
+  names = set()                         # the functions of \\30 (REPR_LIB): known only after a pass of the checker
+  while True:
+    parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
+    parser.set_source(path)
+    parser.defines = defines or {}
+    parser.fixed = set(fixed)
+    parser.repr_names = names
+    try:
+      return compile_parsed(parser, warnings)
+    except MissingRepr as e:
+      names = names | e.names
+    except CompileError as e:
+      if len(parser.files) == 1:
+        raise
+      raise CompileError(localize(str(e), parser.files)) from None
+
+
+class MissingRepr(Exception):
+  def __init__(self, names):
+    self.names = names
 
 
 def compile_parsed(parser, warnings):
@@ -8587,7 +8773,10 @@ def compile_parsed(parser, warnings):
   parser.global_scope.init_any = any(sc.flags["i"] for sc in parser.scopes)      # a function with the init check on needs the hidden flags of the variables
   checker = Checker(parser.global_scope)
   checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
+  checker.repr_names = parser.repr_names
   checker.run(ast)
+  if checker.repr_missing:
+    raise MissingRepr(checker.repr_missing)
   if warnings is not None:
     warnings.extend(localize(w, parser.files) for w in parser.warnings)
   init = InitCheck(parser.global_scope)

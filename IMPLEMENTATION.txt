@@ -2004,3 +2004,20 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **`exit [rc[, msg]]`:** without `rc` the code is 0. With a message the parser makes a block of a
   `print` and the `exit`, so the message is evaluated and printed before `rc` is evaluated. A message
   needs `rc`.
+
+66. Version 78: `\30` (repr), `exit rc[,msg]`, `1e_3`
+- **Owner's decisions:** `\30(x)` gives the value in the input form of the compiler, like repr of
+  Python. `exit` has its code always (without it the compiler needed extra code). `1e_300` is a valid
+  literal, the same as `1e-300`.
+- **By type:** `\30` is a libcall whose result is a str. When the checker knows the type of x, the call
+  becomes a call of a Kota function of `REPR_LIB` (one per scalar type; for arrays and dictionaries
+  made from the types of the items). Only the needed functions are in the program: the checker
+  collects the missing names and `compile_source` compiles again with them. So a program with `\30`
+  is checked twice. Each function fixes the type of its parameter with `if 0: x = ...`, and the
+  default of x (int) waits for the defaults of indexing and the like.
+- **Floats:** the runtime formatter is not exact in the 17th digit, so `kota_repr_float` computes the
+  exact decimal values of the float and of the middles to its neighbours (arrays of base 10^9 limbs)
+  and takes the shortest digits between them (the nearest, a tie to the even digit): the same digits
+  as Python. The layout is that of `print`. `++s` of the result is not exact for all floats.
+- **Text:** `""$s` keeps a byte that is not of UTF-8 as a surrogate U+DC80 ... U+DCFF; this is how a str
+  is found to be not valid UTF-8. A text with such a surrogate is written `""$'...'`.

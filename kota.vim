@@ -57,8 +57,8 @@ execute 'syn region kotaString start=+"+ end=+"+ oneline contains=' . s:escape_g
 
 " Numbers (decimal, float, #hex, 0xhex, 2#bin, with optional leading '_' negative sign and '_' separators)
 " Floats
-syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\.\d\%(_\=\d\)*\%([eE][+-]\=\d\%(_\=\d\)*\)\=\>"
-syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*[eE][+-]\=\d\%(_\=\d\)*\>"
+syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\.\d\%(_\=\d\)*\%([eE][+\-_]\=\d\%(_\=\d\)*\)\=\>"
+syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*[eE][+\-_]\=\d\%(_\=\d\)*\>"
 " Binary: 2#0001_1011 or _2#101
 syn match   kotaNumber      "\<_\=2#[01]\%(_\=[01]\)*\>"
 " Hexadecimal: #ff, _#FF_FF, 0xff, _0XFF_FF

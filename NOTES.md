@@ -408,6 +408,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 76: `~x` of a float and `~~x` round (to int / float), `*n` is the prime test, `&x` only strips;
   IMPLEMENTATION.txt section 64.
 - 77: `a~~b` is the match of arrays / dictionaries (was `===`); `#inf #nan #pi #tau`; `exit [rc[,msg]]`.
+- 78: `\30(x)` is repr (REPR_LIB in kota.py: Kota functions, added in a second pass by the type of x;
+  `tools/fuzz_repr.py`); `exit rc[,msg]` (rc is required again); `1e_3` = `1e-3`; section 66.
   Planned by the user for later: `s~~re` (match of a str), `x~~y` (approximate equality of floats);
   section 65.
 

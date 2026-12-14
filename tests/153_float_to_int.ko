@@ -34,8 +34,8 @@ cf = 0.0 1.0 0.0 1.0 0.0 1.0 0.0 1.0 0.0 1.0 0.0 1.0 0.0 1.0 0.0 1.0 _1.0 2.0 _1
   4503599627370497.0 _4503599627370497.0 4.611686018427388e+18 _4.611686018427388e+18 ++
   9.223372036854775e+18 _9.223372036854775e+18 0.0
 -- the same table for the float results (~~ << >>) and the int results (~ < >)
-assert ~xs === rs && <xs === fs && >xs === cs
-assert ~~xs === rf && <<xs === ff && >>xs === cf
+assert ~xs ~~ rs && <xs ~~ fs && >xs ~~ cs
+assert ~~xs ~~ rf && <<xs ~~ ff && >>xs ~~ cf
 -- one value at a time, and the relations between the forms
 for i=0..$xs:
   assert ~xs[i] == rs[i] && <xs[i] == fs[i] && >xs[i] == cs[i]
@@ -58,5 +58,5 @@ function fl(v): return <v
 function ce(v): return >v
 function ro(v): return ~v
 assert fl(2.7) == 2 && ce(2.2) == 3 && ro(2.7) == 3 && fl(_2.2) == _3 && ce(_2.7) == _2
-assert [~1.6, <1.6, >1.6] === 2 1 2 && (~(1.6 2.6) ++ 7) === 2 3 7
+assert [~1.6, <1.6, >1.6] ~~ 2 1 2 && (~(1.6 2.6) ++ 7) ~~ 2 3 7
 print 'ok'  -- => ok

@@ -1992,3 +1992,15 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   (float: `round_rax("near")` and `float_to_int_rax`). The switch `r` (round half up) is marked as used
   by every `~` and `~~`, also a `~` of an int, because the parser does not know the types (as `&s`
   did before): `%+r` after such a `~` is "too late".
+
+65. Version 77: named floats, `a~~b`, `exit [rc[,msg]]`
+- **Named floats** `#inf #nan #pi #tau`: the lexer makes an ordinary `flt` token, so they work wherever
+  a float literal does (arrays of adjacent literals, `_#inf`, folding). `render_tokens` writes the
+  names back in the report of an `assert`. `_#` followed by a letter was already read as a negated `#`
+  token. `#e` stays the hex number 14.
+- **`a~~b`** replaces `===` (and `≡` is now `~~`); the node is still `aeq`. After an operand `~~` is
+  the match, else the float round. Planned by the owner: `s~~re` (match of a str) and `x~~y` (floats,
+  approximately equal); both are type errors now. A nan in an array is not equal to itself.
+- **`exit [rc[, msg]]`:** without `rc` the code is 0. With a message the parser makes a block of a
+  `print` and the `exit`, so the message is evaluated and printed before `rc` is evaluated. A message
+  needs `rc`.

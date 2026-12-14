@@ -1,5 +1,5 @@
 -- experimental (10.1.1):
--- ∀ is for, … is ..., λ is \, ≡ is ===, ∈ is :: (belong, in)
+-- ∀ is for, … is ..., λ is \, ≡ is ~~, ∈ is :: (belong, in)
 -- (the same tokens: they can be mixed with the ASCII forms)
 a = 1 2 3
 ∀x∈a: print x
@@ -14,7 +14,7 @@ p = 1 2
 q = 1 3
 print p≡p  -- => 1
 print p≡q  -- => 0
-print p===p
+print p~~p
 d = #[1:2,3:4]
 ∀k,v∈d: print k+v
 for k,_::d: print k

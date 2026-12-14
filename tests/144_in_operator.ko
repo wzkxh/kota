@@ -31,7 +31,7 @@ assert n == 101
 -- the unicode form
 assert 3∈a && !(9∈a)
 -- in the clauses of a comprehension, and the parameters decide the type
-assert [x for x::3 1 4 if x::1 5 9 4] === 1 4
+assert [x for x::3 1 4 if x::1 5 9 4] ~~ 1 4
 function has(c,x): return x::c
 assert has(1 2 3,2) && !has(1 2 3,9)
 function has_s(c,x): return x::c

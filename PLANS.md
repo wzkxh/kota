@@ -1,12 +1,11 @@
 ## Not in the language (yet)
-- float literals: #inf -#inf #nan #pi #tau ^number;
-- repr(x) to print representation of object; \30;
+- ftr_\*? make usual tests;
+- preamble as text inside kota.py. -p to ignore it. from home? hmmmm;
 - arrays match a~\~b; str match s~\~re; float approx eq x~\~y; see CT below;
 - module/import/export; see PLAN-modules.md;
 - \>names -- export; \<m; \<m,m2; \<\*m,\*m2,m3 -- import (\*='scatter': global);
 - standard library (functions and/or operators); map; preamble;
 - preamble.ko with base definitions; opt. -p; paths;
-- exit [rc,[msg]];
 - lift ops for all suitable unary and binary ops on arrays;
 - revise blocks. one-line :-block is actually more than that;
 - revise ranges: array in expr, rear/write index, for, compreh/fold, when, delete;
@@ -32,6 +31,7 @@
 - have alerted calls like \*f(...) or f!(...) which raise runtime error;
 - maybe try-catch expression like expr or_else expr_when_failure;
 - ask about exceptions; discuss;
+- float literals: ^number @number;
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
 - print/! --> put -- maybe no; get; probably \nn fns;

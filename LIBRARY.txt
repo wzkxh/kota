@@ -723,7 +723,7 @@ dict *rt_dict_copy(dict *d)                          // rdi -> rax: copy on writ
 }
 
 int rt_dict_eq(dict *a, dict *b, int vkind)          // rax, rdx, r8d (0 int or function, 1 float, 2
-                                                     // str, 3 text): `a === b`
+                                                     // str, 3 text): `a ~~ b`
 {
   if (vkind != 1 && a == b) return 1;                // not for floats: NaN is not equal to itself,
                                                      // as in rt_arr_eq

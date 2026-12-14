@@ -15,10 +15,10 @@ The language is described in LANGUAGE.md. Pipeline:
     -> type check (static inference) -> x86-64 code -> PE image
 """
 
-import argparse, os, re, struct, subprocess, sys, tempfile, time
+import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "76"             # see RELEASE_NOTES.md
+VERSION = "77"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.14"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -31,7 +31,7 @@ CHECK_ASSERTS = True       # `assert` statements are checked at run time;
 WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
 
 UNICODE_ALIASES = True     # experimental (10.1.1): the characters of UNICODE_FORMS are other spellings of
-                           # for, ..., \\, === and :: (False: they are errors like any other character)
+                           # for, ..., \\, ~~ and :: (False: they are errors like any other character)
 ROUND_HALF_UP = False      # True: `~x` of a float rounds a tie up (2.5 -> 3.0, -2.5 -> -2.0), not to the even number (2.5 -> 2.0)
 DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
 
@@ -154,13 +154,15 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+]?\d+(?:_\d+)*)?|[eE][-+]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*)
-  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
-UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::"}     # ∀ … λ ≡ ∈
+UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "~~", "\u2208": "::"}     # ∀ … λ ≡ ∈
 
 SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
+
+FLOAT_NAMES = {"#inf": math.inf, "#nan": math.nan, "#pi": math.pi, "#tau": math.tau}
 
 # compound assignment:  x op= e   means   x = x op e
 COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&=": "&", "|=": "|", "~=": "~",
@@ -168,7 +170,7 @@ COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
-CONT_OPS = {"++", "+", "-", "*", "/", "%", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
+CONT_OPS = {"++", "+", "-", "*", "/", "%", "~~", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
@@ -290,7 +292,7 @@ def tokenize(src, base=0):                 # base: added to the line numbers (an
     # _5 _0xff _2#101 _#ff _1.5: a number with the minus sign (version 8.0)
     if neg:
       pos += 1
-    if UNICODE_ALIASES and src[pos] in UNICODE_FORMS:     # ∀ is `for`, … is `...`, λ is `\`, ≡ is `===`, ∈ is `::`
+    if UNICODE_ALIASES and src[pos] in UNICODE_FORMS:     # ∀ is `for`, … is `...`, λ is `\`, ≡ is `~~`, ∈ is `::`
       text = UNICODE_FORMS[src[pos]]
       kind = "id" if text.isalpha() else "op"
       pos += 1
@@ -364,6 +366,8 @@ def tokenize(src, base=0):                 # base: added to the line numbers (an
         if neg or ymd[0] < 1 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd:
           raise CompileError(f"line {line}: there is no date {'_' if neg else ''}{text}")
         toks.append(("hex", dn, line))                 # (a signed int token, as #hex)
+      elif kind == "hex" and text in FLOAT_NAMES:          # #inf #nan #pi #tau: float literals
+        toks.append(("flt", FLOAT_NAMES[text], line))
       elif kind == "hex":
         if not re.fullmatch(r"#[0-9a-fA-F]+(_[0-9a-fA-F]+)*", text):
           raise CompileError(f"line {line}: bad hex literal '{text}'")
@@ -513,6 +517,9 @@ def render_tokens(toks):
       t = str(v)
     elif k == "flt":
       t = repr(v)
+      for name, x in FLOAT_NAMES.items():                 # the named floats keep their names
+        if abs(v) == x or (v != v and x != x):
+          t = ("_" if math.copysign(1.0, v) < 0 else "") + name
     elif k == "str":
       data, kind = v
       q = "'" if kind == "b" else '"'
@@ -1571,10 +1578,16 @@ class Parser:
           raise CompileError(f"line {line}: '{v}' outside of a loop")
         self.end_stmt()
         return (v,)
-      if v == "exit":
+      if v == "exit":                                 # exit [rc[, message]]
         self.next()
-        e = self.expr()
+        e, item = ("num", 0), None
+        if not self.at_end():
+          e = self.expr()
+          if (not self.ctx or self.ctx[-1] == "{") and self.accept(","):     # (as in `return`)
+            item = self.print_item()
         self.end_stmt()
+        if item:                                      # the message is printed as by `print`, then the exit
+          return ("block", [("print", [item], line), ("exit", e, line)])
         return ("exit", e, line)
       if v == "return":
         self.next()
@@ -1817,7 +1830,7 @@ class Parser:
   def eq(self):
     first = self.cmp()
     tok = self.peek()
-    if tok[0] == "op" and tok[1] == "===":              # a === b: the arrays (the dictionaries) are the same (the whole values are compared, not item by item)
+    if tok[0] == "op" and tok[1] == "~~":               # a ~~ b (after an operand; the unary `~~` rounds): the arrays (the dictionaries) are the same (the whole values are compared, not item by item)
       self.next()
       return ("aeq", first, self.cmp(), tok[2])
     if tok[0] == "op" and tok[1] == "::" and (self.no_in_depth is None or len(self.ctx) > self.no_in_depth):     # x::c: x is an item of the array c, a substring of the string c, a key of the dictionary c (no chain)
@@ -2590,19 +2603,19 @@ class Checker(Resolver):
         return False
       self.unify(res, STR if "str" in (a.kind, b.kind) else INT, line, "")
       return True
-    if kind == "aeq":                   # a === b: both are arrays of the same type, or both are dictionaries of the same type
+    if kind == "aeq":                   # a ~~ b: both are arrays of the same type, or both are dictionaries of the same type
       _, ta, tb, line = c
       ta, tb = prune(ta), prune(tb)
       for t in (ta, tb):
         if t.kind not in ("var", "array", "dict"):
-          self.err(line, f"type mismatch in '===': expected an array or a dictionary, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
+          self.err(line, f"type mismatch in '~~': expected an array or a dictionary, found {show(t)} (~~ compares whole arrays and dictionaries; use == for numbers and strings)")
       if ta.kind == "dict" and tb.kind == "var":
         unify_raw(tb, ta)
       elif tb.kind == "dict" and ta.kind == "var":
         unify_raw(ta, tb)
       if ta.kind == "var" or tb.kind == "var":
         return False
-      self.unify(ta, tb, line, "in '===' (both sides must have the same type)")
+      self.unify(ta, tb, line, "in '~~' (both sides must have the same type)")
       return True
     if kind == "isstr":                 # an operand that must be a str or a text
       _, t, line, what = c
@@ -3107,7 +3120,7 @@ class Checker(Resolver):
             if prune(t).kind == "var":
               unify_raw(prune(t), INT)
           continue
-        if c[0] == "aeq":                                       # an operand of === of an unknown type: an array of ints
+        if c[0] == "aeq":                                       # an operand of ~~ of an unknown type: an array of ints
           for t in (c[1], c[2]):
             if prune(t).kind == "var":
               unify_raw(prune(t), Ty("array", [Ty("var")]))
@@ -3792,7 +3805,7 @@ class Checker(Resolver):
         self.constrain(("sbin", res, ta, tb, line, op, e, sc))
         return res
       return INT
-    if k == "aeq":                      # a === b: two arrays of the same type; the result is an int (0 or 1)
+    if k == "aeq":                      # a ~~ b: two arrays of the same type; the result is an int (0 or 1)
       ta, tb = self.expr(e[1], sc, e[3]), self.expr(e[2], sc, e[3])
       self.constrain(("aeq", ta, tb, e[3]))
       return INT
@@ -5475,7 +5488,7 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
-    elif k == "aeq":                                     # a === b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content); dictionaries: the same pairs
+    elif k == "aeq":                                     # a ~~ b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content); dictionaries: the same pairs
       isdict = self.tk(e[1]) == "dict"
       kind = self.dict_kinds(e[1])[1] if isdict else self.elem_kind(e[1])
       self.expr(e[1])

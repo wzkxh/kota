@@ -347,10 +347,10 @@ BASE = 1000000000
 
 
 # Normalization & sign
-assert norm_b([0]) === [0]
-assert norm_b([0,0,0]) === [0]
-assert norm_b([5,0,0]) === [5]
-assert norm_b([-5,0]) === [-5]
+assert norm_b([0]) ~~ [0]
+assert norm_b([0,0,0]) ~~ [0]
+assert norm_b([5,0,0]) ~~ [5]
+assert norm_b([-5,0]) ~~ [-5]
 
 assert sign_b([0]) == 0
 assert sign_b([42]) == 1
@@ -359,10 +359,10 @@ assert sign_b([0,5]) == 1
 assert sign_b([0,-5]) == -1
 
 # Negation
-assert neg_b([0]) === [0]
-assert neg_b([123]) === [-123]
-assert neg_b([-123]) === [123]
-assert neg_b([500000000,2]) === [-500000000,-2]
+assert neg_b([0]) ~~ [0]
+assert neg_b([123]) ~~ [-123]
+assert neg_b([-123]) ~~ [123]
+assert neg_b([500000000,2]) ~~ [-500000000,-2]
 
 # Comparison
 assert cmp_b_b([0], [0]) == 0
@@ -384,16 +384,16 @@ assert bigint_to_str([234567890, 1]) == '1234567890'
 assert bigint_to_str([-234567890, -1]) == '-1234567890'
 
 # Test int_to_bigint alone
-assert int_to_bigint(0) === [0]
-assert int_to_bigint(7) === [7]
-assert int_to_bigint(-7) === [-7]
-assert int_to_bigint(999999999) === [999999999]
-assert int_to_bigint(-999999999) === [-999999999]
-assert int_to_bigint(1000000000) === [0, 1]
-assert int_to_bigint(-1000000000) === [0, -1]
-assert int_to_bigint(1234567890) === [234567890, 1]
-assert int_to_bigint(-1234567890) === [-234567890, -1]
-assert int_to_bigint(-9223372036854775808) === [-854775808, -223372036, -9]
+assert int_to_bigint(0) ~~ [0]
+assert int_to_bigint(7) ~~ [7]
+assert int_to_bigint(-7) ~~ [-7]
+assert int_to_bigint(999999999) ~~ [999999999]
+assert int_to_bigint(-999999999) ~~ [-999999999]
+assert int_to_bigint(1000000000) ~~ [0, 1]
+assert int_to_bigint(-1000000000) ~~ [0, -1]
+assert int_to_bigint(1234567890) ~~ [234567890, 1]
+assert int_to_bigint(-1234567890) ~~ [-234567890, -1]
+assert int_to_bigint(-9223372036854775808) ~~ [-854775808, -223372036, -9]
 
 # int_to_bigint & bigint_to_str round-trips
 assert bigint_to_str(int_to_bigint(0)) == '0'
@@ -405,15 +405,15 @@ assert bigint_to_str(int_to_bigint(1000000005)) == '1000000005'
 assert bigint_to_str(int_to_bigint(-1000000005)) == '-1000000005'
 
 # Test str_to_bigint alone
-assert str_to_bigint('0') === [0]
-assert str_to_bigint('-0') === [0]
-assert str_to_bigint('+42') === [42]
-assert str_to_bigint('-42') === [-42]
-assert str_to_bigint('1000000000') === [0, 1]
-assert str_to_bigint('1234567890') === [234567890, 1]
-assert str_to_bigint('-1234567890') === [-234567890, -1]
-assert str_to_bigint('2432902008176640000') === [176640000, 432902008, 2]
-assert str_to_bigint('-9223372036854775808') === [-854775808,-223372036,-9]
+assert str_to_bigint('0') ~~ [0]
+assert str_to_bigint('-0') ~~ [0]
+assert str_to_bigint('+42') ~~ [42]
+assert str_to_bigint('-42') ~~ [-42]
+assert str_to_bigint('1000000000') ~~ [0, 1]
+assert str_to_bigint('1234567890') ~~ [234567890, 1]
+assert str_to_bigint('-1234567890') ~~ [-234567890, -1]
+assert str_to_bigint('2432902008176640000') ~~ [176640000, 432902008, 2]
+assert str_to_bigint('-9223372036854775808') ~~ [-854775808,-223372036,-9]
 
 # str_to_bigint & bigint_to_str (including > 19 digits)
 assert bigint_to_str(str_to_bigint('0')) == '0'
@@ -464,18 +464,18 @@ assert bigint_to_str(neg_b(z)) == '0'
 assert bigint_to_str(sub_b_b(str_to_bigint('1000000000'), str_to_bigint('1000000000'))) == '0'
 
 -- arithmetic tests
-assert add_b_b([0], [0]) === [0]
-assert add_b_b([500000000, 1], [-600000000, 0]) === [900000000]
-assert add_b_b([-500000000, -1], [600000000, 0]) === [-900000000]
-assert sub_b_b([10], [25]) === [-15]
-assert sub_b_b([-10], [-25]) === [15]
-assert sub_b_b([0, 1], [1]) === [999999999]
-assert mul_b_b([0], [123456789]) === [0]
-assert mul_b_b([100000000, 1], [-2]) === [-200000000, -2]
-assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) === str_to_bigint('-121932631112635269')
+assert add_b_b([0], [0]) ~~ [0]
+assert add_b_b([500000000, 1], [-600000000, 0]) ~~ [900000000]
+assert add_b_b([-500000000, -1], [600000000, 0]) ~~ [-900000000]
+assert sub_b_b([10], [25]) ~~ [-15]
+assert sub_b_b([-10], [-25]) ~~ [15]
+assert sub_b_b([0, 1], [1]) ~~ [999999999]
+assert mul_b_b([0], [123456789]) ~~ [0]
+assert mul_b_b([100000000, 1], [-2]) ~~ [-200000000, -2]
+assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) ~~ str_to_bigint('-121932631112635269')
 
 -- the top limbs cancel: the sign of the number is the sign of its highest nonzero limb
-assert sub_b_b([807864056, 388740456, 95364760, 1], [50389634, 407193987, 49755049, 1]) === [757474422, 981546469, 45609710]
+assert sub_b_b([807864056, 388740456, 95364760, 1], [50389634, 407193987, 49755049, 1]) ~~ [757474422, 981546469, 45609710]
 assert bigint_to_str(mod_b_b(str_to_bigint('1095364760388740456807864056'), str_to_bigint('524877524703596993525194817'))) == '45609710981546469757474422'
 assert bigint_to_str(mod_b_b(str_to_bigint('-21626566618072439316236700675613219883633490474562889403805'), str_to_bigint('-150634410921849907023343428907522755'))) == '-29028935981991813212491262608320835'
 
@@ -485,8 +485,8 @@ f100 = '933262154439441526816992388562667004907159682643816214685929' +
        '638952175999932299156089414639761565182862536979208272237582' +
        '51185210916864000000000000000000000000'
 
-assert fact_b(50) === str_to_bigint(f50)
-assert fact_b(100) === str_to_bigint(f100)
+assert fact_b(50) ~~ str_to_bigint(f50)
+assert fact_b(100) ~~ str_to_bigint(f100)
 
 
 a = str_to_bigint('-123456789012345678901234567890')
@@ -552,7 +552,7 @@ for sa::['-30414093201713378043612608166064768844377641568960512000000000000', '
     xb = str_to_bigint(sb)
     xq = div_b_b(xa, xb)
     xr = mod_b_b(xa, xb)
-    assert add_b_b(mul_b_b(xq, xb), xr) === xa
+    assert add_b_b(mul_b_b(xq, xb), xr) ~~ xa
     assert cmp_mag_b_b(abs_b(xr), abs_b(xb)) < 0
     assert is_zero_b(xr) || sign_b(xr) == sign_b(xb)
 

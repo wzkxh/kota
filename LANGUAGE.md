@@ -38,8 +38,9 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 ### Float literals
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits`; digits are 0-9
   with optional `_` between digits: `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
-  No `.5`, no `1.`, no infinity or NaN literal (yet). Too large for a double is an error, too small
-  gives 0.0 or a denormal.
+  No `.5`, no `1.`. Too large for a double is an error, too small gives 0.0 or a denormal.
+  Named floats (lower case): `#inf`, `#nan`, `#pi`, `#tau` (2 pi); they are number literals
+  (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf` ... `_#tau`.
 
 ### Negative literals
 - **Negative literals**: an underscore directly before a number makes it negative, as one literal:
@@ -90,7 +91,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
 
 ### Operators and other tokens
-- **Unicode forms:** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `===`, `∈` is `::`; the lexer
+- **Unicode forms:** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `~~`, `∈` is `::`; the lexer
   makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`,
   `a ≡ b`). They don't require spaces around them. Inside strings and comments they are ordinary
   characters.
@@ -98,7 +99,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   existing sources and programs from other languages, and for the ease of copying code and constants
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
   `#ff` / `2#...` literals.
-- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == === != < <= > >= && || ! ? ?!
+- **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == != < <= > >= && || ! ? ?!
   = ( ) [ ] { } ; , : @ $` and the assignment forms   `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<=
   >>= +>= <*= *>= ?!=`.
 
@@ -180,7 +181,7 @@ Seven types, and `void` for a function without a result:
   `text` branches must match exactly.
 - **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of
   the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and
-  `d[k;w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`,
+  `d[k;w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `~~`, by `for`,
   by `x::d` (is `x` a key). Nothing else (no `==`, no operators, no slices, no deleting). A
   parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an
   array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
@@ -247,7 +248,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | 8 | `+` `-` `~` `\|` |
 | 7 | `++` append and pair, `#:` empty dictionary (left to right; nothing can follow `#:` at this level) |
 | 6 | `<` `<=` `>` `>=` (chained) |
-| 5 | `==` `!=` (chained), `===` `::` (not chained) |
+| 5 | `==` `!=` (chained), `~~` `::` (not chained) |
 | 4 | `&&` logical and |
 | 3 | `\|\|` logical or |
 | 2 | `c ? a ! b` conditional, `x ?! y` (right-associative) |
@@ -384,7 +385,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   runtime error `arrays of different lengths in an operation`; an empty array gives an empty array.
   `a op= x` is `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for
   `a += 0.5`). Not item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole
-  array), unary and binary `$` and `===`, the join `array / sep`, the split `s / sep` and the words
+  array), unary and binary `$` and `~~`, the join `array / sep`, the split `s / sep` and the words
   `/s` (a str on the right of `/`, or an array of ints, floats or strings with a str on the right,
   is a split or a join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown
   type (a parameter of a function) are decided by the calls: `function f(x): return x * 2` works for
@@ -573,7 +574,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Chained comparisons:** `a < b <= c` is `a < b && b <= c` with `b` evaluated once; evaluation
   stops at the first false link. Chains form within `== !=` or within `< <= > >=`; `a < b == c` is
   `(a < b) == c`.
-- **Array comparison**, `a === b` (the level of `== !=`, no chain): 1 if the two arrays have the
+- **Array comparison**, `a ~~ b` (the level of `== !=`, no chain): 1 if the two arrays have the
   same type, the same length and the same items, else 0. It compares whole arrays; the operands must
   be arrays of the same type (an int, a float or a string is a compile error: use `==`). Two
   dictionaries of the same type: 1 if they have the same keys and equal values (in any order), else
@@ -613,7 +614,7 @@ no `else`.
 | `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
 | `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
 | `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
-| `exit expr` | end the program with that exit code (the end of the file exits with 0) |
+| `exit [rc[, msg]]` | end the program with the exit code `rc` (int; absent: 0; the end of the file exits with 0). `msg`: one item as in `print`, printed (with a new line) before the exit |
 | `skip` | the empty statement |
 | `{ ... }` | a block as a statement (see 4) |
 | `expr` | an expression as a statement; the value is discarded; usually a call |
@@ -871,7 +872,7 @@ files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
   `'[...k]' is not allowed`, `a range in an expression needs its end`,
-  `a list comprehension needs an end`, `type mismatch in '===': expected an array`,
+  `a list comprehension needs an end`, `type mismatch in '~~': expected an array`,
   `bad format 'c' for a float: the type 'c' is for an int`,
   `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`,
   `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`,
@@ -936,14 +937,14 @@ files (`.warn` for warnings).
 |---|---|
 | ' | byte string `str` |
 | " | unicode string `text` |
-| # | hex literal `#ff`, binary literal `2#101`; `# ` comment |
+| # | hex literal `#ff`, binary literal `2#101`, `#inf #nan #pi #tau`; `# ` comment |
 | ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
 | ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
 | / | square root/words, float division/split/join; `/=` |
 | % | modulo (floored), find in a string; `%=` |
 | & | strip, bitwise and; `&&` logical and; `&=` `&&=` |
 | \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
-| ~ | bitwise not/round to int, xor; `~~` round to float; `~=` |
+| ~ | bitwise not/round to int, xor; `~~` round to float / arrays match; `~=` |
 | * | prime test, multiply/repeat; `\*=` ; `<*` `*>` rotate |
 | + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right |
 | - | negative/string reverse, minus/remove characters; `-=` |

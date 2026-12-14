@@ -1,4 +1,4 @@
--- loops over dictionaries and === release what they hold (the last line is printed by the program: allocs, frees, live)
+-- loops over dictionaries and ~~ release what they hold (the last line is printed by the program: allocs, frees, live)
 function work(n):
   d = #['a':'x','bb':'yy']
   for i=1...n: d['k'+('d'$i)] = 'v'+('d'$i)
@@ -8,7 +8,7 @@ function work(n):
   for k,_::d: s = s+k
   e = d
   e['z'] = 'q'
-  same = (d === e)+(d === d)+(#['a':'x'] === #['a':'x'])
+  same = (d ~~ e)+(d ~~ d)+(#['a':'x'] ~~ #['a':'x'])
   t = [k for k,_::e]
   u = (r=0; r+|v for v::e)
   return (|s)+same+($t)+u

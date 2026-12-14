@@ -18,8 +18,8 @@ assert (s << 'he') == 1 && (s << 'hex') == 0 && (s << '') == 1 && ('' << 'a') ==
 assert (s >> 'rld') == 1 && (s >> 'wor') == 0 && (s >> '') == 1 && ('' >> 'a') == 0 && (s >> s) == 1
 assert (t << "hé") == 1 && (t >> "wörld") == 1 && (t >> "world") == 0
 -- split and join are / (a/s: the items of an array of str, text, int or float, joined)
-assert (s / ' ') === ['hello','world']
-assert ("a, b, ccc" / ", ") === ["a","b","ccc"]
+assert (s / ' ') ~~ ['hello','world']
+assert ("a, b, ccc" / ", ") ~~ ["a","b","ccc"]
 assert (['a','bb','c'] / ',') == 'a,bb,c'
 assert (['a','b'] / '') == 'ab' && (['x'] / ', ') == 'x' && ((0$'x') / ',') == ''
 assert (1 2 3 / '+') == '1+2+3'
@@ -33,12 +33,12 @@ x += 10
 assert x == 'v10'
 -- arrays: item by item, as for the other operators
 w = ['abc','bcd','xyz']
-assert (w - 'b') === ['ac','cd','xyz']
-assert (w % 'c') === [2,1,-1]
-assert (w << 'a') === 1 0 0 && (w >> 'z') === 0 0 1
-assert (w \ 'c') === 1 1 0
-assert (w + 1) === ['abc1','bcd1','xyz1']
-assert (1 + w) === ['1abc','1bcd','1xyz']
+assert (w - 'b') ~~ ['ac','cd','xyz']
+assert (w % 'c') ~~ [2,1,-1]
+assert (w << 'a') ~~ 1 0 0 && (w >> 'z') ~~ 0 0 1
+assert (w \ 'c') ~~ 1 1 0
+assert (w + 1) ~~ ['abc1','bcd1','xyz1']
+assert (1 + w) ~~ ['1abc','1bcd','1xyz']
 -- functions: the types come from the calls
 function rm(a,b): return a - b
 function rmt(a,b): return a - b
@@ -51,7 +51,7 @@ function join(a,b): return a / b
 assert rm('banana','an') == 'b' && rmt("banana","a") == "bnn"
 assert pos('banana','nan') == 2 && post("banana","x") == -1
 assert tail('n') == 'n1' && inc(2) == 3
-assert (cut('a-b','-') === ['a','b']) && join(['a','b'],'-') == 'a-b'
+assert (cut('a-b','-') ~~ ['a','b']) && join(['a','b'],'-') == 'a-b'
 -- numbers are as before
 assert 7 / 2 == 3.5 && 7 \ 2 == 3 && 7 % 4 == 3 && 7 - 3 == 4 && 1 << 4 == 16 && 256 >> 4 == 16
 print 'ok'  -- => ok

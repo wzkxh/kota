@@ -22,6 +22,7 @@ log(x) = \16
 isnan(x) = \17
 isinf(x) = \18
 isfinite(x) = \10
+- built in combo: exp,ln,log10,pow,asin,acos,sinh,cosh,tanh,asinh,acosh,atanh,cbrt,hypot
 
 # int math
 

@@ -64,6 +64,8 @@ syn match   kotaNumber      "\<_\=2#[01]\%(_\=[01]\)*\>"
 " Hexadecimal: #ff, _#FF_FF, 0xff, _0XFF_FF
 syn match   kotaNumber      "\%(\w\)\@<!_\=#[0-9a-fA-F]\%(_\=[0-9a-fA-F]\)*\>"
 syn match   kotaNumber      "\<_\=0[xX][0-9a-fA-F]\%(_\=[0-9a-fA-F]\)*\>"
+" Named floats: #inf #nan #pi #tau
+syn match   kotaNumber      "\%(\w\)\@<!_\=#\%(inf\|nan\|pi\|tau\)\>"
 " Decimal integers: 1_000_000, _5
 syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\>"
 
@@ -71,7 +73,7 @@ syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\>"
 syn match   kotaOperator    "\.\.\.\="
 syn match   kotaOperator    "::"
 
-" Unicode forms (experimental): ∀ is 'for', … is '...', λ is '\', ≡ is '===', ∈ is '::'
+" Unicode forms (experimental): ∀ is 'for', … is '...', λ is '\', ≡ is '~~', ∈ is '::'
 syn match   kotaRepeat      "∀"
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
 syn match   kotaOperator    "[…≡∈]"

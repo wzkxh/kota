@@ -2,10 +2,10 @@
 n = 5; f = 2.6; s = 'a'
 assert ~n == _6 && ~f == 3 && ~s == '^9e' && ~~f == 3.0
 assert ~ ~f == _4 && ~(~~f) == 3                     -- ~~ is one token: ~ ~f is the bits of ~f
-assert ~(1.4 2.6) === 1 3 && ~(1 2) === _2 _3 && ~~(1.4 2.6) === 1.0 3.0
+assert ~(1.4 2.6) ~~ 1 3 && ~(1 2) ~~ _2 _3 && ~~(1.4 2.6) ~~ 1.0 3.0
 function r(v): return ~v                             -- the calls decide what ~ does
 function p(v): return *v
-assert r(f)+1 == 4 && p(7) && !p(9) && *(2 3 4) === 1 1 0
+assert r(f)+1 == 4 && p(7) && !p(9) && *(2 3 4) ~~ 1 1 0
 function u(v): return ~v                             -- nothing decides: an int
 assert *~2.6 && 3**5 == 3 && 6 ~ *5 == 7
 m = 6; m ~= *5

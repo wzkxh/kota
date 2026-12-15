@@ -1,0 +1,5 @@
+-- a module that uses the prelude names; one it defines itself
+>root,twice
+sin = 5
+root = replace('a-b','-','+')
+function twice(x): return sin*x

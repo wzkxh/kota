@@ -419,6 +419,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   operations; the runtime routines were assembled once with Keystone into `a.emit` lines.
 - 82: modules (section 69). Helper modules of the tests are `tests/mod_*.ko` (rt.py does not run them
   by themselves). Later, maybe: paths, preamble, `%MAIN` (PLAN-modules.md is the owner's thoughts).
+- 83: rest parameters `*c` (section 70), replace as a Kota function, the prelude text `PRELUDE` and
+  `-p`. Limits: a call through a variable of a function parameter is not packed.
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

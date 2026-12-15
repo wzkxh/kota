@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "82"             # see RELEASE_NOTES.md
+VERSION = "83"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -53,6 +53,7 @@ class Names:
     self.prefix = prefix       # the name of the module; None: the program itself
     self.aliases = set()       # the modules imported by `<m`: their names are written m.x
     self.star = {}             # the names populated by `<*m`: x -> m.x
+    self.used = set()          # the (renamed) names that the file uses
 
 
 LINE_STEP = 1_000_000      # line numbers of an included file (the n-th, from 1) are n * LINE_STEP + the line in that file
@@ -503,6 +504,7 @@ class Scope:
     self.name, self.parent = name, parent
     self.depth = 0 if parent is None else parent.depth + 1
     self.params = list(params)
+    self.rest = False                   # the last parameter is `*name`: an array of the rest of the arguments
     n = len(self.params)
     self.slots = {p: 24 + 8 * (n - 1 - i) for i, p in enumerate(self.params)}
     self.nlocals = 0
@@ -755,7 +757,8 @@ class Parser:
         A module is entered into self.modules."""
     stmts, exports = self.header()
     self.t = self.t[:self.i] + self.rename(self.t[self.i:])
-    stmts += self.program()
+    body = self.program()
+    stmts += self.prelude() + body
     prefix = self.ns.prefix + "." if self.ns.prefix else ""
     sc = self.global_scope
     top = set(sc.slots) | set(sc.consts) | {f.name for f in sc.named_fns}
@@ -767,6 +770,14 @@ class Parser:
       key, name = self.loading[-1]
       self.modules[name] = (key, names)
     return stmts
+
+  def prelude(self):
+    """the statements `name = value` of the prelude for the names that this file uses and does not define"""
+    own = self.ns.prefix + "." if self.ns.prefix else ""
+    sc = self.global_scope
+    top = set(sc.slots) | set(sc.consts) | {f.name for f in sc.named_fns}
+    lines = [f"{name} = {value}" for name, value in prelude_names(PRELUDE_TEXT).items() if own + name in self.ns.used and own + name not in top]
+    return self.parse_text("\n".join(lines) + "\n", "prelude", self.cur_dir) if lines else []
 
   def header(self):
     """the exports and imports at the top of a file (pragmas may stand among them) ->
@@ -838,6 +849,8 @@ class Parser:
     for tok in toks:
       k, v, line = tok
       if k == "id" and v != "_":
+        if "." not in v:
+          ns.used.add(f"{ns.prefix}.{v}" if ns.prefix else v)
         if "." in v:
           module, _, x = v.partition(".")
           if module not in ns.aliases:
@@ -1849,19 +1862,28 @@ class Parser:
   # -- functions
   def parse_function(self, name, line, literal):
     """after `function`/`\\` (literal) or after `function name` (definition): (params) or one param, then body"""
-    params = []
+    params, rest = [], False
     if self.accept("("):
       if not self.accept(")"):
         while True:
+          star = self.accept("*")                   # *c: the last parameter, an array of the rest of the arguments
           k, pname, pl = self.next()
           if k != "id":
             raise CompileError(f"line {pl}: expected a parameter name")
           if pname in params:
             raise CompileError(f"line {pl}: duplicate parameter '{pname}'")
           params.append(pname)
+          if star:
+            rest = True
+            if not self.is_(")"):
+              raise CompileError(f"line {pl}: the parameter '*{pname}' must be the last one")
           if not self.accept(","):
             break
         self.expect(")")
+    elif self.is_("*") and self.t[self.i + 1][0] == "id":     # function *c
+      self.next()
+      params.append(self.next()[1])
+      rest = True
     elif self.peek()[0] == "id":                    # a single parameter needs no parentheses
       params.append(self.next()[1])
     else:
@@ -1873,6 +1895,7 @@ class Parser:
     if len(params) > MAX_PARAMS:
       raise CompileError(f"line {line}: too many parameters (at most {MAX_PARAMS})")
     fn = Scope(name or "<function>", self.scope, params)
+    fn.rest = rest
     self.scopes.append(fn)
     fn.line = line
     self.nfuncs += 1
@@ -2175,7 +2198,8 @@ class Parser:
       n = self.next()[1]
       if n in KOTA_LIB:                                                         # a function that the compiler adds to the program (see library)
         self.kota_libs.add(n)
-        return ("var", KOTA_LIB[n][0], line, None)
+        if KOTA_LIB[n][0] is not None:                                          # (None: the versions of LIB call the functions)
+          return ("var", KOTA_LIB[n][0], line, None)
       if n not in LIB or (n < 10 and not self.in_library):
         raise CompileError(f"line {line}: there is no library function \\{n}" + ("" if n >= 10 else " (they are \\10 to \\99; \\0 is the null function)"))
       return ("libfn", n, line)
@@ -2295,6 +2319,7 @@ class Resolver:
 class Ty:
   def __init__(self, kind, params=None, ret=None):
     self.kind, self.params, self.ret, self.ref = kind, params, ret, None
+    self.rest = False                   # a function whose last parameter collects the rest of the arguments (`*c`)
 
 
 INT = Ty("int")
@@ -2304,7 +2329,7 @@ TEXT = Ty("text")
 VOID = Ty("void")                       # the result of a function that returns no value: only a call statement may use it
 # Library functions \10 ... \99 (no names): {number: (name for the messages, [versions])}; a version is (argument kinds, result kind, how it is made):
 #   ("f1", routine): a float -> float routine of the runtime (xmm0 in and out); with a third item the routine returns edx != 0 for a domain error (jump to that label)
-#   ("replace",): `s / a / b` (split, then join)
+#   ("kfn", name): a call of the function `name` written in Kota (KOTA_LIB); a fourth item is the kind of the rest arguments of a version with `*c`
 LIB = {
   11: ("sin", [(("float",), "float", ("f1", "rt_fsin"))]),
   12: ("cos", [(("float",), "float", ("f1", "rt_fcos"))]),
@@ -2313,12 +2338,29 @@ LIB = {
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
-  31: ("replace", [(("str", "str", "str"), "str", ("replace",)), (("text", "text", "text"), "text", ("replace",))]),
+  31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
 }
 LIB_TY = {"float": FLOAT, "str": STR, "text": TEXT}
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
+  31: (None, """-- \\31 replace(s,a1,b1,a2,b2,...): in s every a1 is replaced with b1, then (in the result) every a2 with b2 ...: a pair at a time.
+-- An odd array: the last item is replaced with nothing. The two versions (str, text) are made so that their types are fixed.
+function kota_lib31_s(s,*p):
+  r = ''
+  r = s
+  n = ($p)>>1
+  for i=..n: r = r/p[2*i]/p[2*i+1]
+  if ($p)&1: r = r/p[($p)-1]/''
+  =r
+function kota_lib31_t(s,*p):
+  r = ""
+  r = s
+  n = ($p)>>1
+  for i=..n: r = r/p[2*i]/p[2*i+1]
+  if ($p)&1: r = r/p[($p)-1]/""
+  =r
+"""),
   90: ("kota_lib90", """-- \\90(): the arguments of the program: an array of str (UTF-8), the program name is not one of them.
 -- \\1() (only a library function can write it) is the command line as the bytes of UTF-16 (little endian); the rules are those of the C runtime of Windows
 -- (blanks separate; "..." joins; 2n backslashes and a quote: n backslashes, a quote that starts / ends; 2n+1: n backslashes and a quote).
@@ -2523,7 +2565,45 @@ def repr_function(name):
 
 
 def lib_versions(n):
-  return "; ".join("(" + ",".join(v[0]) + ")" + v[1] for v in LIB[n][1])
+  return "; ".join("(" + ",".join(v[0]) + (",*" + v[3] if len(v) > 3 else "") + ")" + v[1] for v in LIB[n][1])
+
+
+def lib_fits(v, pts):
+  """can the version v of a library function be called with arguments of the types pts?"""
+  k, rest = len(v[0]), v[3] if len(v) > 3 else None
+  if rest is None:
+    return len(pts) == k and all(p.kind == "var" or p.kind == kk for p, kk in zip(pts, v[0]))
+  if len(pts) < k or not all(p.kind == "var" or p.kind == kk for p, kk in zip(pts, v[0])):
+    return False
+  extra = pts[k:]
+  if len(extra) == 1 and extra[0].kind == "array":                    # the whole rest as an array
+    return prune(extra[0].params[0]).kind in ("var", rest)
+  return all(p.kind in ("var", rest) for p in extra)
+
+
+# The prelude: names of library functions (and others) that every program may use. A line is `names = values`; a name is bound only
+# if the program (or the module) uses it and does not define it itself, so the names are not reserved. `-pFILE` takes the text of a
+# file instead, `-pOFF` takes none.
+PRELUDE = """sin,cos,tan = \\11,\\12,\\13
+exp,log = \\17,\\18
+replace = \\31
+"""
+PRELUDE_TEXT = PRELUDE
+
+
+def prelude_names(text):
+  """{name: value} of the lines `a,b = x,y` (or `a = x`) of a prelude"""
+  names = {}
+  for line in text.replace(";", "\n").split("\n"):
+    line = line.split("--")[0].strip()
+    if not line:
+      continue
+    lhs, eq, rhs = line.partition("=")
+    ns, vs = [x.strip() for x in lhs.split(",")], [x.strip() for x in rhs.split(",")]
+    if not eq or len(ns) != len(vs) or not all(re.fullmatch(r"[A-Za-z_]\w*", n) for n in ns):
+      raise CompileError(f"the prelude: bad line '{line}' (it must be 'names = values' with the same number of both)")
+    names.update(zip(ns, vs))
+  return names
 
 
 OPEN_OPS = {"oread": "<*", "owrite": "*>", "oappend": "+>"}
@@ -2553,7 +2633,10 @@ def show(t, seen=()):
   if id(t) in seen:
     return "..."                        # a function type that contains itself
   seen = seen + (id(t),)
-  s = "(" + ",".join(show(p, seen) for p in t.params) + ")"
+  ps = [show(p, seen) for p in t.params]
+  if t.rest:
+    ps[-1] = "*" + ps[-1]
+  s = "(" + ",".join(ps) + ")"
   r = prune(t.ret)
   return s + show(r, seen)                # (int)void: a function without a result; (int)?: the result is not known
 
@@ -2570,7 +2653,7 @@ def unify_raw(a, b, seen=None):
   if a.kind == "var" or b.kind == "var":
     v, o = (a, b) if a.kind == "var" else (b, a)
     v.ref = o
-  elif a.kind != b.kind or (a.kind in ("fn", "tuple") and len(a.params) != len(b.params)):
+  elif a.kind != b.kind or (a.kind in ("fn", "tuple") and len(a.params) != len(b.params)) or (a.kind == "fn" and a.rest != b.rest):
     raise Mismatch()
   elif a.kind == "lib":
     if a.ret != b.ret:
@@ -2649,8 +2732,42 @@ class Checker(Resolver):
     self.comp_stack = []                # the array types of the list comprehensions being checked
     self.nelem = 0                      # numbers the hidden variables of the operations on arrays (version 9.5)
     self.normal_ok = set()              # ids of the operations that are scalar after all (see lift_decision)
+    self.no_pack = set()                # ids of the calls whose rest arguments are an array already (see packed_call)
     self.repr_names, self.repr_missing = set(), set()     # \\30: the functions of REPR_LIB that are in the program, that are not
     self.print_checks = []              # (type, line) of the arrays that are printed: an array of functions cannot be
+
+  def named_fn(self, name, sc):
+    """the function `name` (defined with `function`) that the name means in the scope sc, else None (a variable)"""
+    while sc is not None:
+      for f in sc.named_fns:
+        if f.name == name:
+          return f
+      if name in sc.slots or name in sc.params:
+        return None
+      sc = sc.parent
+    return None
+
+  def packed_call(self, e, ct, ats, sc, line):
+    """a call of a function with a rest parameter `*c`: the arguments from the place of c on become an array (one argument that
+        is an array is the whole of c; no argument: an empty array); the code generator compiles the call that is made here"""
+    _, callee, args, _ = e
+    fixed = len(ct.params) - 1
+    if len(args) < fixed:
+      self.err(line, f"wrong number of arguments: the function takes {fixed} and more (the rest is an array), called with {len(args)}")
+    extra, eats = args[fixed:], ats[fixed:]
+    if len(extra) == 1 and prune(eats[0]).kind == "array":
+      arr = ("typed", extra[0])
+    else:
+      inner = ("alit", [("typed", x) for x in extra], line)
+      if extra:
+        self.expr(inner, sc, line)
+      else:
+        self.types[id(inner)] = ct.params[-1]
+      arr = ("typed", inner)
+    new = ("call", ("typed", callee), [("typed", x) for x in args[:fixed]] + [arr], line)
+    self.no_pack.add(id(new))
+    self.types[("lifted", id(e))] = new
+    return self.expr(new, sc, line)
 
   def format_literal(self, callee):
     """the text of a literal format ('...' or "..."), else None"""
@@ -2679,7 +2796,10 @@ class Checker(Resolver):
     if f.ty is None:
       ps = [Ty("var") for _ in f.params]
       ret = VOID if f.ret_value_line is None else Ty("tuple", [Ty("var") for _ in range(f.ret_arity)]) if f.ret_arity > 1 else Ty("var")
+      if f.rest:
+        ps[-1] = Ty("array", [Ty("var")])
       f.ty = Ty("fn", ps, ret)                           # no `return expr` at all: void; `return a, b`: a tuple of types
+      f.ty.rest = f.rest
       for p, t in zip(f.params, ps):
         self.env[(f, p)] = t
     return f.ty
@@ -3080,7 +3200,7 @@ class Checker(Resolver):
       pts = [prune(t) for t in ats]
       if n == 30:
         return self.repr_call(res, pts, e, sc, line)
-      cands = [v for v in LIB[n][1] if len(v[0]) == len(pts) and all(p.kind == "var" or p.kind == k for p, k in zip(pts, v[0]))]
+      cands = [v for v in LIB[n][1] if lib_fits(v, pts)]
       if not cands:
         self.err(line, f"type mismatch in the call of \\{n} ({LIB[n][0]}): no version for ({','.join(show(p) for p in pts)}); the versions are {lib_versions(n)}")
       if len(cands) > 1:
@@ -3088,14 +3208,21 @@ class Checker(Resolver):
       v = cands[0]
       for i, (t, k) in enumerate(zip(ats, v[0]), 1):
         self.unify(t, LIB_TY[k], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
+      if v[2][0] == "kfn":              # a function written in Kota with a rest parameter: this call becomes a call of it
+        extra = ats[len(v[0]):]
+        if len(extra) == 1 and prune(extra[0]).kind == "array":
+          self.unify(extra[0], Ty("array", [LIB_TY[v[3]]]), line, f"in the last argument of \\{n} ({LIB[n][0]})")
+        else:
+          if len(extra) % 2:
+            self.err(line, f"wrong number of arguments of \\{n} ({LIB[n][0]}): the string and then pairs (what to find, what to put)")
+          for i, t in enumerate(extra, len(v[0]) + 1):
+            self.unify(t, LIB_TY[v[3]], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
+        new = ("call", ("var", v[2][1], line, None), [("typed", x) for x in e[2]], line)
+        self.types[("lifted", id(e))] = new
+        self.unify(res, self.expr(new, sc, line), line, f"in \\{n}")
+        return True
       self.unify(res, LIB_TY[v[1]], line, f"in \\{n}")
       self.types[("lib", id(e))] = v
-      if v[2][0] == "replace":          # replace(s,a,b) is  s / a / b  (split at a, join with b): the code generator compiles that node
-        T = LIB_TY[v[1]]
-        inner = ("bin", "/", e[2][0], e[2][1])
-        outer = ("bin", "/", inner, e[2][2])
-        self.types[id(inner)], self.types[id(outer)] = Ty("array", [T]), T
-        self.types[("libnode", id(e))] = outer
       return True
     if kind == "nullfn":                # \0 must become a function
       _, res, line = c
@@ -4192,6 +4319,11 @@ class Checker(Resolver):
     if k == "call":
       _, callee, args, cl = e
       ct = prune(self.expr(callee, sc, cl))
+      if ct.kind == "var" and callee[0] == "var" and callee[3] is None:       # a function defined further on: its type is known (a rest parameter changes the call)
+        f = self.named_fn(callee[1], sc)
+        if f is not None and f.rest:
+          self.unify(ct, self.fn_ty(f), cl, "in call")
+          ct = prune(ct)
       ats = [self.expr(a, sc, cl) for a in args]
       for i, t in enumerate(ats, 1):
         self.need_value(t, cl, f"in argument {i} of the call")
@@ -4205,6 +4337,8 @@ class Checker(Resolver):
         res = STR if ct.ret == 30 else Ty("var")     # (\\30 gives a str whatever it takes)
         self.constrain(("libcall", res, ct.ret, ats, e, cl, sc))
         return res
+      if ct.kind == "fn" and ct.rest and id(e) not in self.no_pack:
+        return self.packed_call(e, ct, ats, sc, cl)
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -6351,9 +6485,7 @@ class CodeGen(Resolver):
       a.jcc(5, "rt_badunpack")                           # jne
     elif k == "call" and ("lib", id(e)) in self.types:   # a library function: no call, the code of the version
       v = self.types[("lib", id(e))]
-      if v[2][0] == "replace":
-        self.expr(self.types[("libnode", id(e))])
-      elif v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
+      if v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
       else:                                            # a float routine: xmm0 -> xmm0
         self.expr(e[2][0])
@@ -9360,6 +9492,7 @@ def main():
     default = "+" if DEFAULTS[FLAG_NAMES[letter]] else "-"
     ap.add_argument("-" + letter, "+" + letter, dest=dest, action=OnOff, help=f"-{letter}: off, +{letter}: on ({what} [{default}])")
   ap.add_argument("-d", "--define", action="append", default=[], metavar="V[=X]", help="define the preprocessor variable V (as '1', or as the str X)")
+  ap.add_argument("-p", "--prelude", metavar="FILE|OFF", help="the prelude (names of library functions): the text of FILE instead of the built-in one, OFF: none")
   args = ap.parse_args()
   if args.command is not None and args.source:
     ap.error("a source file and -c cannot be used together")
@@ -9376,6 +9509,17 @@ def main():
     if getattr(args, dest) is not None:
       globals()[n] = getattr(args, dest)
       fixed.add(dest_letter[dest])
+  global PRELUDE_TEXT
+  PRELUDE_TEXT = PRELUDE
+  if args.prelude is not None:
+    if args.prelude.upper() == "OFF":
+      PRELUDE_TEXT = ""
+    else:
+      try:
+        with open(args.prelude, encoding="utf-8") as f:
+          PRELUDE_TEXT = f.read()
+      except OSError as e:
+        ap.error(f"-p: cannot read the prelude '{args.prelude}': {e.strerror or e}")
   defines = {}
   for d in args.define:
     name, _, value = d.partition("=")

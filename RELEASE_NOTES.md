@@ -2,16 +2,25 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 82)
+## Current state (version 83)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 775 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 783 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 83
+- Functions with a variable number of arguments: the last parameter `*c` is an array of the rest.
+- `replace` (`\31`) is written in Kota and takes pairs: `replace(s,a1,b1,a2,b2,...)`, a pair at a
+  time; also `replace(s,[a1,b1,...])`.
+- The standard names (`sin cos tan exp log replace`) come from the prelude, a text in kota.py:
+  a name is bound only if the program uses it and does not define it. `-pFILE`, `-pOFF`.
+- Tests: `192_varargs`, `193_replace_pairs`, `194_prelude`, `195_prelude_own`, `heap_35_varargs`,
+  3 `err_*`; the CLI test checks `-p`.
 
 ## Version 82
 - Modules: `>a,b` at the top of a file exports names, `<m` imports them as `m.x`, `<*m` as `x`.

@@ -706,6 +706,13 @@ print (\(a,b):=a*b)(6,7)
 ```
 - A function returns only through `return` / `=`; there are no expression bodies and no implicit
   result.
+- **Rest parameter:** the last parameter may be written `*c` (`function f(a,*c)`, `\(*c):=$c`,
+  `function f *c`). The arguments from its place on become the array `c` (`f(1)`: `c` is empty;
+  `f(1,2,3)`: `c` is `2 3`). All of them have the type of the items of one array (not arrays or
+  dictionaries). An array as the only argument at that place is the whole `c`: `f(1,[2,3])`. A call
+  needs the number of the other parameters at least. It works for a function that the call can
+  see by its name or in a variable that holds it; a call through a variable of a function
+  parameter does not know about it (it is a call with so many arguments, a compile error).
 - **void:** a function that has no `return expr` (no `return` at all, or only bare `return`s and the
   end of the body) returns no value: it is void. Call it as a statement: `f(x)`, `c ? f() ! g()`,
   `h = f; h(x)`. Such a call gives no warning. It is an error to use a void call where a value is
@@ -853,9 +860,26 @@ arrays item by item.
 | `\18(x)` | float -> float | natural logarithm; a runtime error for x <= 0 |
 | `\90()` | -> []str | the arguments of the program, UTF-8, without the program name; the split is done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works, `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments: the empty array. Written in Kota: a real function, so `args = \91` can be passed and stored like any function |
 | `\30(x)` | any value -> str | repr: `x` written as source text, which the compiler reads back as the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str: valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`; empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error |
-| `\31(s,a,b)` | str,str,str -> str; text,text,text -> text | in `s` every `a` is replaced with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between the characters |
+| `\31(s,a,b,...)` | str,str,str... -> str; text,text,text... -> text | in `s` every `a` is replaced with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,['a','x','b','y'])` (a last single item is replaced with nothing); written in Kota |
 
 `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.
+
+### The prelude
+
+Some names of library functions need not be assigned: the prelude is a text in kota.py,
+
+```
+sin,cos,tan = \11,\12,\13
+exp,log = \17,\18
+replace = \31
+```
+
+Each line is `names = values`. A name is bound (as if the line stood at the top of the file) only if
+the file (the program, a module) uses it and does not define it itself at the top level, with an
+assignment, `function` or a constant; so no name is reserved and the program's own is always
+used. A parameter or a local variable of the same name is only a new name. The command line
+option `-pFILE` (or `-p FILE`) takes the lines of a file instead of the built-in ones, `-pOFF` takes
+no prelude.
 
 ### Modules
 

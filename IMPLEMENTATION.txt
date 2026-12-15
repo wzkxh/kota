@@ -2070,3 +2070,28 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   renamed. An included file is renamed like the file that includes it.
 - **Why the header is not ambiguous:** `<name` and `<*name` mean read and open elsewhere, but at the
   top of a file no variable exists yet. `<0` and `<'file'` stay expressions.
+
+70. Version 83: rest parameters, replace in Kota, the prelude
+---------------------------------------------------------
+- **Owner's decisions:** functions with a variable number of parameters, general (`function f(a,*c)`),
+  first for `replace(s,a1,b1,a2,b2,...)`; replace works a pair at a time, not all at once; `replace
+  = \31` stays in the program; the standard names come from a text constant in kota.py (not from
+  the language), `-p` chooses another or none.
+- **Choices of Claude (the owner may change them):** the rest array is made at the call, so the
+  function sees an ordinary array parameter; one array argument at that place is the whole rest;
+  no `*x` at a call (it is the prime test); a program's own definition of a prelude name wins (the
+  owner guessed "an error" for a clash, but then the names would be reserved); `-pOFF`, `-pFILE`;
+  the lines of a prelude file are `names = values` only; the odd array of `replace` ends with a
+  `from` that is replaced with nothing, an odd list of arguments is a compile error.
+- **Type:** a function type has the flag `rest` (Ty.rest, Scope.rest); it takes part in unify. A call
+  whose callee type is known and has the flag is rewritten by `Checker.packed_call` into a call with
+  an array literal (the node `alit`, its items `typed`); that call is in `no_pack` and is found by
+  the code generator as the `lifted` node of the call. The type of a function defined further on is
+  taken from its definition (`named_fn`), else the call would see a type variable.
+- **replace** is LIB 31 with the versions `("kfn", name)` and a rest kind: the call becomes a call
+  of `kota_lib31_s` or `kota_lib31_t` (KOTA_LIB, two copies so that the types are fixed without a
+  call). The old `("replace",)` code of the code generator is gone.
+- **The prelude:** PRELUDE / PRELUDE_TEXT, `prelude_names`, `Parser.prelude` (in `unit`, after the
+  body of a file is parsed: the names that `Names.used` has and the global scope has not -> the text
+  `name = value`, parsed like an included file, so it gets the prefix of a module). Only names used
+  are bound: the exe does not change for the others.

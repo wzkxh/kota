@@ -1,0 +1,45 @@
+function e_spigot(digits):
+  if digits <= 3:
+    return '2.718'
+  length = digits + 2
+  a = length$1
+  out = ''
+  nines = 0
+  predigit = 2
+
+  for _=..digits:
+    q = 0
+    i = length - 1
+    until i<=-1:
+      ;
+      x = 10*a[i] + q
+      denom = i + 2
+      a[i] = x % denom
+      q = x \ denom
+      i -= 1
+
+    if q == 9:
+      nines += 1
+    elif q == 10:
+      out += predigit+1
+      out += '0'*nines
+      predigit = 0
+      nines = 0
+    else:
+      out += predigit
+      predigit = q
+      if nines:
+        out += '9'*nines
+        nines = 0
+
+  out += predigit
+  if digits > 1:
+    return out[0] + '.' + out[1:digits]
+  return out[0]
+
+print e_spigot(10)
+print e_spigot(20)
+print e_spigot(50)
+if %LONG:
+  e = e_spigot(10000)
+  assert e[-12:-1]=='01794655367'

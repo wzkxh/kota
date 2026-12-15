@@ -1,0 +1,10 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\Classes\.ko]
+@="Kota"
+
+[HKEY_CURRENT_USER\Software\Classes\Kota\DefaultIcon]
+@="C:\\BIN\\kota.ico,0"
+
+[HKEY_CURRENT_USER\Software\Classes\Kota\shell\open\command]
+@="\"C:\\Windows\\py.exe\" \"C:\\BIN\\kota.py\" \"%1\""

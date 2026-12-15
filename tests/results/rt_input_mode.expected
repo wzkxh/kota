@@ -1,0 +1,2 @@
+before
+runtime error: '<i' is implemented only for i == 0

@@ -1,0 +1,2 @@
+print 'before'  -- => before
+'x'*>'tests'  -- => runtime error: cannot write the file (exit code 1)

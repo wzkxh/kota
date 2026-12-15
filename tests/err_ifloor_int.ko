@@ -1,1 +1,1 @@
-x = <5  -- ERROR: type mismatch in operand of '<': expected a float, found int
+x = <#[1:2]  -- ERROR: type mismatch in operand of '<': expected a float, an int, a str or a text, found [int]int

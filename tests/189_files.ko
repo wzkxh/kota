@@ -1,0 +1,40 @@
+-- files by name: <f  s*>f  s+>f; by handle: <*f *>f +>f  <<h  s>>h  &h; a line of stdin: <i
+f = 'tmp_test_189.txt'
+assert 'hello'*>f==5 && <f=='hello'
+assert ' world'+>f==6 && <f=='hello world'
+assert ''*>f==0 && <f==''                    -- replaced by nothing
+assert "Київ"*>f==8 && <f=='Київ'            -- a text is written as UTF-8
+assert '!'+>"tmp_test_189.txt"==1 && <"tmp_test_189.txt"=='Київ!'
+assert 'new'+>'tmp_test_189n.txt'==3 && <'tmp_test_189n.txt'=='new'     -- appending makes the file
+
+w = *>f
+assert <f==''                                -- emptied at the open
+assert 'abc'>>w==3 && "def">>w==3 && ''>>w==0
+assert <f=='abcdef'                          -- can be read while open
+&w
+a = +>f; 'gh'>>a; &a
+r = <*f
+assert <<r=='abcdefgh' && <<r==''            -- reads all; there is nothing left then
+&r
+q = <*f
+assert q!=r && <<q=='abcdefgh'               -- a new open, a new handle
+&q
+
+function save(s,name): return s*>name
+function put(s,h): return s>>h
+function done(h): &h
+function load(name): return <name
+assert save("abc",f)==3 && load(f)=='abc'
+h = +>f; assert put('de',h)==2; done(h)
+assert load(f)=='abcde'
+
+names = ['tmp_test_189a.txt','tmp_test_189b.txt']
+assert ('x'*>names)~~1 1 && (<names)~~['x','x']
+hs = <*names; assert (<<hs)~~['x','x']
+for k::hs: &k
+for i=..600: k = <*f; &k                     -- closed handles free their places
+
+assert <(1-1)=='one^n' && &<0=='two' && <0==''
+assert <2.7==2 && (<1.5 _1.5)~~1 _2          -- <x of a float is the floor
+print 'ab'*>f                                -- => 2
+print 'ok'                                   -- => ok

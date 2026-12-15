@@ -2033,3 +2033,22 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Checker:** `cut_lift`, `drop_lift`, `center_lift` rewrite a str / text with an int into a fold
   of slices, `*` and `+` (`str_int_lift`): no new runtime routines. `|i|` is computed as `0-i`, so
   `s/_9223372036854775808` is an integer overflow.
+
+68. Version 81: files and handles
+---------------------------------
+- **Owner's decisions:** `<s` reads a file, `s*>f` writes, `s+>f` appends; `<*f` `*>f` `+>f` open
+  (`*>` empties the file), `<<h` reads all, `s>>h` writes, `&h` closes; `<i` reads a line of stdin
+  for i == 0 (other values later). Writes give the number of bytes, close gives nothing. Every
+  failure and every wrong handle is a runtime error. A toy compiler: no positioning, no read/write.
+- **Choices of Claude (the owner may change them):** `<<h` reads from the current position, so a
+  second one is empty; at most 256 files open at once; the ftr_* tests became 167..188.
+- **Handles:** 'Kota' * 2^32 + (number of the open) * 256 + slot. The table (256 entries of 32 bytes:
+  handle, mode, Windows handle) is taken from the process heap at the first open, not by rt_alloc
+  (it is not counted by DEBUG_HEAP). A closed handle never matches a later file.
+- **Checker:** `<x`, `<<x` have a result of another type than x for ints and floats (constraints
+  `lt`, `lo`); when x stays unknown they are decided before the other defaults. `write_lift` and
+  `hwrite_lift` convert a text of data to a str (`''$t`), so the runtime writes a str only.
+- **Runtime:** rt_create (name, access, disposition) and rt_read_all are shared by all of them.
+  Appending opens with FILE_APPEND_DATA, so no seek is needed. rt_create also rejects names of more
+  than 1000 UTF-16 units (1000 characters beyond U+FFFF overran the buffer before).
+- **Emulator:** CreateFileW follows the disposition; WriteFile to files.

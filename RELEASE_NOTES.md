@@ -2,16 +2,25 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 80)
+## Current state (version 81)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 749 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 762 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 81
+- Files: `<f` reads, `s*>f` writes, `s+>f` appends; `<*f` `*>f` `+>f` open and give a handle,
+  `<<h` reads, `s>>h` writes, `&h` closes. New runtime errors for them.
+- Read a line of stdin: `<0` (it was `<<0`). `<*s` no longer reads a file, it opens it.
+- A statement may start with a str literal (`'text' *> name`).
+- Fixed: a file name of many characters beyond U+FFFF could overrun a buffer.
+- Tests: `ftr_*` are now `167_*` ... `188_*`; new `189_files`, `heap_34_files`, 8 `rt_*` and 3 `err_*`;
+  `rt.py` removes the `tmp_test_*.txt` files the tests write.
 
 ## Version 80
 - `s/i` is called "cut or pad" (tests `166_cut_pad`, `heap_33_cut_pad`).

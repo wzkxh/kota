@@ -1,4 +1,4 @@
--- included by inc_a.ko; also by ftr_inc_basic.ko directly (the second include is skipped)
+-- included by inc_a.ko; also by 173_inc_basic.ko directly (the second include is skipped)
 B = 5
 counter = 0
 counter += 1

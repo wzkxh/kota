@@ -1,0 +1,2 @@
+print 'before'  -- => before
+print <1  -- => runtime error: '<i' is implemented only for i == 0 (exit code 1)

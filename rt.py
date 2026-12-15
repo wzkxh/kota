@@ -129,6 +129,10 @@ def main():
   outdir = os.path.join(HERE, "build") if args.keep else tempfile.mkdtemp(prefix="katests_")
   os.makedirs(outdir, exist_ok=True)
   failed, t0 = [], time.time()
+  def clean():                                # the files that the tests of file operations write
+    for f in glob.glob("tmp_test_*.txt"):
+      os.remove(f)
+  clean()
   for path in tests:
     name = os.path.basename(path)[:-3]
     try:
@@ -139,6 +143,7 @@ def main():
     if not ok:
       failed.append(name)
       print("   " + (msg if args.v or "\n" not in msg else msg.split("\n")[0] + "   (use -v for details)"))
+  clean()
   print(f"\n{len(tests) - len(failed)}/{len(tests)} passed in {time.time() - t0:.1f}s")
   if failed:
     print("failed: " + ", ".join(failed))

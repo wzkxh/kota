@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "80"             # see RELEASE_NOTES.md
+VERSION = "81"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
@@ -580,7 +580,11 @@ class Parser:
                     b"runtime error: logarithm of a number that is not above zero\n",
                     b"runtime error: integer overflow\n",
                     b"runtime error: the int is not exact as a float\n",
-                    b"runtime error: the number of values is not the number of variables\n"]
+                    b"runtime error: the number of values is not the number of variables\n",
+                    b"runtime error: cannot write the file\n",
+                    b"runtime error: bad file handle\n",
+                    b"runtime error: too many open files\n",
+                    b"runtime error: '<i' is implemented only for i == 0\n"]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1631,7 +1635,7 @@ class Parser:
         self.i += 2
         return self.assign(t1[1], v)
       return self.expr_stmt()
-    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "~~", "?", "|", "/", "<<", ">>", "&", "++", "*", "<")):
+    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "~~", "?", "|", "/", "<<", ">>", "&", "++", "*", "<")) or k == "str":      # ('text' *> name)
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
 
@@ -1921,22 +1925,19 @@ class Parser:
       return ("pfloat", self.unary())
     if self.accept("&"):                            # &s: the str or text s without the blanks at both ends (after an operand `&` is the bitwise and)
       return ("amp", self.unary())
-    if self.is_("<"):                               # <x: the floor of a float, an int (after an operand `<` is the comparison)
+    if self.is_("<"):                               # <x by the type of x: floor of a float (an int), read a file (str, text), <0: a line of stdin (after an operand `<` is the comparison)
       line = self.next()[2]
       return ("ifloor", self.unary(), line)
     if self.is_(">"):                               # >x: the ceiling of a float, an int (after an operand `>` is the comparison)
       line = self.next()[2]
       return ("iceil", self.unary(), line)
-    if self.is_("<*"):                              # <*s: the content of the file named s, a str (after an operand `<*` is the rotation)
-      line = self.next()[2]
-      return ("rfile", self.unary(), line)
+    for op, kind in (("<*", "oread"), ("*>", "owrite"), ("+>", "oappend")):     # <*s *>s +>s: open the file s, a handle (after an operand: rotations, shift)
+      if self.is_(op):
+        line = self.next()[2]
+        return (kind, self.unary(), line)
     if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text (after an operand `/` is the division)
       return ("sqrt", self.unary())
-    if self.is_("<<"):                              # <<x: lower case of a str / text, floor of a float; <<0: a line of stdin (after an operand `<<` is the shift)
-      line = self.next()[2]
-      if self.peek()[:2] == ("num", 0) and self.t[self.i + 1][0] not in ("num", "hex", "flt"):     # (`<<0 1.5` is the floor of an array)
-        self.next()
-        return ("readline", line)
+    if self.accept("<<"):                           # <<x: lower case of a str / text, floor of a float, read all by a handle (int) (after an operand `<<` is the shift)
       return ("lo", self.unary())
     if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float, the next prime of an int (after an operand `>>` is the shift)
       return ("hi", self.unary())
@@ -2388,6 +2389,7 @@ def lib_versions(n):
   return "; ".join("(" + ",".join(v[0]) + ")" + v[1] for v in LIB[n][1])
 
 
+OPEN_OPS = {"oread": "<*", "owrite": "*>", "oappend": "+>"}
 ARITH_OPS = ("+", "-", "*", "%", "^")      # float if either side is float (`/` is always float, `\\` always int)
 
 
@@ -2827,8 +2829,10 @@ class Checker(Resolver):
         return False
       if t.kind in ("str", "text"):
         self.strip_lift(e, sc, line, res)
+      elif t.kind == "int":                             # &i: close the file of the handle i
+        self.unify(res, VOID, line, "in '&' (closing a file gives no value)")
       else:
-        self.err(line, f"type mismatch in operand of '&': expected a str or a text, found {show(t)}")
+        self.err(line, f"type mismatch in operand of '&': expected a str, a text or an int (a handle), found {show(t)}")
       return True
     if kind == "sbin":                  # a / b, a \\ b, a << b, a >> b: numbers, or strings (split / join, count, starts with, ends with)
       _, res, a, b, line, op, e, sc = c
@@ -2850,6 +2854,17 @@ class Checker(Resolver):
         else:
           self.err(line, f"type mismatch in left operand of '/': expected an array of str, text, int or float, found {show(a)}")
         self.unify(res, b, line, "in '/'")
+        return True
+      if op in ("*>", "+>") and (a.kind in S or b.kind in S):   # s *> f, s +> f: write / append to the file f
+        for side, t, what in (("left", a, "the data"), ("right", b, "a file name")):
+          if t.kind == "var":
+            self.unify(STR, t, line, f"in '{op}'")
+          elif t.kind not in S:
+            self.err(line, f"type mismatch in {side} operand of '{op}': expected a str or a text ({what}), found {show(t)}")
+        self.write_lift(e, sc, line, res, prune(a), prune(b))
+        return True
+      if op == ">>" and a.kind in S and b.kind == "int":   # s >> h: write to the handle h
+        self.hwrite_lift(e, sc, line, res, a)
         return True
       if op == "/" and a.kind in S and b.kind not in S and b.kind != "var":   # s / i: cut or pad
         if b.kind != "int":
@@ -2880,7 +2895,23 @@ class Checker(Resolver):
         self.unify(INT, b, line, f"in right operand of '{op}'")
         self.unify(res, INT, line, f"in '{op}'")
       return True
-    if kind == "lohi":                  # <<x, >>x: not for an int (the previous and the next prime were removed in 10.4.1)
+    if kind == "lt":                    # <x
+      _, res, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      if t.kind not in ("int", "float", "str", "text"):
+        self.err(line, f"type mismatch in operand of '<': expected a float, an int, a str or a text, found {show(t)}")
+      self.unify(res, INT if t.kind == "float" else STR, line, "in '<'")
+      return True
+    if kind == "lo":                    # <<x
+      _, res, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      self.unify(res, STR if t.kind == "int" else t, line, "in '<<'")
+      return True
+    if kind == "lohi":                  # >>x: not for an int
       _, t, op, line = c
       t = prune(t)
       if t.kind == "var":
@@ -3224,6 +3255,13 @@ class Checker(Resolver):
           d = self.lift_decision(e, [p if p.kind != "var" else INT for p in ps])
           self.result_of_lift(e, sc, line, res, d)
         continue
+      reads = [c for c in self.pending if c[0] in ("lt", "lo") and prune(c[2]).kind == "var"]
+      if reads:               # <x, <<x of an unknown type, before the operators that use the result: <<x: an int (a handle) or what the result says; <x: a float
+        for c in sorted(reads, key=lambda c: c[0] != "lo"):
+          if prune(c[2]).kind == "var":
+            r = prune(c[1])
+            unify_raw(prune(c[2]), FLOAT if c[0] == "lt" else r if r.kind in ("float", "str", "text") else INT)
+        continue
       if any(c[0] == "inplace" for c in self.pending):           # never decided: the plain assignment stays
         self.pending = [c for c in self.pending if c[0] != "inplace"]
         continue
@@ -3263,9 +3301,10 @@ class Checker(Resolver):
             unify_raw(prune(c[2]), INT)
           continue
         if c[0] in ("isstr", "tofloat", "isfloat", "usqrt", "amp"):  # an operand of an unknown type: a str, a str, a float, an int, a str
-          unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "usqrt": INT, "amp": STR}[c[0]])
+          if prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]).kind == "var":      # (another default of this round may have decided it)
+            unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "usqrt": INT, "amp": STR}[c[0]])
           continue
-        if c[0] == "lohi":                                      # <<x, >>x of an unknown type: an int (the step says it is an error)
+        if c[0] == "lohi":                                      # >>x of an unknown type: an int (the step says it is an error)
           unify_raw(prune(c[1]), INT)
           continue
         if c[0] == "first":                                     # a call that nothing decided: several values
@@ -3398,7 +3437,7 @@ class Checker(Resolver):
 
   # -- operations on arrays (version 9.5): `a + 1`, `1 + a`, `a + b`, `-a`, `a < 3` ... apply the scalar operation to every item and give a new array.
   # The checker rewrites such an operation into a list comprehension over hidden variables (`lift`): the code generator then compiles that.
-  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "rand", "bnot", "prime", "rfile", "abs", "pfloat", "fround", "amp", "ifloor", "iceil")
+  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "rand", "bnot", "prime", "abs", "pfloat", "fround", "amp", "ifloor", "iceil", "oread", "owrite", "oappend")
 
   def lift_operands(self, e):
     return [e[2], e[3]] if e[0] == "bin" else e[2] if e[0] == "cmp" else [e[1]]
@@ -3644,6 +3683,26 @@ class Checker(Resolver):
     new = ("fold", init, [], body(lambda: self.hv_(t, line), lambda: self.hv_(k, line), lambda: self.hv_(n, line)), line)
     self.types[("lifted", id(e))] = new
     self.result(res, self.expr(new, sc, line), line, e[1])
+
+  def utf8(self, operand, kind, line):
+    """the str of a str / text operand (checked already)"""
+    x = ("typed", operand)
+    return ("reshape", self.empty_lit("str"), x, line) if kind.kind == "text" else x
+
+  def write_lift(self, e, sc, line, res, a, b):
+    """s *> f, s +> f: the data as a str, the name as a text"""
+    name = ("typed", e[3])
+    if b.kind == "str":
+      name = ("reshape", self.empty_lit("text"), name, line)
+    new = ("fwrite", 1 if e[1] == "+>" else 0, self.utf8(e[2], a, line), name, line)
+    self.types[("lifted", id(e))] = new
+    self.result(res, self.expr(new, sc, line), line, e[1])
+
+  def hwrite_lift(self, e, sc, line, res, a):
+    """s >> h: the data as a str"""
+    new = ("hwrite", 0, self.utf8(e[2], a, line), ("typed", e[3]), line)
+    self.types[("lifted", id(e))] = new
+    self.result(res, self.expr(new, sc, line), line, ">>")
 
   def cut_lift(self, e, sc, line, res, st):
     """s / i: the first |i| characters of s (the last ones if i < 0); a shorter s is filled with blanks at the end (i < 0: at the front)"""
@@ -4084,7 +4143,13 @@ class Checker(Resolver):
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '-'", True)
       return t
-    if k in ("lo", "hi"):               # <<x, >>x have the type of x: str, text (lower / upper case), float (floor / ceiling)
+    if k == "lo":                       # <<x: str, text (lower case), float (floor): the type of x; int (a handle): the str read
+      res = Ty("var")
+      t = self.expr(e[1], sc, line)
+      self.need_num(t, line, "in operand of '<<'", True)
+      self.constrain(("lo", res, t, line))
+      return res
+    if k == "hi":                       # >>x has the type of x: str, text (upper case), float (ceiling)
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, f"in operand of '{'<<' if k == 'lo' else '>>'}'", True)
       self.constrain(("lohi", t, k, line))
@@ -4099,9 +4164,10 @@ class Checker(Resolver):
     if k == "fround":                   # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '~~'"))
       return FLOAT
-    if k == "ifloor":                   # <x: the floor of a float, an int
-      self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '<'"))
-      return INT
+    if k == "ifloor":                   # <x: float: the floor, an int; int: a line of stdin; str / text: the file
+      res = Ty("var")
+      self.constrain(("lt", res, self.expr(e[1], sc, line), e[2]))
+      return res
     if k == "iceil":                    # >x: the ceiling of a float, an int
       self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '>'"))
       return INT
@@ -4130,13 +4196,13 @@ class Checker(Resolver):
       return INT
     if k == "readline":                 # <<0: a line of stdin
       return STR
-    if k == "rfile":                    # <*s: the file named s (a str or a text): a str
-      t = prune(self.expr(e[1], sc, e[2]))
-      if t.kind == "var":
-        self.unify(STR, t, e[2], "in operand of '<*' (a file name)")
-      elif t.kind not in ("str", "text"):
-        self.err(e[2], f"type mismatch in operand of '<*' (a file name): expected a str or a text, found {show(t)}")
-      return STR
+    if k in ("oread", "owrite", "oappend"):     # <*s *>s +>s: a handle
+      self.constrain(("isstr", self.expr(e[1], sc, e[2]), e[2], f"in operand of '{OPEN_OPS[k]}' (a file name)"))
+      return INT
+    if k in ("fwrite", "hwrite"):       # made by write_lift / hwrite_lift: the number of bytes written
+      self.expr(e[2], sc, e[-1])
+      self.expr(e[3], sc, e[-1])
+      return INT
     if k == "abs":                      # |x: int -> int, float -> float, str or text -> int (the length)
       res = Ty("var")
       self.constrain(("abs", res, self.expr(e[1], sc, line), line))
@@ -5008,7 +5074,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "rfile", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -6174,7 +6240,7 @@ class CodeGen(Resolver):
       self.expr(e[1])
       if self.tk(e[1]) in ("str", "text"):
         self.parse_string(self.tk(e[1]), "rt_parse_int")
-    elif k in ("lo", "hi"):                              # <<x, >>x by the type of x
+    elif k in ("lo", "hi") and self.tk(e[1]) != "int":   # <<x, >>x by the type of x
       self.expr(e[1])
       tx = self.tk(e[1])
       if tx in ("str", "text"):                          # lower / upper case (a new string)
@@ -6251,10 +6317,13 @@ class CodeGen(Resolver):
     elif k == "fround":                                  # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.expr(e[1])
       self.round_rax("near")
-    elif k in ("bnot", "ifloor", "iceil"):               # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
+    elif k in ("bnot", "ifloor", "iceil") and self.tk(e[1]) == "float" or k == "iceil":   # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
       self.expr(e[1])
       self.round_rax({"bnot": "near", "ifloor": "floor", "iceil": "ceil"}[k])
       self.float_to_int_rax()
+    elif k == "ifloor" and self.tk(e[1]) == "int":       # <i: a line of stdin (i == 0)
+      self.expr(e[1])
+      a.call("rt_input")
     elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the words of s (blanks and control characters separate them), an array of the same type
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the string, owned)
@@ -6264,26 +6333,54 @@ class CodeGen(Resolver):
       self.release_slot(8)
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
-    elif k == "readline":                                # <<0: a line of stdin
-      a.call("rt_readline")
-    elif k == "rfile":                                   # <*s: the content of the file named s (a str: the bytes of the file); a bad name or no such file is a runtime error
+    elif k == "ifloor" or k in OPEN_OPS:                 # <s: the content of the file s; <*s *>s +>s: open it (a handle)
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the name, owned)
-      if self.tk(e[1]) == "str":
+      converted = self.tk(e[1]) == "str"
+      if converted:
         a.call("rt_str_to_text")                         # a text (the file name is code points)
         a.emit(0x50)                                     # push rax   (the converted name)
+      if k == "ifloor":
         a.call("rt_read_file")
-        a.emit(0x50)                                     # push rax   (result)
-        self.release_slot(8)
-        self.release_slot(16)
-        a.emit(0x58)                                     # pop rax
-        a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
       else:
-        a.call("rt_read_file")
-        a.emit(0x50)                                     # push rax   (result)
-        self.release_slot(8)
-        a.emit(0x58)                                     # pop rax
-        a.emit(0x48, 0x83, 0xC4, 0x08)                   # add rsp,8
+        a.emit(0xB9, struct.pack("<I", ("oread", "owrite", "oappend").index(k)))     # mov ecx,kind
+        a.call("rt_open")
+      a.emit(0x50)                                       # push rax   (result)
+      self.release_slot(8)
+      if converted:
+        self.release_slot(16)
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10 if converted else 0x08)   # add rsp,..
+    elif k == "fwrite":                                  # data *> name, data +> name
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the data, owned)
+      self.expr(e[3])
+      a.emit(0x50)                                       # push rax   (the name, owned)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]
+      a.emit(0xBA, struct.pack("<I", e[1]))              # mov edx,append
+      a.call("rt_write_file")
+      a.emit(0x50)                                       # push rax   (the count)
+      self.release_slot(8)
+      self.release_slot(16)
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+    elif k == "hwrite":                                  # data >> handle
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the data, owned)
+      self.expr(e[3])
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax
+      a.emit(0x48, 0x8B, 0x04, 0x24)                     # mov rax,[rsp]
+      a.call("rt_hwrite")
+      a.emit(0x50)                                       # push rax   (the count)
+      self.release_slot(8)
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "lo" and self.tk(e[1]) == "int":           # <<i: read all by the handle
+      self.expr(e[1])
+      a.call("rt_hread")
+    elif k == "amp":                                     # &i: close the handle (&s of a str is rewritten by the checker)
+      self.expr(e[1])
+      a.call("rt_close")
     elif k in ("sblank", "tblank"):                      # the code of a character -> 1 if it is a blank, else 0
       self.expr(e[1])
       a.emit(0x41, 0xB8, 1 if k == "sblank" else 4, 0, 0, 0)   # mov r8d,size of a character
@@ -7128,7 +7225,7 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32), ("rt_badinput", 33)):
       a.label(label)
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
@@ -7674,116 +7771,349 @@ class CodeGen(Resolver):
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
 
-    # ---- version 9.1: rt_read_file (the operator <*s) and rt_split (%s)
-    # rt_read_file: rax = the name of the file as a text (code points; 0 = empty) -> rax = a new str with the bytes of the file (0 if the file is empty). A bad name (empty, longer than 1000 characters),
-    # a file that cannot be opened or read: runtime error. The name is converted to UTF-16 in a buffer on the stack. Locals: [rbp-8] handle, -16 size, -24 the str, -32 count read, -40 write position, -48 remaining.
-    a.label("rt_read_file")
-    L_rf_conv, L_rf_one, L_rf_next = a.new_label("rf_conv"), a.new_label("rf_one"), a.new_label("rf_next")
-    L_rf_loop, L_rf_ok, L_rf_empty, L_rf_badc, L_rf_bad, L_rf_end = (a.new_label(n) for n in ("rf_loop", "rf_ok", "rf_empty", "rf_badc", "rf_bad", "rf_end"))
+    # ---- version 9.1: rt_read_file (files and handles: see version 81) and rt_split (%s)
+    # rt_create: rax = a file name (a text), rdx = access, r8 = disposition -> rax = the Windows handle, -1 for a bad name (empty, over 1000 characters) or a failure.
+    a.label("rt_create")
     a.emit(0x55)  # push rbp
     a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
     a.emit(0x48, 0x81, 0xEC, 0x80, 0x09, 0x00, 0x00)  # sub rsp, 0x980
     a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x55, 0xF8)  # mov qword ptr [rbp-8], rdx
+    a.emit(0x4C, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], r8
     a.emit(0x48, 0x85, 0xC0)  # test rax, rax
-    a.jcc(4, L_rf_bad)  # jz rf_bad
-    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.jcc(4, "rt_create_bad")  # je .bad
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, qword ptr [rax]
     a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
-    a.jcc(4, L_rf_bad)  # jz rf_bad
+    a.jcc(4, "rt_create_bad")  # je .bad
     a.emit(0x48, 0x81, 0xF9, 0xE8, 0x03, 0x00, 0x00)  # cmp rcx, 1000
-    a.jcc(7, L_rf_bad)  # ja rf_bad
+    a.jcc(7, "rt_create_bad")  # ja .bad
     a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
     a.emit(0x48, 0x8D, 0xBC, 0x24, 0x00, 0x01, 0x00, 0x00)  # lea rdi, [rsp+0x100]
-    a.label(L_rf_conv)
-    a.emit(0x8B, 0x06)  # mov eax, [rsi]
+    a.label("rt_create_conv")
+    a.emit(0x48, 0x8D, 0x84, 0x24, 0xD0, 0x08, 0x00, 0x00)  # lea rax, [rsp+0x8d0]   room for 1000 UTF-16 units
+    a.emit(0x48, 0x39, 0xC7)  # cmp rdi, rax
+    a.jcc(7, "rt_create_bad")  # ja .bad
+    a.emit(0x8B, 0x06)  # mov eax, dword ptr [rsi]
     a.emit(0x48, 0x83, 0xC6, 0x04)  # add rsi, 4
     a.emit(0x3D, 0x00, 0x00, 0x01, 0x00)  # cmp eax, 0x10000
-    a.jcc(2, L_rf_one)  # jb rf_one
+    a.jcc(2, "rt_create_one")  # jb .one
     a.emit(0x2D, 0x00, 0x00, 0x01, 0x00)  # sub eax, 0x10000
     a.emit(0x89, 0xC2)  # mov edx, eax
     a.emit(0xC1, 0xE8, 0x0A)  # shr eax, 10
-    a.emit(0x05, 0x00, 0xD8, 0x00, 0x00)  # add eax, 0xD800
-    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
+    a.emit(0x05, 0x00, 0xD8, 0x00, 0x00)  # add eax, 0xd800
+    a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
     a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.emit(0x81, 0xE2, 0xFF, 0x03, 0x00, 0x00)  # and edx, 0x3FF
-    a.emit(0x81, 0xC2, 0x00, 0xDC, 0x00, 0x00)  # add edx, 0xDC00
-    a.emit(0x66, 0x89, 0x17)  # mov [rdi], dx
+    a.emit(0x81, 0xE2, 0xFF, 0x03, 0x00, 0x00)  # and edx, 0x3ff
+    a.emit(0x81, 0xC2, 0x00, 0xDC, 0x00, 0x00)  # add edx, 0xdc00
+    a.emit(0x66, 0x89, 0x17)  # mov word ptr [rdi], dx
     a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.jmp(L_rf_next)  # jmp rf_next
-    a.label(L_rf_one)
-    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
+    a.jmp("rt_create_next")  # jmp .next
+    a.label("rt_create_one")
+    a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
     a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.label(L_rf_next)
+    a.label("rt_create_next")
     a.emit(0x48, 0xFF, 0xC9)  # dec rcx
-    a.jcc(5, L_rf_conv)  # jnz rf_conv
+    a.jcc(5, "rt_create_conv")  # jne .conv
     a.emit(0x31, 0xC0)  # xor eax, eax
-    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax      the terminating zero
+    a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
     a.emit(0x48, 0x8D, 0x8C, 0x24, 0x00, 0x01, 0x00, 0x00)  # lea rcx, [rsp+0x100]
-    a.emit(0xBA, 0x00, 0x00, 0x00, 0x80)  # mov edx, GENERIC_READ
-    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, FILE_SHARE_READ | FILE_SHARE_WRITE
+    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, qword ptr [rbp-8]
+    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3   FILE_SHARE_READ | FILE_SHARE_WRITE
     a.emit(0x45, 0x31, 0xC9)  # xor r9d, r9d
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x03, 0x00, 0x00, 0x00)  # mov qword [rsp+0x20], OPEN_EXISTING
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0x00, 0x00, 0x00)  # mov qword [rsp+0x28], FILE_ATTRIBUTE_NORMAL
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x30, 0x00, 0x00, 0x00, 0x00)  # mov qword [rsp+0x30], 0
-    a.rip([0xFF, 0x15], "CreateFileW")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
-    a.jcc(4, L_rf_bad)  # je rf_bad
-    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax
-    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
-    a.emit(0x48, 0x8D, 0x55, 0xF0)  # lea rdx, [rbp-16]
-    a.rip([0xFF, 0x15], "GetFileSizeEx")
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.jcc(4, L_rf_badc)  # jz rf_badc
-    a.emit(0x48, 0x8B, 0x4D, 0xF0)  # mov rcx, [rbp-16]
-    a.emit(0x48, 0xB8, struct.pack("<q", 1 << 36))  # mov rax, 2^36
-    a.emit(0x48, 0x39, 0xC1)  # cmp rcx, rax
-    a.jcc(7, L_rf_badc)  # ja rf_badc
-    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
-    a.jcc(4, L_rf_empty)  # jz rf_empty
-    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
-    a.call("rt_alloc")
-    a.emit(0x48, 0x89, 0x45, 0xE8)  # mov [rbp-24], rax
-    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, [rbp-16]
-    a.emit(0x48, 0x89, 0x10)  # mov [rax], rdx      the length
-    a.emit(0x48, 0x89, 0x55, 0xD0)  # mov [rbp-48], rdx   remaining
-    a.emit(0x48, 0x83, 0xC0, 0x08)  # add rax, 8
-    a.emit(0x48, 0x89, 0x45, 0xD8)  # mov [rbp-40], rax   write position
-    a.label(L_rf_loop)
-    a.emit(0x4C, 0x8B, 0x45, 0xD0)  # mov r8, [rbp-48]
-    a.emit(0x49, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x40)  # cmp r8, 0x40000000
-    a.jcc(6, L_rf_ok)  # jbe rf_ok
-    a.emit(0x41, 0xB8, 0x00, 0x00, 0x00, 0x40)  # mov r8d, 0x40000000
-    a.label(L_rf_ok)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, [rbp-8]
-    a.emit(0x48, 0x8B, 0x55, 0xD8)  # mov rdx, [rbp-40]
-    a.emit(0x4C, 0x8D, 0x4D, 0xE0)  # lea r9, [rbp-32]
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00)  # mov qword [rsp+0x20], 0
-    a.rip([0xFF, 0x15], "ReadFile")
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.jcc(4, L_rf_badc)  # jz rf_badc
-    a.emit(0x8B, 0x45, 0xE0)  # mov eax, [rbp-32]
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.jcc(4, L_rf_badc)  # jz rf_badc          the file is shorter than its size
-    a.emit(0x48, 0x01, 0x45, 0xD8)  # add [rbp-40], rax
-    a.emit(0x48, 0x29, 0x45, 0xD0)  # sub [rbp-48], rax
-    a.jcc(5, L_rf_loop)  # jnz rf_loop
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, [rbp-8]
-    a.rip([0xFF, 0x15], "CloseHandle")
-    a.emit(0x48, 0x8B, 0x45, 0xE8)  # mov rax, [rbp-24]
-    a.jmp(L_rf_end)  # jmp rf_end
-    a.label(L_rf_empty)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, [rbp-8]
-    a.rip([0xFF, 0x15], "CloseHandle")
-    a.emit(0x31, 0xC0)  # xor eax, eax
-    a.jmp(L_rf_end)  # jmp rf_end
-    a.label(L_rf_badc)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, [rbp-8]
-    a.rip([0xFF, 0x15], "CloseHandle")
-    a.label(L_rf_bad)
-    a.jmp("rt_badfile")  # jmp rt_badfile
-    a.label(L_rf_end)
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
+    a.emit(0x48, 0x89, 0x44, 0x24, 0x20)  # mov qword ptr [rsp+0x20], rax
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x28], 0x80
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x30, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x30], 0
+    a.rip([0xFF, 0x15], "CreateFileW")  # api CreateFileW
+    a.jmp("rt_create_end")  # jmp .end
+    a.label("rt_create_bad")
+    a.emit(0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF)  # mov rax, -1
+    a.label("rt_create_end")
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
+    # rt_read_all: rax = a Windows handle -> rax = a new str with the bytes from the file position to the end (0 if there are none).
+    a.label("rt_read_all")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x60)  # sub rsp, 0x60
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov qword ptr [rbp-8], rax
+    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
+    a.emit(0x48, 0x8D, 0x55, 0xF0)  # lea rdx, [rbp-16]
+    a.rip([0xFF, 0x15], "GetFileSizeEx")  # api GetFileSizeEx
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_badfile")  # je rt_badfile
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)  # mov rcx, qword ptr [rbp-16]
+    a.emit(0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00)  # mov rax, 0x1000000000
+    a.emit(0x48, 0x39, 0xC1)  # cmp rcx, rax
+    a.jcc(7, "rt_badfile")  # ja rt_badfile
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(4, "rt_read_all_none")  # je .none
+    a.emit(0x48, 0x83, 0xC1, 0x08)  # add rcx, 8
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0x89, 0x45, 0xE8)  # mov qword ptr [rbp-24], rax
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, qword ptr [rbp-16]
+    a.emit(0x48, 0x89, 0x10)  # mov qword ptr [rax], rdx
+    a.emit(0x48, 0x89, 0x55, 0xD0)  # mov qword ptr [rbp-48], rdx   remaining
+    a.emit(0x48, 0x83, 0xC0, 0x08)  # add rax, 8
+    a.emit(0x48, 0x89, 0x45, 0xD8)  # mov qword ptr [rbp-40], rax   write position
+    a.label("rt_read_all_loop")
+    a.emit(0x4C, 0x8B, 0x45, 0xD0)  # mov r8, qword ptr [rbp-48]
+    a.emit(0x49, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x40)  # cmp r8, 0x40000000
+    a.jcc(6, "rt_read_all_ok")  # jbe .ok
+    a.emit(0x41, 0xB8, 0x00, 0x00, 0x00, 0x40)  # mov r8d, 0x40000000
+    a.label("rt_read_all_ok")
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.emit(0x48, 0x8B, 0x55, 0xD8)  # mov rdx, qword ptr [rbp-40]
+    a.emit(0x4C, 0x8D, 0x4D, 0xE0)  # lea r9, [rbp-32]
+    a.emit(0x48, 0xC7, 0x45, 0xE0, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-32], 0
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 0
+    a.rip([0xFF, 0x15], "ReadFile")  # api ReadFile
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_badfile")  # je rt_badfile
+    a.emit(0x8B, 0x45, 0xE0)  # mov eax, dword ptr [rbp-32]
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_read_all_done")  # je .done   the end of the file
+    a.emit(0x48, 0x01, 0x45, 0xD8)  # add qword ptr [rbp-40], rax
+    a.emit(0x48, 0x29, 0x45, 0xD0)  # sub qword ptr [rbp-48], rax
+    a.jcc(5, "rt_read_all_loop")  # jne .loop
+    a.label("rt_read_all_done")
+    a.emit(0x48, 0x8B, 0x45, 0xE8)  # mov rax, qword ptr [rbp-24]
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, qword ptr [rax]
+    a.emit(0x48, 0x2B, 0x4D, 0xD0)  # sub rcx, qword ptr [rbp-48]
+    a.emit(0x48, 0x89, 0x08)  # mov qword ptr [rax], rcx
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(5, "rt_read_all_end")  # jne .end
+    a.call("rt_release")  # call rt_release
+    a.label("rt_read_all_none")
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label("rt_read_all_end")
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_read_file (<s): rax = the name (a text) -> rax = a new str with the bytes of the file.
+    a.label("rt_read_file")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x40)  # sub rsp, 0x40
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0xBA, 0x00, 0x00, 0x00, 0x80)  # mov edx, 0x80000000   GENERIC_READ
+    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3   OPEN_EXISTING
+    a.call("rt_create")  # call rt_create
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(4, "rt_badfile")  # je rt_badfile
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov qword ptr [rbp-8], rax
+    a.call("rt_read_all")  # call rt_read_all
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], rax
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.rip([0xFF, 0x15], "CloseHandle")  # api CloseHandle
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_write: rax = the data (a str), rcx = a Windows handle -> rax = the number of bytes written.
+    a.label("rt_write")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x60)  # sub rsp, 0x60
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x4D, 0xF8)  # mov qword ptr [rbp-8], rcx
+    a.emit(0x48, 0xC7, 0x45, 0xE0, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-32], 0   the length
+    a.emit(0x48, 0xC7, 0x45, 0xE8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-24], 0   remaining
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, "rt_write_done")  # je .done
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, qword ptr [rax]
+    a.emit(0x48, 0x89, 0x4D, 0xE0)  # mov qword ptr [rbp-32], rcx
+    a.emit(0x48, 0x89, 0x4D, 0xE8)  # mov qword ptr [rbp-24], rcx
+    a.emit(0x48, 0x83, 0xC0, 0x08)  # add rax, 8
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], rax
+    a.label("rt_write_loop")
+    a.emit(0x4C, 0x8B, 0x45, 0xE8)  # mov r8, qword ptr [rbp-24]
+    a.emit(0x4D, 0x85, 0xC0)  # test r8, r8
+    a.jcc(4, "rt_write_done")  # je .done
+    a.emit(0x49, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x40)  # cmp r8, 0x40000000
+    a.jcc(6, "rt_write_ok")  # jbe .ok
+    a.emit(0x41, 0xB8, 0x00, 0x00, 0x00, 0x40)  # mov r8d, 0x40000000
+    a.label("rt_write_ok")
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.emit(0x48, 0x8B, 0x55, 0xF0)  # mov rdx, qword ptr [rbp-16]
+    a.emit(0x4C, 0x8D, 0x4D, 0xD8)  # lea r9, [rbp-40]
+    a.emit(0x48, 0xC7, 0x45, 0xD8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-40], 0
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 0
+    a.rip([0xFF, 0x15], "WriteFile")  # api WriteFile
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_badwrite")  # je rt_badwrite
+    a.emit(0x8B, 0x45, 0xD8)  # mov eax, dword ptr [rbp-40]
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_badwrite")  # je rt_badwrite
+    a.emit(0x48, 0x01, 0x45, 0xF0)  # add qword ptr [rbp-16], rax
+    a.emit(0x48, 0x29, 0x45, 0xE8)  # sub qword ptr [rbp-24], rax
+    a.jmp("rt_write_loop")  # jmp .loop
+    a.label("rt_write_done")
+    a.emit(0x48, 0x8B, 0x45, 0xE0)  # mov rax, qword ptr [rbp-32]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_write_file (s*>f, s+>f): rax = the name (a text), rcx = the data (a str), rdx = 1 to append -> rax = the number of bytes written.
+    a.label("rt_write_file")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x40)  # sub rsp, 0x40
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x4D, 0xF8)  # mov qword ptr [rbp-8], rcx
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(5, "rt_write_file_app")  # jne .app
+    a.emit(0xBA, 0x00, 0x00, 0x00, 0x40)  # mov edx, 0x40000000   GENERIC_WRITE
+    a.emit(0x41, 0xB8, 0x02, 0x00, 0x00, 0x00)  # mov r8d, 2   CREATE_ALWAYS
+    a.jmp("rt_write_file_open")  # jmp .open
+    a.label("rt_write_file_app")
+    a.emit(0xBA, 0x04, 0x00, 0x00, 0x00)  # mov edx, 4   FILE_APPEND_DATA
+    a.emit(0x41, 0xB8, 0x04, 0x00, 0x00, 0x00)  # mov r8d, 4   OPEN_ALWAYS
+    a.label("rt_write_file_open")
+    a.call("rt_create")  # call rt_create
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(4, "rt_badwrite")  # je rt_badwrite
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], rax
+    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, qword ptr [rbp-8]
+    a.call("rt_write")  # call rt_write
+    a.emit(0x48, 0x89, 0x45, 0xE8)  # mov qword ptr [rbp-24], rax
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)  # mov rcx, qword ptr [rbp-16]
+    a.rip([0xFF, 0x15], "CloseHandle")  # api CloseHandle
+    a.emit(0x48, 0x8B, 0x45, 0xE8)  # mov rax, qword ptr [rbp-24]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_open (<*s, *>s, +>s): rax = the name (a text), rcx = 0 read, 1 write, 2 append -> rax = the handle.
+    # The table of open files (made at the first open): 256 entries of 32 bytes: [handle, mode (0 free, 1 read, 2 write), Windows handle].
+    # The handle: 'Kota' * 2^32 + (the number of this open) * 256 + the entry: a closed handle never fits a later file.
+    a.label("rt_open")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x60)  # sub rsp, 0x60
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x4D, 0xF8)  # mov qword ptr [rbp-8], rcx
+    a.emit(0x48, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], rax
+    a.rip([0x48, 0x8B, 0x05], "ftable")  # load rax, ftable
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(5, "rt_open_have")  # jne .have
+    a.rip([0x48, 0x8B, 0x0D], "heap")  # load rcx, heap
+    a.emit(0xBA, 0x08, 0x00, 0x00, 0x00)  # mov edx, 8   HEAP_ZERO_MEMORY
+    a.emit(0x41, 0xB8, 0x00, 0x20, 0x00, 0x00)  # mov r8d, 8192
+    a.rip([0xFF, 0x15], "HeapAlloc")  # api HeapAlloc
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, "rt_nomem")  # je rt_nomem
+    a.rip([0x48, 0x89, 0x05], "ftable")  # store ftable, rax
+    a.label("rt_open_have")
+    a.emit(0xB9, 0x00, 0x01, 0x00, 0x00)  # mov ecx, 256
+    a.label("rt_open_find")
+    a.emit(0x48, 0x83, 0x78, 0x08, 0x00)  # cmp qword ptr [rax+8], 0
+    a.jcc(4, "rt_open_found")  # je .found
+    a.emit(0x48, 0x83, 0xC0, 0x20)  # add rax, 32
+    a.emit(0xFF, 0xC9)  # dec ecx
+    a.jcc(5, "rt_open_find")  # jne .find
+    a.jmp("rt_manyfiles")  # jmp rt_manyfiles
+    a.label("rt_open_found")
+    a.emit(0x48, 0x89, 0x45, 0xE8)  # mov qword ptr [rbp-24], rax
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, qword ptr [rbp-8]
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, "rt_open_read")  # je .read
+    a.emit(0x48, 0x83, 0xF8, 0x01)  # cmp rax, 1
+    a.jcc(4, "rt_open_write")  # je .write
+    a.emit(0xBA, 0x04, 0x00, 0x00, 0x00)  # mov edx, 4
+    a.emit(0x41, 0xB8, 0x04, 0x00, 0x00, 0x00)  # mov r8d, 4
+    a.jmp("rt_open_open")  # jmp .open
+    a.label("rt_open_write")
+    a.emit(0xBA, 0x00, 0x00, 0x00, 0x40)  # mov edx, 0x40000000
+    a.emit(0x41, 0xB8, 0x02, 0x00, 0x00, 0x00)  # mov r8d, 2
+    a.jmp("rt_open_open")  # jmp .open
+    a.label("rt_open_read")
+    a.emit(0xBA, 0x00, 0x00, 0x00, 0x80)  # mov edx, 0x80000000
+    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3
+    a.label("rt_open_open")
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
+    a.call("rt_create")  # call rt_create
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(5, "rt_open_opened")  # jne .opened
+    a.emit(0x48, 0x83, 0x7D, 0xF8, 0x00)  # cmp qword ptr [rbp-8], 0
+    a.jcc(4, "rt_badfile")  # je rt_badfile
+    a.jmp("rt_badwrite")  # jmp rt_badwrite
+    a.label("rt_open_opened")
+    a.emit(0x49, 0x89, 0xC2)  # mov r10, rax
+    a.rip([0x48, 0x8B, 0x05], "fcount")  # load rax, fcount
+    a.emit(0x48, 0xFF, 0xC0)  # inc rax
+    a.rip([0x48, 0x89, 0x05], "fcount")  # store fcount, rax
+    a.emit(0x48, 0xC1, 0xE0, 0x08)  # shl rax, 8
+    a.emit(0x48, 0x8B, 0x55, 0xE8)  # mov rdx, qword ptr [rbp-24]
+    a.rip([0x48, 0x8B, 0x0D], "ftable")  # load rcx, ftable
+    a.emit(0x48, 0x29, 0xCA)  # sub rdx, rcx
+    a.emit(0x48, 0xC1, 0xEA, 0x05)  # shr rdx, 5
+    a.emit(0x48, 0x09, 0xD0)  # or rax, rdx
+    a.emit(0x48, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x61, 0x74, 0x6F, 0x4B)  # mov rdx, 0x4b6f746100000000
+    a.emit(0x48, 0x01, 0xD0)  # add rax, rdx
+    a.emit(0x48, 0x8B, 0x55, 0xE8)  # mov rdx, qword ptr [rbp-24]
+    a.emit(0x48, 0x89, 0x02)  # mov qword ptr [rdx], rax
+    a.emit(0x4C, 0x89, 0x52, 0x10)  # mov qword ptr [rdx+16], r10
+    a.emit(0xB9, 0x01, 0x00, 0x00, 0x00)  # mov ecx, 1
+    a.emit(0x48, 0x83, 0x7D, 0xF8, 0x00)  # cmp qword ptr [rbp-8], 0
+    a.jcc(4, "rt_open_mode")  # je .mode
+    a.emit(0xB9, 0x02, 0x00, 0x00, 0x00)  # mov ecx, 2
+    a.label("rt_open_mode")
+    a.emit(0x48, 0x89, 0x4A, 0x08)  # mov qword ptr [rdx+8], rcx
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_entry: rax = a handle, rcx = the modes wanted (1 read, 2 write) -> rax = its entry; a runtime error if it is not an open file of such a mode.
+    a.label("rt_entry")
+    a.rip([0x48, 0x8B, 0x15], "ftable")  # load rdx, ftable
+    a.emit(0x48, 0x85, 0xD2)  # test rdx, rdx
+    a.jcc(4, "rt_badhandle")  # je rt_badhandle
+    a.emit(0x49, 0x89, 0xC0)  # mov r8, rax
+    a.emit(0x41, 0x81, 0xE0, 0xFF, 0x00, 0x00, 0x00)  # and r8d, 255
+    a.emit(0x49, 0xC1, 0xE0, 0x05)  # shl r8, 5
+    a.emit(0x4C, 0x01, 0xC2)  # add rdx, r8
+    a.emit(0x48, 0x39, 0x02)  # cmp qword ptr [rdx], rax
+    a.jcc(5, "rt_badhandle")  # jne rt_badhandle
+    a.emit(0x48, 0x85, 0x4A, 0x08)  # test qword ptr [rdx+8], rcx
+    a.jcc(4, "rt_badhandle")  # je rt_badhandle
+    a.emit(0x48, 0x89, 0xD0)  # mov rax, rdx
+    a.emit(0xC3)  # ret
+    # rt_hread (<<i): rax = a handle -> rax = a new str with the rest of the file.
+    a.label("rt_hread")
+    a.emit(0xB9, 0x01, 0x00, 0x00, 0x00)  # mov ecx, 1
+    a.call("rt_entry")  # call rt_entry
+    a.emit(0x48, 0x8B, 0x40, 0x10)  # mov rax, qword ptr [rax+16]
+    a.jmp("rt_read_all")  # jmp rt_read_all
+    # rt_hwrite (s>>i): rax = the data (a str), rcx = a handle -> rax = the number of bytes written.
+    a.label("rt_hwrite")
+    a.emit(0x49, 0x89, 0xC1)  # mov r9, rax
+    a.emit(0x48, 0x89, 0xC8)  # mov rax, rcx
+    a.emit(0xB9, 0x02, 0x00, 0x00, 0x00)  # mov ecx, 2
+    a.call("rt_entry")  # call rt_entry
+    a.emit(0x48, 0x8B, 0x48, 0x10)  # mov rcx, qword ptr [rax+16]
+    a.emit(0x4C, 0x89, 0xC8)  # mov rax, r9
+    a.jmp("rt_write")  # jmp rt_write
+    # rt_close (&i): rax = a handle.
+    a.label("rt_close")
+    a.emit(0xB9, 0x03, 0x00, 0x00, 0x00)  # mov ecx, 3
+    a.call("rt_entry")  # call rt_entry
+    a.emit(0x48, 0x8B, 0x48, 0x10)  # mov rcx, qword ptr [rax+16]
+    a.emit(0x48, 0xC7, 0x00, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rax], 0
+    a.emit(0x48, 0xC7, 0x40, 0x08, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rax+8], 0
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x30)  # sub rsp, 0x30
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.rip([0xFF, 0x15], "CloseHandle")  # api CloseHandle
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_input (<i): rax = i: 0 = the next line of stdin; other values are not implemented yet.
+    a.label("rt_input")
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(5, "rt_badinput")  # jne rt_badinput
+    a.jmp("rt_readline")  # jmp rt_readline
     # rt_cmdline: -> rax = a new str with the bytes (UTF-16, little endian) of the command line (GetCommandLineW)
     a.label("rt_cmdline")
     L_cl_loop, L_cl_done = a.new_label("cl_loop"), a.new_label("cl_done")
@@ -7814,7 +8144,7 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    # rt_readline (<<0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
+    # rt_readline (<0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
     # Locals: [rbp-8] handle, -16 the str, -24 capacity, -32 length, -40 count read, -48 the byte, -56 the new str while growing.
     a.label("rt_readline")
     L_rl_loop, L_rl_store, L_rl_done, L_rl_empty, L_rl_end = (a.new_label(n) for n in ("rl_loop", "rl_store", "rl_done", "rl_empty", "rl_end"))
@@ -8692,7 +9022,7 @@ def align(x, a):
 def build_pe(asm, vars_, strings, byte_strings, text_strings):
   # ---- .data layout: fixed runtime area, then variables, then strings
   sym = {"stdout": 0, "stdin": 8, "written": 0x10, "heap": 0x18, "numbuf_end": 0x40, "state": 0x40,
-         "allocs": 0x48, "frees": 0x50}                        # (allocs, frees: the counters of DEBUG_HEAP)
+         "allocs": 0x48, "frees": 0x50, "ftable": 0x58, "fcount": 0x60}                        # (allocs, frees: the counters of DEBUG_HEAP)
   off = 0x80
   for name, idx in vars_.items():
     sym["var:" + name] = off + idx * 8

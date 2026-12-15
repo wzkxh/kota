@@ -8,7 +8,7 @@ emu.py - run a Windows x64 console .exe produced by kota.py inside a CPU emulato
     python tools/emu.py prog.exe ["stdin text with \\n escapes"]
 
 Library use:  stdout, exit_code, error = run_pe(path, stdin=b"...")
-Faked API: CreateFileW, GetFileSizeEx, ReadFile, CloseHandle (files of the host, read only), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
+Faked API: CreateFileW, GetFileSizeEx, ReadFile, WriteFile, CloseHandle (files of the host), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
 GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetCommandLineW (cmdline=, default `C:\\test\\prog.exe`), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
 given as run_pe(..., now=datetime, unix_us=microseconds)). Checks stack alignment at every call.
 """
@@ -59,18 +59,26 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     rax = 1
     if name == "GetStdHandle":
       rax = rcx & 0xffffffff
+    elif name == "WriteFile" and rcx in files:
+      try:
+        files[rcx].write(bytes(uc.mem_read(rdx, r8)))
+        uc.mem_write(r9, struct.pack("<I", r8))
+      except OSError:
+        rax = 0
     elif name == "WriteFile":
       out.extend(uc.mem_read(rdx, r8))
       uc.mem_write(r9, struct.pack("<I", r8))
-    elif name == "CreateFileW":                    # read only: the name is UTF-16; INVALID_HANDLE_VALUE if the file cannot be opened
+    elif name == "CreateFileW":                    # the name is UTF-16; INVALID_HANDLE_VALUE if the file cannot be opened
       raw = bytearray()
       while True:
         w = bytes(uc.mem_read(rcx + len(raw), 2))
         if w == b"\0\0":
           break
         raw += w
+      disposition = struct.unpack("<I", uc.mem_read(rsp + 0x28, 4))[0]
+      mode = {2: "wb", 3: "rb", 4: "ab"}[disposition]     # CREATE_ALWAYS, OPEN_EXISTING, OPEN_ALWAYS (used to append)
       try:
-        files[next_handle[0]] = open(raw.decode("utf-16-le", "surrogatepass"), "rb")
+        files[next_handle[0]] = open(raw.decode("utf-16-le", "surrogatepass"), mode, buffering=0)
         rax = next_handle[0]
         next_handle[0] += 1
       except (OSError, ValueError):

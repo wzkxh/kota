@@ -1,0 +1,3 @@
+h = *>'tmp_test_mode.txt'
+print 'before'  -- => before
+print <<h  -- => runtime error: bad file handle (exit code 1)

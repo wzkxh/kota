@@ -1,0 +1,4 @@
+h = <*'tests/189_files.ko'
+&h
+print 'before'  -- => before
+print <<h  -- => runtime error: bad file handle (exit code 1)

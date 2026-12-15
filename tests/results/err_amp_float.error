@@ -1,1 +1,1 @@
-type mismatch in operand of '&': expected a str or a text, found float
+type mismatch in operand of '&': expected a str, a text or an int (a handle), found float

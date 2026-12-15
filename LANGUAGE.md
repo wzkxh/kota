@@ -148,15 +148,16 @@ Seven types, and `void` for a function without a result:
 - **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^`, `< <= > >= == !=`, `&& ||`
   and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`,
   `c ? a ! b`, `x ?! y`, `assert`, `case:` and the clauses of loops) and by `print`. **Floats
-  only:** the unary `<<` `>>` `~~` (floor, ceiling, round to a float) and `<` `>` (floor, ceiling
-  to an int). The unary `~` takes both (int: bitwise not; float: round to an int).
-  **Ints only:** the unary `*`, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have
+  only:** the unary `>>` `~~` (ceiling, round to a float) and `>` (ceiling
+  to an int); `<<` and `<` are floor for a float and read for an int (see files). The unary `~` takes both (int: bitwise not; float: round to an int).
+  **Ints only:** the unary `*`, `&` as closing a handle, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have
   forms for strings too) and `exit`.
 - **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
   signature), by `++`, `!`, `&& ||` and conditions.
 - **Strings** (`str`, `text`) are accepted by:
   - unary `+` (the int in the string), `++` (the float), `-` (reverse), `|` (the length), `<<` `>>`
-    (lower, upper case), `&` (strip), `/` (the words), `<*` (read the file), `?` (the time), `!`;
+    (lower, upper case), `&` (strip), `/` (the words), `<` (read the file), `<*` `*>` `+>` (open it), `?` (the time), `!`;
+  - `*> +>` (write or append to a file) and `>>` with an int (write to a handle);
   - `+` (concatenation, also with a number), `*` with an int (repetition, `s * n` or `n * s`: 0
     gives the empty string, a negative `n` is the runtime error `negative repeat count`), `/ - \ %
     << >>` (split, remove, count, find, starts with, ends with), `/ % -` with an int (cut or pad,
@@ -243,7 +244,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | level | operators |
 |---|---|
 | 12 | call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal |
-| 11 | unary `+` `-` `~` `!` `?` `\|` `/` `<<` `>>` `>` `<` `<*` `&` `~~` `++` `*` `$` |
+| 11 | unary `+` `-` `~` `!` `?` `\|` `/` `<<` `>>` `>` `<` `<*` `*>` `+>` `&` `~~` `++` `*` `$` |
 | 10 | `^` power, `$` reshape/format, `@` ord (all right-associative) |
 | 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` |
 | 8 | `+` `-` `~` `\|` |
@@ -301,7 +302,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - `float`: floor / ceiling: the largest whole number not above `x` / the smallest not below `x`,
     as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0`, `>>2.1` is `3.0`. `inf`, `-inf` and NaN stay
     as they are, `>>-0.5` is `-0.0`.
-  - `int`: an error; only `<<0`, with the literal `0`, is something else: it reads a line (below).
+  - `int`: `>>x` is an error; `<<h` reads the file of the handle `h` (see files, below).
   - `str`, `text`: lower case / upper case as a new string: `>>'abc'` is `'ABC'`, `<<"ABC"` is
     `"abc"`. A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the
     letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character form in the
@@ -392,7 +393,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   every item and gives a new array. `a + 1`, `1 + a` and `a + b` (two arrays of the same length) are
   arrays; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give arrays
   of 0 and 1) and for the unary `+ - ~ / | ? << >> * ++ ~~ & <` (`-a`, `|a`, `*a`: the prime test
-  of every item, `<<a`...) and `>a` (the ceiling of every item), `<*a` (read every file). The item types
+  of every item, `<<a`...) and `>a` (the ceiling of every item), `<a` (read every file), `<*a` `*>a` `+>a` (open
+  every file). The item types
   combine as for scalars: `a + 0.5` of an int array is a float array, `w + '!'` of an array of str
   is an array of str (`w * 2`, `-w`, `|w`, `w == 'bb'` too). Arrays of different lengths are the
   runtime error `arrays of different lengths in an operation`; an empty array gives an empty array.
@@ -403,16 +405,31 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   is a split or a join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown
   type (a parameter of a function) are decided by the calls: `function f(x): return x * 2` works for
   ints, floats and arrays, one type for each function.
-- **Read a file**, unary `<*s` (after an operand `<*` is the rotation) of a `str` or a `text`, a
+- **Read a file**, unary `<s` (after an operand `<` is the comparison) of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at
   most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the
-  runtime error `cannot read the file`. `/<*'f.txt'` are the words of a file.
-- **Read a line** (experimental), `<<0`: the next line of the standard input as a `str`, with its
-  newline (cr lf is given as `^n`; the last line may have none); the empty string at the end of the
-  input, so an empty line (`'^n'`) differs from the end. `&<<0` is the line without the newline. The
-  bytes are not converted: input typed in a console is in the console's code page. Only the literal
-  `0` has this meaning.
+  runtime error `cannot read the file`. `/<'f.txt'` are the words of a file.
+- **Write and append**, binary `s *> name` and `s +> name`: `s` (a `str`, or a `text`, written as
+  UTF-8) is written to the file `name` (`str` or `text`): `*>` replaces the file, `+>` adds at its
+  end; both make a missing file. The result is the number of bytes written, an int. Failure:
+  `runtime error: cannot write the file`.
+  These operators bind tighter than `+`: `s + '^n' +> f` is `s + ('^n' +> f)`, which writes only
+  the newline. Write `(s + '^n') +> f`.
+- **Handles.** Unary `<*name` opens a file for reading, `*>name` for writing (an existing file is
+  emptied), `+>name` for appending; the result is a handle, an int. For a handle `h`:
+  - `<<h` reads the file from where the reading is to the end, a `str` (all of it the first time,
+    then empty);
+  - `s >> h` writes `s` (`str` or `text`, as above), the result is the number of bytes written;
+  - `&h` closes the file; it has no value.
+  A handle that is not open, or is open for the other direction, is `runtime error: bad file
+  handle`. Handles of closed files are never given out again. At most 256 files can be open at once
+  (`runtime error: too many open files`). Files still open at the end are closed by the system.
+- **Read a line** (experimental), `<i` of an int; only `i == 0` is implemented (another value is a
+  runtime error): the next line of the standard input as a `str`, with its newline (cr lf is given
+  as `^n`; the last line may have none); the empty string at the end of the input, so an empty line
+  (`'^n'`) differs from the end. `&<0` is the line without the newline. The bytes are not
+  converted: input typed in a console is in the console's code page.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `~~x` round, `<<x` floor,
   `>>x` ceiling of a float. Result an int: `~x` round, `<x` floor, `>x` ceiling of a float. Round: the
   nearest whole number, a tie goes to the even one (`~~2.5` is `2.0`, `~~3.5` is `4.0`, `~~-2.5` is
@@ -742,7 +759,8 @@ print (\(a,b):=a*b)(6,7)
     is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
     `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
     known, else the runtime error `runtime error: bad format`; `runtime error: cannot read the file`
-    (`<*s`); `runtime error: bad character code` (the format type `c`);
+    (`<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files`,
+    `'<i' is implemented only for i == 0` (see files); `runtime error: bad character code` (the format type `c`);
     `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to
@@ -955,14 +973,14 @@ files (`.warn` for warnings).
 | ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
 | / | square root/words, float division/split/join/cut/pad; `/=` |
 | % | modulo (floored), find in a string, center; `%=` |
-| & | strip, bitwise and; `&&` logical and; `&=` `&&=` |
+| & | strip/close a file, bitwise and; `&&` logical and; `&=` `&&=` |
 | \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
 | ~ | bitwise not/round to int, xor; `~~` round to float / arrays match; `~=` |
-| * | prime test, multiply/repeat; `\*=` ; `<*` rotate/read file, `*>` rotate |
-| + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right |
+| * | prime test, multiply/repeat; `\*=` ; `<*` rotate/open to read, `*>` rotate/open to write/write file |
+| + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right/open to append/append to a file |
 | - | negative/string reverse, minus/remove characters/drop; `-=` |
-| < | floor to int/less; `<=` ≤; `<<` floor/lower case/read line, shift left/starts with, `<*` read file/rotate left |
-| > | ceiling to int/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with, `+>` `*>` |
+| < | floor to int/less; `<=` ≤; `<` also read line/read file, `<<` floor/lower case/read by handle, shift left/starts with, `<*` open/rotate left |
+| > | ceiling to int/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write by handle, `+>` `*>` |
 | = | return, assignment; `==` - equal |
 | , | separate parameters, arguments |
 | : | start block; `::` membership, loop `for e::a`, `for k,v::d`; `#:` empty dictionary |

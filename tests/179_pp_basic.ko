@@ -1,4 +1,4 @@
--- %V is the preprocessor variable V: its value (a str), '' if V is not defined (results/ftr_pp_basic.defs: A, B=hello world, C=)
+-- %V is the preprocessor variable V: its value (a str), '' if V is not defined (results/179_pp_basic.defs: A, B=hello world, C=)
 assert %A == '1' && %B == 'hello world' && %C == '' && %D == ''
 assert |%B == 11
 if %A:

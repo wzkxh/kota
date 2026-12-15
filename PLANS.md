@@ -1,11 +1,11 @@
 ## Not in the language (yet)
 - ftr_\*? make usual tests;
-- preamble as text inside kota.py. -p to ignore it. from home? hmmmm;
 - arrays match a~\~b; str match s~\~re; float approx eq x~\~y; see CT below;
 - module/import/export; see PLAN-modules.md;
+- preamble as text inside kota.py. -p to ignore it. from home? hmmmm;
+- preamble.ko with base definitions; opt. -p; paths;
 - \>names -- export; \<m; \<m,m2; \<\*m,\*m2,m3 -- import (\*='scatter': global);
 - standard library (functions and/or operators); map; preamble;
-- preamble.ko with base definitions; opt. -p; paths;
 - lift ops for all suitable unary and binary ops on arrays;
 - revise blocks. one-line :-block is actually more than that;
 - revise ranges: array in expr, rear/write index, for, compreh/fold, when, delete;

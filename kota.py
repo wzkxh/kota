@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "79"             # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.14"
+VERSION = "80"             # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
@@ -2851,10 +2851,10 @@ class Checker(Resolver):
           self.err(line, f"type mismatch in left operand of '/': expected an array of str, text, int or float, found {show(a)}")
         self.unify(res, b, line, "in '/'")
         return True
-      if op == "/" and a.kind in S and b.kind not in S and b.kind != "var":   # s / i: take or pad
+      if op == "/" and a.kind in S and b.kind not in S and b.kind != "var":   # s / i: cut or pad
         if b.kind != "int":
           self.err(line, f"type mismatch in right operand of '/': expected a str, a text or an int, found {show(b)}")
-        self.take_lift(e, sc, line, res, a)
+        self.cut_lift(e, sc, line, res, a)
         return True
       if (a.kind in S or b.kind in S) and op in ("/", "\\", "<<", ">>"):
         if a.kind == "var":                              # the left side decides what the operation is
@@ -3645,7 +3645,7 @@ class Checker(Resolver):
     self.types[("lifted", id(e))] = new
     self.result(res, self.expr(new, sc, line), line, e[1])
 
-  def take_lift(self, e, sc, line, res, st):
+  def cut_lift(self, e, sc, line, res, st):
     """s / i: the first |i| characters of s (the last ones if i < 0); a shorter s is filled with blanks at the end (i < 0: at the front)"""
     def body(t, k, n):
       neg = lambda: ("bin", "<", k(), ("num", 0))

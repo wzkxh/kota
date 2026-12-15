@@ -2025,11 +2025,11 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 67. Version 79: `<*s`, `<<0`; `s/i`, `s%i`, `s-i`
 ---------------------------------------------
 - **Owner's decisions:** reading a file is `<*s` (was `>s`), reading a line is `<<0` (was `>0`). `s/i`
-  takes or pads, `s%i` centers (a longer s is left as it is, not cut), `s-i` drops.
+  cuts or pads, `s%i` centers (a longer s is left as it is, not cut), `s-i` drops.
 - **Choices of Claude (the owner may change them):** the fill is the space; an odd blank of `s%i` goes
   to the end; a negative width of `s%i` leaves s as it is; only the literal 0 reads a line.
 - **Parser:** `>x` is now the node `iceil` (floats only), `<*s` the node `rfile`. After `<<` the
   literal 0 is `readline`, unless a number follows: `<<0 1.5` stays the floor of an array.
-- **Checker:** `take_lift`, `drop_lift`, `center_lift` rewrite a str / text with an int into a fold
+- **Checker:** `cut_lift`, `drop_lift`, `center_lift` rewrite a str / text with an int into a fold
   of slices, `*` and `+` (`str_int_lift`): no new runtime routines. `|i|` is computed as `0-i`, so
   `s/_9223372036854775808` is an integer overflow.

@@ -36,9 +36,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
 
 ### Float literals
-- **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
-  `_`: `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`,
-  `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
+- **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or `_`:
+  `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
   No `.5`, no `1.`. Too large for a double is an error, too small gives 0.0 or a denormal.
   Named floats (lower case): `#inf`, `#nan`, `#pi`, `#tau` (2 pi); they are number literals
   (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf` ... `_#tau`.
@@ -160,7 +159,7 @@ Seven types, and `void` for a function without a result:
     (lower, upper case), `&` (strip), `/` (the words), `<*` (read the file), `?` (the time), `!`;
   - `+` (concatenation, also with a number), `*` with an int (repetition, `s * n` or `n * s`: 0
     gives the empty string, a negative `n` is the runtime error `negative repeat count`), `/ - \ %
-    << >>` (split, remove, count, find, starts with, ends with), `/ % -` with an int (take or pad,
+    << >>` (split, remove, count, find, starts with, ends with), `/ % -` with an int (cut or pad,
     center, drop), `++` (append, pair);
   - `== != < <= > >=` (by contents; `str` by unsigned bytes, `text` by code points; chains work
     too), `x::s`, `&& ||`, conditions and `print`;
@@ -349,7 +348,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     there is none; 0 for an empty `s2`.
   - `s1 << s2`, `s1 >> s2`: 1 if `s1` starts / ends with `s2`, else 0 (always 1 for an empty `s2`).
   They are item by item for an array on either side, as the other operators (section 5).
-- **Take and pad, center, drop**, binary operators with a `str` or a `text` `s` on the left and an
+- **Cut and pad, center, drop**, binary operators with a `str` or a `text` `s` on the left and an
   int `i` on the right; the result has the type of `s`. Lengths are bytes of a `str`, characters of a
   `text`; the blank is the space.
   - `s / i`: the first `i` characters of `s`, the last `-i` if `i < 0`. A shorter `s` is filled with
@@ -954,7 +953,7 @@ files (`.warn` for warnings).
 | # | hex literal `#ff`, binary literal `2#101`, `#inf #nan #pi #tau`; `# ` comment |
 | ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
 | ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
-| / | square root/words, float division/split/join/take; `/=` |
+| / | square root/words, float division/split/join/cut/pad; `/=` |
 | % | modulo (floored), find in a string, center; `%=` |
 | & | strip, bitwise and; `&&` logical and; `&=` `&&=` |
 | \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |

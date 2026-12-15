@@ -3,7 +3,7 @@ function early(n):
   a = 1 2 3
   s = 'q' + 'r'
   j = 0
-  while 1:
+  for:
     b = 4 5 6
     j += 1
     if j == 2: continue

@@ -1,10 +1,8 @@
-make_counter = function() {
+make_counter = function():
   c = 0
-  =function() {
+  =function():
     @c = c + 1
     =c
-  }
-}
 c1 = make_counter()
 c2 = make_counter()
 c1(); c1()

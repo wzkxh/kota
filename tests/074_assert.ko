@@ -10,10 +10,9 @@ assert !''
 assert !"", "an empty text is false"
 print "all asserts passed"                             -- => all asserts passed
 -- the report is evaluated only when the assert fails
-function noisy(s) {
+function noisy(s):
   print "evaluated: ", s
   =s
-}
 assert 1, noisy("not called")
 assert x, noisy("not called either")
 print "still fine"                                     -- => still fine
@@ -22,8 +21,7 @@ if x > 0: assert x < 100, "x is too big"
 assert x > 0 &&
        x < 100,
        "x is out of range"
-function positive(n) {
+function positive(n):
   assert n > 0, "n must be positive"
   =n
-}
 print positive(5), " ", positive(7)                    -- => 5 7

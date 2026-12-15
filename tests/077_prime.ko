@@ -11,17 +11,13 @@ while n <= 100:
   print n, ' ', *n
   n += 1
 -- the same with trial division written out, up to 5000 and for the negative numbers
-function slow(n)
-{
+function slow(n):
   if n < 2: return 0
   d = 2
-  while d * d <= n
-  {
+  while d * d <= n:
     if n % d == 0: return 0
     d += 1
-  }
   return 1
-}
 bad = 0
 n = -100
 while n <= 5000:

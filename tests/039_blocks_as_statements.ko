@@ -18,7 +18,11 @@ while i < 5: i = i + 1; { if i == 2 {continue}; if i == 4 {break}; print "i=", i
   print "multi"
   print "line"
 }
+-- while i < 5: i = i + 1; { if i == 2: continue if i == 4: break print "i=", i } -- the same as above
 skip; skip
+if x == 3 {                               -- how not to write it: '{' at the end of a line (very discouraged)
+  print "end of line brace"
+}
 
 -- the whole output:
 --   a
@@ -43,3 +47,4 @@ skip; skip
 --   i=3
 --   multi
 --   line
+--   end of line brace

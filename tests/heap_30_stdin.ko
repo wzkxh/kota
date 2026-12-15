@@ -1,7 +1,7 @@
 -- the lines of <<0 are released, also the buffers left behind when a long line grows
 \count():
   n = 0
-  while 1:
+  for:
     s = <<0
     if !s: break
     n += |s

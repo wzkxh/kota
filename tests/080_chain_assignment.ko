@@ -22,21 +22,18 @@ FIRST = SECOND = 3
 print FIRST + SECOND                                                 -- => 6
 -- in functions: locals, globals, enclosing variables
 g1 = g2 = 0
-function setup(n) {
+function setup(n):
   loc = ^g1 = ^g2 = n
   print loc, g1, g2
-}
 setup(5)
 print g1, g2                                                         -- => 55
-function outer() {
+function outer():
   w = 1
-  function inner() {
+  function inner():
     @w = z = 9
     =z
-  }
   inner()
   print w                                                            -- => 9
-}
 outer()
 -- in one-line bodies and with other statements on the line
 if 1: p = q = 4; print p + q                                         -- => 8

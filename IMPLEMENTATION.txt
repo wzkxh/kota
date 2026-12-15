@@ -2052,3 +2052,21 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   Appending opens with FILE_APPEND_DATA, so no seek is needed. rt_create also rejects names of more
   than 1000 UTF-16 units (1000 characters beyond U+FFFF overran the buffer before).
 - **Emulator:** CreateFileW follows the disposition; WriteFile to files.
+
+69. Version 82: modules
+-----------------------
+- **Owner's decisions:** `>names` exports (without it all top-level objects of the file); `<m,*m2`
+  imports, `m.x` or, with `*`, into the global names; no selection of objects. PLAN-modules.md was
+  for thoughts only: no paths, `%MAIN`, preamble or removal of `%file` yet.
+- **Choices of Claude (the owner may change them):** headers only at the top of a file; a module is
+  looked for next to the importer; an imported name is not exported again; after `<*m` the name x is
+  the x of the module (`x = 5` assigns it); a `m.x = ...` that would make a local is an error.
+- **A module is a renaming of tokens** (Parser.unit, header, load, rename): every name x of the module
+  m is `m.x` (the lexer takes `m.x` as one name), an imported `*` name x is `m.x` too. The checker and
+  the code generator are unchanged. Checked by running all tests with every name renamed: only the
+  names in messages differ.
+- **Where the spelling of a name counts:** is_const_name (the part after the dot), `%V` and the pragma
+  letters (the dot part is cut off), `_` (never renamed). Library functions written in Kota are not
+  renamed. An included file is renamed like the file that includes it.
+- **Why the header is not ambiguous:** `<name` and `<*name` mean read and open elsewhere, but at the
+  top of a file no variable exists yet. `<0` and `<'file'` stay expressions.

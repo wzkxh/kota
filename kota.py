@@ -18,26 +18,41 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "81"             # see RELEASE_NOTES.md
+VERSION = "82"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
-CHECK_INIT = True          # runtime checks of variables that are not provably assigned (see InitCheck)
-CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked, faster,
-                           # a bad index reads or writes other memory)
-CHECK_OVERFLOW = True      # an int result that does not fit into 64 bits (`+ - * ^`, `-x`, `|x`, the smallest int `\\` -1) and an int that is not exact
-                           # as a float (`++n`) are runtime errors (False: the int wraps around, as in C; a bit faster)
+CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
+CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
+                           # faster, a bad index reads or writes other memory)
+CHECK_OVERFLOW = True      # an int result that does not fit into 64 bits (`+ - * ^`, `-x`, `|x`, the
+                           # smallest int `\\` -1) and an int that is not exact as a float (`++n`)
+                           # are runtime errors (False: the int wraps around, as in C; a bit faster)
 CHECK_ASSERTS = True       # `assert` statements are checked at run time;
                            # False: they are parsed and dropped (no code, nothing evaluated)
 WARN_UNUSED_VALUE = False  # warning for an expression statement that is not a call; off by default
 
-UNICODE_ALIASES = True     # experimental (10.1.1): the characters of UNICODE_FORMS are other spellings of
-                           # for, ..., \\, ~~ and :: (False: they are errors like any other character)
-ROUND_HALF_UP = False      # True: `~x` of a float rounds a tie up (2.5 -> 3.0, -2.5 -> -2.0), not to the even number (2.5 -> 2.0)
-DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them before it ends (tests heap_*.ko)
+UNICODE_ALIASES = True     # experimental (10.1.1): the characters of UNICODE_FORMS are other
+                           # spellings of for, ..., \\, ~~ and :: (False: errors like any other)
+ROUND_HALF_UP = False      # True: `~x` of a float rounds a tie up (2.5 -> 3.0, -2.5 -> -2.0),
+                           # not to the even number (2.5 -> 2.0)
+DEBUG_HEAP = False         # True: the program counts its allocations and frees and prints them
+                           # before it ends (tests heap_*.ko)
 
 
 class CompileError(Exception):
   pass
+
+
+class Qualified(str):
+  """a name written `m.x` in the source"""
+
+
+class Names:
+  """how the names of one file (the program or a module) are renamed, see Parser.rename"""
+  def __init__(self, prefix):
+    self.prefix = prefix       # the name of the module; None: the program itself
+    self.aliases = set()       # the modules imported by `<m`: their names are written m.x
+    self.star = {}             # the names populated by `<*m`: x -> m.x
 
 
 LINE_STEP = 1_000_000      # line numbers of an included file (the n-th, from 1) are n * LINE_STEP + the line in that file
@@ -153,7 +168,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number, an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
-  | (?P<id>[A-Za-z_]\w*)
+  | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
   | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
@@ -457,6 +472,7 @@ MAX_MULTI = 20                          # variables in a multiple assignment `a,
 
 def is_const_name(name):
   """names made of capitals (digits and _ allowed) with at least one letter are constants: MAX_SPEED, X2, _N"""
+  name = name.rpartition(".")[2]        # m.MAX: the module's name does not count
   return re.fullmatch(r"[A-Z0-9_]*[A-Z][A-Z0-9_]*", name) is not None
 
 
@@ -599,6 +615,9 @@ class Parser:
     self.in_library = False             # parsing the source of a library function written in Kota: it may use the internal functions \1 ...
     self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
     self.repr_names = set()             # the entries of REPR_LIB to add (the second pass: see compile_source)
+    self.ns = Names(None)               # the names of the file being parsed
+    self.modules = {}                   # the loaded modules: name -> (real path, exported names)
+    self.loading = []                   # the files whose imports are being loaded: (real path, name)
     self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
     self.included = set()               # the files already read (an include of one of them is skipped)
     self.cur_dir = os.getcwd()          # the directory of the file being parsed: includes are found there
@@ -607,6 +626,7 @@ class Parser:
     if path is not None:
       self.cur_dir = os.path.dirname(os.path.abspath(path))
       self.included.add(os.path.normcase(os.path.realpath(path)))
+      self.loading.append((os.path.normcase(os.path.realpath(path)), os.path.basename(path).rpartition(".")[0]))
 
   # -- helpers
   def peek(self):
@@ -708,6 +728,7 @@ class Parser:
     self.next()                           # %
     k, sign, _ = self.next()
     k2, f, _ = self.peek()
+    f = f.rpartition(".")[2] if k2 == "id" else f      # (in a module the letter is renamed like a name)
     if k != "op" or sign not in ("+", "-") or k2 != "id" or f not in FLAG_NAMES:
       raise CompileError(f"line {line}: expected a file name in quotes or a switch (%+x or %-x, x is one of {' '.join(FLAG_NAMES)}) after '%'")
     self.next()
@@ -724,6 +745,113 @@ class Parser:
     sc.flags[f] = sign == "+"
     sc.local_flags.add(f)
     return ("skip",)
+
+  # -- modules (version 82): the header `>a,b` (export) and `<m,*m2` (import) of a file. A module
+  #    is only a renaming of its tokens: every name x in the module m is m.x, so the checker and the
+  #    code generator know nothing about modules.
+
+  def unit(self):
+    """the statements of a program or a module (self.ns): the header, the imported modules, the rest.
+        A module is entered into self.modules."""
+    stmts, exports = self.header()
+    self.t = self.t[:self.i] + self.rename(self.t[self.i:])
+    stmts += self.program()
+    prefix = self.ns.prefix + "." if self.ns.prefix else ""
+    sc = self.global_scope
+    top = set(sc.slots) | set(sc.consts) | {f.name for f in sc.named_fns}
+    for name, line in exports:
+      if prefix + name not in top:
+        raise CompileError(f"line {line}: '{name}' is exported but not defined at the top level of this file")
+    if prefix:
+      names = {name for name, _ in exports} or {n[len(prefix):] for n in top if n.startswith(prefix)}
+      key, name = self.loading[-1]
+      self.modules[name] = (key, names)
+    return stmts
+
+  def header(self):
+    """the exports and imports at the top of a file (pragmas may stand among them) ->
+        (the statements of the imported modules, the exported names with their lines)"""
+    stmts, exports = [], []
+    while True:
+      self.skip_seps()
+      k, v, line = self.peek()
+      k2, v2, _ = self.t[min(self.i + 1, len(self.t) - 1)]
+      if k == "op" and v == ">" and k2 == "id":                     # >a, b
+        self.next()
+        while True:
+          exports.append((self.plain_name("after '>'", line), line))
+          if not self.accept(","):
+            break
+        self.end_stmt()
+      elif k == "op" and v in ("<", "<*") and k2 == "id":           # <m, *m2
+        star = self.next()[1] == "<*"
+        while True:
+          stmts += self.load(self.plain_name("of a module", line), star, line)
+          if not self.accept(","):
+            break
+          star = self.accept("*")
+        self.end_stmt()
+      elif k == "op" and v == "%" and k2 == "op" and v2 in ("+", "-"):
+        stmts.append(self.stmt())
+      else:
+        return stmts, exports
+
+  def plain_name(self, what, line):
+    k, v, _ = self.next()
+    if k != "id" or "." in v or v == "_":
+      raise CompileError(f"line {line}: expected a name {what}")
+    return v
+
+  def load(self, name, star, line):
+    """`<name` / `<*name`: parses the file name.ko (once) and makes its exports visible -> its statements
+        ([] if it was loaded before)"""
+    path = os.path.join(self.cur_dir, name + ".ko")
+    key = os.path.normcase(os.path.realpath(path))
+    keys = [k for k, _ in self.loading]
+    if key in keys:
+      chain = " -> ".join([n for _, n in self.loading[keys.index(key):]] + [name])
+      raise CompileError(f"line {line}: the modules import each other: {chain}")
+    stmts = []
+    if name not in self.modules:
+      try:
+        with open(path, encoding="utf-8") as f:
+          text = f.read()
+      except (OSError, UnicodeDecodeError) as e:
+        raise CompileError(f"line {line}: cannot read the module '{name}' ({name}.ko): {getattr(e, 'strerror', None) or e}") from None
+      self.loading.append((key, name))
+      stmts = self.parse_text(text, name + ".ko", os.path.dirname(path), module=name)
+      self.loading.pop()
+    elif self.modules[name][0] != key:
+      raise CompileError(f"line {line}: two different modules have the name '{name}'")
+    if not star:
+      self.ns.aliases.add(name)
+    else:
+      for x in sorted(self.modules[name][1]):
+        other = self.ns.star.setdefault(x, f"{name}.{x}")
+        if other != f"{name}.{x}":
+          raise CompileError(f"line {line}: '{x}' is imported from both '{other.partition('.')[0]}' and '{name}'")
+    return stmts
+
+  def rename(self, toks):
+    """the tokens of a file with every name replaced by the internal one (self.ns)"""
+    ns, out = self.ns, []
+    for tok in toks:
+      k, v, line = tok
+      if k == "id" and v != "_":
+        if "." in v:
+          module, _, x = v.partition(".")
+          if module not in ns.aliases:
+            raise CompileError(f"line {line}: '{v}': no module '{module}' is imported here (write <{module} at the top)")
+          if x not in self.modules[module][1]:
+            raise CompileError(f"line {line}: the module '{module}' does not export '{x}'")
+          v = Qualified(v)
+        elif v in ns.star:
+          v = ns.star[v]
+        elif ns.prefix:
+          v = f"{ns.prefix}.{v}"
+        tok = (k, v, line)
+      out.append(tok)
+    return out
 
   def include(self):                      # %"file.ko"  at the top level of a file: the statements of that file, once
     line = self.next()[2]
@@ -747,16 +875,21 @@ class Parser:
       raise CompileError(f"line {line}: cannot read '{name}': {getattr(e, 'strerror', None) or e}") from None
     return self.parse_text(text, name, os.path.dirname(path))
 
-  def parse_text(self, text, name, directory, library=False):       # the statements of a text that is another file (an include, a library function)
+  def parse_text(self, text, name, directory, library=False, module=None):     # the statements of a text that is another file (a module, an include, a library function)
     base = len(self.files) * LINE_STEP
     self.files.append(name)
     toks = tokenize(strip_comments(text.replace("\r\n", "\n"), base), base)
-    saved = self.t, self.i, self.closed_at, self.cur_dir, self.in_library
+    saved = self.t, self.i, self.closed_at, self.cur_dir, self.in_library, self.ns
     self.t, self.i, self.closed_at, self.cur_dir, self.in_library = toks, 0, -1, directory, library
     try:
+      if module:
+        self.ns = Names(module)
+        return self.unit()
+      if not library:                     # an included file: the names are those of the includer
+        self.t = self.rename(toks)
       return self.program()
     finally:
-      self.t, self.i, self.closed_at, self.cur_dir, self.in_library = saved
+      self.t, self.i, self.closed_at, self.cur_dir, self.in_library, self.ns = saved
 
   def library(self):                                 # the functions of KOTA_LIB that the program uses (a library function that uses another one: the loop goes on)
     stmts, done = [], set()
@@ -848,6 +981,8 @@ class Parser:
   def declare(self, name, mode, line):
     """register the target of an assignment"""
     sc = self.scope
+    if isinstance(name, Qualified) and mode is None and sc.parent is not None and name not in sc.slots:
+      raise CompileError(f"line {line}: inside a function write '^{name}' to assign the variable of the module")
     if mode == "^":
       self.global_scope.slots.setdefault(name, len(self.global_scope.slots))
       if sc.parent is not None:
@@ -1617,6 +1752,8 @@ class Parser:
       if self.t[self.i + 1][0] == "str":
         self.err("an include %'file' is only allowed at the top level of a file")
       return self.pragma(line)
+    if k == "op" and v == ">":
+      self.err("an export '>names' is only allowed at the top of a file")
     if k == "op" and v == "!":                              # '!' at the start of a statement is a short 'print'
       self.next()
       return self.print_stmt(line)
@@ -1890,7 +2027,7 @@ class Parser:
       t = self.next()
       if t[0] != "id":
         raise CompileError(f"line {t[2]}: expected the name of a preprocessor variable after '%'")
-      self.byte_strings.append(self.defines.get(t[1], "").encode("utf-8"))
+      self.byte_strings.append(self.defines.get(t[1].rpartition(".")[2], "").encode("utf-8"))
       return PVar(("bstr", len(self.byte_strings) - 1))
     if self.accept("+"):                            # +x: a number as it is (after an operand `+` is the sum)
       return ("pos", self.unary())
@@ -9160,7 +9297,7 @@ class MissingRepr(Exception):
 
 
 def compile_parsed(parser, warnings):
-  ast = parser.program()
+  ast = parser.unit()
   ast += parser.library()
   parser.global_scope.init_any = any(sc.flags["i"] for sc in parser.scopes)      # a function with the init check on needs the hidden flags of the variables
   checker = Checker(parser.global_scope)

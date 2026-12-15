@@ -1,0 +1,2 @@
+<mod_shapes
+function f(): mod_shapes.count = 1  -- ERROR: line 2: inside a function write '^mod_shapes.count'

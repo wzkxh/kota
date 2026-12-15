@@ -1,0 +1,2 @@
+<mod_shapes
+mod_shapes.area = 5  -- ERROR: line 2: 'mod_shapes.area' is a function (defined with 'function') and cannot be assigned

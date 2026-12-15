@@ -2,16 +2,22 @@
 What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
 history: they keep the names of their time (ka.py, .ka, old test numbers).
 
-## Current state (version 81)
+## Current state (version 82)
 - Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
   dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
   from 16kB.
 - Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
   one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
   functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 762 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+- Tests: 775 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
   the emulator on Linux, and on real Windows 10 & 11; all tests pass.
 - Known limits: IMPLEMENTATION.txt section 17.
+
+## Version 82
+- Modules: `>a,b` at the top of a file exports names, `<m` imports them as `m.x`, `<*m` as `x`.
+  A file without `>` exports all its top-level objects. LANGUAGE.md, "Modules".
+- Comments of the switches in kota.py aligned; LANGUAGE.md wrapped to 100 (table rows stay long).
+- Tests: `190_modules`, `191_modules_star`, 11 `err_*`; the modules they import are `tests/mod_*.ko`.
 
 ## Version 81
 - Files: `<f` reads, `s*>f` writes, `s+>f` appends; `<*f` `*>f` `+>f` open and give a handle,

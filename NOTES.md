@@ -45,8 +45,7 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   `rt_*` (a runtime error), `warn_*` (a warning), `heap_*` (heap statistics). No new classes of
   names. (The class `ftr_*` of feature tests was numbered in version 81, at the owner's wish.) The
   tests of file operations write `tmp_test_*.txt` in the project folder; rt.py removes them. Helper
-  files of a test: `tests/inc/` (included files),
-  `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
+  files of a test: `tests/inc/` (included files), `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
 - **Loops (user, 11.16):** never `while 1:` (also in tests and in the library written in Kota):
   the endless loop is `for:`; the compiler warns about `while 1`.
 - **Brackets (user, 6.3):** blanks between arguments -> blanks also after `(` and before `)`:
@@ -418,6 +417,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   (cut or pad, center, drop) are `str_int_lift` rewritings; section 67.
 - 81: files (section 68). `<x` is floor / stdin / read by type, `<<h` `&h` `>>` with an int are handle
   operations; the runtime routines were assembled once with Keystone into `a.emit` lines.
+- 82: modules (section 69). Helper modules of the tests are `tests/mod_*.ko` (rt.py does not run them
+  by themselves). Later, maybe: paths, preamble, `%MAIN` (PLAN-modules.md is the owner's thoughts).
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

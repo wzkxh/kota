@@ -181,7 +181,7 @@ def annotate_error_test(name):
 
 def main():
   args = [a for a in sys.argv[1:] if not a.startswith("--")]
-  names = args or sorted(os.path.basename(p)[:-3] for p in glob.glob(TESTS + "*.ko"))
+  names = args or sorted(os.path.basename(p)[:-3] for p in glob.glob(TESTS + "*.ko") if not os.path.basename(p).startswith("mod_"))
   if "--check" in sys.argv:
     wrong = []
     for name in names:

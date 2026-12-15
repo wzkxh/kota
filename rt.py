@@ -17,6 +17,7 @@ Test files (same base name; the programs are in tests/, everything else in tests
     tests/results/NAME.args      the arguments after the program name, one line  (optional)
     tests/results/NAME.exit      expected exit code         (optional, default 0)
     tests/results/NAME.warn      text that must appear in a compiler warning (optional)
+    tests/mod_NAME.ko            a module that tests import: not a test by itself
     tests/err_NAME.ko + tests/results/err_NAME.error : the compiler must FAIL, and its message must
                                      contain the text in the .error file (first line)
 """
@@ -125,7 +126,7 @@ def main():
     args.emu = True
 
   tests = sorted(p for p in glob.glob(os.path.join(HERE, "tests", "*.ko"))
-                 if args.k in os.path.basename(p))
+                 if args.k in os.path.basename(p) and not os.path.basename(p).startswith("mod_"))
   outdir = os.path.join(HERE, "build") if args.keep else tempfile.mkdtemp(prefix="katests_")
   os.makedirs(outdir, exist_ok=True)
   failed, t0 = [], time.time()

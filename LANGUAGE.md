@@ -26,8 +26,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   expected. `=` is a synonym of `return`.  `!` is a synonym of `print`.
 
 ### Integer literals
-- **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_` may
-  separate digits (`1_000_000`), not at the start or the end and not doubled. Hexadecimal `#ff`,
+- **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_`
+  may separate digits (`1_000_000`), not at the start or the end and not doubled. Hexadecimal `#ff`,
   `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011`
   (base 2 only) may use all 64 bits: `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones
   are -1.
@@ -36,11 +36,12 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
 
 ### Float literals
-- **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or `_`:
-  `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`, `6.02e23`, `1E-9`, `5e3` (the float 5000.0).
-  No `.5`, no `1.`. Too large for a double is an error, too small gives 0.0 or a denormal.
-  Named floats (lower case): `#inf`, `#nan`, `#pi`, `#tau` (2 pi); they are number literals
-  (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf` ... `_#tau`.
+- **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
+  `_`: `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`,
+  `6.02e23`, `1E-9`, `5e3` (the float 5000.0). No `.5`, no `1.`. Too large for a double is an error,
+  too small gives 0.0 or a denormal. Named floats (lower case): `#inf`, `#nan`, `#pi`, `#tau` (2
+  pi); they are number literals (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf`
+  ... `_#tau`.
 
 ### Negative literals
 - **Negative literals**: an underscore directly before a number makes it negative, as one literal:
@@ -65,10 +66,10 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   - String literals are not joined by writing them one after another: `'a' 'b'` is an error. Use `+`
     (a line may end with it), or a comma between the items of `print`. Two literals of the same kind
     joined with `+` (`'abc' + 'def'`) are one literal made by the compiler at compile time.
-  - A hex string `#'01020304 05ff'`: the `str` of these bytes (two hex digits make a byte, blanks are
-    ignored; an odd number of digits is an error). No hex form of a `text`.
-  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. That is, you can't write
-    s[2] = 'x'. `''` and `""` are the empty string.
+  - A hex string `#'01020304 05ff'`: the `str` of these bytes (two hex digits make a byte, blanks
+    are ignored; an odd number of digits is an error). No hex form of a `text`.
+  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. That is, you can't
+    write s[2] = 'x'. `''` and `""` are the empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded before printing.
 
 ### Array literals and the general array form
@@ -86,7 +87,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 
 ### Dictionary literals
 - **General dictionary form:** (not actually a literal, but a primary expression) `#[e:e,...]`, a
-  sequence of key-value pairs. `#[` is one token. No dictionaries with default value for absent keys.
+  sequence of key-value pairs. `#[` is one token. No dictionaries with default value for absent
+  keys.
 - **Empty dictionary:** (expression too) `e#:e`. `#:` is one token, the operator that makes an empty
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
 
@@ -106,29 +108,30 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 ## 2. Values and types
 - **Types**
 Seven types, and `void` for a function without a result:
-  - **int** - 64-bit signed integer (two's complement); a result that does not fit is a runtime error;
+  - **int** - 64-bit signed integer (two's complement); a result that does not fit is a runtime
+    error;
   - **float** - 64-bit IEEE 754 number;
   - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts
     bytes;
   - **text** - immutable Unicode string (a sequence of characters, code points); its length counts
     characters;
   - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
-  - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `[]T` in
-    compiler messages. The items are ints, floats, strs, texts or functions (not arrays, not
+  - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `[]T`
+    in compiler messages. The items are ints, floats, strs, texts or functions (not arrays, not
     dictionaries), made by array literals (see 1), `n$x` (see 5) and `[e,...]`. An array is a value,
-    as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change `a`,
-    and a function cannot change the array of its caller (it returns the new one). (The copy is made
-    lazily, at the first change of an array that is also held elsewhere.) A closure shares the
+    as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change
+    `a`, and a function cannot change the array of its caller (it returns the new one). (The copy is
+    made lazily, at the first change of an array that is also held elsewhere.) A closure shares the
     variable, as always. Its items can be assigned (`a[i] = v`).
   - **dictionary** - a table of entries `key:value` in the order in which the keys were first added;
-    written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are ints,
-    strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or functions
-    (not arrays, not dictionaries); made by `#[k:v,...]`, `0#:0` (empty) or a dictionary comprehension
-    (see 5). A dictionary is a value, as an array is: assignment, passing and returning give a copy
-    (made lazily, at the first change of a dictionary that is also held elsewhere), so
-    `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an empty dictionary
-    of ints with int values, and a comprehension without pairs is one (see 5); it is false as a truth
-    value. There is no way to delete an entry (yet).
+    written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are
+    ints, strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or
+    functions (not arrays, not dictionaries); made by `#[k:v,...]`, `0#:0` (empty) or a dictionary
+    comprehension (see 5). A dictionary is a value, as an array is: assignment, passing and
+    returning give a copy (made lazily, at the first change of a dictionary that is also held
+    elsewhere), so `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an
+    empty dictionary of ints with int values, and a comprehension without pairs is one (see 5); it
+    is false as a truth value. There is no way to delete an entry (yet).
   - **void** - the result of a function that returns no value (see 7). Only a call statement may use
     it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an
     expression.
@@ -139,9 +142,9 @@ Seven types, and `void` for a function without a result:
     signature. `function f(a): print "x"` called as `f(1)` is `f(int)`; `f(f)` is then an error.
   - A function's result type is the type of its `return` expressions, which must agree. A function
     with no `return expr` at all is void: `fn(int)->void`. A function has either a value on all its
-    `return`s or on none: `return 5` and a bare `return` in one function is an error. That a function
-    with a result returns it on every path (also at the end of the body) is not checked: the result of
-    a path without `return` is not defined.
+    `return`s or on none: `return 5` and a bare `return` in one function is an error. That a
+    function with a result returns it on every path (also at the end of the body) is not checked:
+    the result of a path without `return` is not defined.
   - Calls check the number and types of the arguments. Calling a number is an error.
   - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
     `function q(x): return x`).
@@ -149,14 +152,16 @@ Seven types, and `void` for a function without a result:
   and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`,
   `c ? a ! b`, `x ?! y`, `assert`, `case:` and the clauses of loops) and by `print`. **Floats
   only:** the unary `>>` `~~` (ceiling, round to a float) and `>` (ceiling
-  to an int); `<<` and `<` are floor for a float and read for an int (see files). The unary `~` takes both (int: bitwise not; float: round to an int).
-  **Ints only:** the unary `*`, `&` as closing a handle, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have
-  forms for strings too) and `exit`.
+  to an int); `<<` and `<` are floor for a float and read for an int (see files). The unary `~`
+  takes both (int: bitwise not; float: round to an int). **Ints only:** the unary `*`, `&` as
+  closing a handle, the binary `& | ~ << >> +> <* *>` (`& | ~` and `<< >>` have forms for strings
+  too) and `exit`.
 - **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
   signature), by `++`, `!`, `&& ||` and conditions.
 - **Strings** (`str`, `text`) are accepted by:
   - unary `+` (the int in the string), `++` (the float), `-` (reverse), `|` (the length), `<<` `>>`
-    (lower, upper case), `&` (strip), `/` (the words), `<` (read the file), `<*` `*>` `+>` (open it), `?` (the time), `!`;
+    (lower, upper case), `&` (strip), `/` (the words), `<` (read the file), `<*` `*>` `+>` (open
+    it), `?` (the time), `!`;
   - `*> +>` (write or append to a file) and `>>` with an int (write to a handle);
   - `+` (concatenation, also with a number), `*` with an int (repetition, `s * n` or `n * s`: 0
     gives the empty string, a negative `n` is the runtime error `negative repeat count`), `/ - \ %
@@ -264,11 +269,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   identity holds for floats up to rounding: `(-7 \ 3.2) * 3.2 + -7 % 3.2` is `-7.000000000000001`).
   Division or modulo by zero (also `0.0`, `-0.0`) is a runtime error for ints and floats.
   `-9223372036854775808 \ -1` is an integer overflow (`x % -1` is 0).
-- **Integer overflow:** an int result of `+`, `-`, `*`, `^` (also in `+=` and so on, and item by item for
-  arrays), of `-x`, of `|x` and of `\` that does not fit into -2^63 ... 2^63-1 is the runtime error
-  `integer overflow`. The bit operations and shifts (`& | ~ << >> +> <* *>`) do not check: they work
-  on the 64 bits. The compiler constant `CHECK_OVERFLOW` at the top of kota.py (True) turns the checks
-  off (False: the ints wrap around, a bit faster).
+- **Integer overflow:** an int result of `+`, `-`, `*`, `^` (also in `+=` and so on, and item by
+  item for arrays), of `-x`, of `|x` and of `\` that does not fit into -2^63 ... 2^63-1 is the
+  runtime error `integer overflow`. The bit operations and shifts (`& | ~ << >> +> <* *>`) do not
+  check: they work on the 64 bits. The compiler constant `CHECK_OVERFLOW` at the top of kota.py
+  (True) turns the checks off (False: the ints wrap around, a bit faster).
 - **Float arithmetic** is IEEE 754 double arithmetic; too large results become `inf`/`-inf`,
   `inf - inf` is `nan`. Float comparisons are exact; a comparison with NaN is false except `!=`.
 - **Power** `a ^ b`: int ^ int is an int (see integer overflow); a negative exponent is a runtime
@@ -320,50 +325,52 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Blanks** (for words, strip and the number in a string): in a `str` the bytes `^09` ... `^0d`
   (tab, newline, vertical tab, form feed, cr) and `^20` (space); in a `text` these and also U+0085,
   U+00A0, U+1680, U+2000 ... U+200A, U+2028, U+2029, U+202F, U+205F, U+3000.
-- **Words**, unary `/s` of a `str` or a `text` (for a number `/x` is the square root): the array of its
-  words, of the same type: `/'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are separated by
-  one or more blanks (other control characters belong to the words); a string without words (also
-  the empty one) gives the empty array.
+- **Words**, unary `/s` of a `str` or a `text` (for a number `/x` is the square root): the array of
+  its words, of the same type: `/'a bb ^n^rccc^t    d'` is `['a','bb','ccc','d']`. Words are
+  separated by one or more blanks (other control characters belong to the words); a string without
+  words (also the empty one) gives the empty array.
 - **Strip**, unary `&s` of a `str` or a `text`: `s` without the
   blanks at both ends, a new string of the same type: `&'  a b^n'` is `'a b'`.
-- **Split and join**, binary `/` with a string on both sides, or an array on the left and a string on
-  the right (for numbers `/` is the division): as in Python. `s / sep` splits the string at the
+- **Split and join**, binary `/` with a string on both sides, or an array on the left and a string
+  on the right (for numbers `/` is the division): as in Python. `s / sep` splits the string at the
   separator: `"a, b, ccc, dd" / ", "` is `["a","b","ccc","dd"]`; `array / sep` joins the items, with
-  the separator between them: `['a','bb','c'] / ','` is `'a,bb,c'`. The items of the array are strings
-  of the type of the separator (an array of `str` with a `str`, an array of `text` with a `text`),
-  or ints or floats, which are converted as `print` shows them (`1 2 3 / '+'` is `'1+2+3'`, any
-  separator type); a split gives an array of the type of the string. `str` and `text` do not mix.
-  Details of a split: the separator may be longer than one character; the pieces between the
+  the separator between them: `['a','bb','c'] / ','` is `'a,bb,c'`. The items of the array are
+  strings of the type of the separator (an array of `str` with a `str`, an array of `text` with a
+  `text`), or ints or floats, which are converted as `print` shows them (`1 2 3 / '+'` is `'1+2+3'`,
+  any separator type); a split gives an array of the type of the string. `str` and `text` do not
+  mix. Details of a split: the separator may be longer than one character; the pieces between the
   separators stay when they are empty (`'a,,b' / ','` has 3 pieces, `',' / ','` has 2); the empty
   string has one piece, an empty one (`'' / ','` is `['']`); the search goes from left to right and
   the separators do not overlap (`'aaa' / 'aa'` is `['', 'a']`). The empty separator joins without
-  anything between the items (`['a','b'] / ''` is `'ab'`) and splits into characters (`'abc' / ''` is
-  `['a','b','c']`, the empty string gives an empty array). The join of an empty array is the empty
-  string. `/=` cannot be used (the result has another type).
+  anything between the items (`['a','b'] / ''` is `'ab'`) and splits into characters (`'abc' / ''`
+  is `['a','b','c']`, the empty string gives an empty array). The join of an empty array is the
+  empty string. `/=` cannot be used (the result has another type).
 - **Remove, count, find, starts with, ends with**, binary operators with a `str` or a `text` on both
   sides (the same type; for numbers `- \ % << >>` are as before):
-  - `s1 - s2`: `s1` without all the characters that are in `s2` (`'hello world' - 'lo'` is `'he wrd'`).
+  - `s1 - s2`: `s1` without all the characters that are in `s2` (`'hello world' - 'lo'` is
+    `'he wrd'`).
   - `s1 \ s2`: how many times `s2` is in `s1`, not overlapping (`'aaaa' \ 'aa'` is 2; an empty `s2`
     is the length of `s1` plus 1).
-  - `s1 % s2`: the position of the first `s2` in `s1` (bytes in a `str`, characters in a `text`), -1 if
-    there is none; 0 for an empty `s2`.
+  - `s1 % s2`: the position of the first `s2` in `s1` (bytes in a `str`, characters in a `text`), -1
+    if there is none; 0 for an empty `s2`.
   - `s1 << s2`, `s1 >> s2`: 1 if `s1` starts / ends with `s2`, else 0 (always 1 for an empty `s2`).
   They are item by item for an array on either side, as the other operators (section 5).
 - **Cut and pad, center, drop**, binary operators with a `str` or a `text` `s` on the left and an
-  int `i` on the right; the result has the type of `s`. Lengths are bytes of a `str`, characters of a
-  `text`; the blank is the space.
+  int `i` on the right; the result has the type of `s`. Lengths are bytes of a `str`, characters of
+  a `text`; the blank is the space.
   - `s / i`: the first `i` characters of `s`, the last `-i` if `i < 0`. A shorter `s` is filled with
     blanks to the length `|i`: at the end, or at the front if `i < 0`. `'abc' / 2` is `'ab'`,
     `'abc' / _2` is `'bc'`, `'abc' / 5` is `'abc  '`, `'abc' / _5` is `'  abc'`, `s / 0` is empty.
   - `s % i`: `s` centered in `i` characters; of an odd number of blanks the extra one is at the end
     (`'ab' % 5` is `' ab  '`). If `i <= |s`, also for a negative `i`, the result is `s`.
-  - `s - i`: `s` without its first `i` characters, without the last `-i` if `i < 0`; empty if nothing
-    is left (`'hello' - 2` is `'llo'`, `'hello' - _2` is `'hel'`).
-  They are item by item for an array on either side (`['ab','c'] / 3`, `'abc' - 1 2`), and `/=`, `%=`,
-  `-=` can be used. Write a negative literal as `s - _1`: `--` starts a comment.
+  - `s - i`: `s` without its first `i` characters, without the last `-i` if `i < 0`; empty if
+    nothing is left (`'hello' - 2` is `'llo'`, `'hello' - _2` is `'hel'`). They are item by item for
+    an array on either side (`['ab','c'] / 3`, `'abc' - 1 2`), and `/=`, `%=`, `-=` can be used.
+    Write a negative literal as `s - _1`: `--` starts a comment.
 - **Number and string**, `s + n` and `n + s` (`s` a `str` or a `text`, `n` an int or a float): the
-  number is converted as `print` shows it (`5`, `2.5`, `0.3`), in the type of `s`, and put at the end
-  / at the front: `'x' + 5` is `'x5'`, `2.5 + "y"` is `"2.5y"`. Two strings are concatenated as before.
+  number is converted as `print` shows it (`5`, `2.5`, `0.3`), in the type of `s`, and put at the
+  end / at the front: `'x' + 5` is `'x5'`, `2.5 + "y"` is `"2.5y"`. Two strings are concatenated as
+  before.
 - **Append and pair**, binary `a ++ b` (like `,` in J): `b` an array of the type of `a`: the items
   of `a`, then the items of `b` (`1 2 ++ 3 4` is `1 2 3 4`); `b` an item of the type of the items of
   `a`: `a` and the item at the end (`1 2 ++ 3` is `1 2 3`); `a` an item and `b` an array: the item
@@ -381,30 +388,31 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `k` gives the array of the components: `2026.10.29@1 2 3 _3 7` is `2026 10 29 302 4`. Another
   `k`, or a day outside 0001.01.01 ... 9999.12.31, is the runtime error `bad date or date
   component in '@'`. `d` is one int (not an array).
-- **Code of a character**, binary `s@i` (the reverse of the format `c`): `s` a `str` or a `text`, `i`
-  an int, the position in `s` (bytes in a `str`, code points in a `text`; a negative `i` counts from
-  the end, as in `s[i]`); the result is the code, an int: `'a'@0` is `97`, `'é'@0` is `195` (the first
-  byte), `"é"@0` is `233`. `i` an array of ints (`s@ii`): the array of the codes, in the order of
-  `ii`: `'abc'@2 0` is `99 97`. A position outside `s` is the runtime error `string index out of
-  range`. `@` has the level of `^` and `$`, right to left: `s@i + 1` is `(s@i) + 1`, `s@i^2` is
-  `s@(i^2)`. The left operand is one string (not an array of strings, no item by item). After an
-  operand `@` is this operator, in front of a name `@name` is the variable of an enclosing function.
+- **Code of a character**, binary `s@i` (the reverse of the format `c`): `s` a `str` or a `text`,
+  `i` an int, the position in `s` (bytes in a `str`, code points in a `text`; a negative `i` counts
+  from the end, as in `s[i]`); the result is the code, an int: `'a'@0` is `97`, `'é'@0` is `195`
+  (the first byte), `"é"@0` is `233`. `i` an array of ints (`s@ii`): the array of the codes, in the
+  order of `ii`: `'abc'@2 0` is `99 97`. A position outside `s` is the runtime error
+  `string index out of range`. `@` has the level of `^` and `$`, right to left: `s@i + 1` is
+  `(s@i) + 1`, `s@i^2` is `s@(i^2)`. The left operand is one string (not an array of strings, no
+  item by item). After an operand `@` is this operator, in front of a name `@name` is the variable
+  of an enclosing function.
 - **Operators on arrays**, as in APL and J: a scalar operator with an array operand is made for
   every item and gives a new array. `a + 1`, `1 + a` and `a + b` (two arrays of the same length) are
   arrays; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give arrays
   of 0 and 1) and for the unary `+ - ~ / | ? << >> * ++ ~~ & <` (`-a`, `|a`, `*a`: the prime test
-  of every item, `<<a`...) and `>a` (the ceiling of every item), `<a` (read every file), `<*a` `*>a` `+>a` (open
-  every file). The item types
-  combine as for scalars: `a + 0.5` of an int array is a float array, `w + '!'` of an array of str
-  is an array of str (`w * 2`, `-w`, `|w`, `w == 'bb'` too). Arrays of different lengths are the
-  runtime error `arrays of different lengths in an operation`; an empty array gives an empty array.
-  `a op= x` is `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for
-  `a += 0.5`). Not item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole
-  array), unary and binary `$` and `~~`, the join `array / sep`, the split `s / sep` and the words
-  `/s` (a str on the right of `/`, or an array of ints, floats or strings with a str on the right,
-  is a split or a join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown
-  type (a parameter of a function) are decided by the calls: `function f(x): return x * 2` works for
-  ints, floats and arrays, one type for each function.
+  of every item, `<<a`...) and `>a` (the ceiling of every item), `<a` (read every file), `<*a` `*>a`
+  `+>a` (open every file). The item types combine as for scalars: `a + 0.5` of an int array is a
+  float array, `w + '!'` of an array of str is an array of str (`w * 2`, `-w`, `|w`, `w == 'bb'`
+  too). Arrays of different lengths are the runtime error
+  `arrays of different lengths in an operation`; an empty array gives an empty array. `a op= x` is
+  `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for `a += 0.5`). Not
+  item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole array), unary and
+  binary `$` and `~~`, the join `array / sep`, the split `s / sep` and the words `/s` (a str on the
+  right of `/`, or an array of ints, floats or strings with a str on the right, is a split or a
+  join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown type (a parameter
+  of a function) are decided by the calls: `function f(x): return x * 2` works for ints, floats and
+  arrays, one type for each function.
 - **Read a file**, unary `<s` (after an operand `<` is the comparison) of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at
@@ -431,20 +439,20 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   (`'^n'`) differs from the end. `&<0` is the line without the newline. The bytes are not
   converted: input typed in a console is in the console's code page.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `~~x` round, `<<x` floor,
-  `>>x` ceiling of a float. Result an int: `~x` round, `<x` floor, `>x` ceiling of a float. Round: the
-  nearest whole number, a tie goes to the even one (`~~2.5` is `2.0`, `~~3.5` is `4.0`, `~~-2.5` is
-  `-2.0`, `~~-0.5` is `-0.0`, `~2.5` is `2`); `inf`, `-inf` and NaN stay as they are for the float
-  forms. For an int result a nan, an inf or a number outside of -2^63 ... 2^63-1 is the runtime error
-  `the float does not fit into an int`. All of them except `~x` (the bitwise not of an int) are errors
-  for an int operand. `~~` is one token: `~ ~x` is two nots. An operand of `~` that nothing else
-  decides is an int.
-- **Square root**, unary `/x` (after an operand `/` is the division; `/s` of a string are the words):
-  the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is `1.4142135623731`.
-  `/-0.0` is `-0.0`, NaN stays NaN,
-  a negative number is a runtime error.
+  `>>x` ceiling of a float. Result an int: `~x` round, `<x` floor, `>x` ceiling of a float. Round:
+  the nearest whole number, a tie goes to the even one (`~~2.5` is `2.0`, `~~3.5` is `4.0`, `~~-2.5`
+  is `-2.0`, `~~-0.5` is `-0.0`, `~2.5` is `2`); `inf`, `-inf` and NaN stay as they are for the
+  float forms. For an int result a nan, an inf or a number outside of -2^63 ... 2^63-1 is the
+  runtime error `the float does not fit into an int`. All of them except `~x` (the bitwise not of an
+  int) are errors for an int operand. `~~` is one token: `~ ~x` is two nots. An operand of `~` that
+  nothing else decides is an int.
+- **Square root**, unary `/x` (after an operand `/` is the division; `/s` of a string are the
+  words): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is
+  `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN, a negative number is a runtime error.
 - **Number as a float:** `++n` is the int `n` as a float, `++x` is the float `x` as it is; with
-  `CHECK_OVERFLOW` an int that a float cannot keep exactly (it needs more than 53 bits: above 2^53 in
-  size, unless it is a multiple of a power of 2) is the runtime error `the int is not exact as a float`.
+  `CHECK_OVERFLOW` an int that a float cannot keep exactly (it needs more than 53 bits: above 2^53
+  in size, unless it is a multiple of a power of 2) is the runtime error
+  `the int is not exact as a float`.
 - **Number in a string:** `+s` is the int, `++s` is the float in a `str` or a `text` (`+'42'` is 42,
   `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
@@ -622,6 +630,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 | `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
 | `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
 | `case [expr] block` of `when v,... block` ... `[else block]` | choice among several blocks, see below |
+| `>a, b`, `<m, *n` | export and import of modules, only at the top of a file (see 7) |
 | `%"file.ko"`, `%'file.ko'` | include: the statements of that file stand here. The name is a string literal, the file is looked for in the directory of the file that includes it (`-c`: the current directory). A file is included once: a later include of it, also from another file, does nothing. Only at the top level of a file (not inside a block or a function); the included file is a whole program text: its blocks and brackets are closed in it. Errors and `assert` reports in it name the file: `line 2 in inc/b.ko` |
 | `while cond block` | loop: test first |
 | `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
@@ -752,16 +761,16 @@ print (\(a,b):=a*b)(6,7)
     `-inf` and `nan` are written as such (blanks, never zeros).
   - A string value of the other string type is converted to the type of the format with UTF-8:
     `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a
-    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped); `'s'$s` and `"t"$t`
-    change nothing (but pad or cut, the width and the precision of a `str` count bytes, of a `text`
-    characters, after the conversion). `'s'$t` and `"t"$s` are errors.
+    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped); `'s'$s` and
+    `"t"$t` change nothing (but pad or cut, the width and the precision of a `str` count bytes, of a
+    `text` characters, after the conversion). `'s'$t` and `"t"$s` are errors.
   - There must be exactly one value (not a function, an array, a dictionary or void). A format that
     is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
     `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
     known, else the runtime error `runtime error: bad format`; `runtime error: cannot read the file`
     (`<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files`,
-    `'<i' is implemented only for i == 0` (see files); `runtime error: bad character code` (the format type `c`);
-    `runtime error: a byte value must be from 0 to 255`,
+    `'<i' is implemented only for i == 0` (see files); `runtime error: bad character code` (the
+    format type `c`); `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to
   right, then the callee. At most 20 parameters or arguments.
@@ -848,6 +857,32 @@ arrays item by item.
 
 `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.
 
+### Modules
+
+A module is a `.ko` file that another file imports; it can also be run as a program. Exports and
+imports stand at the top of a file, before every other statement (pragmas may stand among them).
+
+- `>a, b, c`: the names (variables, constants, functions) that an importer sees. Without any `>` all
+  top-level objects of the file are exported. An exported name must be defined at the top level of
+  the same file. What a module imports is its own business: it is not exported.
+- `<m`, `<m1, m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
+  (`-c`: the current directory). The exported `x` of `m` is written `m.x`.
+- `<*m`: the exported names of `m` are written `x`, as names of the importing file itself.
+  `<*m1, *m2, m3` mixes both forms. There is no way to select single names.
+
+The top-level statements of a module run at the place of its import, once, also if several files
+import it. Modules cannot import each other in a circle. An importer may assign an exported variable
+(`m.count = 5`; inside a function `^m.count = 5`, as for any global), not a constant or a function.
+The names of different files never clash, except:
+
+- the same name exported by two modules that are both imported with `*` is an error;
+- after `<*m` the name `x` in the importing file **is** the `x` of the module: `x = 5` assigns it,
+  and `function x` is an error. A local variable or a parameter `x` of a function is a new one, as
+  for any global name.
+
+Errors name a module's objects as `m.x`. A pragma at the top level of a module works like one at the
+top level of the program.
+
 ## 8. Runtime errors
 Written to standard output, exit code 1: `runtime error: division by zero` (`/ \ %` with a zero
 divisor, `0.0 ^ negative`), `runtime error: negative exponent` (int `^`),
@@ -872,15 +907,15 @@ could not be allocated). A failed `assert` prints `assertion failed (line N): ..
 error, same exit code 1). Very deep recursion overflows the 1 MB stack and crashes.
 
 ### Preprocessor variables and the command line
-`%V` (a name after `%` in an expression: the unary `%`) is a `str`: the value of the variable `V` given
-on the command line, `''` if it is not defined. `-dV` defines `V` as `'1'`, `-dV=X` (or `-d V=X`) as
-the `str` `X`; `-d` can be repeated (`-dA=b -d c=d`). An empty value is the same as not defined.
-`if %V: ...` (exactly that condition; also after `elif`) is decided at compile time: the block that
-is not taken is parsed (its syntax must be right) but not compiled, so it may contain what does not
-compile for this program (a type error, a function that does not exist), and a function defined in
-it does not exist. Any other use of `%V` is an ordinary `str` (also `if !%V`, `%V == 'x'`).
-The switches of the command line, `-x` off and `+x` on (in brackets the default): `-i` checks
-variables that may be unassigned (+), `-b` array bounds (+), `-n` too big numbers, the int
+`%V` (a name after `%` in an expression: the unary `%`) is a `str`: the value of the variable `V`
+given on the command line, `''` if it is not defined. `-dV` defines `V` as `'1'`, `-dV=X` (or
+`-d V=X`) as the `str` `X`; `-d` can be repeated (`-dA=b -d c=d`). An empty value is the same as not
+defined. `if %V: ...` (exactly that condition; also after `elif`) is decided at compile time: the
+block that is not taken is parsed (its syntax must be right) but not compiled, so it may contain
+what does not compile for this program (a type error, a function that does not exist), and a
+function defined in it does not exist. Any other use of `%V` is an ordinary `str` (also `if !%V`,
+`%V == 'x'`). The switches of the command line, `-x` off and `+x` on (in brackets the default): `-i`
+checks variables that may be unassigned (+), `-b` array bounds (+), `-n` too big numbers, the int
 overflow (+), `-a` asserts (+: off drops them), `-w` warns about an unused value (-), `-r` rounds
 half up (-), `-m` the heap statistics (-). `kota.py -h` lists all the options.
 
@@ -921,13 +956,12 @@ files (`.warn` for warnings).
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
   `unexpected end of line in expression`, `unexpected 'else'`,
   `expected '{' or ':' after the parameters`, `expected '(' or a parameter name`, `expected '!'`,
-  `'case' needs a 'when'`, `expected '{' or ':' after 'case'`, `expected 'when' or 'else' in 'case'`,
-  `'else' must be the last in 'case'`, `a range in 'when' needs both bounds: 'm..n' or 'm...n'`,
-  `a range in 'when' needs a 'case' value`,
-  `unexpected 'when'`,
-  `'break' outside of a loop`, `'return' outside of a function`, `'=' (return) needs a value`,
-  `duplicate parameter 'a'`, `too many parameters (at most 20)`,
-  `function 'f' is already defined in this scope`.
+  `'case' needs a 'when'`, `expected '{' or ':' after 'case'`,
+  `expected 'when' or 'else' in 'case'`, `'else' must be the last in 'case'`,
+  `a range in 'when' needs both bounds: 'm..n' or 'm...n'`,
+  `a range in 'when' needs a 'case' value`, `unexpected 'when'`, `'break' outside of a loop`,
+  `'return' outside of a function`, `'=' (return) needs a value`, `duplicate parameter 'a'`,
+  `too many parameters (at most 20)`, `function 'f' is already defined in this scope`.
 - *names:* `undefined variable 'x'`, `undefined global variable 'x'`,
   `variable 'x' used before assignment`, `variable 'x' is local to function 'f' and used before
   assignment (use '^x' ...)`, `'x' is already local to 'f', it cannot also be used as '^x'`, `'x' is

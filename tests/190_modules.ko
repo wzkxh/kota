@@ -1,0 +1,12 @@
+-- <m: the exported names of the module m are m.x
+<mod_shapes
+assert mod_shapes.SIDES==4 && mod_shapes.area(3)==9
+assert mod_shapes.count==0 && mod_shapes.bump()==2 && mod_shapes.count==1
+mod_shapes.count = 10; assert mod_shapes.bump()==22      -- a variable of a module can be assigned
+mod_shapes.count += 1; assert mod_shapes.count==12
+function set(n): ^mod_shapes.count = n
+set(5); assert mod_shapes.count==5
+area = 'mine'; secret = 1                               -- no clash with the names of the module
+f = mod_shapes.area; assert f(2)==4 && area=='mine'
+print "[mod_shapes.title]"              -- a string is not renamed
+print 'ok'                                              -- => ok

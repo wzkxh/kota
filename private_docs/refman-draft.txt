@@ -1,0 +1,78 @@
+1. Program Structure & Lexical Rules (~)
+- Files, Modules & Compilation Units
+  - Source encoding
+  - file layout (where pragmas, export, import)
+  - imports/exports, and conditional compilation or compiler directives
+- Lexical Elements
+  - Whitespace
+  - line endings
+  - comments
+  - statement separators/blocks
+  - identifiers
+  - keywords
+  - and punctuation/operators
+2. Literals
+- Numeric Literals
+  - Integers (10, 16 (2 forms), 2), _ digit separators, _ sign
+  - floating-point (_, special values #...)
+- Strings
+  - str - quoting, escape sequences, #'...'
+  - text - unicode
+  (multiline strings not yet done)
+- Special Literals
+  - Booleans - no, 0/1
+  - null/none/unit - no such things
+  - function (lambda) \(...)...
+- Composite/collections
+  - array (list) - literal, calculated form [,,]
+  - dictionary (map) - empty dict #:, calculated form #[...]
+  - set (not yet done) - #{...}
+  - tuples (not yet done) - #<...>
+3. Types & Data Model
+- Primitive Types: int64, arithm ops, overflow; bit-ops as uint64; representations, and edge-case behaviors (e.g., integer overflow); float: float precision, overflows etc.
+- Composite Types: homogeneous! arrays/lists, dictionary/map; (set and tuples/structs - NYI); no error types.
+- Callable Types: function types.
+- Type System Mechanics: Static type inference rules, value vs. reference semantics, mutability (array,dict,set yes, strings no), equality, and explicit (and no implicit, rare exceptions - e.g. str+int, float*int) conversions.
+4. Scope, Visibility & Binding Rules
+- Lexical Scopes & Blocks: Block nesting, shadowing rules, and lifetime of local names:
+  file (global) and function (nesting), vars ^global, @upper - important when assignment; local vars in list/dict comprehension; loop vars - regular vars, value after execution.
+- Hoisting: Name resolution order within a scope (forward references / hoisting) - fns.
+- Constants: BIGLETTERS. compile-time vs. runtime constants. 'aaa'+'bbb' at compile time.
+- Module Visibility: imlicit and explicit export; import - quilified and not. cross-module name resolution maybe.
+5. Expressions & Operators
+- Primary & Postfix Expressions: Identifiers, literals, indexing, field/member access, and grouping(?)- maybe also to primary - list and dict comprehensions and folds.
+- Operators, Precedence & Associativity: Complete precedence table covering unary and binary ops.
+  + scalar ops; array/mixed ops.
+- Evaluation Semantics: Order of operand evaluation (e.g., strict left-to-right), short-circuiting rules, and constant folding -- yes. if 0: ... compiled (checked!) to nothing - or this is to stmts.
+- (separate or above:) lifting scalar ops to arrays: a+b = [a[i]+b[i] for i=..$a]
+6. Statements & Control Flow
+- Simple Statements
+  - Expression statement (call, other useless; warning)
+  - empty statements (; skip)
+  - explicit control jumps
+    - return/=; - break; - continue; - exit; - assert.
+- blocks of 2-3 kinds:
+  - {} for one-line
+  - : one-line and/or : + indents
+- Branching: Conditional execution
+  - if elif else
+  - case when
+  (whether branches yield values - no; althogh c?a!b and x?!y expressions)
+- Loops & Iteration
+  - while
+  - until
+  - for i=...; for i::...; for;
+    - additional conditions in for: while, until, if
+    - loop-exit mechanics (pre-calculated vals).
+7. Pattern Binding, Assignments & Functions
+- Unified Unpacking & Binding Model: The shared structural schema for matching targets against values—covering positional items, rest/variadic capture (*c), (NO nested unpacking yet), and evaluation order of left-hand targets vs. right-hand values.
+- Assignments: Single, parallel/multiple (a, b, *c = 1, 2, 3, 4), and compound assignments (+=, etc.) built on the binding model.
+- Function Definitions: Signatures, parameter unpacking (f(a,b,*c)), default arguments (not yet), return values (can be multiple), and type inference across boundaries.
+- Calls, Recursion & Closures: Argument passing (by value), recursion mechanics (and tail-call behavior, if any - i'm afraid not), and lexical variable capture in closures.
+- (to where it belongs?) COW - i.e. copy ref, then when assigned inside, make a copy.
+8. Runtime, Memory & Built-ins
+- Memory Management: Reference counting mechanics, cycle handling (or prohibition), and deterministic cleanup/destructors - TBD.
+- Runtime Safety & Error Handling: Bounds checks, division by zero, overflow traps, and error propagation or panic behavior; compilation options for that.
+- Built-in Functions & Core Primitives
+  - built-in \xx fns; prelude.
+  - Low-level intrinsics, I/O, type/conversion built-ins, and essential runtime operations available without imports (?)

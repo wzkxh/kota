@@ -1,5 +1,7 @@
 # Kota - a small language compiled to Windows .exe
 
+<img src="private_docs/cat_head_256x256.png" width="256"/>
+
 ```
 kota.py program.ko           # -> program.exe
 kota.py program.ko -o p.exe  # -> p.exe

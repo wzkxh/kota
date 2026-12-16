@@ -1,5 +1,7 @@
 # Kota (see LANGUAGE.md) - release notes
 
+Kota is not yet stable.
+
 ## Version 84
 - The prime test is `::n` (it was `*n`). The unary `*a` scatters an array in a call: `f(1,*[2,3])`,
   `f(1,*2 3)`; `f(a,*b)` takes `f(1)`, `f(1,2)`, not `f(1,[2,3])`. `replace(s,*pairs)`.

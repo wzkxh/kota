@@ -1,0 +1,8 @@
+113 bytes written: 24 of the nonce, 57 of the text, 32 of the checksum
+MD5 of the plain file: 9649029282f7173b5a9755d66bad536a
+decrypted and checked: Meet at the old bridge at midnight.
+Bring the documents.
+
+the wrong key: the checksum does not fit, nothing is written
+a changed byte: the checksum does not fit
+ok

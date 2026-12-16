@@ -1,0 +1,1 @@
+line 2: '*a' (the items of an array as arguments) can only stand in a call of a function with a rest parameter '*c'

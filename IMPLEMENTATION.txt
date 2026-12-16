@@ -2095,3 +2095,27 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   body of a file is parsed: the names that `Names.used` has and the global scope has not -> the text
   `name = value`, parsed like an included file, so it gets the prefix of a module). Only names used
   are bound: the exe does not change for the others.
+
+71. Version 84: `::n`, the scatter `*a`, `%MAIN`, security.ko and bigint.ko
+------------------------------------------------------------------------
+- **Owner's decisions:** the prime test is `::n` (the node `prime` is unchanged); the unary `*a` is a
+  scatter: `f(a,*b)` is `f(int,*int)`, an array is passed as `f(1,*2 3)`, `f(1,*[2,3])`, never as
+  `f(1,[2,3])`; later, maybe: `a,b,c,d = 1,*[2,3],4` and `a,*b = 1 2 3` (patterns), not now.
+  `%MAIN` is '1' in the main file and empty in a module.
+- **Scatter:** the parser makes `("scatter", e, line)` for `*e`. Only a call knows it:
+  `Checker.packed_call` sorts the arguments of the rest place into pieces (the items between the
+  scatters become an array literal, each `*a` is its array); one piece is passed as it is, more are
+  joined by `++` (a new array). `*a` for a function without a rest parameter, in the fixed places,
+  or anywhere else is a compile error. For `replace` (a library function that calls a Kota function)
+  the scatter nodes are given on (`libcall`).
+- **%MAIN:** `defines["MAIN"] = "1"` for the program (`setdefault`: `-dMAIN=x` wins), removed
+  while a module is parsed (`Parser.load`).
+- **Modules as examples:** examples/security.ko (md5, blake2s, xchacha20, sealed data and files) and
+  examples/bigint.ko are modules with their tests under `if %MAIN:`; rt.py runs bigint, security and
+  security_demo as tests (EXAMPLES, expectations in examples/results/). A module function that nobody
+  calls is checked with the default types of its parameters (the type of a parameter comes from the
+  calls). So the exported functions of security.ko have a hint where the use of a parameter does
+  not tell its type (`str = ''` then `str = msg`): without it `md5` was a compile error in a program
+  that imports the module but does not call `md5`. Each exported function was compiled alone in
+  a program that calls only it.
+- **Pitfall in the demo:** `a + b *> name` writes only b (`*>` binds tighter than `+`).

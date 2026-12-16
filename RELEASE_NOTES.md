@@ -1,17 +1,16 @@
-# Kota - release notes (newest first)
-What changed in which version; the reasons and details are in IMPLEMENTATION.txt. Old entries are
-history: they keep the names of their time (ka.py, .ka, old test numbers).
+# Kota (see LANGUAGE.md) - release notes
 
-## Current state (version 83)
-- Kota compiles to a Windows x64 console `.exe` (PE written directly, pure Python 3, no
-  dependencies). The version is the `VERSION` constant in `kota.py`. The size of the exe file starts
-  from 16kB.
-- Language: 64-bit ints and floats, byte strings (`str`) and unicode strings (`text`),
-  one-dimensional arrays, dictionaries, reference counting for dynamic allocations, first-class
-  functions and closures, static type inference, constants. Definition: LANGUAGE.md.
-- Tests: 783 programs in `tests/`, expected results in `tests/results/`. The tests were checked with
-  the emulator on Linux, and on real Windows 10 & 11; all tests pass.
-- Known limits: IMPLEMENTATION.txt section 17.
+## Version 84
+- The prime test is `::n` (it was `*n`). The unary `*a` scatters an array in a call: `f(1,*[2,3])`,
+  `f(1,*2 3)`; `f(a,*b)` takes `f(1)`, `f(1,2)`, not `f(1,[2,3])`. `replace(s,*pairs)`.
+- `%MAIN`: '1' in the program, empty in a module (`if %MAIN:` is the test code of a module).
+- New modules: examples/security.ko (MD5, BLAKE2s, XChaCha20, sealed data, encrypted files with a
+  checksum) with examples/security_demo.ko, examples/bigint.ko (it was a program). rt.py runs them.
+- Documents: wide tables are lists, no line is longer than 105 characters (tools/check_docs.py), no
+  remarks "after an operand ... is ..." for unary operators.
+- Tests: `196_main`, 5 `err_scatter_*` / `err_rest_array_item`, the changed `192`, `193`, `heap_35`.
+- Total **792** programs in `tests/`, expected results in `tests/results/`, also a few programs in
+  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 83
 - Functions with a variable number of arguments: the last parameter `*c` is an array of the rest.

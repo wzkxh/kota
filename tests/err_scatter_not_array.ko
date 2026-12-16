@@ -1,0 +1,2 @@
+function f(a,*b): return a
+print f(*5)  -- ERROR: line 2: type mismatch in argument 1 of the call ('*a' needs an array): expected int, found []?

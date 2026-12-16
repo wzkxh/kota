@@ -1,0 +1,32 @@
+-- A file and its checksum are encrypted; back: decrypted, split into the body and the checksum, checked.
+-- Uses the module security.ko (in the same directory); the files are made in the current directory.
+<security
+
+plain = 'demo_plain.tmp'
+enc = 'demo_encrypted.tmp'
+back = 'demo_decrypted.tmp'
+wrong = 'demo_wrong_key.tmp'
+text = 'Meet at the old bridge at midnight.^nBring the documents.^n'
+text *> plain
+
+n = security.encrypt_file(plain,enc,'a secret passphrase')
+print n, ' bytes written: 24 of the nonce, ', |text, ' of the text, 32 of the checksum'
+assert n == 24 + |text + 32 && |<enc == n
+assert <enc != text                                 -- the text is not in the file
+print 'MD5 of the plain file: ', security.md5(<plain)
+
+assert security.decrypt_file(enc,back,'a secret passphrase') == 1
+assert <back == text
+print 'decrypted and checked: ', <back
+
+assert security.decrypt_file(enc,wrong,'another passphrase') == 0
+print 'the wrong key: the checksum does not fit, nothing is written'
+
+-- a changed byte: the same
+data = <enc
+changed = 'demo_changed.tmp'
+(data[:40] + 'c'$(data@40 ~ 1) + data[41:]) *> changed       -- (the parentheses: `*>` binds tighter than `+`)
+assert |<changed == n
+assert security.decrypt_file(changed,wrong,'a secret passphrase') == 0
+print 'a changed byte: the checksum does not fit'
+print 'ok'

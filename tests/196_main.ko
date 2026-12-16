@@ -1,0 +1,8 @@
+-- %MAIN is '1' in the main file and empty in a module: the test code of a module is not compiled
+<mod_main
+assert mod_main.area(4,5)==20
+assert %MAIN=='1'
+if %MAIN: print 'main'                         -- => main
+if !%MAIN: print 'never'
+function in_module(): return 1
+print 'ok'                                     -- => ok

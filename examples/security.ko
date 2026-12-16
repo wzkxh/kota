@@ -1,0 +1,447 @@
+-- security.ko: checksums (MD5, BLAKE2s), XChaCha20 encryption, and files encrypted with their checksum.
+-- Made of the examples md5.ko, blake2s.ko and xchacha20.ko (© 2026). It is a module: `<security` gives
+-- security.md5(...) and so on, `<*security` the plain names. Run as a program, it tests itself.
+--
+-- Checksums
+--   md5(msg) -> a str of 32 hex digits
+--   blake2s(msg) -> a str of the 32 bytes of the digest (RFC 7693);  to_hex(s) -> the bytes of s as hex digits
+--   blake2s_keyed(msg,key,n) -> the first n bytes (1 to 32) of the digest with a key of up to 32 bytes
+-- XChaCha20 (the key is a str of any length, it is stretched to 32 bytes; the nonce is 24 bytes and must
+-- not be used twice with one key)
+--   xchacha20_encrypt(key,nonce,data), xchacha20_decrypt(key,nonce,data) -> str (the same operation)
+--   xchacha20_stream(key32,nonce,n) -> n bytes of the key stream for a key of exactly 32 bytes
+--   new_nonce() -> a new nonce: the time and random numbers of the program; unique, not a secret
+-- Sealed data: the data and its checksum (BLAKE2s keyed with the key), encrypted, after the nonce
+--   seal(plain,key,nonce) -> nonce + encrypted(plain + checksum)
+--   unseal(sealed,key) -> ok, plain: ok is 1 if the checksum fits; if not, plain is ''
+-- Files: a file and its checksum -> encrypted file, and back
+--   encrypt_file(name,out,key) -> the number of bytes written to out
+--   decrypt_file(name,out,key) -> 1 if the checksum fits (out is written), else 0 (out is not written)
+-- A toy: nothing here is checked by an expert; the long data are slow (a str is made by appending).
+
+> md5, blake2s, blake2s_keyed
+> xchacha20_encrypt, xchacha20_decrypt, xchacha20_stream
+> to_hex, new_nonce
+> seal, unseal, encrypt_file, decrypt_file
+
+KEY_SIZE, BLOCK_SIZE = 32, 64
+DIGEST_SIZE, HASH_WORDS, STATE_WORDS, DOUBLE_ROUNDS = 32, 8, 16, 10
+HNONCE_SIZE, CNONCE_SIZE, XNONCE_SIZE = 16, 12, 24
+CHECKSUM_SIZE = DIGEST_SIZE
+
+-- the parts that the algorithms share
+
+function mask32(x): return x&#ffffffff
+
+function add32(x,y): return (x+y)&#ffffffff
+
+function rotl32(v,n): u=v&#ffffffff; return u<<n&#ffffffff|u>>(32-n)
+
+function rotr32(v,n): return rotl32(v,32-n)
+
+function words_from_bytes(b):             -- little endian 32 bit words
+  n = |b \ 4
+  if n == 0:
+    return 0$0
+  res = n$0
+  for i=..n:
+    b0,b1,b2,b3 = b@(4*i..4*i+4)
+    res[i] = b0 | b1<<8 | b2<<16 | b3<<24
+  return res
+
+function bytes_from_words(w):
+  n = $w
+  if n == 0:
+    return ''
+  out_bytes = (4*n)$0
+  for i=..n:
+    u = w[i] & #ffffffff
+    out_bytes[4*i] = u & #ff
+    out_bytes[4*i+1] = u>>8 & #ff
+    out_bytes[4*i+2] = u>>16 & #ff
+    out_bytes[4*i+3] = u>>24 & #ff
+  return 'c'$out_bytes
+
+function to_hex(s): return ['02x'$(s@i) for i=..|s]/''
+
+-- ---- MD5 (RFC 1321)
+
+MD5_K = [#d76aa478, #e8c7b756, #242070db, #c1bdceee, #f57c0faf, #4787c62a, #a8304613, #fd469501,
+         #698098d8, #8b44f7af, #ffff5bb1, #895cd7be, #6b901122, #fd987193, #a679438e, #49b40821,
+         #f61e2562, #c040b340, #265e5a51, #e9b6c7aa, #d62f105d, #2441453,  #d8a1e681, #e7d3fbc8,
+         #21e1cde6, #c33707d6, #f4d50d87, #455a14ed, #a9e3e905, #fcefa3f8, #676f02d9, #8d2a4c8a,
+         #fffa3942, #8771f681, #6d9d6122, #fde5380c, #a4beea44, #4bdecfa9, #f6bb4b60, #bebfbc70,
+         #289b7ec6, #eaa127fa, #d4ef3085, #04881d05, #d9d4d039, #e6db99e5, #1fa27cf8, #c4ac5665,
+         #f4292244, #432aff97, #ab9423a7, #fc93a039, #655b59c3, #8f0ccc92, #ffeff47d, #85845dd1,
+         #6fa87e4f, #fe2ce6e0, #a3014314, #4e0811a1, #f7537e82, #bd3af235, #2ad7d2bb, #eb86d391]
+MD5_S = [7, 12, 17, 22,  7, 12, 17, 22,  7, 12, 17, 22,  7, 12, 17, 22,
+         5,  9, 14, 20,  5,  9, 14, 20,  5,  9, 14, 20,  5,  9, 14, 20,
+         4, 11, 16, 23,  4, 11, 16, 23,  4, 11, 16, 23,  4, 11, 16, 23,
+         6, 10, 15, 21,  6, 10, 15, 21,  6, 10, 15, 21,  6, 10, 15, 21]
+
+function md5(msg):
+  str = ''             -- (tells that msg is a str, also if nothing calls md5)
+  str = msg
+  n = |str
+  buf = [str@i for i=..n]
+  buf ++= 128
+  while $buf % 64 != 56: buf ++= 0
+  bits = n*8
+  for b_i=..8: buf ++= (bits >> (b_i*8)) & #ff
+  h0 = #67452301; h1 = #efcdab89; h2 = #98badcfe; h3 = #10325476
+  blocks = $buf \ 64
+  for blk=..blocks:
+    off = blk*64
+    w = [buf[off + j*4] | (buf[off + j*4 + 1] << 8) |
+        (buf[off + j*4 + 2] << 16) | (buf[off + j*4 + 3] << 24) for j=..16]
+    a = h0; b = h1; c = h2; d = h3
+    for i=..64:
+      if   i < 16: f = (b & c) | ((~b) & d); g = i
+      elif i < 32: f = (d & b) | ((~d) & c); g = (5*i + 1) % 16
+      elif i < 48: f = b ~ c ~ d;            g = (3*i + 5) % 16
+      else:        f = c ~ (b | (~d));       g = (7*i) % 16
+      t = (a + f + MD5_K[i] + w[g]) & #ffffffff
+      rot = ((t << MD5_S[i]) | (t >> (32 - MD5_S[i]))) & #ffffffff
+      nb = (b + rot) & #ffffffff
+      a = d; d = c; c = b; b = nb
+    h0 = (h0+a) & #ffffffff; h1 = (h1+b) & #ffffffff
+    h2 = (h2+c) & #ffffffff; h3 = (h3+d) & #ffffffff
+  return to_hex(bytes_from_words([h0, h1, h2, h3]))
+
+-- ---- BLAKE2s (RFC 7693)
+
+IV = [#6a09e667,#bb67ae85,#3c6ef372,#a54ff53a,
+      #510e527f,#9b05688c,#1f83d9ab,#5be0cd19]
+
+-- Flattened 1D SIGMA (10 double-rounds * 16 indices = 160 ints)
+SIGMA = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
+         14,10,4,8,9,15,13,6,1,12,0,2,11,7,5,3,
+         11,8,12,0,5,2,15,13,10,14,3,6,7,1,9,4,
+         7,9,3,1,13,12,11,14,2,6,5,10,4,0,15,8,
+         9,0,5,7,2,4,10,15,14,1,11,12,6,8,3,13,
+         2,12,6,10,0,11,8,3,4,13,7,5,15,14,1,9,
+         12,5,1,15,14,13,4,10,0,7,6,3,9,2,8,11,
+         13,11,7,14,12,1,3,9,5,0,15,4,8,6,2,10,
+         6,15,14,9,11,3,0,8,12,2,13,7,1,4,10,5,
+         10,2,8,4,7,6,1,5,15,11,9,14,3,12,13,0]
+
+function blake2s_g(v,a,b,c,d,mx,my):
+  st = v
+  st[a] = add32(add32(st[a],st[b]),mx)
+  st[d] = rotr32(st[d]~st[a],16)
+  st[c] = add32(st[c],st[d])
+  st[b] = rotr32(st[b]~st[c],12)
+  st[a] = add32(add32(st[a],st[b]),my)
+  st[d] = rotr32(st[d]~st[a],8)
+  st[c] = add32(st[c],st[d])
+  st[b] = rotr32(st[b]~st[c],7)
+  return st
+
+function pad_block64(chunk):
+  n = |chunk
+  assert n <= BLOCK_SIZE, 'block exceeds BLOCK_SIZE'
+  if n == BLOCK_SIZE:
+    return chunk
+  return chunk + '^00'*(BLOCK_SIZE-n)
+
+function blake2s_compress(h,m,t_lo,t_hi,is_last):
+  v = STATE_WORDS$0
+  for i=..HASH_WORDS:
+    v[i] = h[i]
+    v[i+HASH_WORDS] = IV[i]
+  v[12] = v[12]~mask32(t_lo)
+  v[13] = v[13]~mask32(t_hi)
+  if is_last:
+    v[14] = v[14]~#ffffffff
+
+  for r=..DOUBLE_ROUNDS:
+    off = STATE_WORDS*r
+    v = blake2s_g(v,0,4,8,12,m[SIGMA[off]],m[SIGMA[off+1]])
+    v = blake2s_g(v,1,5,9,13,m[SIGMA[off+2]],m[SIGMA[off+3]])
+    v = blake2s_g(v,2,6,10,14,m[SIGMA[off+4]],m[SIGMA[off+5]])
+    v = blake2s_g(v,3,7,11,15,m[SIGMA[off+6]],m[SIGMA[off+7]])
+    v = blake2s_g(v,0,5,10,15,m[SIGMA[off+8]],m[SIGMA[off+9]])
+    v = blake2s_g(v,1,6,11,12,m[SIGMA[off+10]],m[SIGMA[off+11]])
+    v = blake2s_g(v,2,7,8,13,m[SIGMA[off+12]],m[SIGMA[off+13]])
+    v = blake2s_g(v,3,4,9,14,m[SIGMA[off+14]],m[SIGMA[off+15]])
+
+  out_h = HASH_WORDS$0
+  for i=..HASH_WORDS:
+    out_h[i] = h[i]~v[i]~v[i+HASH_WORDS]
+  return out_h
+
+function blake2s_keyed(msg,key,out_len):
+  assert out_len >= 1 & out_len <= DIGEST_SIZE, 'invalid digest length'
+  k_len = |key
+  assert k_len <= KEY_SIZE, 'key exceeds KEY_SIZE'
+
+  h = HASH_WORDS$0
+  for i=..HASH_WORDS:
+    h[i] = IV[i]
+  -- Parameter block word 0: digest_len | (key_len << 8) | (fanout=1 << 16) | (depth=1 << 24)
+  h[0] = h[0] ~ out_len ~ k_len<<8 ~ 1<<16 ~ 1<<24
+
+  -- Build stream of 64-byte blocks (key block first if keyed)
+  stream = ''
+  if k_len > 0:
+    stream += pad_block64(key)
+  stream += msg
+
+  total_bytes = |stream
+  if total_bytes == 0:
+    m0 = words_from_bytes(pad_block64(''))
+    h = blake2s_compress(h,m0,0,0,1)
+    return bytes_from_words(h)[:out_len]
+
+  num_blocks = (total_bytes + BLOCK_SIZE - 1) \ BLOCK_SIZE
+  for blk=..num_blocks:
+    start = BLOCK_SIZE*blk
+    stop = start + BLOCK_SIZE
+    if stop > total_bytes:
+      stop = total_bytes
+    m = words_from_bytes(pad_block64(stream[start:stop]))
+
+    -- Byte counter at end of block (adjusting for 64-byte key block when keyed)
+    raw_end = stop
+    if k_len > 0:
+      raw_end = raw_end - BLOCK_SIZE
+    if raw_end < 0:
+      raw_end = 0
+    t_lo = raw_end&#ffffffff
+    t_hi = (raw_end>>32)&#ffffffff
+    is_last = (blk == num_blocks - 1) ? 1 ! 0
+    h = blake2s_compress(h,m,t_lo,t_hi,is_last)
+
+  return bytes_from_words(h)[:out_len]
+
+function blake2s(msg):
+  return blake2s_keyed(msg,'',DIGEST_SIZE)
+
+-- ---- XChaCha20
+
+function quarter_round(blk,a,b,c,d):
+  blk[a] = add32(blk[a],blk[b])
+  blk[d] = rotl32(blk[d]~blk[a],16)
+  blk[c] = add32(blk[c],blk[d])
+  blk[b] = rotl32(blk[b]~blk[c],12)
+  blk[a] = add32(blk[a],blk[b])
+  blk[d] = rotl32(blk[d]~blk[a],8)
+  blk[c] = add32(blk[c],blk[d])
+  blk[b] = rotl32(blk[b]~blk[c],7)
+  return blk
+
+function chacha20_permute(blk):
+  for r=..DOUBLE_ROUNDS:
+    blk = quarter_round(blk,0,4,8,12)
+    blk = quarter_round(blk,1,5,9,13)
+    blk = quarter_round(blk,2,6,10,14)
+    blk = quarter_round(blk,3,7,11,15)
+    blk = quarter_round(blk,0,5,10,15)
+    blk = quarter_round(blk,1,6,11,12)
+    blk = quarter_round(blk,2,7,8,13)
+    blk = quarter_round(blk,3,4,9,14)
+  return blk
+
+-- Key rule: append byte length formatted as DDD (3 decimal digits),
+-- repeat the resulting byte string, and slice to `need` bytes (KEY_SIZE for a key).
+function stretch_str_to_len(s,need):
+  str = ''      -- (tells that s is a str, also if nothing calls the function)
+  str = s
+  assert need >= 0, 'target length must be non-negative'
+  if need == 0:
+    return ''
+  seed = str + '03d'$|str
+  reps = (need + |seed - 1) \ |seed
+  return (seed * reps)[:need]
+
+function hchacha20(key32,nonce16):
+  assert |key32 == KEY_SIZE, 'hchacha20 requires a '+KEY_SIZE+'-byte key'
+  assert |nonce16 == HNONCE_SIZE, 'hchacha20 requires a '+HNONCE_SIZE+'-byte nonce'
+  cw = words_from_bytes('expand 32-byte k')
+  kw = words_from_bytes(key32)
+  iw = words_from_bytes(nonce16)
+  init_st = [cw[0],cw[1],cw[2],cw[3],
+             kw[0],kw[1],kw[2],kw[3],
+             kw[4],kw[5],kw[6],kw[7],
+             iw[0],iw[1],iw[2],iw[3]]
+  permuted = chacha20_permute(init_st)
+  out_words = permuted[0 1 2 3 12 13 14 15]
+  return bytes_from_words(out_words)
+
+function chacha20_block(key32,counter,nonce12):
+  assert |key32 == KEY_SIZE, 'chacha20_block requires a '+KEY_SIZE+'-byte key'
+  assert |nonce12 == CNONCE_SIZE, 'chacha20_block requires a '+CNONCE_SIZE+'-byte nonce'
+  cw = words_from_bytes('expand 32-byte k')
+  kw = words_from_bytes(key32)
+  nw = words_from_bytes(nonce12)
+  orig = [cw[0],cw[1],cw[2],cw[3],
+          kw[0],kw[1],kw[2],kw[3],
+          kw[4],kw[5],kw[6],kw[7],
+          mask32(counter),nw[0],nw[1],nw[2]]
+  work = chacha20_permute(orig)
+  for i=..STATE_WORDS:
+    work[i] = add32(work[i],orig[i])
+  return bytes_from_words(work)
+
+-- the key stream: `length` bytes from the block `counter` on
+function keystream(key32,nonce24,length,counter):
+  nonce = '' -- (tells that the nonce is a str, also if nothing calls the function)
+  nonce = nonce24
+  assert |key32 == KEY_SIZE, 'xchacha20 requires a '+KEY_SIZE+'-byte key'
+  assert |nonce == XNONCE_SIZE, 'xchacha20 requires a '+XNONCE_SIZE+'-byte nonce'
+  if length <= 0:
+    return ''
+  subkey = hchacha20(key32,nonce[0:HNONCE_SIZE])
+  chacha_nonce = '^00^00^00^00' + nonce[HNONCE_SIZE:XNONCE_SIZE]
+  out = ''
+  num_blocks = (length + BLOCK_SIZE - 1) \ BLOCK_SIZE
+  for blk=..num_blocks:
+    take = length - BLOCK_SIZE*blk
+    if take > BLOCK_SIZE: take = BLOCK_SIZE
+    out += chacha20_block(subkey,(counter+blk)&#ffffffff,chacha_nonce)[:take]
+  return out
+
+function xchacha20_stream(key32,nonce24,length):
+  return keystream(key32,nonce24,length,0)
+
+function xchacha20_crypt_with_counter(key,nonce24,msg,counter):
+  return msg ~ keystream(stretch_str_to_len(key,KEY_SIZE),nonce24,|msg,counter)
+
+function xchacha20_encrypt(key,nonce24,plaintext):
+  return xchacha20_crypt_with_counter(key,nonce24,plaintext,0)
+
+function xchacha20_decrypt(key,nonce24,ciphertext):
+  return xchacha20_crypt_with_counter(key,nonce24,ciphertext,0)
+
+-- 8 bytes of the time and 16 bytes of the random numbers of the program: 24 bytes
+function new_nonce():
+  return bytes_from_words([?1 & #ffffffff, ?1 >> 32 & #ffffffff,
+    ?0 & #ffffffff, ?0 >> 32 & #ffffffff, ?0 & #ffffffff, ?0 >> 32 & #ffffffff])
+
+-- ---- data and files with a checksum
+
+function checksum_key(key): return stretch_str_to_len(key,KEY_SIZE)
+
+function seal(plain,key,nonce24):
+  assert |nonce24 == XNONCE_SIZE, 'seal requires a '+XNONCE_SIZE+'-byte nonce'
+  sum = blake2s_keyed(plain,checksum_key(key),CHECKSUM_SIZE)
+  return nonce24 + xchacha20_encrypt(key,nonce24,plain+sum)
+
+function unseal(sealed,key):
+  box = ''  -- (tells that sealed is a str, also if nothing calls the function)
+  box = sealed
+  if |box < XNONCE_SIZE + CHECKSUM_SIZE:
+    return 0, ''
+  data = xchacha20_decrypt(key,box[:XNONCE_SIZE],box[XNONCE_SIZE:])
+  cut = |data - CHECKSUM_SIZE
+  plain = data[:cut]
+  if blake2s_keyed(plain,checksum_key(key),CHECKSUM_SIZE) == data[cut:]:
+    return 1, plain
+  return 0, ''
+
+function read_all(name):
+  file = '' -- (the hint tells that the name is a str, also if nothing calls the function)
+  file = name
+  return <file
+
+function encrypt_file(name,out,key):
+  return seal(read_all(name),key,new_nonce()) *> out
+
+function decrypt_file(name,out,key):
+  ok, plain = unseal(read_all(name),key)
+  if ok: plain *> out
+  return ok
+
+if %MAIN: -- the tests of the three parts and of the sealed data
+
+  assert 'd41d8cd98f00b204e9800998ecf8427e' == md5('')
+  assert '0cc175b9c0f1b6a831c399e269772661' == md5('a')
+  assert '900150983cd24fb0d6963f7d28e17f72' == md5('abc')
+  assert 'f96b697d7cb7938d525a2f31aaf161d0' == md5('message digest')
+  alpha = 'abcdefghijklmnopqrstuvwxyz'
+  assert 'c3fcd3d76192e4007dfb496cca67e13b' == md5(alpha)
+  assert 'd174ab98d277d9f5a5611c2c9f419d9f' == md5(>>alpha+alpha+'0123456789')
+  assert '57edf4a22be3c955ac49da2e2107b67a' == md5(8*'1234567890')
+
+  -- https://million.tools/blake2s/ etc
+  dig0 = '69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9'
+  dig1 = '4a0d129873403037c2cd9b9048203687f6233fb6738956e0349bd4320fec3e90'
+  dig2 = '508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982'
+  dig3 = '9aec6806794561107e594b1f6a8a6b0c92a0cba9acf5e5e93cca06f781813b0b'
+  assert to_hex(blake2s('')) == dig0, 'blake2s of an empty str'
+  assert to_hex(blake2s('a')) == dig1, 'blake2s of a'
+  assert to_hex(blake2s('abc')) == dig2, 'blake2s of abc'
+  assert to_hex(blake2s('hello world')) == dig3, 'blake2s of hello world'
+
+  -- 1. HChaCha20 vector
+  h_key = '^00^01^02^03^04^05^06^07^08^09^0a^0b^0c^0d^0e^0f' +
+          '^10^11^12^13^14^15^16^17^18^19^1a^1b^1c^1d^1e^1f'
+  h_in = '^00^00^00^09^00^00^00^4a^00^00^00^00^31^41^59^27'
+  h_exp = '82413b4227b27bfed30e42508a877d73a0f9e4d58a74a853c12ec41326d3ecdc'
+  h_got = to_hex(hchacha20(h_key,h_in))
+  assert h_got == h_exp, 'hchacha20 vector mismatch: ' + h_got
+
+  -- 2. XChaCha20 stream & XOR vectors (starting at block 1 -> skip first block)
+  pt = 'The dhole (pronounced "dole") is also known as the Asiatic wild dog, ' +
+       'red dog, and whistling dog. It is about the size of a German shepherd ' +
+       'but looks more like a long-legged fox. This highly elusive and skilled ' +
+       'jumper is classified with wolves, coyotes, jackals, and foxes in the ' +
+       'taxonomic family Canidae.'
+  vec_key = '^80^81^82^83^84^85^86^87^88^89^8a^8b^8c^8d^8e^8f' +
+            '^90^91^92^93^94^95^96^97^98^99^9a^9b^9c^9d^9e^9f'
+  vec_nonce = '^40^41^42^43^44^45^46^47^48^49^4a^4b^4c^4d^4e^4f^50^51^52^53^54^55^56^58'
+  exp_stream = '29624b4b1b140ace53740e405b2168540fd7d630c1f536fecd722fc3cddba7f4' +
+               'cca98cf9e47e5e64d115450f9b125b54449ff76141ca620a1f9cfcab2a1a8a25' +
+               '5e766a5266b878846120ea64ad99aa479471e63befcbd37cd1c22a221fe46221' +
+               '5cf32c74895bf505863ccddd48f62916dc6521f1ec50a5ae08903aa259d9bf60' +
+               '7cd8026fba548604f1b6072d91bc91243a5b845f7fd171b02edc5a0a84cf28dd' +
+               '241146bc376e3f48df5e7fee1d11048c190a3d3deb0feb64b42d9c6fdeee290f' +
+               'a0e6ae2c26c0249ea8c181f7e2ffd100cbe5fd3c4f8271d62b15330cb8fdcf00' +
+               'b3df507ca8c924f7017b7e712d15a2eb5c50484451e54e1b4b995bd8fdd94597' +
+               'bb94d7af0b2c04df10ba0890899ed9293a0f55b8bafa999264035f1d4fbe7fe0' +
+               'aafa109a62372027e50e10cdfecca127'
+  exp_xor = '7d0a2e6b7f7c65a236542630294e063b7ab9b555a5d5149aa21e4ae1e4fbce87' +
+            'ecc8e08a8b5e350abe622b2ffa617b202cfad72032a3037e76ffdcdc4376ee05' +
+            '3a190d7e46ca1de04144850381b9cb29f051915386b8a710b8ac4d027b8b050f' +
+            '7cba5854e028d564e453b8a968824173fc16488b8970cac828f11ae53cabd201' +
+            '12f87107df24ee6183d2274fe4c8b1485534ef2c5fbc1ec24bfc3663efaa08bc' +
+            '047d29d25043532db8391a8a3d776bf4372a6955827ccb0cdd4af403a7ce4c63' +
+            'd595c75a43e045f0cce1f29c8b93bd65afc5974922f214a40b7c402cdb91ae73' +
+            'c0b63615cdad0480680f16515a7ace9d39236464328a37743ffc28f4ddb324f4' +
+            'd0f5bbdc270c65b1749a6efff1fbaa09536175ccd29fb9e6057b307320d31683' +
+            '8a9c71f70b5b5907a66f7ea49aadc409'
+
+  stream_len = |exp_stream \ 2
+  full_stream = xchacha20_stream( vec_key, vec_nonce, stream_len + BLOCK_SIZE )
+  got_stream = to_hex(full_stream[BLOCK_SIZE:])
+  assert got_stream == exp_stream, 'xchacha20 stream vector mismatch: ' + got_stream
+  full_xor = xchacha20_crypt_with_counter( vec_key, vec_nonce, '^00'*BLOCK_SIZE+pt, 0 )
+  got_xor = to_hex(full_xor[BLOCK_SIZE:])
+  assert got_xor == exp_xor, 'xchacha20 xor vector mismatch'
+
+  -- 3. Plain-text str key encryption / decryption round-trip (with DDD + repeat + cut)
+  pw_key = 'T0pSecr3t'; full_key = 'T0pSecr3t009T0pSecr3t009T0pSecr3'
+  assert stretch_str_to_len(pw_key,KEY_SIZE) == full_key, 'key stretching mismatch'
+  nonce24 = '0123456789abcdef01234567'
+  secret_msg = 'Attack at dawn with XChaCha20!'
+  cipher = xchacha20_encrypt(pw_key,nonce24,secret_msg)
+  assert cipher != secret_msg, 'ciphertext should differ from plaintext'
+  recovered = xchacha20_decrypt(pw_key,nonce24,cipher)
+  assert recovered == secret_msg, 'decrypted message should match plaintext'
+
+  -- the sealed data and the checksum
+  nonce = '0123456789abcdef01234567'
+  msg = 'Attack at dawn'
+  sealed = seal(msg,pw_key,nonce)
+  assert |sealed == 24 + |msg + 32 && sealed[:24] == nonce
+  ok, plain = unseal(sealed,pw_key)
+  assert ok == 1 && plain == msg
+  ok, plain = unseal(sealed,'wrong key')
+  assert ok == 0 && plain == ''
+  bad = sealed[:30] + 'c'$(sealed@30 ~ 1) + sealed[31:] -- one bit of the data is changed
+  ok, plain = unseal(bad,pw_key)
+  assert ok == 0 && plain == ''
+  ok, plain = unseal(seal('',pw_key,nonce),pw_key)
+  assert ok == 1 && plain == ''
+  assert |new_nonce() == 24 && new_nonce() != new_nonce()
+  print 'ok'

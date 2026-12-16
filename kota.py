@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "83"             # see RELEASE_NOTES.md
+VERSION = "84"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -830,7 +830,12 @@ class Parser:
       except (OSError, UnicodeDecodeError) as e:
         raise CompileError(f"line {line}: cannot read the module '{name}' ({name}.ko): {getattr(e, 'strerror', None) or e}") from None
       self.loading.append((key, name))
-      stmts = self.parse_text(text, name + ".ko", os.path.dirname(path), module=name)
+      main = self.defines.pop("MAIN", None)                       # %MAIN is empty in a module
+      try:
+        stmts = self.parse_text(text, name + ".ko", os.path.dirname(path), module=name)
+      finally:
+        if main is not None:
+          self.defines["MAIN"] = main
       self.loading.pop()
     elif self.modules[name][0] != key:
       raise CompileError(f"line {line}: two different modules have the name '{name}'")
@@ -2001,7 +2006,7 @@ class Parser:
   def eq(self):
     first = self.cmp()
     tok = self.peek()
-    if tok[0] == "op" and tok[1] == "~~":               # a ~~ b (after an operand; the unary `~~` rounds): the arrays (the dictionaries) are the same (the whole values are compared, not item by item)
+    if tok[0] == "op" and tok[1] == "~~":               # a ~~ b: the arrays (the dictionaries) are the same (the whole values are compared, not item by item)
       self.next()
       return ("aeq", first, self.cmp(), tok[2])
     if tok[0] == "op" and tok[1] == "::" and (self.no_in_depth is None or len(self.ctx) > self.no_in_depth):     # x::c: x is an item of the array c, a substring of the string c, a key of the dictionary c (no chain)
@@ -2052,7 +2057,7 @@ class Parser:
         raise CompileError(f"line {t[2]}: expected the name of a preprocessor variable after '%'")
       self.byte_strings.append(self.defines.get(t[1].rpartition(".")[2], "").encode("utf-8"))
       return PVar(("bstr", len(self.byte_strings) - 1))
-    if self.accept("+"):                            # +x: a number as it is (after an operand `+` is the sum)
+    if self.accept("+"):                            # +x: a number as it is
       return ("pos", self.unary())
     if self.accept("-"):
       if self.peek()[0] == "num":                 # fold -5 (also -9223372036854775808)
@@ -2065,41 +2070,44 @@ class Parser:
       return self.chk(("neg", self.unary()))
     if self.accept("!"):
       return ("not", self.unary())
-    if self.accept("~"):                            # ~x: bitwise not of an int or a str; the float x rounded, an int (after an operand `~` is xor)
+    if self.accept("~"):                            # ~x: bitwise not of an int or a str; the float x rounded, an int
       self.use("r", self.t[self.i - 1][2])
       return ("bnot", self.unary())
     if self.accept("~~"):                           # ~~x: the float x rounded, a float
       self.use("r", self.t[self.i - 1][2])
       return ("fround", self.unary())
-    if self.accept("?"):                            # a random number; after an operand `?` is the conditional
+    if self.accept("?"):                            # a random number
       return ("rand", self.unary())
-    if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text (after an operand `|` is bitwise or)
+    if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text
       return self.chk(("abs", self.unary()))
-    if self.is_("$"):                               # $a: the number of items of an array (after an operand `$` is the reshape)
+    if self.is_("$"):                               # $a: the number of items of an array
       line = self.next()[2]
       return ("size", self.unary(), line)
-    if self.accept("*"):                            # *n: 1 if the int n is prime, else 0 (after an operand `*` is the multiplication)
+    if self.accept("::"):                           # ::n: 1 if the int n is prime, else 0
       return ("prime", self.unary())
-    if self.accept("++"):                           # ++s: the float in a str or a text (after an operand `++` appends or pairs)
+    if self.is_("*"):                               # *a: the items of the array a as the arguments of a call (for a rest parameter *c)
+      line = self.next()[2]
+      return ("scatter", self.unary(), line)
+    if self.accept("++"):                           # ++s: the float in a str or a text
       self.use("n", self.t[self.i - 1][2])
       return ("pfloat", self.unary())
-    if self.accept("&"):                            # &s: the str or text s without the blanks at both ends (after an operand `&` is the bitwise and)
+    if self.accept("&"):                            # &s: the str or text s without the blanks at both ends
       return ("amp", self.unary())
-    if self.is_("<"):                               # <x by the type of x: floor of a float (an int), read a file (str, text), <0: a line of stdin (after an operand `<` is the comparison)
+    if self.is_("<"):                               # <x by the type of x: floor of a float (an int), read a file (str, text), <0: a line of stdin
       line = self.next()[2]
       return ("ifloor", self.unary(), line)
-    if self.is_(">"):                               # >x: the ceiling of a float, an int (after an operand `>` is the comparison)
+    if self.is_(">"):                               # >x: the ceiling of a float, an int
       line = self.next()[2]
       return ("iceil", self.unary(), line)
-    for op, kind in (("<*", "oread"), ("*>", "owrite"), ("+>", "oappend")):     # <*s *>s +>s: open the file s, a handle (after an operand: rotations, shift)
+    for op, kind in (("<*", "oread"), ("*>", "owrite"), ("+>", "oappend")):     # <*s *>s +>s: open the file s, a handle
       if self.is_(op):
         line = self.next()[2]
         return (kind, self.unary(), line)
-    if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text (after an operand `/` is the division)
+    if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text
       return ("sqrt", self.unary())
-    if self.accept("<<"):                           # <<x: lower case of a str / text, floor of a float, read all by a handle (int) (after an operand `<<` is the shift)
+    if self.accept("<<"):                           # <<x: lower case of a str / text, floor of a float, read all by a handle (int)
       return ("lo", self.unary())
-    if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float, the next prime of an int (after an operand `>>` is the shift)
+    if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float
       return ("hi", self.unary())
     return self.postfix()
 
@@ -2575,10 +2583,7 @@ def lib_fits(v, pts):
     return len(pts) == k and all(p.kind == "var" or p.kind == kk for p, kk in zip(pts, v[0]))
   if len(pts) < k or not all(p.kind == "var" or p.kind == kk for p, kk in zip(pts, v[0])):
     return False
-  extra = pts[k:]
-  if len(extra) == 1 and extra[0].kind == "array":                    # the whole rest as an array
-    return prune(extra[0].params[0]).kind in ("var", rest)
-  return all(p.kind in ("var", rest) for p in extra)
+  return all(p.kind in ("var", rest) for p in pts[k:])
 
 
 # The prelude: names of library functions (and others) that every program may use. A line is `names = values`; a name is bound only
@@ -2747,23 +2752,44 @@ class Checker(Resolver):
       sc = sc.parent
     return None
 
-  def packed_call(self, e, ct, ats, sc, line):
-    """a call of a function with a rest parameter `*c`: the arguments from the place of c on become an array (one argument that
-        is an array is the whole of c; no argument: an empty array); the code generator compiles the call that is made here"""
+  def packed_call(self, e, ct, ats, scat, sc, line):
+    """a call of a function with a rest parameter `*c`: the arguments from the place of c on become the array c (an argument `*a` stands
+        for the items of the array a: one `*a` alone is c itself, else the pieces are joined by `++`; no argument: an empty array); the
+        code generator compiles the call that is made here"""
     _, callee, args, _ = e
     fixed = len(ct.params) - 1
     if len(args) < fixed:
       self.err(line, f"wrong number of arguments: the function takes {fixed} and more (the rest is an array), called with {len(args)}")
-    extra, eats = args[fixed:], ats[fixed:]
-    if len(extra) == 1 and prune(eats[0]).kind == "array":
-      arr = ("typed", extra[0])
-    else:
-      inner = ("alit", [("typed", x) for x in extra], line)
-      if extra:
+    if any(scat[:fixed]):
+      self.err(line, "'*a' can only stand in the place of the rest parameter '*c'")
+    for i, (t, sf) in enumerate(zip(ats[fixed:], scat[fixed:]), fixed + 1):
+      if not sf and prune(t).kind == "array":
+        self.err(line, f"argument {i} is an array, but the rest parameter takes items: write '*a' to pass the items of an array")
+    pieces, items = [], []                  # pieces: the nodes of arrays; items: the arguments that wait to be an array literal
+    def flush():
+      if items:
+        inner = ("alit", [("typed", x) for x in items], line)
         self.expr(inner, sc, line)
+        pieces.append(("typed", inner))
+        items.clear()
+    for a, sf in zip(args[fixed:], scat[fixed:]):
+      if sf:
+        flush()
+        pieces.append(("typed", a[1]))
       else:
-        self.types[id(inner)] = ct.params[-1]
-      arr = ("typed", inner)
+        items.append(a)
+    flush()
+    if not pieces:                          # no argument: an empty array of the type of c
+      inner = ("alit", [], line)
+      self.types[id(inner)] = ct.params[-1]
+      pieces.append(("typed", inner))
+    arr = pieces[0]
+    if len(pieces) > 1:
+      arr = ("bin", "++", pieces[0], pieces[1])
+      for piece in pieces[2:]:
+        arr = ("bin", "++", arr, piece)
+      self.expr(arr, sc, line)
+      arr = ("typed", arr)
     new = ("call", ("typed", callee), [("typed", x) for x in args[:fixed]] + [arr], line)
     self.no_pack.add(id(new))
     self.types[("lifted", id(e))] = new
@@ -3197,7 +3223,10 @@ class Checker(Resolver):
       return True
     if kind == "libcall":               # \NN(args): the version of the library function that has these argument types
       _, res, n, ats, e, line, sc = c
+      scat = [a[0] == "scatter" for a in e[2]]
       pts = [prune(t) for t in ats]
+      if any(scat):                     # `*a`: the type of its items counts
+        pts = [prune(p.params[0]) if sf else p for p, sf in zip(pts, scat)]
       if n == 30:
         return self.repr_call(res, pts, e, sc, line)
       cands = [v for v in LIB[n][1] if lib_fits(v, pts)]
@@ -3206,18 +3235,18 @@ class Checker(Resolver):
       if len(cands) > 1:
         return False
       v = cands[0]
-      for i, (t, k) in enumerate(zip(ats, v[0]), 1):
+      if any(scat) and v[2][0] != "kfn":
+        self.err(line, f"'*a' cannot be an argument of \\{n} ({LIB[n][0]})")
+      for i, (t, k) in enumerate(zip(pts, v[0]), 1):
         self.unify(t, LIB_TY[k], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
       if v[2][0] == "kfn":              # a function written in Kota with a rest parameter: this call becomes a call of it
-        extra = ats[len(v[0]):]
-        if len(extra) == 1 and prune(extra[0]).kind == "array":
-          self.unify(extra[0], Ty("array", [LIB_TY[v[3]]]), line, f"in the last argument of \\{n} ({LIB[n][0]})")
-        else:
-          if len(extra) % 2:
-            self.err(line, f"wrong number of arguments of \\{n} ({LIB[n][0]}): the string and then pairs (what to find, what to put)")
-          for i, t in enumerate(extra, len(v[0]) + 1):
-            self.unify(t, LIB_TY[v[3]], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
-        new = ("call", ("var", v[2][1], line, None), [("typed", x) for x in e[2]], line)
+        if any(scat[:len(v[0])]):
+          self.err(line, f"'*a' cannot be one of the first {len(v[0])} arguments of \\{n} ({LIB[n][0]})")
+        if not any(scat) and (len(pts) - len(v[0])) % 2:
+          self.err(line, f"wrong number of arguments of \\{n} ({LIB[n][0]}): the string and then pairs (what to find, what to put)")
+        for i, t in enumerate(pts[len(v[0]):], len(v[0]) + 1):
+          self.unify(t, LIB_TY[v[3]], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
+        new = ("call", ("var", v[2][1], line, None), [("scatter", ("typed", x[1]), line) if sf else ("typed", x) for x, sf in zip(e[2], scat)], line)
         self.types[("lifted", id(e))] = new
         self.unify(res, self.expr(new, sc, line), line, f"in \\{n}")
         return True
@@ -4324,9 +4353,13 @@ class Checker(Resolver):
         if f is not None and f.rest:
           self.unify(ct, self.fn_ty(f), cl, "in call")
           ct = prune(ct)
-      ats = [self.expr(a, sc, cl) for a in args]
-      for i, t in enumerate(ats, 1):
-        self.need_value(t, cl, f"in argument {i} of the call")
+      scat = [a[0] == "scatter" for a in args]          # `*a`: the items of the array a
+      ats = [self.expr(a[1] if sf else a, sc, cl) for a, sf in zip(args, scat)]
+      for i, (t, sf) in enumerate(zip(ats, scat), 1):
+        if sf:
+          self.unify(t, Ty("array", [Ty("var")]), cl, f"in argument {i} of the call ('*a' needs an array)")
+        else:
+          self.need_value(t, cl, f"in argument {i} of the call")
       if ct.kind in ("str", "text"):
         self.err(cl, f"type mismatch in call: a {ct.kind} is not a function (a format is used as fmt$value)")
       if ct.kind == "dict":
@@ -4338,7 +4371,9 @@ class Checker(Resolver):
         self.constrain(("libcall", res, ct.ret, ats, e, cl, sc))
         return res
       if ct.kind == "fn" and ct.rest and id(e) not in self.no_pack:
-        return self.packed_call(e, ct, ats, sc, cl)
+        return self.packed_call(e, ct, ats, scat, sc, cl)
+      if any(scat):
+        self.err(cl, "'*a' (the items of an array as arguments) can only stand in a call of a function with a rest parameter '*c'")
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -4462,9 +4497,11 @@ class Checker(Resolver):
     if k in ("sblank", "tblank"):       # made by strip_lift: is the code of a character a blank (0 or 1)
       self.expr(e[1], sc, line)
       return INT
-    if k == "prime":                    # *n: 1 if the int n is a prime number, else 0
-      self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '*'")
+    if k == "prime":                    # ::n: 1 if the int n is a prime number, else 0
+      self.unify(INT, self.expr(e[1], sc, line), line, "in operand of '::'")
       return INT
+    if k == "scatter":                  # *a is only an argument of a call (see packed_call)
+      self.err(e[2], "'*a' (the items of an array as arguments) can only stand in a call, in the place of a rest parameter '*c'")
     if k == "readline":                 # <<0: a line of stdin
       return STR
     if k in ("oread", "owrite", "oappend"):     # <*s *>s +>s: a handle
@@ -5345,7 +5382,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "sqrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
+    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -9410,7 +9447,8 @@ def compile_source(src, warnings=None, path=None, defines=None, fixed=()):      
   while True:
     parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
     parser.set_source(path)
-    parser.defines = defines or {}
+    parser.defines = dict(defines or {})
+    parser.defines.setdefault("MAIN", "1")                   # %MAIN: '1' in the main file, empty in the modules (-dMAIN=x sets it for the main file)
     parser.fixed = set(fixed)
     parser.repr_names = names
     try:

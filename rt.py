@@ -63,6 +63,9 @@ def run_exe(exe, stdin, emu, args=None):
   return norm(p.stdout), p.returncode, None
 
 
+EXAMPLES = ("bigint", "security", "security_demo")      # programs of examples/ that are tests too (the modules test themselves)
+
+
 def run_one(path, outdir, emu):
   name = os.path.basename(path)[:-len(".ko")]
   base = os.path.join(os.path.dirname(path), "results", name)      # expectations: tests/results/NAME.*
@@ -127,11 +130,12 @@ def main():
 
   tests = sorted(p for p in glob.glob(os.path.join(HERE, "tests", "*.ko"))
                  if args.k in os.path.basename(p) and not os.path.basename(p).startswith("mod_"))
+  tests += [os.path.join(HERE, "examples", name + ".ko") for name in EXAMPLES if args.k in name]      # modules that test themselves, expectations in examples/results/
   outdir = os.path.join(HERE, "build") if args.keep else tempfile.mkdtemp(prefix="katests_")
   os.makedirs(outdir, exist_ok=True)
   failed, t0 = [], time.time()
   def clean():                                # the files that the tests of file operations write
-    for f in glob.glob("tmp_test_*.txt"):
+    for f in glob.glob("tmp_test_*.txt") + glob.glob("demo_*.tmp"):        # (the demo of security.ko makes demo_*.tmp)
       os.remove(f)
   clean()
   for path in tests:
@@ -140,6 +144,8 @@ def main():
       ok, msg = run_one(path, outdir, args.emu)
     except Exception as e:                      # compiler crash etc.
       ok, msg = False, f"internal error: {type(e).__name__}: {e}"
+    if os.path.basename(os.path.dirname(path)) == "examples":
+      name = "examples/" + name
     print(f"{'PASS' if ok else 'FAIL'}  {name}")
     if not ok:
       failed.append(name)

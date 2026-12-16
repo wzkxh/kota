@@ -14,9 +14,9 @@ function f(v): return <v
 function c(v): return >v
 assert r(2.6) == 3 && f(2.6) == 2 && c(2.6) == 3
 -- *n is the prime test, after an operand * is the multiplication; :: is the membership
-assert *2 && *97 && !*1 && !*0 && !*-7 && !*91 && *2147483647
-assert *(2 3 4 5 91 97) ~~ 1 1 0 1 0 1
-assert 3::(1 2 3) && !*4 + *5 - 1
+assert ::2 && ::97 && !::1 && !::0 && !::-7 && !::91 && ::2147483647
+assert ::(2 3 4 5 91 97) ~~ 1 1 0 1 0 1
+assert 3::(1 2 3) && !::4 + ::5 - 1
 -- ++s is the float in a str or a text (+s is the int)
 assert ++'1.5' == 1.5 && ++"  2e3 " == 2000.0 && ++'7' == 7.0 && ++('1' + '.25') == 1.25
 assert ++['1.5','2.5'] ~~ 1.5 2.5

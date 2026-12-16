@@ -2,10 +2,10 @@
 assert replace('ab','a','b','b','c')=='cc'            -- not all at once: that would be 'bc'
 assert replace('abc','b','x','x','y','y','z')=='azc'
 assert replace('banana','an','<AN>')=='b<AN><AN>a'    -- one pair as before
-assert replace('abc',['a','x','b','y'])=='xyc'        -- the pairs in an array
-assert replace('abc',['a'])=='bc'                     -- an odd array: the last one is replaced with nothing
+assert replace('abc',*['a','x','b','y'])=='xyc'       -- the pairs in an array
+assert replace('abc',*['a'])=='bc'                    -- an odd array: the last one is replaced with nothing
 assert replace("é€é","é","e","€","E")=="eEe"
-assert replace("é€é",["é","e","€","E"])=="eEe"
+assert replace("é€é",*["é","e","€","E"])=="eEe"
 assert replace('','a','b','b','c')=='' && replace('abc','x','y','q','r')=='abc'
 assert replace('abc','','-')=='a-b-c'
 f = replace

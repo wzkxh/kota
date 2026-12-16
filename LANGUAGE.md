@@ -246,20 +246,20 @@ Blocks do not create scopes.
 ## 5. Expressions
 Precedence, highest to lowest; binary operators are left-associative except `^` `$` `@`:
 
-| level | operators |
-|---|---|
-| 12 | call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal |
-| 11 | unary `+` `-` `~` `!` `?` `\|` `/` `<<` `>>` `>` `<` `<*` `*>` `+>` `&` `~~` `++` `*` `$` |
-| 10 | `^` power, `$` reshape/format, `@` ord (all right-associative) |
-| 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` |
-| 8 | `+` `-` `~` `\|` |
-| 7 | `++` append and pair, `#:` empty dictionary (left to right; nothing can follow `#:` at this level) |
-| 6 | `<` `<=` `>` `>=` (chained) |
-| 5 | `==` `!=` (chained), `~~` `::` (not chained) |
-| 4 | `&&` logical and |
-| 3 | `\|\|` logical or |
-| 2 | `c ? a ! b` conditional, `x ?! y` (right-associative) |
-| 1 | `..n` `...n` `m..n` `m...n` range (arrays of ints) |
+- level 12: call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`,
+  `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal
+- level 11: unary `+` `-` `~` `!` `?` `|` `/` `<<` `>>` `>` `<` `<*` `*>` `+>` `&` `~~` `++` `::` `*` `$`
+- level 10: `^` power, `$` reshape/format, `@` ord (all right-associative)
+- level 9: `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&`
+- level 8: `+` `-` `~` `|`
+- level 7: `++` append and pair, `#:` empty dictionary (left to right; nothing can follow `#:` at this
+  level)
+- level 6: `<` `<=` `>` `>=` (chained)
+- level 5: `==` `!=` (chained), `~~` `::` (not chained)
+- level 4: `&&` logical and
+- level 3: `||` logical or
+- level 2: `c ? a ! b` conditional, `x ?! y` (right-associative)
+- level 1: `..n` `...n` `m..n` `m...n` range (arrays of ints)
 
 - `&&` and `||` short-circuit and give 0 or 1.
 - **Division and modulo are mathematical (floored).** `a / b` is float division, always a float
@@ -297,12 +297,12 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `x >> -n` is `x << n`, `x << -n` is `x >> n`, `x +> -n` is `x << n`. A rotate takes the count
   modulo 64: `x <* -n` is `x *> n`, `x *> -n` is `x <* n`.
 - **Unary plus**, `+x`: a number as it is (`+x` is `x`, also `+-0.0` is `-0.0`); for a `str` or a
-  `text` the int in the string (see below). `+x + 1` is `(+x) + 1`; after an operand `+` is the sum.
+  `text` the int in the string (see below). `+x + 1` is `(+x) + 1`.
 - **Negative and reverse**, unary `-x`: the negative of an int or a float; a `str` or a `text` in
   reverse order as a new string: `-'abc'` is `'cba'`. A `str` is reversed by bytes (UTF-8 text in a
   `str` is not kept), a `text` by characters. `-` before a number literal is part of the literal.
   The empty string stays empty. `- -s` or `-(-s)` is `s` (`--` starts a comment).
-- **`<<x` and `>>x`** (after an operand `<<` and `>>` are shifts) depend on the type of `x`; the
+- **`<<x` and `>>x`** depend on the type of `x`; the
   result has the type of `x`:
   - `float`: floor / ceiling: the largest whole number not above `x` / the smallest not below `x`,
     as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0`, `>>2.1` is `3.0`. `inf`, `-inf` and NaN stay
@@ -314,14 +314,15 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     other case and whose other case gives the letter back (the sharp s `ß` and `İ` stay; `Σ` gives
     `σ`, `ς` gives `Σ`).
   Not for functions.
-- **Absolute value and length**, unary `|x` (after an operand `|` is bitwise or): for an int or a
+- **Absolute value and length**, unary `|x`: for an int or a
   float the absolute value, of the same type (the smallest int stays as it is, `|-0.0` is `0.0`, the
   sign of NaN is cleared); for a `str` the number of bytes, for a `text` the number of characters,
   an int (0 for the empty string). `|x + 1` is `(|x) + 1`, `|(a - b)` needs the parentheses. Not for
   functions.
-- **Prime test**, unary `*n` (after an operand `*` is the multiplication): for an int `n` the int 1
-  if `n` is a prime number, else 0 (`*-3`, `*0`, `*1` are 0, `*2` is 1). There is no power operator
-  `**`: `a**2` is `a * (*2)`; the power is `a^2`.
+- **Prime test**, unary `::n`: for an int `n` the int 1 if `n` is a prime number, else 0
+  (`::-3`, `::0`, `::1` are 0, `::2` is 1). There is no power operator `**`; the power is `a^2`.
+- **Scatter**, unary `*a` of an array `a`: only as an argument of a call of a function with a rest
+  parameter (see 7); the items of `a` are arguments there. `*a` anywhere else is a compile error.
 - **Blanks** (for words, strip and the number in a string): in a `str` the bytes `^09` ... `^0d`
   (tab, newline, vertical tab, form feed, cr) and `^20` (space); in a `text` these and also U+0085,
   U+00A0, U+1680, U+2000 ... U+200A, U+2028, U+2029, U+202F, U+205F, U+3000.
@@ -400,7 +401,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Operators on arrays**, as in APL and J: a scalar operator with an array operand is made for
   every item and gives a new array. `a + 1`, `1 + a` and `a + b` (two arrays of the same length) are
   arrays; the same for `- * / \ % ^ & | ~ << >> +> <* *> == != < <= > >=` (comparisons give arrays
-  of 0 and 1) and for the unary `+ - ~ / | ? << >> * ++ ~~ & <` (`-a`, `|a`, `*a`: the prime test
+  of 0 and 1) and for the unary `+ - ~ / | ? << >> :: ++ ~~ & <` (`-a`, `|a`, `::a`: the prime test
   of every item, `<<a`...) and `>a` (the ceiling of every item), `<a` (read every file), `<*a` `*>a`
   `+>a` (open every file). The item types combine as for scalars: `a + 0.5` of an int array is a
   float array, `w + '!'` of an array of str is an array of str (`w * 2`, `-w`, `|w`, `w == 'bb'`
@@ -413,7 +414,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown type (a parameter
   of a function) are decided by the calls: `function f(x): return x * 2` works for ints, floats and
   arrays, one type for each function.
-- **Read a file**, unary `<s` (after an operand `<` is the comparison) of a `str` or a `text`, a
+- **Read a file**, unary `<s` of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at
   most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the
@@ -446,7 +447,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   runtime error `the float does not fit into an int`. All of them except `~x` (the bitwise not of an
   int) are errors for an int operand. `~~` is one token: `~ ~x` is two nots. An operand of `~` that
   nothing else decides is an int.
-- **Square root**, unary `/x` (after an operand `/` is the division; `/s` of a string are the
+- **Square root**, unary `/x` (`/s` of a string are the
   words): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is
   `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN, a negative number is a runtime error.
 - **Number as a float:** `++n` is the int `n` as a float, `++x` is the float `x` as it is; with
@@ -620,27 +621,78 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   identity. Empty arrays of the same type are the same.
 
 ## 6. Statements
-| statement | meaning |
-|---|---|
-| `name = expr`, `^name = expr`, `@name = expr` | assign, creates a variable / a global / an enclosing function's variable (see 7) |
-| `a = b = c = expr` | chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`) |
-| `var1, var2 = expr1, expr2` | multiple assignment: all the values are computed first, from left to right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written twice gets the last value). At least two variables, the same number of values, at most 20; each name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not with `+=` and so on, not chained. Also `a, b, c = array`: one value, an array (a literal, a variable, `s@(i..j)`, ...) or a call of a function that returns an array: the items go to the variables; the array must have exactly that many items, else the runtime error `the number of values is not the number of variables` (`a, b = 1 2`, `x, y = ["xxx", "yyyyy"]`, `b0, b1 = s@(2*i..2*i+2)`, `lo, hi = bounds()`). A function that returns several values (`return 1, 2`) is used the same way |
-| `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr` | assign an item of an array (see 5; slices `a[i..j] = expr` and index arrays `a[ii] = expr` too, also with `op=`); the expression has the type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`), not an expression: the changed array is stored back into it. The index is computed once (also in `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to right), then the values, then the stores from left to right with the saved indexes: after `i=2`, `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. A dictionary: `d[k] = expr`, `d[k] op= expr`, `d[k;w] op= expr` (see 5); `d` must be a variable. |
-| `name op= expr` | `name = name op expr` for `+ - * / \ % ^ & \| ~ && \|\| << >> +> <* *> ++ ?!`; `&&=`, `\|\|=` and `?!=` short-circuit; also `^name op= expr`, `@name op= expr` |
-| `print a, b, "text", ...`, `!a,b,"text", ...` | print the items one after another, then a newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a blank (`1 2 3`, `1.5 2.0`) |
-| `if cond block [elif cond block]... [else block]` | conditional (`else if` also works) |
-| `case [expr] block` of `when v,... block` ... `[else block]` | choice among several blocks, see below |
-| `>a, b`, `<m, *n` | export and import of modules, only at the top of a file (see 7) |
-| `%"file.ko"`, `%'file.ko'` | include: the statements of that file stand here. The name is a string literal, the file is looked for in the directory of the file that includes it (`-c`: the current directory). A file is included once: a later include of it, also from another file, does nothing. Only at the top level of a file (not inside a block or a function); the included file is a whole program text: its blocks and brackets are closed in it. Errors and `assert` reports in it name the file: `line 2 in inc/b.ko` |
-| `while cond block` | loop: test first |
-| `until cond block` | loop: the body runs first, the loop ends when `cond` is true (so the body runs at least once); `continue` goes to the test |
-| `for i=a...b block` | `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds included; `a` and `b` are ints, computed once |
-| `for i=a..b block`, `for i=a:b block` | the same, programmer's range: `b` excluded: `a` ... `b-1` (`:` is the same as `..`; `...` and `..` are a notation of `for`, not the range operators of expressions). The step is always +1. A missing first bound is 1 for `...` and 0 for `..`: `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`10...` and `10..` are the same): the loop goes on (to ∞; actually, to the largest int, and past it the values wrap around to the smallest int; nothing is checked, only `break` (or `return`, `exit`) leaves it. At least one bound is needed. `for i=:b: ...` is `for i=..b` and `for i=a:: ...` is `for i=a: : ...` (no end); `::` is the same as two `:` only here. |
-| `for e::array block`, `for i,e::array block` | `e` takes the items of the array one by one; with two names `i` is the index (0, 1, ...) and `e` the item. The array is evaluated once and is a value: changing the variable in the body does not change the loop. A `str` or a `text` after `::` works the same: the items are the characters (a `str`: the bytes) as strings of one character; also in a list comprehension: `[f(c) for c::'abcd']` |
-| `for v::dict block`, `for k,v::dict block` | the same for a dictionary, in the order of the entries: `v` takes the values; with two names `k` is the key and `v` the value. The dictionary is evaluated once and is a value, as the array above. `_` as a name of `for` is an experimental placeholder (it may change or go away): nothing is assigned, so `for k,_::d` takes the keys, `for _,v::d` the values (and `for i,_::a` the indexes of an array); the two names must be different, but `_,_` is allowed. Elsewhere `_` is still an ordinary name |
-| `for block` | the endless loop (leave it with `break`) |
-| `for header if c while d until e block` | clauses after the header of any `for` (not of `for block`), before the block; at most one of each, any of them: `if c` skips the steps where `c` is false; `while c` ends the loop at the first step where `c` is false; `until c` ends it after a step whose body has run (also by `continue`) when `c` is true. `if` and `while` are tested in the order of the text. `for i=1.. while i*i < 50 block` needs no end bound |
-| `break`, `continue` | only inside a loop of the same function; `continue` goes to the next value in `for`, to the test in `until` |
+- `name = expr`, `^name = expr`, `@name = expr`: assign, creates a variable / a global / an
+  enclosing function's variable (see 7)
+- `a = b = c = expr`: chained assignment: `expr` is computed once, `c` gets it, then `b = c`, then
+  `a = b`; any number of names, each may be `^name` or `@name`; constants too (`A = B = 1`)
+- `var1, var2 = expr1, expr2`: multiple assignment: all the values are computed first, from left to
+  right, then the variables are assigned from left to right (`a, b = b, a` swaps; a name written
+  twice gets the last value). At least two variables, the same number of values, at most 20; each
+  name may be `^name` or `@name`; constants too (`A, B = 1, 2`, with the rules of constants). Not
+  with `+=` and so on, not chained. Also `a, b, c = array`: one value, an array (a literal, a
+  variable, `s@(i..j)`, ...) or a call of a function that returns an array: the items go to the
+  variables; the array must have exactly that many items, else the runtime error
+  `the number of values is not the number of variables` (`a, b = 1 2`, `x, y = ["xxx", "yyyyy"]`,
+  `b0, b1 = s@(2*i..2*i+2)`, `lo, hi = bounds()`). A function that returns several values
+  (`return 1, 2`) is used the same way
+- `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr`: assign an item of an array (see 5; slices
+  `a[i..j] = expr` and index arrays `a[ii] = expr` too, also with `op=`); the expression has the
+  type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`),
+  not an expression: the changed array is stored back into it. The index is computed once (also in
+  `a[f(x)] += 1`). In a multiple assignment first the indexes of the items are computed (left to
+  right), then the values, then the stores from left to right with the saved indexes: after `i=2`,
+  `i,a[i] = 1,5` makes `i` 1 and changes `a[2]`. A dictionary: `d[k] = expr`, `d[k] op= expr`,
+  `d[k;w] op= expr` (see 5); `d` must be a variable.
+- `name op= expr`: `name = name op expr` for `+ - * / \ % ^ & | ~ && || << >> +> <* *> ++ ?!`;
+  `&&=`, `||=` and `?!=` short-circuit; also `^name op= expr`, `@name op= expr`
+- `print a, b, "text", ...`, `!a,b,"text", ...`: print the items one after another, then a newline;
+  `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`,
+  `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half
+  of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v`
+  (the entries in order, separated by blanks); an array prints its items separated by a blank
+  (`1 2 3`, `1.5 2.0`)
+- `if cond block [elif cond block]... [else block]`: conditional (`else if` also works)
+- `case [expr] block` of `when v,... block` ... `[else block]`: choice among several blocks, see
+  below
+- `>a, b`, `<m, *n`: export and import of modules, only at the top of a file (see 7)
+- `%"file.ko"`, `%'file.ko'`: include: the statements of that file stand here. The name is a string
+  literal, the file is looked for in the directory of the file that includes it (`-c`: the current
+  directory). A file is included once: a later include of it, also from another file, does nothing.
+  Only at the top level of a file (not inside a block or a function); the included file is a whole
+  program text: its blocks and brackets are closed in it. Errors and `assert` reports in it name the
+  file: `line 2 in inc/b.ko`
+- `while cond block`: loop: test first
+- `until cond block`: loop: the body runs first, the loop ends when `cond` is true (so the body runs
+  at least once); `continue` goes to the test
+- `for i=a...b block`: `i` takes the int values `a`, `a+1`, ... `b` - human range: both bounds
+  included; `a` and `b` are ints, computed once
+- `for i=a..b block`, `for i=a:b block`: the same, programmer's range: `b` excluded: `a` ... `b-1`
+  (`:` is the same as `..`; `...` and `..` are a notation of `for`, not the range operators of
+  expressions). The step is always +1. A missing first bound is 1 for `...` and 0 for `..`:
+  `for i=...7` is 1 to 7, `for i=..7` is 0 to 6. A missing end bound means no end (`10...` and
+  `10..` are the same): the loop goes on (to ∞; actually, to the largest int, and past it the values
+  wrap around to the smallest int; nothing is checked, only `break` (or `return`, `exit`) leaves it.
+  At least one bound is needed. `for i=:b: ...` is `for i=..b` and `for i=a:: ...` is
+  `for i=a: : ...` (no end); `::` is the same as two `:` only here.
+- `for e::array block`, `for i,e::array block`: `e` takes the items of the array one by one; with
+  two names `i` is the index (0, 1, ...) and `e` the item. The array is evaluated once and is a
+  value: changing the variable in the body does not change the loop. A `str` or a `text` after `::`
+  works the same: the items are the characters (a `str`: the bytes) as strings of one character;
+  also in a list comprehension: `[f(c) for c::'abcd']`
+- `for v::dict block`, `for k,v::dict block`: the same for a dictionary, in the order of the
+  entries: `v` takes the values; with two names `k` is the key and `v` the value. The dictionary is
+  evaluated once and is a value, as the array above. `_` as a name of `for` is an experimental
+  placeholder (it may change or go away): nothing is assigned, so `for k,_::d` takes the keys,
+  `for _,v::d` the values (and `for i,_::a` the indexes of an array); the two names must be
+  different, but `_,_` is allowed. Elsewhere `_` is still an ordinary name
+- `for block`: the endless loop (leave it with `break`)
+- `for header if c while d until e block`: clauses after the header of any `for` (not of
+  `for block`), before the block; at most one of each, any of them: `if c` skips the steps where `c`
+  is false; `while c` ends the loop at the first step where `c` is false; `until c` ends it after a
+  step whose body has run (also by `continue`) when `c` is true. `if` and `while` are tested in the
+  order of the text. `for i=1.. while i*i < 50 block` needs no end bound
+- `break`, `continue`: only inside a loop of the same function; `continue` goes to the next value in
+  `for`, to the test in `until`
 
 The variable of `for` (`i`, `e`; also `^i` and `@i`) is an ordinary variable of the current scope,
 created if it does not exist; its type must be int for `a...b` (and the type of the items for `::`;
@@ -649,13 +701,13 @@ to run, so after the loop it keeps the last value it had (a loop that does not r
 The loop counts with a hidden counter: assigning to the variable in the body does not change which
 values come next. A closure made in the body sees the one variable (the last value). The loops have
 no `else`.
-| `function name(params) body`, `\name(params) body` | named function definition; one parameter needs no parentheses: `function name p body` |
-| `assert cond[, report]` | if `cond` (any int, float, str or text expression) is false (`0`, `0.0`, `''`, `""`) print `assertion failed (line N): ` and the report (one item as in `print`, evaluated only on failure; without it the text of the condition) and exit with code 1. The compiler constant `CHECK_ASSERTS` in kota.py (True by default) set to False removes all asserts |
-| `return [expr[, expr...]]`, `= expr[, expr...]` | only inside a function; `=` needs a value; up to 20 values (see 7) |
-| `exit rc[, msg]` | end the program with the exit code `rc` (int; the end of the file exits with 0). `msg`: one item as in `print`, printed (with a new line) before the exit |
-| `skip` | the empty statement |
-| `{ ... }` | a block as a statement (see 4) |
-| `expr` | an expression as a statement; the value is discarded; usually a call |
+- `return [expr[, expr...]]`, `= expr[, expr...]`: only inside a function; `=` needs a value; up to
+  20 values (see 7)
+- `exit rc[, msg]`: end the program with the exit code `rc` (int; the end of the file exits with 0).
+  `msg`: one item as in `print`, printed (with a new line) before the exit
+- `skip`: the empty statement
+- `{ ... }`: a block as a statement (see 4)
+- `expr`: an expression as a statement; the value is discarded; usually a call
 
 ### The case statement
 ```
@@ -709,10 +761,13 @@ print (\(a,b):=a*b)(6,7)
 - **Rest parameter:** the last parameter may be written `*c` (`function f(a,*c)`, `\(*c):=$c`,
   `function f *c`). The arguments from its place on become the array `c` (`f(1)`: `c` is empty;
   `f(1,2,3)`: `c` is `2 3`). All of them have the type of the items of one array (not arrays or
-  dictionaries). An array as the only argument at that place is the whole `c`: `f(1,[2,3])`. A call
-  needs the number of the other parameters at least. It works for a function that the call can
-  see by its name or in a variable that holds it; a call through a variable of a function
-  parameter does not know about it (it is a call with so many arguments, a compile error).
+  dictionaries): `f(int,*int)` is called with `f(1)`, `f(1,2)`, `f(1,2,3)`, not with `f(1,2 3)`.
+  The items of an array are passed with the scatter `*a`: `f(1,*2 3)`, `f(1,*[2,3])`, `f(1,*a,4)`;
+  a single `*a` is `c` itself (no copy), several pieces are joined into a new array. `*a` stands
+  only in the place of the rest parameter. A call needs the number of the other parameters at
+  least. It works for a function that the call can see by its name or in a variable that holds it;
+  a call through a variable of a function parameter does not know about it (it is a call with so
+  many arguments, a compile error).
 - **void:** a function that has no `return expr` (no `return` at all, or only bare `return`s and the
   end of the body) returns no value: it is void. Call it as a statement: `f(x)`, `c ? f() ! g()`,
   `h = f; h(x)`. Such a call gives no warning. It is an error to use a void call where a value is
@@ -851,16 +906,26 @@ passed to a function, stored in an array or returned (a library function is no v
 type). Calls can be nested and are expressions of the type of the version. They do not work on
 arrays item by item.
 
-| function | versions | meaning |
-|---|---|---|
-| `\11(x)` | float -> float | sine (x in radians) |
-| `\12(x)` | float -> float | cosine |
-| `\13(x)` | float -> float | tangent |
-| `\17(x)` | float -> float | e to the power x; `inf` from 800 up, 0.0 from -800 down |
-| `\18(x)` | float -> float | natural logarithm; a runtime error for x <= 0 |
-| `\90()` | -> []str | the arguments of the program, UTF-8, without the program name; the split is done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works, `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments: the empty array. Written in Kota: a real function, so `args = \91` can be passed and stored like any function |
-| `\30(x)` | any value -> str | repr: `x` written as source text, which the compiler reads back as the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str: valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`; empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error |
-| `\31(s,a,b,...)` | str,str,str... -> str; text,text,text... -> text | in `s` every `a` is replaced with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,['a','x','b','y'])` (a last single item is replaced with nothing); written in Kota |
+- `\11(x)` (float -> float): sine (x in radians)
+- `\12(x)` (float -> float): cosine
+- `\13(x)` (float -> float): tangent
+- `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down
+- `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0
+- `\90()` (-> []str): the arguments of the program, UTF-8, without the program name; the split is
+  done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks
+  (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works,
+  `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
+  the empty array. Written in Kota: a real function, so `args = \91` can be passed and stored like
+  any function
+- `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
+  the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
+  valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
+  empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error
+- `\31(s,a,b,...)` (str,str,str... -> str; text,text,text... -> text): in `s` every `a` is replaced
+  with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between
+  the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
+  (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
+  (a last single item is replaced with nothing); written in Kota
 
 `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.
 
@@ -894,6 +959,7 @@ imports stand at the top of a file, before every other statement (pragmas may st
 - `<*m`: the exported names of `m` are written `x`, as names of the importing file itself.
   `<*m1, *m2, m3` mixes both forms. There is no way to select single names.
 
+The test code of a module belongs under `if %MAIN:` (see "Preprocessor variables").
 The top-level statements of a module run at the place of its import, once, also if several files
 import it. Modules cannot import each other in a circle. An importer may assign an exported variable
 (`m.count = 5`; inside a function `^m.count = 5`, as for any global), not a constant or a function.
@@ -932,7 +998,10 @@ error, same exit code 1). Very deep recursion overflows the 1 MB stack and crash
 
 ### Preprocessor variables and the command line
 `%V` (a name after `%` in an expression: the unary `%`) is a `str`: the value of the variable `V`
-given on the command line, `''` if it is not defined. `-dV` defines `V` as `'1'`, `-dV=X` (or
+given on the command line, `''` if it is not defined. `%MAIN` is `'1'` in the program (the file
+that is compiled) and empty in the modules it imports, so `if %MAIN:` holds the test code of a
+module, which is compiled only when the module is run as a program (`-dMAIN=x` sets another value
+for the program). `-dV` defines `V` as `'1'`, `-dV=X` (or
 `-d V=X`) as the `str` `X`; `-d` can be repeated (`-dA=b -d c=d`). An empty value is the same as not
 defined. `if %V: ...` (exactly that condition; also after `elif`) is decided at compile time: the
 block that is not taken is parsed (its syntax must be right) but not compiled, so it may contain
@@ -1022,35 +1091,39 @@ files (`.warn` for warnings).
 
 
 ## 10. Characters (JFYI)
-| char | usage |
-|---|---|
-| ' | byte string `str` |
-| " | unicode string `text` |
-| # | hex literal `#ff`, binary literal `2#101`, `#inf #nan #pi #tau`; `# ` comment |
-| ! | logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement |
-| ? | random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=` |
-| / | square root/words, float division/split/join/cut/pad; `/=` |
-| % | modulo (floored), find in a string, center; `%=` |
-| & | strip/close a file, bitwise and; `&&` logical and; `&=` `&&=` |
-| \| | absolute value/length of string, bitwise or; \|\| logical or; \|= \|\|= |
-| ~ | bitwise not/round to int, xor; `~~` round to float / arrays match; `~=` |
-| * | prime test, multiply/repeat; `\*=` ; `<*` rotate/open to read, `*>` rotate/open to write/write file |
-| + | identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>` arithmetic shift right/open to append/append to a file |
-| - | negative/string reverse, minus/remove characters/drop; `-=` |
-| < | floor to int/less; `<=` ≤; `<` also read line/read file, `<<` floor/lower case/read by handle, shift left/starts with, `<*` open/rotate left |
-| > | ceiling to int/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write by handle, `+>` `*>` |
-| = | return, assignment; `==` - equal |
-| , | separate parameters, arguments |
-| : | start block; `::` membership, loop `for e::a`, `for k,v::d`; `#:` empty dictionary |
-| ; | separate statements, unary - nothing |
-| \\ | function def/literal (read: λ); integer division/count in a string (binary); `\\=` |
-| ^ | global variable (prefix), power; `^=` |
-| $ | shape, reshape/format |
-| _ | negative sign, 'blank' in ids and numbers; ids can start/end with it |
-| @ | upper-level variable (prefix); code of a character `s@i`, `s@ii`, date component `d@k` (binary) |
-| () | expressions, parameters, arguments, fold `(v=start; e for header)` |
-| [] | array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, dictionary item `d[k]`, `d[k] = v`, `d[k;w]`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`, `s[i..j]` |
-| #[] | dictionary literal `#[k:v,...]` |
-| {} | block |
-| . | decimal dot; range `..` 0 to n-1, `...` 1 to n |
-| ` | - |
+- ': byte string `str`
+- ": unicode string `text`
+- #: hex literal `#ff`, binary literal `2#101`, `#inf #nan #pi #tau`; `# ` comment
+- !: logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement
+- ?: random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=`
+- /: square root/words, float division/split/join/cut/pad; `/=`
+- %: modulo (floored), find in a string, center; `%=`
+- &: strip/close a file, bitwise and; `&&` logical and; `&=` `&&=`
+- |: absolute value/length of string, bitwise or; || logical or; |= ||=
+- ~: bitwise not/round to int, xor; `~~` round to float / arrays match; `~=`
+- *: prime test, multiply/repeat; `\*=` ; `<*` rotate/open to read, `*>` rotate/open to write/write
+  file
+- +: identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>`
+  arithmetic shift right/open to append/append to a file
+- -: negative/string reverse, minus/remove characters/drop; `-=`
+- <: floor to int/less; `<=` ≤; `<` also read line/read file, `<<` floor/lower case/read by handle,
+  shift left/starts with, `<*` open/rotate left
+- >: ceiling to int/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write by handle,
+  `+>` `*>`
+- =: return, assignment; `==` - equal
+- ,: separate parameters, arguments
+- :: start block; `::` membership, loop `for e::a`, `for k,v::d`; `#:` empty dictionary
+- ;: separate statements, unary - nothing
+- \\: function def/literal (read: λ); integer division/count in a string (binary); `\\=`
+- ^: global variable (prefix), power; `^=`
+- $: shape, reshape/format
+- _: negative sign, 'blank' in ids and numbers; ids can start/end with it
+- @: upper-level variable (prefix); code of a character `s@i`, `s@ii`, date component `d@k` (binary)
+- (): expressions, parameters, arguments, fold `(v=start; e for header)`
+- []: array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, dictionary item `d[k]`,
+  `d[k] = v`, `d[k;w]`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`,
+  `s[i..j]`
+- #[]: dictionary literal `#[k:v,...]`
+- {}: block
+- .: decimal dot; range `..` 0 to n-1, `...` 1 to n
+- `: -

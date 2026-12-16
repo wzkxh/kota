@@ -1,4 +1,11 @@
 -- Gemini+Claude - bigint module v.2 - 2026
+-- It is a module: `<bigint` gives bigint.add_b_b(...) and so on, `<*bigint` gives the plain names
+-- (the names of the list below). Run as a program, it tests itself.
+
+> int_to_bigint, str_to_bigint, bigint_to_str
+> is_zero_b, abs_b, neg_b, cmp_b_b
+> add_b_b, sub_b_b, mul_b_b, div_b_b, mod_b_b
+> fact_b, pow10_b, calc_e
 
 --[[
 
@@ -344,260 +351,259 @@ BASE = 1000000000
   -- First char is '2', remaining `digits` chars are fractional part
   return raw[0] + '.' + raw[1..]
 
+if %MAIN: -- the tests
+
+  # Normalization & sign
+  assert norm_b([0]) ~~ [0]
+  assert norm_b([0,0,0]) ~~ [0]
+  assert norm_b([5,0,0]) ~~ [5]
+  assert norm_b([-5,0]) ~~ [-5]
+
+  assert sign_b([0]) == 0
+  assert sign_b([42]) == 1
+  assert sign_b([-42]) == -1
+  assert sign_b([0,5]) == 1
+  assert sign_b([0,-5]) == -1
+
+  # Negation
+  assert neg_b([0]) ~~ [0]
+  assert neg_b([123]) ~~ [-123]
+  assert neg_b([-123]) ~~ [123]
+  assert neg_b([500000000,2]) ~~ [-500000000,-2]
+
+  # Comparison
+  assert cmp_b_b([0], [0]) == 0
+  assert cmp_b_b([0], [-0]) == 0
+  assert cmp_b_b([10], [20]) == -1
+  assert cmp_b_b([20], [10]) == 1
+  assert cmp_b_b([-20], [-10]) == -1
+  assert cmp_b_b([-10], [-20]) == 1
+  assert cmp_b_b([-1], [1]) == -1
+  assert cmp_b_b([1], [-1]) == 1
+  assert cmp_b_b([0, 1], [999999999]) == 1
+
+  # Then test bigint_to_str on known arrays
+  assert bigint_to_str([0]) == '0'
+  assert bigint_to_str([42]) == '42'
+  assert bigint_to_str([-42]) == '-42'
+  assert bigint_to_str([0, 1]) == '1000000000'
+  assert bigint_to_str([234567890, 1]) == '1234567890'
+  assert bigint_to_str([-234567890, -1]) == '-1234567890'
+
+  # Test int_to_bigint alone
+  assert int_to_bigint(0) ~~ [0]
+  assert int_to_bigint(7) ~~ [7]
+  assert int_to_bigint(-7) ~~ [-7]
+  assert int_to_bigint(999999999) ~~ [999999999]
+  assert int_to_bigint(-999999999) ~~ [-999999999]
+  assert int_to_bigint(1000000000) ~~ [0, 1]
+  assert int_to_bigint(-1000000000) ~~ [0, -1]
+  assert int_to_bigint(1234567890) ~~ [234567890, 1]
+  assert int_to_bigint(-1234567890) ~~ [-234567890, -1]
+  assert int_to_bigint(-9223372036854775808) ~~ [-854775808, -223372036, -9]
+
+  # int_to_bigint & bigint_to_str round-trips
+  assert bigint_to_str(int_to_bigint(0)) == '0'
+  assert bigint_to_str(int_to_bigint(7)) == '7'
+  assert bigint_to_str(int_to_bigint(-7)) == '-7'
+  assert bigint_to_str(int_to_bigint(1000000000)) == '1000000000'
+  assert bigint_to_str(int_to_bigint(-1000000000)) == '-1000000000'
+  assert bigint_to_str(int_to_bigint(1000000005)) == '1000000005'
+  assert bigint_to_str(int_to_bigint(-1000000005)) == '-1000000005'
+
+  # Test str_to_bigint alone
+  assert str_to_bigint('0') ~~ [0]
+  assert str_to_bigint('-0') ~~ [0]
+  assert str_to_bigint('+42') ~~ [42]
+  assert str_to_bigint('-42') ~~ [-42]
+  assert str_to_bigint('1000000000') ~~ [0, 1]
+  assert str_to_bigint('1234567890') ~~ [234567890, 1]
+  assert str_to_bigint('-1234567890') ~~ [-234567890, -1]
+  assert str_to_bigint('2432902008176640000') ~~ [176640000, 432902008, 2]
+  assert str_to_bigint('-9223372036854775808') ~~ [-854775808,-223372036,-9]
+
+  # str_to_bigint & bigint_to_str (including > 19 digits)
+  assert bigint_to_str(str_to_bigint('0')) == '0'
+  assert bigint_to_str(str_to_bigint('-0')) == '0'
+  assert bigint_to_str(str_to_bigint('+42')) == '42'
+  assert bigint_to_str(str_to_bigint('-42')) == '-42'
+  assert bigint_to_str(str_to_bigint('2432902008176640000')) == '2432902008176640000'
+  assert bigint_to_str(str_to_bigint('-2432902008176640000')) == '-2432902008176640000'
+  assert bigint_to_str(str_to_bigint('15511210043330985984000000'))  == '15511210043330985984000000'
+
+  -- big str_to_bigint test
+  s_pow10 = '1'
+  s_nines = '9'
+  one = int_to_bigint(1)
+
+  for d = 1...50:
+    -- 1, 10, 100, ... (positive & negative)
+    b1 = str_to_bigint(s_pow10)
+    assert bigint_to_str(b1) == s_pow10
+
+    nb1 = str_to_bigint('-' + s_pow10)
+    assert bigint_to_str(nb1) == '-' + s_pow10
+    assert bigint_to_str(neg_b(b1)) == '-' + s_pow10
+
+    -- 9, 99, 999, ... (positive & negative)
+    b9 = str_to_bigint(s_nines)
+    assert bigint_to_str(b9) == s_nines
+
+    nb9 = str_to_bigint('-' + s_nines)
+    assert bigint_to_str(nb9) == '-' + s_nines
+    assert bigint_to_str(neg_b(b9)) == '-' + s_nines
+
+    -- Cross-limb boundary checks: 99..9 + 1 == 100..0 and 100..0 - 1 == 99..9
+    next_pow10 = s_pow10 + '0'
+    assert bigint_to_str(add_b_b(b9, one)) == next_pow10
+    assert bigint_to_str(sub_b_b(str_to_bigint(next_pow10), one)) == s_nines
+    assert bigint_to_str(sub_b_b(nb9, one)) == '-' + next_pow10
+    assert bigint_to_str(add_b_b(str_to_bigint('-' + next_pow10), one)) == '-' + s_nines
+
+    s_pow10 = s_pow10 + '0'
+    s_nines = s_nines + '9'
+
+  -- Zero edge cases
+  z = str_to_bigint('0')
+  assert bigint_to_str(z) == '0'
+  assert bigint_to_str(str_to_bigint('-0')) == '0'
+  assert bigint_to_str(neg_b(z)) == '0'
+  assert bigint_to_str(sub_b_b(str_to_bigint('1000000000'), str_to_bigint('1000000000'))) == '0'
+
+  -- arithmetic tests
+  assert add_b_b([0], [0]) ~~ [0]
+  assert add_b_b([500000000, 1], [-600000000, 0]) ~~ [900000000]
+  assert add_b_b([-500000000, -1], [600000000, 0]) ~~ [-900000000]
+  assert sub_b_b([10], [25]) ~~ [-15]
+  assert sub_b_b([-10], [-25]) ~~ [15]
+  assert sub_b_b([0, 1], [1]) ~~ [999999999]
+  assert mul_b_b([0], [123456789]) ~~ [0]
+  assert mul_b_b([100000000, 1], [-2]) ~~ [-200000000, -2]
+  assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) ~~ str_to_bigint('-121932631112635269')
+
+  -- the top limbs cancel: the sign of the number is the sign of its highest nonzero limb
+  assert sub_b_b([807864056, 388740456, 95364760, 1], [50389634, 407193987, 49755049, 1]) ~~ [757474422, 981546469, 45609710]
+  assert bigint_to_str(mod_b_b(str_to_bigint('1095364760388740456807864056'), str_to_bigint('524877524703596993525194817'))) == '45609710981546469757474422'
+  assert bigint_to_str(mod_b_b(str_to_bigint('-21626566618072439316236700675613219883633490474562889403805'), str_to_bigint('-150634410921849907023343428907522755'))) == '-29028935981991813212491262608320835'
 
 
-# Normalization & sign
-assert norm_b([0]) ~~ [0]
-assert norm_b([0,0,0]) ~~ [0]
-assert norm_b([5,0,0]) ~~ [5]
-assert norm_b([-5,0]) ~~ [-5]
+  f50 = '30414093201713378043612608166064768844377641568960512000000000000'
+  f100 = '933262154439441526816992388562667004907159682643816214685929' +
+         '638952175999932299156089414639761565182862536979208272237582' +
+         '51185210916864000000000000000000000000'
 
-assert sign_b([0]) == 0
-assert sign_b([42]) == 1
-assert sign_b([-42]) == -1
-assert sign_b([0,5]) == 1
-assert sign_b([0,-5]) == -1
-
-# Negation
-assert neg_b([0]) ~~ [0]
-assert neg_b([123]) ~~ [-123]
-assert neg_b([-123]) ~~ [123]
-assert neg_b([500000000,2]) ~~ [-500000000,-2]
-
-# Comparison
-assert cmp_b_b([0], [0]) == 0
-assert cmp_b_b([0], [-0]) == 0
-assert cmp_b_b([10], [20]) == -1
-assert cmp_b_b([20], [10]) == 1
-assert cmp_b_b([-20], [-10]) == -1
-assert cmp_b_b([-10], [-20]) == 1
-assert cmp_b_b([-1], [1]) == -1
-assert cmp_b_b([1], [-1]) == 1
-assert cmp_b_b([0, 1], [999999999]) == 1
-
-# Then test bigint_to_str on known arrays
-assert bigint_to_str([0]) == '0'
-assert bigint_to_str([42]) == '42'
-assert bigint_to_str([-42]) == '-42'
-assert bigint_to_str([0, 1]) == '1000000000'
-assert bigint_to_str([234567890, 1]) == '1234567890'
-assert bigint_to_str([-234567890, -1]) == '-1234567890'
-
-# Test int_to_bigint alone
-assert int_to_bigint(0) ~~ [0]
-assert int_to_bigint(7) ~~ [7]
-assert int_to_bigint(-7) ~~ [-7]
-assert int_to_bigint(999999999) ~~ [999999999]
-assert int_to_bigint(-999999999) ~~ [-999999999]
-assert int_to_bigint(1000000000) ~~ [0, 1]
-assert int_to_bigint(-1000000000) ~~ [0, -1]
-assert int_to_bigint(1234567890) ~~ [234567890, 1]
-assert int_to_bigint(-1234567890) ~~ [-234567890, -1]
-assert int_to_bigint(-9223372036854775808) ~~ [-854775808, -223372036, -9]
-
-# int_to_bigint & bigint_to_str round-trips
-assert bigint_to_str(int_to_bigint(0)) == '0'
-assert bigint_to_str(int_to_bigint(7)) == '7'
-assert bigint_to_str(int_to_bigint(-7)) == '-7'
-assert bigint_to_str(int_to_bigint(1000000000)) == '1000000000'
-assert bigint_to_str(int_to_bigint(-1000000000)) == '-1000000000'
-assert bigint_to_str(int_to_bigint(1000000005)) == '1000000005'
-assert bigint_to_str(int_to_bigint(-1000000005)) == '-1000000005'
-
-# Test str_to_bigint alone
-assert str_to_bigint('0') ~~ [0]
-assert str_to_bigint('-0') ~~ [0]
-assert str_to_bigint('+42') ~~ [42]
-assert str_to_bigint('-42') ~~ [-42]
-assert str_to_bigint('1000000000') ~~ [0, 1]
-assert str_to_bigint('1234567890') ~~ [234567890, 1]
-assert str_to_bigint('-1234567890') ~~ [-234567890, -1]
-assert str_to_bigint('2432902008176640000') ~~ [176640000, 432902008, 2]
-assert str_to_bigint('-9223372036854775808') ~~ [-854775808,-223372036,-9]
-
-# str_to_bigint & bigint_to_str (including > 19 digits)
-assert bigint_to_str(str_to_bigint('0')) == '0'
-assert bigint_to_str(str_to_bigint('-0')) == '0'
-assert bigint_to_str(str_to_bigint('+42')) == '42'
-assert bigint_to_str(str_to_bigint('-42')) == '-42'
-assert bigint_to_str(str_to_bigint('2432902008176640000')) == '2432902008176640000'
-assert bigint_to_str(str_to_bigint('-2432902008176640000')) == '-2432902008176640000'
-assert bigint_to_str(str_to_bigint('15511210043330985984000000'))  == '15511210043330985984000000'
-
--- big str_to_bigint test
-s_pow10 = '1'
-s_nines = '9'
-one = int_to_bigint(1)
-
-for d = 1...50:
-  -- 1, 10, 100, ... (positive & negative)
-  b1 = str_to_bigint(s_pow10)
-  assert bigint_to_str(b1) == s_pow10
-
-  nb1 = str_to_bigint('-' + s_pow10)
-  assert bigint_to_str(nb1) == '-' + s_pow10
-  assert bigint_to_str(neg_b(b1)) == '-' + s_pow10
-
-  -- 9, 99, 999, ... (positive & negative)
-  b9 = str_to_bigint(s_nines)
-  assert bigint_to_str(b9) == s_nines
-
-  nb9 = str_to_bigint('-' + s_nines)
-  assert bigint_to_str(nb9) == '-' + s_nines
-  assert bigint_to_str(neg_b(b9)) == '-' + s_nines
-
-  -- Cross-limb boundary checks: 99..9 + 1 == 100..0 and 100..0 - 1 == 99..9
-  next_pow10 = s_pow10 + '0'
-  assert bigint_to_str(add_b_b(b9, one)) == next_pow10
-  assert bigint_to_str(sub_b_b(str_to_bigint(next_pow10), one)) == s_nines
-  assert bigint_to_str(sub_b_b(nb9, one)) == '-' + next_pow10
-  assert bigint_to_str(add_b_b(str_to_bigint('-' + next_pow10), one)) == '-' + s_nines
-
-  s_pow10 = s_pow10 + '0'
-  s_nines = s_nines + '9'
-
--- Zero edge cases
-z = str_to_bigint('0')
-assert bigint_to_str(z) == '0'
-assert bigint_to_str(str_to_bigint('-0')) == '0'
-assert bigint_to_str(neg_b(z)) == '0'
-assert bigint_to_str(sub_b_b(str_to_bigint('1000000000'), str_to_bigint('1000000000'))) == '0'
-
--- arithmetic tests
-assert add_b_b([0], [0]) ~~ [0]
-assert add_b_b([500000000, 1], [-600000000, 0]) ~~ [900000000]
-assert add_b_b([-500000000, -1], [600000000, 0]) ~~ [-900000000]
-assert sub_b_b([10], [25]) ~~ [-15]
-assert sub_b_b([-10], [-25]) ~~ [15]
-assert sub_b_b([0, 1], [1]) ~~ [999999999]
-assert mul_b_b([0], [123456789]) ~~ [0]
-assert mul_b_b([100000000, 1], [-2]) ~~ [-200000000, -2]
-assert mul_b_b(str_to_bigint('123456789'), str_to_bigint('-987654321')) ~~ str_to_bigint('-121932631112635269')
-
--- the top limbs cancel: the sign of the number is the sign of its highest nonzero limb
-assert sub_b_b([807864056, 388740456, 95364760, 1], [50389634, 407193987, 49755049, 1]) ~~ [757474422, 981546469, 45609710]
-assert bigint_to_str(mod_b_b(str_to_bigint('1095364760388740456807864056'), str_to_bigint('524877524703596993525194817'))) == '45609710981546469757474422'
-assert bigint_to_str(mod_b_b(str_to_bigint('-21626566618072439316236700675613219883633490474562889403805'), str_to_bigint('-150634410921849907023343428907522755'))) == '-29028935981991813212491262608320835'
+  assert fact_b(50) ~~ str_to_bigint(f50)
+  assert fact_b(100) ~~ str_to_bigint(f100)
 
 
-f50 = '30414093201713378043612608166064768844377641568960512000000000000'
-f100 = '933262154439441526816992388562667004907159682643816214685929' +
-       '638952175999932299156089414639761565182862536979208272237582' +
-       '51185210916864000000000000000000000000'
+  a = str_to_bigint('-123456789012345678901234567890')
+  b = str_to_bigint('9876543210987654321')
+  q = div_b_b(a, b)
+  r = mod_b_b(a, b)
 
-assert fact_b(50) ~~ str_to_bigint(f50)
-assert fact_b(100) ~~ str_to_bigint(f100)
+  -- Identity check: a == q * b + r
+  rebuilt = add_b_b(mul_b_b(q, b), r)
+  assert bigint_to_str(rebuilt) == bigint_to_str(a)
 
+  -- 1-5: Zero dividend, |a| < |b|, equal & opposite magnitudes
+  assert bigint_to_str(div_b_b(str_to_bigint('0'), str_to_bigint('7'))) == '0'
+  assert bigint_to_str(mod_b_b(str_to_bigint('0'), str_to_bigint('-7'))) == '0'
+  assert bigint_to_str(div_b_b(str_to_bigint('12345'), str_to_bigint('9876543210'))) == '0'
+  assert bigint_to_str(mod_b_b(str_to_bigint('-12345'), str_to_bigint('9876543210'))) == '9876530865'
+  assert bigint_to_str(div_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('999999999999999999'))) == '-1'
 
-a = str_to_bigint('-123456789012345678901234567890')
-b = str_to_bigint('9876543210987654321')
-q = div_b_b(a, b)
-r = mod_b_b(a, b)
+  -- 6-10: Unit divisors (+1, -1) and exact multiples
+  assert bigint_to_str(mod_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('-999999999999999999'))) == '0'
+  assert bigint_to_str(div_b_b(str_to_bigint('-1234567890123456789012345'), str_to_bigint('1'))) == '-1234567890123456789012345'
+  assert bigint_to_str(div_b_b(str_to_bigint('1234567890123456789012345'), str_to_bigint('-1'))) == '-1234567890123456789012345'
+  assert bigint_to_str(mod_b_b(str_to_bigint('1234567890123456789012345'), str_to_bigint('-1'))) == '0'
+  assert bigint_to_str(div_b_b(str_to_bigint('3000000000000000000'), str_to_bigint('1500000000000000000'))) == '2'
 
--- Identity check: a == q * b + r
-rebuilt = add_b_b(mul_b_b(q, b), r)
-assert bigint_to_str(rebuilt) == bigint_to_str(a)
+  -- 11-15: Single-limb divisor fast-path & BASE (10^9) limb boundaries
+  assert bigint_to_str(div_b_b(str_to_bigint('999999999999999999999999999'), str_to_bigint('9'))) == '111111111111111111111111111'
+  assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000001'), str_to_bigint('9'))) == '7'
+  assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('1000000000'))) == '1000000000'
+  assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000123'), str_to_bigint('1000000000'))) == '999999877'
+  assert bigint_to_str(div_b_b(str_to_bigint('1999999999000000000'), str_to_bigint('1000000000'))) == '1999999999'
 
--- 1-5: Zero dividend, |a| < |b|, equal & opposite magnitudes
-assert bigint_to_str(div_b_b(str_to_bigint('0'), str_to_bigint('7'))) == '0'
-assert bigint_to_str(mod_b_b(str_to_bigint('0'), str_to_bigint('-7'))) == '0'
-assert bigint_to_str(div_b_b(str_to_bigint('12345'), str_to_bigint('9876543210'))) == '0'
-assert bigint_to_str(mod_b_b(str_to_bigint('-12345'), str_to_bigint('9876543210'))) == '9876530865'
-assert bigint_to_str(div_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('999999999999999999'))) == '-1'
+  -- 16-20: All four sign combinations (++, +-, -+, --)
+  assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '14'
+  assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '2'
+  assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-15'
+  assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-5'
+  assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-15'
 
--- 6-10: Unit divisors (+1, -1) and exact multiples
-assert bigint_to_str(mod_b_b(str_to_bigint('-999999999999999999'), str_to_bigint('-999999999999999999'))) == '0'
-assert bigint_to_str(div_b_b(str_to_bigint('-1234567890123456789012345'), str_to_bigint('1'))) == '-1234567890123456789012345'
-assert bigint_to_str(div_b_b(str_to_bigint('1234567890123456789012345'), str_to_bigint('-1'))) == '-1234567890123456789012345'
-assert bigint_to_str(mod_b_b(str_to_bigint('1234567890123456789012345'), str_to_bigint('-1'))) == '0'
-assert bigint_to_str(div_b_b(str_to_bigint('3000000000000000000'), str_to_bigint('1500000000000000000'))) == '2'
+  -- 21-25: Floored: the remainder has the sign of the divisor & (-,-) quotient is positive
+  assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '5'
+  assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '14'
+  assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '-2'
+  assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
+  assert bigint_to_str(mod_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
 
--- 11-15: Single-limb divisor fast-path & BASE (10^9) limb boundaries
-assert bigint_to_str(div_b_b(str_to_bigint('999999999999999999999999999'), str_to_bigint('9'))) == '111111111111111111111111111'
-assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000001'), str_to_bigint('9'))) == '7'
-assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('1000000000'))) == '1000000000'
-assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000123'), str_to_bigint('1000000000'))) == '999999877'
-assert bigint_to_str(div_b_b(str_to_bigint('1999999999000000000'), str_to_bigint('1000000000'))) == '1999999999'
+  -- 26-30: Large multi-limb numbers & full a == q * b + r round-trips
+  assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000000'), str_to_bigint('999999999999999999'))) == '999999999999999998'
+  assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')), str_to_bigint('-12345678901234567890123456789')), mod_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')))) == '30414093201713378043612608166064768844377641568960512000000000000'
+  assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')), str_to_bigint('9876543210987654321')), mod_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')))) == '-30414093201713378043612608166064768844377641568960512000000000000'
 
--- 16-20: All four sign combinations (++, +-, -+, --)
-assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '14'
-assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('7'))) == '2'
-assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-15'
-assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('-7'))) == '-5'
-assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '-15'
+  -- floored division of small numbers is the \ and % of Kota, all sign combinations
+  for x=_20...20:
+    for y=_20...20:
+      if y != 0:
+        assert bigint_to_str(div_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x \ y)
+        assert bigint_to_str(mod_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x % y)
 
--- 21-25: Floored: the remainder has the sign of the divisor & (-,-) quotient is positive
-assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('7'))) == '5'
-assert bigint_to_str(div_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '14'
-assert bigint_to_str(mod_b_b(str_to_bigint('-100'), str_to_bigint('-7'))) == '-2'
-assert bigint_to_str(div_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
-assert bigint_to_str(mod_b_b(str_to_bigint('1000000000000000000'), str_to_bigint('999999999999999999'))) == '1'
+  -- big numbers: a == q*b + r, |r| < |b|, r is zero or has the sign of b
+  for sa::['-30414093201713378043612608166064768844377641568960512000000000000', '30414093201713378043612608166064768844377641568960512000000000000']:
+    for sb::['-9876543210987654321', '9876543210987654321', '-1000000000000000000', '1000000000000000000', '-7', '7']:
+      xa = str_to_bigint(sa)
+      xb = str_to_bigint(sb)
+      xq = div_b_b(xa, xb)
+      xr = mod_b_b(xa, xb)
+      assert add_b_b(mul_b_b(xq, xb), xr) ~~ xa
+      assert cmp_mag_b_b(abs_b(xr), abs_b(xb)) < 0
+      assert is_zero_b(xr) || sign_b(xr) == sign_b(xb)
 
--- 26-30: Large multi-limb numbers & full a == q * b + r round-trips
-assert bigint_to_str(mod_b_b(str_to_bigint('-1000000000000000000'), str_to_bigint('999999999999999999'))) == '999999999999999998'
-assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')), str_to_bigint('-12345678901234567890123456789')), mod_b_b(str_to_bigint('30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('-12345678901234567890123456789')))) == '30414093201713378043612608166064768844377641568960512000000000000'
-assert bigint_to_str(add_b_b(mul_b_b(div_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')), str_to_bigint('9876543210987654321')), mod_b_b(str_to_bigint('-30414093201713378043612608166064768844377641568960512000000000000'), str_to_bigint('9876543210987654321')))) == '-30414093201713378043612608166064768844377641568960512000000000000'
+  assert 7 % 3 == 1
+  assert 8 % 3 == 2
+  assert 10 \ 3 == 3
 
--- floored division of small numbers is the \ and % of Kota, all sign combinations
-for x=_20...20:
-  for y=_20...20:
-    if y != 0:
-      assert bigint_to_str(div_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x \ y)
-      assert bigint_to_str(mod_b_b(int_to_bigint(x), int_to_bigint(y))) == 'd'$(x % y)
+  assert bigint_to_str(div_b_b(str_to_bigint('7'), str_to_bigint('3'))) == '2'
+  assert bigint_to_str(mod_b_b(str_to_bigint('7'), str_to_bigint('3'))) == '1'
 
--- big numbers: a == q*b + r, |r| < |b|, r is zero or has the sign of b
-for sa::['-30414093201713378043612608166064768844377641568960512000000000000', '30414093201713378043612608166064768844377641568960512000000000000']:
-  for sb::['-9876543210987654321', '9876543210987654321', '-1000000000000000000', '1000000000000000000', '-7', '7']:
-    xa = str_to_bigint(sa)
-    xb = str_to_bigint(sb)
-    xq = div_b_b(xa, xb)
-    xr = mod_b_b(xa, xb)
-    assert add_b_b(mul_b_b(xq, xb), xr) ~~ xa
-    assert cmp_mag_b_b(abs_b(xr), abs_b(xb)) < 0
-    assert is_zero_b(xr) || sign_b(xr) == sign_b(xb)
+  assert bigint_to_str(div_b_b(str_to_bigint('8'), str_to_bigint('3'))) == '2'
+  assert bigint_to_str(mod_b_b(str_to_bigint('8'), str_to_bigint('3'))) == '2'
 
-assert 7 % 3 == 1
-assert 8 % 3 == 2
-assert 10 \ 3 == 3
+  assert bigint_to_str(div_b_b(str_to_bigint('10'), str_to_bigint('3'))) == '3'
+  assert bigint_to_str(mod_b_b(str_to_bigint('10'), str_to_bigint('3'))) == '1'
 
-assert bigint_to_str(div_b_b(str_to_bigint('7'), str_to_bigint('3'))) == '2'
-assert bigint_to_str(mod_b_b(str_to_bigint('7'), str_to_bigint('3'))) == '1'
+  assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('6'))) == '16'
+  assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('6'))) == '4'
 
-assert bigint_to_str(div_b_b(str_to_bigint('8'), str_to_bigint('3'))) == '2'
-assert bigint_to_str(mod_b_b(str_to_bigint('8'), str_to_bigint('3'))) == '2'
+  assert bigint_to_str(div_b_b(str_to_bigint('250'), str_to_bigint('12'))) == '20'
+  assert bigint_to_str(mod_b_b(str_to_bigint('250'), str_to_bigint('12'))) == '10'
 
-assert bigint_to_str(div_b_b(str_to_bigint('10'), str_to_bigint('3'))) == '3'
-assert bigint_to_str(mod_b_b(str_to_bigint('10'), str_to_bigint('3'))) == '1'
+  assert bigint_to_str(div_b_b(str_to_bigint('123456789012345'), str_to_bigint('6789012345'))) == '18184'
+  assert bigint_to_str(mod_b_b(str_to_bigint('123456789012345'), str_to_bigint('6789012345'))) == '5388530865'
 
-assert bigint_to_str(div_b_b(str_to_bigint('100'), str_to_bigint('6'))) == '16'
-assert bigint_to_str(mod_b_b(str_to_bigint('100'), str_to_bigint('6'))) == '4'
+  assert bigint_to_str(div_b_b(str_to_bigint('9876543210987654'), str_to_bigint('123456789012'))) == '80000'
+  assert bigint_to_str(mod_b_b(str_to_bigint('9876543210987654'), str_to_bigint('123456789012'))) == '90027654'
 
-assert bigint_to_str(div_b_b(str_to_bigint('250'), str_to_bigint('12'))) == '20'
-assert bigint_to_str(mod_b_b(str_to_bigint('250'), str_to_bigint('12'))) == '10'
+  assert bigint_to_str(div_b_b(str_to_bigint('555555555555555555'), str_to_bigint('98765432109876'))) == '5624'
+  assert bigint_to_str(mod_b_b(str_to_bigint('555555555555555555'), str_to_bigint('98765432109876'))) == '98765369612931'
 
-assert bigint_to_str(div_b_b(str_to_bigint('123456789012345'), str_to_bigint('6789012345'))) == '18184'
-assert bigint_to_str(mod_b_b(str_to_bigint('123456789012345'), str_to_bigint('6789012345'))) == '5388530865'
-
-assert bigint_to_str(div_b_b(str_to_bigint('9876543210987654'), str_to_bigint('123456789012'))) == '80000'
-assert bigint_to_str(mod_b_b(str_to_bigint('9876543210987654'), str_to_bigint('123456789012'))) == '90027654'
-
-assert bigint_to_str(div_b_b(str_to_bigint('555555555555555555'), str_to_bigint('98765432109876'))) == '5624'
-assert bigint_to_str(mod_b_b(str_to_bigint('555555555555555555'), str_to_bigint('98765432109876'))) == '98765369612931'
-
-assert bigint_to_str(div_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '3333333333'
-assert bigint_to_str(mod_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '2222222222'
+  assert bigint_to_str(div_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '3333333333'
+  assert bigint_to_str(mod_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '2222222222'
 
 
+  print bigint_to_str(fact_b(0))
+  print bigint_to_str(fact_b(1))
+  print bigint_to_str(fact_b(2))
+  print bigint_to_str(fact_b(5))
+  print bigint_to_str(fact_b(10))
+  print bigint_to_str(fact_b(20))
+  print bigint_to_str(fact_b(50))
 
-print bigint_to_str(fact_b(0))
-print bigint_to_str(fact_b(1))
-print bigint_to_str(fact_b(2))
-print bigint_to_str(fact_b(5))
-print bigint_to_str(fact_b(10))
-print bigint_to_str(fact_b(20))
-print bigint_to_str(fact_b(50))
-
-e_100 = calc_e(100)
-print e_100
-assert e_100 == '2.7182818284590452353602874713526624977572470936999595749669676277240766303535475945713821785251664274'
-
+  e_100 = calc_e(100)
+  assert e_100 == '2.71828182845904523536028747135266249775724709369995'+
+                  '95749669676277240766303535475945713821785251664274'
+  print e_100

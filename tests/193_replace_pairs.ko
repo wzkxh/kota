@@ -12,4 +12,5 @@ f = replace
 assert f('aXb','X','-','a','A')=='A-b' && \31('ab','a','1','b','2')=='12'
 function swap(s,a,b): return replace(s,a,b,b,a)
 assert swap('abba','a','b')=='aaaa'                   -- a swap needs more than pairs
+-- this would work: \swap(s,a,b){=\31(s,a,'`@#:~',b,a,'`@#:~',b)}
 print 'ok'                                            -- => ok

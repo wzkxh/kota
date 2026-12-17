@@ -102,8 +102,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
   `#ff` / `2#...` literals.
 - **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == != < <= > >= && || ! ? ?!
-  = ( ) [ ] { } ; , : @ $` and the assignment forms   `= += -= *= /= \= %= ^= &= |= ~= &&= ||= <<=
-  >>= +>= <*= *>= ?!=`.
+  = ( ) [ ] { } ; , : @ $` and the assignment forms `= += -= *= /= \= %= ^= &= |= ~= &&= ||=
+  <<= >>= +>= <*= *>= ?!=`.
 
 ## 2. Values and types
 - **Types**
@@ -148,8 +148,9 @@ Seven types, and `void` for a function without a result:
   - Calls check the number and types of the arguments. Calling a number is an error.
   - Function types may refer to themselves (`function f(a): return a(a)` with `d = f(q)`,
     `function q(x): return x`).
-- **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^`, `< <= > >= == !=`, `&& ||`
-  and `++`, by the unary `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`,
+- **Numbers** (int, float) are accepted by the binary `+ - * / \ % ^` (arithmetic),
+  `< <= > >= == !=` (comparison), `&& ||` (logic) and `++` (array), by the unary
+  `+` `-` `!` `?` `|` `/`, by conditions (`if`, `while`, `until`,
   `c ? a ! b`, `x ?! y`, `assert`, `case:` and the clauses of loops) and by `print`. **Floats
   only:** the unary `>>` `~~` (ceiling, round to a float) and `>` (ceiling
   to an int); `<<` and `<` are floor for a float and read for an int (see files). The unary `~`
@@ -159,10 +160,10 @@ Seven types, and `void` for a function without a result:
 - **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
   signature), by `++`, `!`, `&& ||` and conditions.
 - **Strings** (`str`, `text`) are accepted by:
-  - unary `+` (the int in the string), `++` (the float), `-` (reverse), `|` (the length), `<<` `>>`
+  - unary `+` (convert to int), `++` (convert to float), `-` (reverse), `|` (the length), `<<` `>>`
     (lower, upper case), `&` (strip), `/` (the words), `<` (read the file), `<*` `*>` `+>` (open
-    it), `?` (the time), `!`;
-  - `*> +>` (write or append to a file) and `>>` with an int (write to a handle);
+    file), `?` (the time), `!` (is empty);
+  - binary `*> +>` (write or append to a file) and `>>` with an int (write to a handle);
   - `+` (concatenation, also with a number), `*` with an int (repetition, `s * n` or `n * s`: 0
     gives the empty string, a negative `n` is the runtime error `negative repeat count`), `/ - \ %
     << >>` (split, remove, count, find, starts with, ends with), `/ % -` with an int (cut or pad,
@@ -246,8 +247,9 @@ Blocks do not create scopes.
 ## 5. Expressions
 Precedence, highest to lowest; binary operators are left-associative except `^` `$` `@`:
 
-- level 12: call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, variable, `(expr)`,
-  `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal
+- level 12: call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, string,
+  function literal; variable; `(expr)`,
+  `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`
 - level 11: unary `+` `-` `~` `!` `?` `|` `/` `<<` `>>` `>` `<` `<*` `*>` `+>` `&` `~~` `++` `::` `*` `$`
 - level 10: `^` power, `$` reshape/format, `@` ord (all right-associative)
 - level 9: `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&`
@@ -427,7 +429,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the newline. Write `(s + '^n') +> f`.
 - **Handles.** Unary `<*name` opens a file for reading, `*>name` for writing (an existing file is
   emptied), `+>name` for appending; the result is a handle, an int. For a handle `h`:
-  - `<<h` reads the file from where the reading is to the end, a `str` (all of it the first time,
+  - `<<h` reads the file from where the reading is to the end, to a `str` (all of it the first time,
     then empty);
   - `s >> h` writes `s` (`str` or `text`, as above), the result is the number of bytes written;
   - `&h` closes the file; it has no value.
@@ -435,7 +437,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   handle`. Handles of closed files are never given out again. At most 256 files can be open at once
   (`runtime error: too many open files`). Files still open at the end are closed by the system.
 - **Read a line** (experimental), `<i` of an int; only `i == 0` is implemented (another value is a
-  runtime error): the next line of the standard input as a `str`, with its newline (cr lf is given
+  runtime error): the next line of the standard input as a `str`, with its newline (CR LF is given
   as `^n`; the last line may have none); the empty string at the end of the input, so an empty line
   (`'^n'`) differs from the end. `&<0` is the line without the newline. The bytes are not
   converted: input typed in a console is in the console's code page.
@@ -450,18 +452,20 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Square root**, unary `/x` (`/s` of a string are the
   words): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is
   `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN, a negative number is a runtime error.
+  Also `√x`.
 - **Number as a float:** `++n` is the int `n` as a float, `++x` is the float `x` as it is; with
   `CHECK_OVERFLOW` an int that a float cannot keep exactly (it needs more than 53 bits: above 2^53
   in size, unless it is a multiple of a power of 2) is the runtime error
   `the int is not exact as a float`.
-- **Number in a string:** `+s` is the int, `++s` is the float in a `str` or a `text` (`+'42'` is 42,
+- **Number in a string (parse int/float):** `+s` is the int, `++s` is the float in a `str` or a
+  `text` (`+'42'` is 42,
   `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
   (ASCII only) with a single `_` between two digits; for `++s` also `.` and digits (digits are
-  required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`/'7'`
+  required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`++'7'`
   is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty
   string, a number that does not fit into an int (`+'9223372036854775808'`) or that is too large for
-  a float (`/'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of
+  a float (`++'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of
   `++s` is the nearest float when the digits make a whole number below 2^53 and the exponent is
   within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last
   digit (at most 18 digits are used).

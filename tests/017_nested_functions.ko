@@ -13,7 +13,7 @@ function outer(n):
     add(i)
     i = i + 1
   r = twice(10)
-  print "total=", total
+  print "total=" + total
   return r
 print outer(5)
 function rec_nested(n):

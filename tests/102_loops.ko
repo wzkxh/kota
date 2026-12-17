@@ -13,9 +13,9 @@ for i=..3: s += 'd'$i
 print s  -- => 012
 s = ''
 for i=5...3: s += 'd'$i
-print s, '|', i  -- => |2
+!! s, '|', i  -- => |2
 for i=3..3: s += 'x'
-print s, '|'  -- => |
+!! s, '|'  -- => |
 -- the end bound is computed once, the counter is hidden: writing to i does not change the loop; i keeps the last value
 n = 3
 c = 0
@@ -23,7 +23,7 @@ for i=1...n:
   n = 10
   i = 100
   c += 1
-print c, '|', i, '|', n  -- => 3|100|10
+!! c, '|', i, '|', n  -- => 3|100|10
 -- no end: until break (the counter wraps around after the largest int, nothing is checked)
 for i=3...:
   if i > 6: break
@@ -84,14 +84,14 @@ t = 0
 for xa::a:
   a[0] = 100
   t += xa
-print t, '|', a  -- => 18|100 6 7
+!! t, '|', a  -- => 18|100 6 7
 -- ^ and @ in the variable of for
 g = 0
 function sumto(n):
   t = 0
   for ^g=1...n: t += g
   return t
-print sumto(4), '|', g  -- => 10|4
+!! sumto(4), '|', g  -- => 10|4
 function outer():
   q = 0
   function inner():

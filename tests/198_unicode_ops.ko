@@ -1,0 +1,14 @@
+-- ∃ is `if`, ∄ is `else`, ≤ ≥ ≠ are `<=` `>=` `!=`, ∀ is `for`, ≡ is `~~`, ∈ is `::`, ‼ is `!!`
+x = 5
+∃ x ≥ 5 && x ≤ 5 && x ≠ 4: print 'yes'
+∄: print 'no'
+∃ x ≠ 5:
+  print 'no'
+elif x ≥ 6:
+  print 'no'
+∄:
+  print 'else'
+∀ i=..3: ‼ i
+print ''
+assert (1 2 3)≡(1 2 3) && 2∈(1 2 3) && 3≠2 && 2≤2 && 2≥2
+print 'ok'                                  -- => ok

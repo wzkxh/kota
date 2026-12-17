@@ -6,4 +6,4 @@ print g(10)                             -- => 9
 h = a > 3 ? \x: y=x*2; =y+1 ! \x:=0
 print h(4)                              -- => 9
 nested = a > 3 ? \x:=x>5?1!2 ! \x:=3    -- the inner `?!` belongs to the body of the first function
-print nested(7), " ", nested(1)         -- => 1 2
+print nested(7), nested(1)         -- => 1 2

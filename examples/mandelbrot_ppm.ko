@@ -10,7 +10,7 @@ c = ['10 20 70 ',   '18 55 125 ',   '25 105 175 ', '40 165 190 ',
      '230 105 35 ', '195 50 55 ',   '140 25 85 ',  '75 15 95 ']
 
 print 'P3'
-print width,' ',height
+print width,height
 print '255'
 
 for row = ..height:

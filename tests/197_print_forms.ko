@@ -1,0 +1,35 @@
+-- print: a blank between the items, a newline at the end; `!` is a short print
+print 1,'a',2.5
+! 'x','y'
+print                                       -- an empty line
+!! 1,'a',2.5                                -- `!!`: no blanks between the items
+print print 'p','q'                         -- the same, or ‼
+‼ 'r','s'
+! !0,!0                                     -- print of the values of `!0`
+print 'one',...                             -- the last item `..` or `...`: no newline at the end
+print 'two',..
+print 'three'
+print [1,2,3],'x',#[1:'a']
+print (>>'up'),(<<'LOW')                    -- `>>`, `+>`, `*>` right after print are files: write (...) for the expression
+function noisy(n): print 'noisy',n; return n
+
+-- to a file: `>>h` a handle, `+>f` append to the file f, `*>f` write the file f (replaced)
+f = 'tmp_test_197.txt'
+print *>f,'a',1
+assert <f=='a 1^n'
+print +>f 'b'
+assert <f=='a 1^nb^n'
+h = *>f                                     -- the file of the handle is written by several prints
+print >>h,'x','y',..
+print >>h 'z'
+!! >>h 'w','v'
+print print >>h,1,2
+&h
+assert <f=='x yz^nwv^n12^n'
+print +>"tmp_test_197.txt" 1,2,3            -- the name may be a text
+assert <f=='x yz^nwv^n12^n1 2 3^n'
+print +>f noisy(1),noisy(2)                 -- the items are evaluated for the screen: noisy prints there
+assert <f=='x yz^nwv^n12^n1 2 3^n1 2^n'
+print +>f ..                                -- nothing, and no newline: nothing is written
+assert |<f==|'x yz^nwv^n12^n1 2 3^n1 2^n'
+print 'ok'                                  -- => ok

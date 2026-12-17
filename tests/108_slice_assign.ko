@@ -46,7 +46,7 @@ print t  -- => Y d Y d
 x = [1, 2, 3]
 y = x
 x[:2] = [7, 7]
-print x, '|', y  -- => 7 7 3|1 2 3
+!! x, '|', y  -- => 7 7 3|1 2 3
 -- the value is a slice of a slice
 z = [1, 2, 3, 4, 5, 6]
 z[1..3] = z[1..5][2..]

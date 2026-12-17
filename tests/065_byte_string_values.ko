@@ -1,9 +1,9 @@
 s = 'hello'
 t = s
 s = 'changed'
-print t, '|', s                 -- => hello|changed
+!! t, '|', s                 -- => hello|changed
 empty = ''
-print '[', empty, ']'            -- => []
+!! '[', empty, ']'            -- => []
 binary = 'A^00B^ff'
 print binary                    -- raw bytes: 41 00 42 ff
 joined = 'joined ' + 'literals'

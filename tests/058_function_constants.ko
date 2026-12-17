@@ -13,7 +13,7 @@ print SIZE_G                     -- => 5
 function g():
   SIZE_G = 7                     -- a constant of g, the global one is not touched
   return SIZE_G
-print g(), " ", SIZE_G           -- 7 5
+print g(), SIZE_G           -- 7 5
 function h(n):
   DOUBLE = n * 2                 -- the value of a constant can be any expression (here: a parameter)
   print DOUBLE                   -- => 8

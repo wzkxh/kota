@@ -8,5 +8,5 @@ title = 'shapes'
 function area(a): return a*a
 function bump():
   ^count += 1
-  =mod_base.twice(count)
-print 'loading ', title                      -- => loading shapes
+  return mod_base.twice(count)
+print 'loading', title                      -- => loading shapes

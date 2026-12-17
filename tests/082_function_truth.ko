@@ -2,7 +2,7 @@
 f = \x: x
 assert f
 if f: print "if"                                                     -- => if
-print !f, ' ', f && 1, ' ', f || 0, ' ', f ? 'yes' ! 'no'            -- => 0 1 1 yes
+print !f, f && 1, f || 0, f ? 'yes' ! 'no'            -- => 0 1 1 yes
 n = 0
 while f && n < 3: n += 1
 print n                                                              -- => 3
@@ -11,4 +11,4 @@ g = pick(1)
 h = pick(0)
 assert g
 assert !h, "h is unset"
-print !h, ' ', h ? 'set' ! 'unset'                                   -- => 1 unset
+print !h, h ? 'set' ! 'unset'                                   -- => 1 unset

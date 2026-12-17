@@ -35,7 +35,6 @@
     * Dictionary constructor `#[k:v,...]` and empty dictionary expression `z#:z`
     * Unimplemented/experimental collections (`#{...}` set, `#<...>` tuple/struct)
 * **Types & Data Model**
-  * Metavariable legend (`i`, `f`, `n`, `b`, `c`, `t`, `s`, `a`, `d`, `v`, `e`, `z`, `T`, `[]T`, `[K]V`) ---> move to Appendix
   * Core types (`int`, `float`, `str`, `text`, `function`, `array`, `dictionary`) plus `void`
   * Homogeneous collection rules (allowed item/key/value types, no nested arrays/dictionaries in current spec, `[]T` and `[K]V` notation)
   * Static type inference rules (first assignment, parameter inference from body/calls, single-signature functions, `return` agreement, `\0` type resolution, recursive function types)
@@ -81,5 +80,6 @@
   * Runtime errors & safety checks (`CHECK_OVERFLOW`, `CHECK_BOUNDS`, `CHECK_ASSERTS`, stack overflow note, catalog of `runtime error: ...` messages)
 * **Diagnostics & Quick Reference**
   * Compile error and warning format and catalog (including `tests/err_*.ko` / `.error` / `.warn` alignment)
+  * Metavariable legend (`i`, `f`, `n`, `b`, `c`, `t`, `s`, `a`, `d`, `v`, `e`, `z`, `T`, `[]T`, `[K]V`)
   * Metavariable legend & character/sigil quick-reference index (built from `characters_76_text.txt`, marking `NYI`/`NIY`/experimental entries)
   * Operator & type matrix (built from `ops.xlsx`)

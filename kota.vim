@@ -21,7 +21,7 @@ syn case match
 " Keywords
 syn keyword kotaConditional if elif else case when
 syn keyword kotaRepeat      while until for
-syn keyword kotaStatement   skip break continue return
+syn keyword kotaStatement   skip break continue return exit
 syn keyword kotaStatement   print assert
 syn keyword kotaKeyword     function nextgroup=kotaFunction skipwhite
 
@@ -73,16 +73,22 @@ syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\>"
 syn match   kotaOperator    "\.\.\.\="
 syn match   kotaOperator    "::"
 
-" Unicode forms (experimental): ∀ is 'for', … is '...', λ is '\', ≡ is '~~', ∈ is '::'
+" Unicode forms: ∀ is 'for', ∃ is 'if', ∄ is 'else', … is '...', λ is '\', ≡ is '~~', ∈ is '::',
+" ≤ is '<=', ≥ is '>=', ≠ is '!=', ‼ is '!!'
 syn match   kotaRepeat      "∀"
+syn match   kotaConditional "[∃∄]"
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
-syn match   kotaOperator    "[…≡∈]"
+syn match   kotaOperator    "[…≡∈≤≥≠]"
+syn match   kotaStatement   "‼"
 
 " Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values
 syn match   kotaOperator    "#\[\|#:"
-syn match   kotaOperator    "\%(+>\|<\*\|\*>\|<<\|>>\|&&\|||\|==\|!=\|<=\|>=\)[=]\="
+syn match   kotaOperator    "\%(?!\|++\|~~\|+>\|<\*\|\*>\|<<\|>>\|&&\|||\|==\|!=\|<=\|>=\)[=]\="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$]="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$<>=]"
+
+" '!' at the start of a statement is a short 'print', '!!' prints without the blanks between the items
+syn match   kotaStatement   "\%(^\s*\|[;:{}]\s*\)\@<=!!\="
 
 " Comments (placed after the operators so that '--' takes precedence over '-')
 syn keyword kotaTodo         contained TODO FIXME XXX NOTE NOTES BUG

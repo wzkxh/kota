@@ -23,4 +23,4 @@ print counter('get',0)    -- => 50
 -- every call of Counter() makes its own object
 other = Counter()
 other('increment',7)
-print counter('get',0), ' ', other('get',0)    -- => 50 7
+print counter('get',0), other('get',0)    -- => 50 7

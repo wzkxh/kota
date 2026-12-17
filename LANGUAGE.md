@@ -23,7 +23,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
   assert case when`. `\` (read: λ) is a synonym of `function` where an operand or statement is
-  expected. `=` is a synonym of `return`.  `!` is a synonym of `print`.
+  expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print print`.
 
 ### Integer literals
 - **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_`
@@ -93,7 +93,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
 
 ### Operators and other tokens
-- **Unicode forms:** `∀` is `for`, `…` is `...`, `λ` is `\`, `≡` is `~~`, `∈` is `::`; the lexer
+- **Unicode forms:** `∀` is `for`, `∃` is `if`, `∄` is `else`, `…` is `...`, `λ` is `\\`, `≡` is `~~`,
+  `∈` is `::`, `≤` is `<=`, `≥` is `>=`, `≠` is `!=`, `‼` is `!!`; the lexer
   makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`,
   `a ≡ b`). They don't require spaces around them. Inside strings and comments they are ordinary
   characters.
@@ -102,7 +103,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
   `#ff` / `2#...` literals.
 - **Operators / punctuation:** `+ - * / \ % ^ & | ~ << >> +> <* *> == != < <= > >= && || ! ? ?!
-  = ( ) [ ] { } ; , : @ $` and the assignment forms `= += -= *= /= \= %= ^= &= |= ~= &&= ||=
+  = ( ) [ ] { } ; , : @ $` and the assignment forms   `= += -= *= /= \= %= ^= &= |= ~= &&= ||=
   <<= >>= +>= <*= *>= ?!=`.
 
 ## 2. Values and types
@@ -309,7 +310,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - `float`: floor / ceiling: the largest whole number not above `x` / the smallest not below `x`,
     as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0`, `>>2.1` is `3.0`. `inf`, `-inf` and NaN stay
     as they are, `>>-0.5` is `-0.0`.
-  - `int`: `>>x` is an error; `<<h` reads the file of the handle `h` (see files, below).
+  - `int`: `>>x` is an error; `<<0` reads a line of the standard input, `<<1` a character of it
+    without echo, any other `<<h` reads the file of the handle `h` (see files, below).
   - `str`, `text`: lower case / upper case as a new string: `>>'abc'` is `'ABC'`, `<<"ABC"` is
     `"abc"`. A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the
     letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character form in the
@@ -436,11 +438,18 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   A handle that is not open, or is open for the other direction, is `runtime error: bad file
   handle`. Handles of closed files are never given out again. At most 256 files can be open at once
   (`runtime error: too many open files`). Files still open at the end are closed by the system.
-- **Read a line** (experimental), `<i` of an int; only `i == 0` is implemented (another value is a
-  runtime error): the next line of the standard input as a `str`, with its newline (CR LF is given
-  as `^n`; the last line may have none); the empty string at the end of the input, so an empty line
-  (`'^n'`) differs from the end. `&<0` is the line without the newline. The bytes are not
-  converted: input typed in a console is in the console's code page.
+- **Standard input**, `<<i` of an int `i` (any int expression; a file handle is never 0 or 1):
+  - `<<0` reads a line: the next line as a `str`, with its newline (CR LF is given as
+    `^n`; the last line may have none); the empty string at the end of the input, so an empty line
+    (`'^n'`) differs from the end. `&<<0` is the line without the newline. The bytes are not
+    converted: input typed in a console is in the console's code page.
+  - `<<1` reads one character (one byte) as a `str` of length 1, the bytes as they are (Enter is
+    `^r`, a console gives no CR LF pair); the empty string at the end of the input. If the input
+    is a console, the character is taken at once, without waiting for Enter and without an echo
+    (`!'password: ',..; p=''; until c=='^r' {c = <<1; p+=c} !'^nentered:',p`); else the next byte
+    is read.
+    Another example: !!':',<<1,':' -- prints ':', waits for a key, prints the key, prints ':'.
+    ^c stops the program.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `~~x` round, `<<x` floor,
   `>>x` ceiling of a float. Result an int: `~x` round, `<x` floor, `>x` ceiling of a float. Round:
   the nearest whole number, a tie goes to the even one (`~~2.5` is `2.0`, `~~3.5` is `4.0`, `~~-2.5`
@@ -449,10 +458,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   runtime error `the float does not fit into an int`. All of them except `~x` (the bitwise not of an
   int) are errors for an int operand. `~~` is one token: `~ ~x` is two nots. An operand of `~` that
   nothing else decides is an int.
-- **Square root**, unary `/x` (`/s` of a string are the
+- **Square root**, unary `/x`, also `√x` (`/s` of a string are the
   words): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is
   `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN, a negative number is a runtime error.
-  Also `√x`.
 - **Number as a float:** `++n` is the int `n` as a float, `++x` is the float `x` as it is; with
   `CHECK_OVERFLOW` an int that a float cannot keep exactly (it needs more than 53 bits: above 2^53
   in size, unless it is a multiple of a power of 2) is the runtime error
@@ -649,12 +657,22 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `d[k;w] op= expr` (see 5); `d` must be a variable.
 - `name op= expr`: `name = name op expr` for `+ - * / \ % ^ & | ~ && || << >> +> <* *> ++ ?!`;
   `&&=`, `||=` and `?!=` short-circuit; also `^name op= expr`, `@name op= expr`
-- `print a, b, "text", ...`, `!a,b,"text", ...`: print the items one after another, then a newline;
-  `print` alone prints an empty line. `!` is a short `print` at the start of a statement (`!1 2 3`,
-  `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the second half
-  of `c ? a ! b`). Items are numbers, strings, arrays or dictionaries; a dictionary prints `k:v k:v`
-  (the entries in order, separated by blanks); an array prints its items separated by a blank
-  (`1 2 3`, `1.5 2.0`)
+- `print a, b, "text", ...`, `!a,b,"text", ...`: print the items separated by a blank, then a
+  newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement
+  (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the
+  second half of `c ? a ! b`). `!!` at the start of a statement (also `‼`, or `print print`) prints
+  without the blanks between the items: `!! 1,'a',2.5` is `1a2.5`; to print a negation write
+  `! !e`. A last item `..` or `...` leaves out the newline: `print 'x',...` (the next output
+  continues the line). Items are numbers, strings, arrays or dictionaries; a dictionary prints
+  `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a
+  blank (`1 2 3`, `1.5 2.0`).
+  Where to: right after `print` (`!`, `!!`, `‼`) a file can be named: `print >>h, a, b` writes to the
+  open file of the handle `h`, `print +>f a, b` appends to the file `f` and `print *>f a, b`
+  replaces it (`f` is a `str` or a `text`; the file is opened and closed by the statement; a comma
+  after the file is optional). So `>>x`, `+>x` and `*>x` as the first item need parentheses:
+  `print (>>s)`. The items are evaluated before they are written, so output of a function (that has
+  print inside) that is
+  called in an item goes to the screen. A runtime error is written to the screen.
 - `if cond block [elif cond block]... [else block]`: conditional (`else if` also works)
 - `case [expr] block` of `when v,... block` ... `[else block]`: choice among several blocks, see
   below
@@ -834,9 +852,9 @@ print (\(a,b):=a*b)(6,7)
     is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
     `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
     known, else the runtime error `runtime error: bad format`; `runtime error: cannot read the file`
-    (`<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files`,
-    `'<i' is implemented only for i == 0` (see files); `runtime error: bad character code` (the
-    format type `c`); `runtime error: a byte value must be from 0 to 255`,
+    (`<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files` (see
+    files); `runtime error: bad character code` (the format type `c`);
+    `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to
   right, then the callee. At most 20 parameters or arguments.
@@ -955,13 +973,13 @@ no prelude.
 A module is a `.ko` file that another file imports; it can also be run as a program. Exports and
 imports stand at the top of a file, before every other statement (pragmas may stand among them).
 
-- `>a, b, c`: the names (variables, constants, functions) that an importer sees. Without any `>` all
+- `> a, b, c`: the names (variables, constants, functions) that an importer sees. Without any `>` all
   top-level objects of the file are exported. An exported name must be defined at the top level of
   the same file. What a module imports is its own business: it is not exported.
-- `<m`, `<m1, m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
-  (`-c`: the current directory). The exported `x` of `m` is written `m.x`.
-- `<*m`: the exported names of `m` are written `x`, as names of the importing file itself.
-  `<*m1, *m2, m3` mixes both forms. There is no way to select single names.
+- `< m`, `< m1, m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
+  (with `-c`: the current directory). The exported `x` of `m` is written `m.x`.
+- `< *m`: the exported names of `m` are written `x` (without `m.`), as names of the importing file itself.
+  `< *m1, *m2, m3` mixes both forms. There is no way to select single names for the import.
 
 The test code of a module belongs under `if %MAIN:` (see "Preprocessor variables").
 The top-level statements of a module run at the place of its import, once, also if several files
@@ -1110,7 +1128,7 @@ files (`.warn` for warnings).
 - +: identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>`
   arithmetic shift right/open to append/append to a file
 - -: negative/string reverse, minus/remove characters/drop; `-=`
-- <: floor to int/less; `<=` ≤; `<` also read line/read file, `<<` floor/lower case/read by handle,
+- <: floor to int/less; `<=` ≤; `<` also read file, `<<` floor/lower case/read stdin or a handle,
   shift left/starts with, `<*` open/rotate left
 - >: ceiling to int/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write by handle,
   `+>` `*>`

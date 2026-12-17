@@ -2,10 +2,10 @@
 function total(first,*rest):
   s = first
   for x::rest: s += x
-  =s
+  return s
 \ttl(f,*r):=(s=f;s+x for x::r)
 
-function count(*c): =$c    -- must be <= 20 items or so
+function count(*c): =$c  -- must be <= 20 items or so
 assert total(1)==1 && total(1,2,3,4)==10
 assert total(1,*[5,6])==12 && total(1,*5 6)==12        -- *a: the items of an array are arguments
 assert count()==0 && count(7)==1 && count(1,2)==2 && count(*(0$0))==0 && count(*[1,2,3])==3 && count(1,*2 3,4)==4
@@ -21,7 +21,7 @@ assert h(1,2)==2
 function words(sep,*w):
   r = ''
   for i,x::w: r += (i ? sep ! '') + x
-  =r
+  return r
 assert words('-')=='' && words('-','a')=='a' && words('-','a','b','c')=='a-b-c'
 function fl(*x): =x[0]+x[1]
 assert fl(1.5,2.5)==4.0

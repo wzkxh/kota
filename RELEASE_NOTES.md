@@ -2,6 +2,20 @@
 
 Kota is not yet stable.
 
+## Version 85
+- `print a,b` puts a blank between the items (as Python). `!!`, `‼` and `print print` print without
+  separators (the old `print`); a last item `..` or `...` leaves out the newline.
+  `print >>h ...`, `print +>f ...`, `print *>f ...` write to a file handle, append to a file,
+  replace a file. tools/migrate_print.py migrates old programs (it changed 803 statements of the
+  tests, examples, performance programs; run it once per file).
+- Standard input: `<<0` reads a line, `<<1` one character without echo (a console) or the next byte;
+  `<0` is gone (`<` is floor and read-a-file again).
+- Symbols `∃` (`if`), `∄` (`else`), `≤`, `≥`, `≠`, `‼`. kota.vim knows all the operators.
+- Tests: `197_print_forms`, `198_unicode_ops`, `199_getch`, `heap_36_print_file`, 3 `rt_*`/`err_*`;
+  `rt_input_mode` is gone.
+- Total **798** programs in `tests/`, expected results in `tests/results/`, also a few programs in
+  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
+
 ## Version 84
 - The prime test is `::n` (it was `*n`). The unary `*a` scatters an array in a call: `f(1,*[2,3])`,
   `f(1,*2 3)`; `f(a,*b)` takes `f(1)`, `f(1,2)`, not `f(1,[2,3])`. `replace(s,*pairs)`.
@@ -11,8 +25,6 @@ Kota is not yet stable.
 - Documents: wide tables are lists, no line is longer than 105 characters (tools/check_docs.py), no
   remarks "after an operand ... is ..." for unary operators.
 - Tests: `196_main`, 5 `err_scatter_*` / `err_rest_array_item`, the changed `192`, `193`, `heap_35`.
-- Total **792** programs in `tests/`, expected results in `tests/results/`, also a few programs in
-  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 83
 - Functions with a variable number of arguments: the last parameter `*c` is an array of the rest.

@@ -1,6 +1,6 @@
 ^a = 1            -- the same as a = 1 at the top level
 function inc(): ^a = a + 1
-function show(): print ^a, " ", a
+function show(): print ^a, a
 inc(); inc()
 show()
 print a                     -- => 3
@@ -11,7 +11,7 @@ function mixed(x):
   r = x * 2
   ^total = r + 1     -- total is global, r is local
   return r
-print mixed(5), " ", total  -- => 10 11
+print mixed(5), total  -- => 10 11
 function outer():
   v = 1
   function inner():
@@ -19,7 +19,7 @@ function outer():
     return v       -- after ^v the plain name is the global too
   r = inner()
   return r * 1000 + v
-print outer(), " ", v       -- => 100001 100
+print outer(), v       -- => 100001 100
 
 -- the whole output:
 --   3 3

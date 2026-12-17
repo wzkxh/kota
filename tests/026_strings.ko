@@ -1,6 +1,6 @@
-print 'single', " ", "double"    -- => single double
+print 'single', "double"    -- => single double
 print 'a', 'b', 'c'
-print "x", "y",
+print"x","y",
   "z"
 print "one",
     "two"

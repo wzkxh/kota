@@ -6,7 +6,7 @@ n = #nan 1
 assert !(n~~n)                                       -- a nan is not equal to itself
 assert 1 2 ≡ 1 2
 print a
-print #nan, ' ', _#inf, ' ', #pi
+print #nan, _#inf, #pi
 function f(x):
   if x>0: exit 0, 'done ' + x
   return x

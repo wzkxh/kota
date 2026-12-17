@@ -94,8 +94,7 @@ def annotate_runtime_test(name, whole_output, wrong=None):
   cands = list(print_lines(lines, stripped))
   inst = list(lines)
   for n, (i, code) in enumerate(cands):                  # mark every candidate print with a unique marker in the output
-    args = code[5:].strip()
-    inst[i] = f"print '^01', '{n}', '^02'" + (f", {args}" if args else "")
+    inst[i] = f"!! '^01', '{n}', '^02',...; " + code            # the marker, no newline, then the print itself
   out, _, _ = run_src("\n".join(inst), name.startswith("heap_"), "half_up" in name, path)
   parts = re.split(rb"\x01(\d+)\x02", out)
   segs, counts = {}, {}

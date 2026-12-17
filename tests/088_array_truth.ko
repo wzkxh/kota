@@ -3,7 +3,7 @@ a = 1 2
 if a: print 'true'
 if !a: print 'false'
 print !a  -- => 0
-print a && 1, ' ', a || 0, ' ', 0 || a  -- => 1 1 1
+print a && 1, a || 0, 0 || a  -- => 1 1 1
 n = 0
 while a:
   n += 1

@@ -14,8 +14,8 @@ print $[x for x=1...1000]  -- => 1000
 -- the loop variables are local: the variables around keep their names and values
 x = 'keep'
 i = 'also'
-print [x * 2 for x=1...3], x  -- => 2 4 6keep
-print [x + i for i,x::[10, 20]], i  -- => 10 21also
+!! [x * 2 for x=1...3], x  -- => 2 4 6keep
+!! [x + i for i,x::[10, 20]], i  -- => 10 21also
 -- the type of the items: ints, floats, strings, texts
 print [x + 0.5 for x::[1.5, 2.5]]  -- => 2.0 3.0
 t = ['aa', 'bb', 'cc']
@@ -25,12 +25,12 @@ u = ["é", "ab"]
 print |[c for c::u][0]  -- => 1
 -- the empty result is an array of the type of the items
 e = [s for s::t if s == 'zz']
-print $e, '|', $[s + 'x' for s::e]  -- => 0|0
+!! $e, '|', $[s + 'x' for s::e]  -- => 0|0
 -- the array is a value: it can be changed, indexed, sliced, measured
 r = [x for x=1...10]
 r[2..4] = 0
 print r  -- => 1 2 0 0 5 6 7 8 9 10
-print [x for x=1...5][-1], [x for x=1...5][1 3], [x for x=1...5][..2]  -- => 52 41 2
+!! [x for x=1...5][-1], [x for x=1...5][1 3], [x for x=1...5][..2]  -- => 52 41 2
 print $[x for x=1...3] + 1  -- => 4
 -- the end and the array of the header are computed once, before the loop
 n = 3

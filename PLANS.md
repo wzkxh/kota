@@ -1,6 +1,7 @@
 ## Not in the language (yet)
 - Claude:
 - Don't check functions of an imported module that nothing uses. This removes the hint problem.
+(like in examples\security.ko)
 - Module paths (\<dir/m, \<../m, a library folder next to kota.py), and move the examples there.
 - #inf #nan #pi and exit rc,msg, which are small and useful.
 - A standard library written in Kota (sum, sort, map), now that rest parameters, Kota-written library functions and the prelude exist. Per-type copies would need a template mechanism.

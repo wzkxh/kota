@@ -1,7 +1,7 @@
 -- a function without `return expr` is void: it has no result, it is called as a statement and cannot be used as a value
 function say(s) { print s }
 function greet(name):
-  print 'hello, ', name
+  print 'hello,', name
   return                              -- a naked return: still void
 function count_to(n):
   i = 1
@@ -42,7 +42,7 @@ function repeat(n, act):
   while i < n:
     act(i)
     i += 1
-repeat(3, \i: print 'step ', i)
+repeat( 3, \i: print 'step', i )
 function make_counter():
   n = 0
   return \(): @n += 1; print n
@@ -50,10 +50,10 @@ bump = make_counter()
 bump()
 bump()
 k = \s: print s
-print say == f, ' ', say == k                 -- => 1 0
+print say == f, say == k                 -- => 1 0
 -- a nested void function inside a function that returns a value, and the other way round
 function twice(x):
-  function show(v): print 'v=', v
+  function show(v): print 'v=' + v
   show(x)
   return x * 2
 print twice(4)                                 -- => 8

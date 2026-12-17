@@ -17,4 +17,4 @@ i = 0
 while i < 50:
   g1, g2 = g2 + 'x', g1 + 'y'
   i += 1
-print |g1, ' ', |g2
+print |g1, |g2

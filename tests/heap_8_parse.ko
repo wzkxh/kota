@@ -13,5 +13,5 @@ while i < 100:
 print r  -- => 81600
 -- a text, the empty string and a string that is a variable
 t = "77"
-print +t, ' ', +t  -- => 77 77
+print +t, +t  -- => 77 77
 print +'1_0' + 5

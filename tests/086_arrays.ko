@@ -3,8 +3,8 @@ x = 1 2 _5 999 #FF
 print x  -- => 1 2 -5 999 255
 y = 3.0 5.0 6
 print y  -- => 3.0 5.0 6.0
-print 1 2.5, ' ', 1.5 2  -- => 1.0 2.5 1.5 2.0
-print _7 8, ' ', 8 _7                                    -- => -7 8 8 -7  (`_7` is one literal; `8 -7` would be a subtraction)
+print 1 2.5, 1.5 2  -- => 1.0 2.5 1.5 2.0
+print _7 8, 8 _7                                    -- => -7 8 8 -7  (`_7` is one literal; `8 -7` would be a subtraction)
 print 1_000 2#101 0x1F #ff  -- => 1000 5 31 255
 -- an array is a value: assign, pass, return
 z = x
@@ -17,7 +17,7 @@ function first_two(): return 10 20
 w = first_two()
 print w  -- => 10 20
 -- print: items separated by a blank, no blank at the end; other print items are printed as usual
-print 'a', 1 2 3, 'b', 4.5 6.5, 'c'  -- => a1 2 3b4.5 6.5c
+print 'a', 1 2 3, 'b', 4.5 6.5, 'c'  -- => a 1 2 3 b 4.5 6.5 c
 print 9223372036854775807 _9223372036854775808  -- => 9223372036854775807 -9223372036854775808
 -- a function value in a call, an array as a closure variable
 function make(a): return function(): return a

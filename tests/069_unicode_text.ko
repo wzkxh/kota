@@ -7,7 +7,7 @@ print empty, '|', empty_copy, '|', copy
 empty_join = "" + ""
 left_empty = "" + "x"
 right_empty = "x" + ""
-print (empty_join == ""), ' ', (left_empty == "x"), ' ', (right_empty == "x")
+print (empty_join == ""), (left_empty == "x"), (right_empty == "x")
 copy += " 🌍"
 print copy
 print hello
@@ -30,16 +30,16 @@ gt = "🚀" > "z"
 ne = "a" != "b"
 le = "a" <= "a"
 ge = "b" >= "a"
-print lt, ' ', eq, ' ', gt, ' ', ne, ' ', le, ' ', ge
+print lt, eq, gt, ne, le, ge
 
 chain1 = "a" < "b" < "c"
 chain2 = "a" < "c" < "b"
-print chain1, ' ', chain2
+print chain1, chain2
 
 empty_eq = "" == ""
 empty_lt = "" < "a"
 a_gt_empty = "a" > ""
-print empty_eq, ' ', empty_lt, ' ', a_gt_empty
+print empty_eq, empty_lt, a_gt_empty
 
 function captured_text():
   value = "captured 🚀"

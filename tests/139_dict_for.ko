@@ -9,7 +9,7 @@ for _,_::d: print 'x'
 -- the loop works on the dictionary as it was at the start: a change inside the loop makes a copy
 e = #[1:'x',2:'yy']
 for n,w::e:
-  print n,' ',w
+  print n,w
   e[n+10] = 'new'
 print $e  -- => 4
 -- the clauses, a comprehension and a fold
@@ -20,14 +20,14 @@ print (s=0;s+v for v::d)
 print (s=0;s+v for k,v::d if k!='b')
 -- float values, text keys
 f=#["ä":1.5,"ö":2.5]
-for tk,tv::f: print tk,' ',tv
+for tk,tv::f: print tk,tv
 -- two loops inside each other
 m = #[1:10,2:20]
 for i,x::m:
-  for j,y::m: print i+j,' ',x+y
+  for j,y::m: print i+j,x+y
 -- the same for an array: i,x is the index and the item
 a=5 6 7
-for i,x::a: print i,' ',x
+for i,x::a: print i,x
 for i,_::a: print i
 for _,x::a: print x
 -- a function

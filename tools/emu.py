@@ -59,6 +59,10 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     rax = 1
     if name == "GetStdHandle":
       rax = rcx & 0xffffffff
+    elif name == "GetConsoleMode":                 # stdin is not a console here
+      rax = 0
+    elif name == "SetConsoleMode":
+      rax = 1
     elif name == "WriteFile" and rcx in files:
       try:
         files[rcx].write(bytes(uc.mem_read(rdx, r8)))

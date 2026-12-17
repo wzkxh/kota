@@ -5,7 +5,7 @@ while i < 10:
   if i % 2 == 0: continue
   if i > 7: break
   s = s + i
-print s, " ", i  -- => 16 9
+print s, i  -- => 16 9
 
 n = 0
 a = 0

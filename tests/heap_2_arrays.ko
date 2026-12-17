@@ -19,7 +19,7 @@ while i < 300:
   r += drop(m) + dropf(1.5 2.5 3.5)
   r += |'a'
   i += 1
-print m, q  -- => 1 2 31 2 3
+print m, q  -- => 1 2 3 1 2 3
 -- a literal makes a new array every time it is evaluated
 function lit(): return 7 8 9
 i = 0

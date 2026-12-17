@@ -7,13 +7,13 @@ FLAG_B = FLAG_A << 1
 TWICE = \x:=2*x                          -- a constant can be a function
 function limit(v): return v > MAX_SPEED ? MAX_SPEED ! v
 function SQUARE(x): return x * x          -- the name of a function is a constant too (so is every name defined with `function`)
-print MAX_SPEED, " ", AREA, " ", FLAG_B, " ", TWICE(21), " ", limit(500), " ", limit(5), " ", SQUARE(9) -- => 120 1920 2 42 120 5 81
+print MAX_SPEED, AREA, FLAG_B, TWICE(21), limit(500), limit(5), SQUARE(9) -- => 120 1920 2 42 120 5 81
 n = 5
 SUM = n + 10                                -- the value of a constant can be any expression
 ROLL = limit(150)
-print SUM, " ", SQUARE(SUM), " ", ROLL     -- => 15 225 120
+print SUM, SQUARE(SUM), ROLL     -- => 15 225 120
 mixed_Case = 1; mixed_Case = 2; Mixed = 3; Mixed = 4 -- only names in capitals are constants
-print mixed_Case, " ", Mixed               -- => 2 4
+print mixed_Case, Mixed               -- => 2 4
 X1 = -5
 _Q = 2#11
-print X1, " ", _Q, " ", MAX_SPEED ? 1 ! 0 -- => -5 3 1
+print X1, _Q, MAX_SPEED ? 1 ! 0 -- => -5 3 1

@@ -25,7 +25,7 @@ print [y + 1 for y :: a + a]                -- => 3 5 7
 total = 0
 for x :: a * 10: total += x
 print total                                 -- => 60
-print (a + 1)[1], ' ', |(a * a)             -- => 3 1 4 9
+print (a + 1)[1], |(a * a)             -- => 3 1 4 9
 print $(a + a) + 1                          -- => 4
 
 -- in place
@@ -38,4 +38,4 @@ print a                                     -- => 0 0 0
 
 -- the length of the arrays
 e = 0 $ 1
-print $(e + 1), $(e * e), $(-e)             -- => 000
+!! $(e + 1), $(e * e), $(-e)             -- => 000

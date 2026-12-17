@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "84"             # see RELEASE_NOTES.md
+VERSION = "85"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -173,7 +173,8 @@ TOKEN_RE = re.compile(r"""
   | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
-UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "~~", "\u2208": "::"}     # ∀ … λ ≡ ∈
+UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "~~", "\u2208": "::",
+                 "\u2203": "if", "\u2204": "else", "\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u203c": "!!"}     # ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼
 
 SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
@@ -312,6 +313,9 @@ def tokenize(src, base=0):                 # base: added to the line numbers (an
       text = UNICODE_FORMS[src[pos]]
       kind = "id" if text.isalpha() else "op"
       pos += 1
+    elif src.startswith("!!", pos) and (not toks or toks[-1][0] in ("nl", "indent", "dedent") or (toks[-1][0] == "op" and toks[-1][1] in (";", ":", "{", "}"))):
+      text, kind = "!!", "op"                           # `!!` at the start of a statement: print without separators
+      pos += 2
     else:
       m = TOKEN_RE.match(src, pos)
       if not m:
@@ -602,7 +606,7 @@ class Parser:
                     b"runtime error: cannot write the file\n",
                     b"runtime error: bad file handle\n",
                     b"runtime error: too many open files\n",
-                    b"runtime error: '<i' is implemented only for i == 0\n"]
+]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
     self.loop_depth = 0
@@ -1692,6 +1696,9 @@ class Parser:
         return ("skip",)
       if v == "print":
         self.next()
+        if self.peek()[:2] == ("kw", "print"):                  # print print: no separators
+          self.next()
+          return self.print_stmt(line, "")
         return self.print_stmt(line)
       if v == "case":
         self.next()
@@ -1715,7 +1722,7 @@ class Parser:
           self.strings.append(text.encode())
           items.append(("str", len(self.strings) - 1))
         # if !condition: print the report, exit 1   (the checker names the 'assert' in its messages: the third item of "not")
-        return ("if", ("not", cond, "in 'assert'"), [("print", items, line), ("exit", ("num", 1), line)], [], line)
+        return ("if", ("not", cond, "in 'assert'"), [("print", items, line, "", True, None), ("exit", ("num", 1), line)], [], line)
       if v == "if":
         self.next()
         return self.if_stmt(line)
@@ -1751,7 +1758,7 @@ class Parser:
           item = self.print_item()
         self.end_stmt()
         if item:                                      # the message is printed as by `print`, then the exit
-          return ("block", [("print", [item], line), ("exit", e, line)])
+          return ("block", [("print", [item], line, "", True, None), ("exit", e, line)])
         return ("exit", e, line)
       if v == "return":
         self.next()
@@ -1775,6 +1782,9 @@ class Parser:
     if k == "op" and v == "!":                              # '!' at the start of a statement is a short 'print'
       self.next()
       return self.print_stmt(line)
+    if k == "op" and v == "!!":                             # '!!' (and ‼): print without separators
+      self.next()
+      return self.print_stmt(line, "")
     if k == "op" and v == "=":                              # '=' is a short 'return'
       self.next()
       return self.return_stmt(line, optional=False)
@@ -1794,15 +1804,29 @@ class Parser:
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
 
-  def print_stmt(self, line):             # after `print` or the short `!`: the items
-    items = []
+  def print_stmt(self, line, sep=" "):    # after `print` (`!`): [>>h | +>f | *>f] the items separated by sep; a last item `..` or `...`: no newline
+    target = None
+    for op, kind in ((">>", None), ("+>", "oappend"), ("*>", "owrite")):     # where to: a file handle, a file to append to, a file to write
+      if self.is_(op):
+        self.next()
+        e = self.unary()
+        target = (kind is not None, e if kind is None else (kind, e, line))
+        self.accept(",")
+        break
+    items, newline = [], True
     if not self.at_end():
       while True:
+        k, v, _ = self.peek()
+        k2, v2, _ = self.t[min(self.i + 1, len(self.t) - 1)]
+        if k == "op" and v in ("..", "...") and (k2 in ("nl", "eof", "dedent") or (k2 == "op" and v2 in (";", "}"))):
+          self.next()
+          newline = False
+          break
         items.append(self.print_item())
         if not self.accept(","):
           break
     self.end_stmt()
-    return ("print", items, line)
+    return ("print", items, line, sep, newline, target)
 
   def return_stmt(self, line, optional):
     if self.scope.parent is None:
@@ -3183,8 +3207,8 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind not in ("int", "float", "str", "text"):
-        self.err(line, f"type mismatch in operand of '<': expected a float, an int, a str or a text, found {show(t)}")
+      if t.kind not in ("float", "str", "text"):
+        self.err(line, f"type mismatch in operand of '<': expected a float, a str or a text, found {show(t)}")
       self.unify(res, INT if t.kind == "float" else STR, line, "in '<'")
       return True
     if kind == "lo":                    # <<x
@@ -3679,6 +3703,8 @@ class Checker(Resolver):
           self.need_num(tp, s[2], "in 'print' (only numbers, str, text, arrays and dictionaries can be printed)", "print")
           if prune(tp).kind in ("array", "dict"):
             self.print_checks.append((tp, s[2]))
+      if s[5] is not None:                                  # print >>h, print +>f, print *>f: the handle of the file
+        self.unify(INT, self.expr(s[5][1], sc, s[2]), s[2], "in the file of 'print' (a handle, or a name of a file)")
     elif k == "if":
       self.need_num(self.expr(s[1], sc, s[4]), s[4], "in the condition of 'when'" if len(s) > 5 else "in the condition of 'if'", "truth")
       self.stmts(s[2], sc)
@@ -4648,6 +4674,8 @@ class InitCheck(Resolver):
         for kind,v in s[1]:
           if kind == "expr":
             self.collect_expr(v,sc)
+        if s[5] is not None:
+          self.collect_expr(s[5][1],sc)
       elif k == "if":
         self.collect_expr(s[1],sc)
         self.collect(s[2],sc)
@@ -4728,6 +4756,8 @@ class InitCheck(Resolver):
       for kind,v in s[1]:
         if kind == "expr":
           self.expr(v,st)
+      if s[5] is not None:
+        self.expr(s[5][1],st)
     elif k == "if":
       self.expr(s[1],st)
       st = join_states(self.stmts(s[2],st.copy()),self.stmts(s[3],st.copy()))
@@ -5339,6 +5369,8 @@ class CodeGen(Resolver):
         for kind, v in s[1]:
           if kind == "expr":
             self.a_expr(v, sc)
+        if s[5] is not None:
+          self.a_expr(s[5][1], sc)
       elif k == "if":
         self.a_expr(s[1], sc)
         self.analyze(s[2], sc)
@@ -6627,9 +6659,6 @@ class CodeGen(Resolver):
       self.expr(e[1])
       self.round_rax({"bnot": "near", "ifloor": "floor", "iceil": "ceil"}[k])
       self.float_to_int_rax()
-    elif k == "ifloor" and self.tk(e[1]) == "int":       # <i: a line of stdin (i == 0)
-      self.expr(e[1])
-      a.call("rt_input")
     elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the words of s (blanks and control characters separate them), an array of the same type
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the string, owned)
@@ -6681,9 +6710,9 @@ class CodeGen(Resolver):
       self.release_slot(8)
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
-    elif k == "lo" and self.tk(e[1]) == "int":           # <<i: read all by the handle
+    elif k == "lo" and self.tk(e[1]) == "int":           # <<i: 0 a line of stdin, 1 a character of stdin, else all of the file of the handle i
       self.expr(e[1])
-      a.call("rt_hread")
+      a.call("rt_ioread")
     elif k == "amp":                                     # &i: close the handle (&s of a str is rewritten by the checker)
       self.expr(e[1])
       a.call("rt_close")
@@ -7199,17 +7228,43 @@ class CodeGen(Resolver):
       pass
     elif k == "block":
       self.stmts(s[1])
-    elif k == "print":
-      for kind, v in s[1]:
+    elif k == "print":                                     # (print, items, line, separator, newline?, target): target = (opened here?, node) of `>>h` `+>f` `*>f`
+      sep, newline, target = s[3], s[4], s[5]
+      blank = self.strings.index(b" ")
+      def to_file(depth):                                  # until swap_back: the output goes to the file (its Windows handle is `depth` words above [rsp])
+        if target is not None:
+          if depth:
+            a.emit(0x4C, 0x8B, 0x5C, 0x24, 8 * depth)      # mov r11,[rsp+8*depth]
+          else:
+            a.emit(0x4C, 0x8B, 0x1C, 0x24)                 # mov r11,[rsp]
+          a.rip([0x4C, 0x89, 0x1D], "stdout")              # mov [stdout],r11
+      def swap_back():
+        if target is not None:
+          a.rip([0x4C, 0x8B, 0x1D], "stdout_real")         # mov r11,[stdout_real]
+          a.rip([0x4C, 0x89, 0x1D], "stdout")              # mov [stdout],r11
+      def print_literal(idx):
+        to_file(0)
+        a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")            # lea rcx,[str]
+        a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))  # mov edx,len
+        a.call("rt_print_str")
+        swap_back()
+      if target is not None:
+        self.expr(target[1])                               # the handle (`+>f` and `*>f` open the file: they are handles too)
+        a.emit(0x50)                                       # push rax   (the handle)
+        a.call("rt_hout")                                  # rax = its Windows handle: a runtime error if it is not open for writing
+        a.emit(0x50)                                       # push rax
+      for n, (kind, v) in enumerate(s[1]):
+        if n and sep:
+          print_literal(blank)
         if kind == "str":
-          a.rip([0x48, 0x8D, 0x0D], f"str:{v}")    # lea rcx,[str]
-          a.emit(0xBA, struct.pack("<I", len(self.strings[v])))  # mov edx,len
-          a.call("rt_print_str")
+          print_literal(v)
         else:
           self.expr(v)
           tv = self.tk(v)
-          if tv in PTR_KINDS:
+          pushed = tv in PTR_KINDS
+          if pushed:
             a.emit(0x50)                               # push rax   (the str / text / array: released after printing)
+          to_file(1 if pushed else 0)
           if tv == "dict":                             # k:v k:v, separated by a blank
             kk, vk = self.dict_kinds(v)
             a.emit(0x48, 0x8D, 0x15)                   # lea rdx,[rip+the routine that prints a key]
@@ -7223,12 +7278,17 @@ class CodeGen(Resolver):
             a.call("rt_print_array")
           else:
             a.call({"str": "rt_print_value_str", "text": "rt_print_value_text", "float": "rt_print_float"}.get(tv, "rt_print_int"))
-          if tv in PTR_KINDS:
+          swap_back()
+          if pushed:
             a.emit(0x58)                               # pop rax
             self.release()
-      a.rip([0x48, 0x8D, 0x0D], "str:0")
-      a.emit(0xBA, 1, 0, 0, 0)
-      a.call("rt_print_str")
+      if newline:
+        print_literal(0)
+      if target is not None:
+        if target[0]:                                  # `+>f` `*>f`: the file was opened here: close it
+          a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)         # mov rax,[rsp+8]   the handle
+          a.call("rt_close")
+        a.emit(0x48, 0x83, 0xC4, 0x10)                 # add rsp,16
     elif k == "if":
       le = a.new_label("if_end")
       self.expr(s[1])
@@ -7301,6 +7361,7 @@ class CodeGen(Resolver):
     a.emit(0xB9, struct.pack("<i", -11))                 # mov ecx,STD_OUTPUT_HANDLE
     a.rip([0xFF, 0x15], "GetStdHandle")
     a.rip([0x48, 0x89, 0x05], "stdout")
+    a.rip([0x48, 0x89, 0x05], "stdout_real")             # (print >>h .. puts another one into [stdout] for a while)
     a.emit(0xB9, struct.pack("<I", 65001))               # mov ecx,CP_UTF8
     a.rip([0xFF, 0x15], "SetConsoleOutputCP")
     a.rip([0xFF, 0x15], "GetProcessHeap")
@@ -7531,8 +7592,10 @@ class CodeGen(Resolver):
     a.emit(epilogue)
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32), ("rt_badinput", 33)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32)):
       a.label(label)
+      a.rip([0x48, 0x8B, 0x05], "stdout_real")         # mov rax,[stdout_real]   (an error in a `print >>h` goes to the screen)
+      a.rip([0x48, 0x89, 0x05], "stdout")              # mov [stdout],rax
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
       a.call("rt_print_str")
@@ -8415,11 +8478,70 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    # rt_input (<i): rax = i: 0 = the next line of stdin; other values are not implemented yet.
-    a.label("rt_input")
+    # rt_getch (<<1): -> rax = a new str of one byte from the standard input, read without waiting for the end of the line and without echo if the input is a console; 0 (the empty str) at the end of the input.
+    a.label("rt_getch")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x60)  # sub rsp, 0x60
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0xB9, 0xF6, 0xFF, 0xFF, 0xFF)  # mov ecx, -10   STD_INPUT_HANDLE
+    a.rip([0xFF, 0x15], "GetStdHandle")  # api GetStdHandle
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov qword ptr [rbp-8], rax
+    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
+    a.emit(0x48, 0x8D, 0x55, 0xF0)  # lea rdx, [rbp-16]
+    a.rip([0xFF, 0x15], "GetConsoleMode")  # api GetConsoleMode
+    a.emit(0x89, 0x45, 0xE8)  # mov dword ptr [rbp-24], eax   0: not a console (a pipe, a file)
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_getch_read")  # je .read
+    a.emit(0x8B, 0x55, 0xF0)  # mov edx, dword ptr [rbp-16]
+    a.emit(0x83, 0xE2, 0xF9)  # and edx, 0xfffffff9   no line input (2), no echo (4)
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.rip([0xFF, 0x15], "SetConsoleMode")  # api SetConsoleMode
+    a.label("rt_getch_read")
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.emit(0x48, 0x8D, 0x55, 0xE0)  # lea rdx, [rbp-32]
+    a.emit(0x41, 0xB8, 0x01, 0x00, 0x00, 0x00)  # mov r8d, 1
+    a.emit(0x4C, 0x8D, 0x4D, 0xD8)  # lea r9, [rbp-40]
+    a.emit(0x48, 0xC7, 0x45, 0xD8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-40], 0
+    a.emit(0x48, 0xC7, 0x45, 0xE0, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-32], 0
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 0
+    a.rip([0xFF, 0x15], "ReadFile")  # api ReadFile
+    a.emit(0x89, 0x45, 0xD0)  # mov dword ptr [rbp-48], eax
+    a.emit(0x83, 0x7D, 0xE8, 0x00)  # cmp dword ptr [rbp-24], 0
+    a.jcc(4, "rt_getch_restored")  # je .restored
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
+    a.emit(0x8B, 0x55, 0xF0)  # mov edx, dword ptr [rbp-16]
+    a.rip([0xFF, 0x15], "SetConsoleMode")  # api SetConsoleMode
+    a.label("rt_getch_restored")
+    a.emit(0x83, 0x7D, 0xD0, 0x00)  # cmp dword ptr [rbp-48], 0
+    a.jcc(4, "rt_getch_empty")  # je .empty
+    a.emit(0x83, 0x7D, 0xD8, 0x00)  # cmp dword ptr [rbp-40], 0
+    a.jcc(4, "rt_getch_empty")  # je .empty
+    a.emit(0xB9, 0x10, 0x00, 0x00, 0x00)  # mov ecx, 16
+    a.call("rt_alloc")  # call rt_alloc
+    a.emit(0x48, 0xC7, 0x00, 0x01, 0x00, 0x00, 0x00)  # mov qword ptr [rax], 1
+    a.emit(0x8A, 0x55, 0xE0)  # mov dl, byte ptr [rbp-32]
+    a.emit(0x88, 0x50, 0x08)  # mov byte ptr [rax+8], dl
+    a.jmp("rt_getch_end")  # jmp .end
+    a.label("rt_getch_empty")
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label("rt_getch_end")
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_hout (print >>h): rax = a handle -> rax = its Windows handle; a runtime error if it is not a file open for writing.
+    a.label("rt_hout")
+    a.emit(0xB9, 0x02, 0x00, 0x00, 0x00)  # mov ecx, 2
+    a.call("rt_entry")  # call rt_entry
+    a.emit(0x48, 0x8B, 0x40, 0x10)  # mov rax, qword ptr [rax+16]
+    a.emit(0xC3)  # ret
+    # rt_ioread (<<i): rax = i: 0 = the next line of stdin, 1 = one character of stdin without waiting for the end of the line (no echo), else the rest of the file of the handle i.
+    a.label("rt_ioread")
     a.emit(0x48, 0x85, 0xC0)  # test rax, rax
-    a.jcc(5, "rt_badinput")  # jne rt_badinput
-    a.jmp("rt_readline")  # jmp rt_readline
+    a.jcc(4, "rt_readline")  # je rt_readline
+    a.emit(0x48, 0x83, 0xF8, 0x01)  # cmp rax, 1
+    a.jcc(4, "rt_getch")  # je rt_getch
+    a.jmp("rt_hread")  # jmp rt_hread
     # rt_cmdline: -> rax = a new str with the bytes (UTF-16, little endian) of the command line (GetCommandLineW)
     a.label("rt_cmdline")
     L_cl_loop, L_cl_done = a.new_label("cl_loop"), a.new_label("cl_done")
@@ -9318,7 +9440,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode"]
 
 
 def align(x, a):
@@ -9328,7 +9450,7 @@ def align(x, a):
 def build_pe(asm, vars_, strings, byte_strings, text_strings):
   # ---- .data layout: fixed runtime area, then variables, then strings
   sym = {"stdout": 0, "stdin": 8, "written": 0x10, "heap": 0x18, "numbuf_end": 0x40, "state": 0x40,
-         "allocs": 0x48, "frees": 0x50, "ftable": 0x58, "fcount": 0x60}                        # (allocs, frees: the counters of DEBUG_HEAP)
+         "allocs": 0x48, "frees": 0x50, "ftable": 0x58, "fcount": 0x60, "stdout_real": 0x68}                        # (allocs, frees: the counters of DEBUG_HEAP)
   off = 0x80
   for name, idx in vars_.items():
     sym["var:" + name] = off + idx * 8

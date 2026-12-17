@@ -2119,3 +2119,26 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   that imports the module but does not call `md5`. Each exported function was compiled alone in
   a program that calls only it.
 - **Pitfall in the demo:** `a + b *> name` writes only b (`*>` binds tighter than `+`).
+
+72. Version 85: print with separators, redirects, `<<0` `<<1`, symbols
+----------------------------------------------------------------------
+- **Owner's decisions:** `print a,b` puts a blank between the items (as in Python); `!!` (also `‼`,
+  `print print`) is the old print without separators; a last item `..` or `...`: no newline;
+  right after print `>>h`, `+>f`, `*>f` name the file (append / replace: opened and closed by the
+  statement); `<<0` a line, `<<1` a character without echo, other ints are handles (`<` is only
+  floor / read a file again); `∃ ∄ ≤ ≥ ≠ ‼`; kota.vim up to date.
+- **Choices of Claude (the owner may change them):** `!!` is a token only at the start of a statement
+  (the lexer looks at the previous token), so `c ? a !!b` is as before; the file of a print is
+  `unary()`, a comma after it is optional; the items are evaluated for the screen and only the
+  writing goes to the file; an error goes to the screen; `print >>s` with a str expression needs
+  parentheses now; the getch of a pipe or a file reads the next byte.
+- **Node:** `("print", items, line, sep, newline, target)`, target `(opened here?, node)`: `+>f` and
+  `*>f` become the nodes `oappend` / `owrite`, so the file is a handle that the statement closes.
+- **Code:** `print_stmt` (parser), the checker unifies the target with an int, `rt_hout` turns a handle
+  into the Windows handle (a runtime error if it is not open for writing). All the printing routines
+  write to [stdout]: around the output of each item the code puts the file into [stdout] and takes
+  [stdout_real] back, so nothing else is changed. The error stubs set [stdout] to [stdout_real]
+  first. `rt_getch` (GetConsoleMode, SetConsoleMode without line input and echo; a pipe: the next
+  byte) and `rt_ioread` (0, 1, else a handle).
+- **Migration:** tools/migrate_print.py changed 803 statements of the tests, examples and performance
+  programs (run once per file; `!!e` of the old language is `! !e`).

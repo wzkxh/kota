@@ -13,13 +13,14 @@ print x
 if 1: {print "p"} print "q"               -- the rest of the line belongs to the body
 if 0 {print "r"} print "s"                -- here it does not
 i = 0
-while i < 5: i = i + 1; { if i == 2 {continue}; if i == 4 {break}; print "i=", i }
+while i < 5: i = i + 1; { if i == 2 {continue}; if i == 4 {break}; print "i="+i }
 {
   print "multi"
   print "line"
 }
 -- while i < 5: i = i + 1; { if i == 2: continue if i == 4: break print "i=", i } -- the same as above
 skip; skip
+;;;
 if x == 3 {                               -- how not to write it: '{' at the end of a line (very discouraged)
   print "end of line brace"
 }

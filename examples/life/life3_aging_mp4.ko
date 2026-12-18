@@ -50,7 +50,7 @@ AGE_COLORS = make_age_colors()
 PPM_HDR = 'P6^n' + W + ' ' + W + '^n255^n'
 
 function write_frame_p6(b, step_num):
-  fname = 'frame_' + ('03d'$step_num) + '.ppm'
+  fname = 'frame_' + ('04d'$step_num) + '.ppm'
   h = *>fname
   PPM_HDR >> h
   for r = 0..N:
@@ -62,10 +62,10 @@ function write_frame_p6(b, step_num):
 
 board = [?2 for i = 0..(N*N)]
 
-for gen = 0..998:
+for gen = 0..1320:
   print gen
   write_frame_p6(board, gen)
   board = one_step(board)
 
--- ffmpeg -framerate 8 -i frame_%03d.ppm -c:v libx264 -pix_fmt yuv420p life.mp4
+-- ffmpeg -framerate 8 -i frame_%04d.ppm -c:v libx264 -pix_fmt yuv420p life.mp4
 

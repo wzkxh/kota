@@ -595,13 +595,13 @@ if %MAIN: -- the tests
   assert bigint_to_str(mod_b_b(str_to_bigint('11111111111111111111'), str_to_bigint('3333333333'))) == '2222222222'
 
 
-  print bigint_to_str(fact_b(0))
-  print bigint_to_str(fact_b(1))
-  print bigint_to_str(fact_b(2))
-  print bigint_to_str(fact_b(5))
-  print bigint_to_str(fact_b(10))
-  print bigint_to_str(fact_b(20))
-  print bigint_to_str(fact_b(50))
+  print bigint_to_str(fact_b(0))  -- 1
+  print bigint_to_str(fact_b(1))  -- 1
+  print bigint_to_str(fact_b(2))  -- 2
+  print bigint_to_str(fact_b(5))  -- 120
+  print bigint_to_str(fact_b(10)) -- 3628800
+  print bigint_to_str(fact_b(20)) -- 2432902008176640000
+  print bigint_to_str(fact_b(50)) -- 30414093201713378043612608166064768844377641568960512000000000000
 
   e_100 = calc_e(100)
   assert e_100 == '2.71828182845904523536028747135266249775724709369995'+

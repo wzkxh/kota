@@ -3,66 +3,65 @@ SCALE = 4
 W = N * SCALE
 MAX_AGE = 16
 
-function idx(r, c): = r * N + c
+function idx(r,c): = r*N + c
 
-function count_neighbors(b, r, c):
+function count_neighbors(b,r,c):
   cnt = 0
   for dr = _1...1:
     for dc = _1...1:
       if !(dr == 0 && dc == 0):
         nr = r + dr
         nc = c + dc
-        if nr >= 0 && nr < N && nc >= 0 && nc < N:
-          if b[idx(nr, nc)] > 0:
+        if 0 <= nr < N && 0 <= nc < N:
+          if b[idx(nr,nc)] > 0:
             cnt += 1
-  = cnt
+  return cnt
 
 function one_step(b):
-  nxt = (N * N) $ 0
-  for r = 0..N:
-    for c = 0..N:
-      i = idx(r, c)
+  nxt = (N*N) $ 0
+  for r = ..N:
+    for c = ..N:
+      i = idx(r,c)
       age = b[i]
-      nb = count_neighbors(b, r, c)
+      nb = count_neighbors(b,r,c)
       if age > 0:
         if nb == 2 || nb == 3:
           nxt[i] = age < MAX_AGE ? age + 1 ! MAX_AGE
       else:
         if nb == 3:
           nxt[i] = 1
-  = nxt
+  return nxt
 
-function rgb_bytes(r, g, b):
-  = (('c'$r) + ('c'$g) + ('c'$b)) * SCALE
+function rgb_bytes(r,g,b): = ('c'$r + 'c'$g + 'c'$b) * SCALE
 
 -- index 0: dead (dark plum); indices 1..16: violet -> blue
 function make_age_colors():
-  cols = [rgb_bytes(18, 12, 28)]
-  for t = 0..MAX_AGE:
+  cols = [rgb_bytes(18,12,28)]
+  for t = ..MAX_AGE:
     -- t goes 0..15: red drops 195 -> 35, green rises 65 -> 130, blue stays bright 255
-    red = 195 - (160 * t) \ (MAX_AGE - 1)
-    grn = 65 + (65 * t) \ (MAX_AGE - 1)
+    red = 195 - (160*t) \ (MAX_AGE-1)
+    grn = 65 + (65*t) \ (MAX_AGE-1)
     blu = 255
-    cols ++= rgb_bytes(red, grn, blu)
-  = cols
+    cols ++= rgb_bytes(red,grn,blu)
+  return cols
 
 AGE_COLORS = make_age_colors()
 PPM_HDR = 'P6^n' + W + ' ' + W + '^n255^n'
 
-function write_frame_p6(b, step_num):
+function write_frame_p6(b,step_num):
   fname = 'frame_' + ('04d'$step_num) + '.ppm'
   h = *>fname
   PPM_HDR >> h
-  for r = 0..N:
-    base = r * N
-    line = [AGE_COLORS[b[base + c]] for c = 0..N] / ''
-    for sy = 0..SCALE:
+  for r = ..N:
+    base = r*N
+    line = [AGE_COLORS[b[base+c]] for c = ..N] / ''
+    for sy = ..SCALE:
       line >> h
   &h
 
-board = [?2 for i = 0..(N*N)]
+board = [?2 for i = ..(N*N)]
 
-for gen = 0..1320:
+for gen = ..1320:
   print gen
   write_frame_p6(board, gen)
   board = one_step(board)

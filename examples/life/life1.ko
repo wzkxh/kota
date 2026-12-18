@@ -11,35 +11,35 @@ function count_neighbors(b,r,c):
       if !(dr == 0 && dc == 0):
         nr = r + dr
         nc = c + dc
-        if nr >= 0 && nr < N && nc >= 0 && nc < N:
-          cnt += b[idx(nr, nc)]
-  = cnt
+        if 0 <= nr < N && 0 <= nc < N:
+          cnt += b[idx(nr,nc)]
+  return cnt
 
 function one_step(b):
-  nxt = (N * N) $ 0
-  for r = 0..N:
-    for c = 0..N:
-      i = idx(r, c)
-      nb = count_neighbors(b, r, c)
+  nxt = (N*N) $ 0
+  for r = ..N:
+    for c = ..N:
+      i = idx(r,c)
+      nb = count_neighbors(b,r,c)
       if b[i] == 1:
         nxt[i] = (nb == 2 || nb == 3) ? 1 ! 0
       else:
         nxt[i] = (nb == 3) ? 1 ! 0
-  = nxt
+  return nxt
 
 function print_board(b):
-  for r = 0..N:
-    for c = 0..N:
-      ch = b[idx(r, c)] == 1 ? '#' ! '.'
-      !! ch, ' ', ..
+  for r = ..N:
+    for c = ..N:
+      ch = b[idx(r,c)] == 1 ? '#' ! '.'
+      !! ch,' ',..
     !
 
 -- optional fixed seed: ?_12345
-?_123
-board = [?2 for i = 0..(N*N)]
+?_123456
+board = [?2 for i = ..(N*N)]
 
-for gen = 0...80:
-  ! '--- gen ', gen, ' ---'
+for gen = 0...10:
+  ! '--- gen',gen
   print_board(board)
   board = one_step(board)
 

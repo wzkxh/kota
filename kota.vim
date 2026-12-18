@@ -66,8 +66,8 @@ syn match   kotaNumber      "\%(\w\)\@<!_\=#[0-9a-fA-F]\%(_\=[0-9a-fA-F]\)*\>"
 syn match   kotaNumber      "\<_\=0[xX][0-9a-fA-F]\%(_\=[0-9a-fA-F]\)*\>"
 " Named floats: #inf #nan #pi #tau
 syn match   kotaNumber      "\%(\w\)\@<!_\=#\%(inf\|nan\|pi\|tau\)\>"
-" Decimal integers: 1_000_000, _5
-syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\>"
+" Decimal integers: 1_000_000, _5, or before non-ASCII like 1ω
+syn match   kotaNumber      "\%([0-9_]\)\@<!_\=\d\%(_\=\d\)*\%([0-9_]\)\@!"
 
 " Operators and ranges (do not match '-' when starting a '--' comment)
 syn match   kotaOperator    "\.\.\.\="
@@ -75,7 +75,7 @@ syn match   kotaOperator    "::"
 
 " Unicode forms: ∀ is 'for', ∃ is 'if', ∄ is 'else', … is '...', λ is '\', ≡ is '~~', ∈ is '::',
 " ≤ is '<=', ≥ is '>=', ≠ is '!=', ‼ is '!!'
-syn match   kotaRepeat      "∀"
+syn match   kotaRepeat      "[∀ω]"
 syn match   kotaConditional "[∃∄]"
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
 syn match   kotaOperator    "[…≡∈≤≥≠]"
@@ -83,7 +83,10 @@ syn match   kotaStatement   "‼"
 
 " Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values
 syn match   kotaOperator    "#\[\|#:"
-syn match   kotaOperator    "\%(?!\|++\|~~\|+>\|<\*\|\*>\|<<\|>>\|&&\|||\|==\|!=\|<=\|>=\)[=]\="
+" Multi-char operators first
+syn match   kotaOperator    "[?]!\|[+][+]\|[~][~]\|[+]>\|<\*\|\*>\|<<\|>>\|&&\|||\|==\|!=\|<=\|>="
+" Standalone '=' and compound assignments like '+=', '-=', etc. (excluding '==' and '--')
+syn match   kotaOperator    "\%(==\)\@!\%([+\-*/\\%^&|~?!$]\)\@<!="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$]="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$<>=]"
 
@@ -134,6 +137,8 @@ if version >= 508 || !exists("did_kota_syn_inits")
   hi kotaEscapeHex2  guifg=#c000ff guibg=#fff080 ctermfg=125 ctermbg=221
   hi kotaEscapeHex4  guifg=#e000ff guibg=#fff080 ctermfg=161 ctermbg=220
   hi kotaEscapeHex6  guifg=#f000ff guibg=#fff080 ctermfg=88  ctermbg=214
+  " and make constants more blue
+  hi kotaConstant    guifg=#8000FF ctermfg=214 cterm=bold gui=bold
 
   delcommand HiLink
 endif

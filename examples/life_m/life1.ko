@@ -1,0 +1,45 @@
+-- Conway's Game of Life on a 1D int array of size N*N
+
+N = 16
+
+function idx(r,c): = r*N + c
+
+function count_neighbors(b,r,c):
+  cnt = 0
+  for dr = _1...1:
+    for dc = _1...1:
+      if !(dr == 0 && dc == 0):
+        nr = r + dr
+        nc = c + dc
+        if nr >= 0 && nr < N && nc >= 0 && nc < N:
+          cnt += b[idx(nr, nc)]
+  = cnt
+
+function one_step(b):
+  nxt = (N * N) $ 0
+  for r = 0..N:
+    for c = 0..N:
+      i = idx(r, c)
+      nb = count_neighbors(b, r, c)
+      if b[i] == 1:
+        nxt[i] = (nb == 2 || nb == 3) ? 1 ! 0
+      else:
+        nxt[i] = (nb == 3) ? 1 ! 0
+  = nxt
+
+function print_board(b):
+  for r = 0..N:
+    for c = 0..N:
+      ch = b[idx(r, c)] == 1 ? '#' ! '.'
+      !! ch, ' ', ..
+    !
+
+-- optional fixed seed: ?_12345
+?_123
+board = [?2 for i = 0..(N*N)]
+
+for gen = 0...80:
+  ! '--- gen ', gen, ' ---'
+  print_board(board)
+  board = one_step(board)
+

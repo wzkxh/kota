@@ -1,0 +1,18 @@
+-- 10001th_prime
+
+function prime(n):
+  if n==1:
+    return 2
+  p = 3
+  pn = 1
+  while pn < n:
+    if ::p:
+      pn += 1
+    p += 2
+  return p-2
+
+print prime(10001)
+
+C = 1000
+
+!(\n:∃n==1{=2}p,q=3,1ωq<n{∃::p{q+=1}p+=2}=p-2)(10001)

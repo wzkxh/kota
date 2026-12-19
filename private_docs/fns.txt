@@ -96,6 +96,34 @@ trunc_day(ts) -> d -- to other cats.
 
 # array
 
+find(a,e)
+contains(a,e)
+push(a,e), pop(a) -- modify a
+insert(a,i,e), remove(a,i)
+reverse(a)
+sort(a)
+min(a),max(a),sum(a)
+map/filter/reduce
+copy
+
+# dict
+
+get(d,k) get(d,k,def) set_defalut(d,def) d[k]=v del d[k]
+contains(d,k) len(d) is-empty(d)
+keys(d) values(d) kv(d)
+merge(d,d2) clear(d)
+get_or_insert(d,k,def)
+copy
+
+# set
+
+add(s,x) contains(s,x) len(s)
+union(s,s2) intersect(s,s2) diff(s,s2) sym_diff(s,s2)
+is-subset(s1 in s2)
+clear to-list from-list
+
+
+
 # files
 
 read(path)          \77

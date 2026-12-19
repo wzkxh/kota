@@ -424,9 +424,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   bigint.ko are modules and tests (rt.py EXAMPLES). Before every delivery run
   `python tools/check_docs.py` (aligned comments at the top of kota.py, lines of the documents
   within 105 characters, tables included: a wide table is a list).
-- 85: print separators, `!!`, redirects, `<<0` `<<1`, `∃ ∄ ≤ ≥ ≠ ‼` (section 72). Programs of the
-  old `print`: `python tools/migrate_print.py FILE.ko` (once per file). Keep kota.vim up to date
-  with every new operator.
+- 85: print separators, `!!`, redirects, `<<0` `<<1`, `∃ ∄ ≤ ≥ ≠ ‼` (section 72). Keep kota.vim up
+  to date with every new operator.
 - 86: no include; `===` (not `~~`); `#:` is a postfix at level 12; hex and binary in `+s`; J form in
   repr; `\14`; symbols `√ ∞ π τ` (section 73). examples/ and performance/ are not run by rt.py; keep
   them compiling (loop:

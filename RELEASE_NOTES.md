@@ -2,22 +2,29 @@
 
 Kota is not yet stable.
 
+## Version 88
+- Imports: `< item, item, ...`, an item is `m` or `*m`; the tokens are `<`, `*`, `m` with blanks
+  between them or without (`< *m1, *m2`, `< m1,*m2,m3`, `<m`). The forms of the tests, examples and
+  documents have a blank after `<`.
+- No line of a file of the project ends with a blank (tools/check_docs.py checks it; `heap_33_cut_pad`
+  and `036_tab_in_text` changed). tools/migrate_print.py is removed.
+- Total **801** programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+  the emulator on Linux, and on real Windows 10 & 11.
+
 ## Version 87
 - The head of a print is `!`, `!!` (`‼`), `print` or `print!` (it replaces `print print`), with no
   blank inside. An output file `>>h`, `+>f`, `*>f` belongs to the print only if it follows the head
   at once: `print>>h,x` writes x to h, `print >>h,x` prints `>>h` and x. A blank is the end of the
-  head, so `print !x`, `print >>s` are prints of expressions (no parentheses).
-- All programs changed (`print print` -> `print!`, `print >>h` -> `print>>h`).
-- Total **800** programs in `tests/`, expected results in `tests/results/`, also a few programs in
-  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
+  head, so `print !x`, `print >>s` are prints of expressions (no parentheses needed).
+- All test/example programs changed (`print print` -> `print!`, `print >>h` -> `print>>h`).
 
 ## Version 86
 - The include `%'file'` is removed (modules replace it).
 - Symbols: `√` (`/`), `∞` (`#inf`, `_∞`), `π` (`#pi`), `τ` (`#tau`); `≡` is `===` now.
 - `a === b` compares arrays and dictionaries (it was the binary `~~`, now an error; `~~x` rounds as
   before).
-- `k#:v` is at level 12, the tightest. A comma at the end of an export or import list has a clear
-  message.
+- `k#:v` is at level 12, the tightest.
+- A comma at the end of an export or import list has a clear message.
 - `+s` also reads `#hhh`, `0xhhh`, `2#bbb` (sign before, `_` inside, blanks around; 64 bits).
 - repr writes int and float arrays in the J form: `1 2 _5 0`, `1 7 _9 2.0`.
 - `\14(y,x)` is atan2. `> a,b` and `< m` are written with a blank; kota.vim knows the symbols.

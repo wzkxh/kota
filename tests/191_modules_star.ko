@@ -1,6 +1,5 @@
 -- < *m: the exported names populate the global names; a module is run once
-<*mod_shapes
-<*mod_base
+< *mod_shapes, *mod_base
 < mod_base -- not exported here
 assert SIDES==4 && area(5)==25 && title=='shapes'
 assert ZERO==0 && twice(4)==8

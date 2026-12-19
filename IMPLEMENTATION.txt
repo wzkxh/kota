@@ -2177,3 +2177,13 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Migration:** the programs were changed by text: `print print` -> `print!`, the redirects lost
   the blank. tools/migrate_print.py (for programs of before 85) writes `print!` and no longer wraps
   `print >>s`.
+
+75. Version 88: the import items, no trailing blanks
+----------------------------------------------------
+- **Owner's decision:** the import is `< item, item, ...`, an item is `m` or `*m`; the tokens are
+  `<`, `*`, `m` with any blanks between them (or none); the usual form has a blank after `<`.
+- **Where:** `Parser.header` takes `<` followed by `*` and a name, or the lexer's `<*` followed by a
+  name, as a star item (the lexer cannot know that `<*m` is not the operator `<*`).
+  `tools/check_docs.py` also checks that no line of any file of the project ends with a blank (also
+  the expected outputs of the tests: a test must not print such a line: `heap_33_cut_pad` ends its
+  line with a `|`). tools/migrate_print.py (see 72, 74) is removed: nothing needs it any more.

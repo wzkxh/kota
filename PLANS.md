@@ -3,10 +3,8 @@
 - Don't check functions of an imported module that nothing uses. This removes the hint problem.
 (like in examples\security.ko)
 - Module paths (\<dir/m, \<../m, a library folder next to kota.py), and move the examples there.
-- #inf #nan #pi and exit rc,msg, which are small and useful.
 - A standard library written in Kota (sum, sort, map), now that rest parameters, Kota-written library functions and the prelude exist. Per-type copies would need a template mechanism.
 - Then the manual.
-- <<0 reads line from stdin; i.e. handle==0 is console;
 - maybe even s>>0 writes to console;
 - can there be something like console_output.py? show that file;
 - str match s~\~re; can have some simple re? check js;
@@ -59,6 +57,7 @@
 - `else` on loops -- not sure;
 - `break 2` or `break break`;
 - radix 3..36 literals 3#122 8#377 36#zzz;
+- some day these: ² ^2  ³ ^3  ¼ 0.25  ½ 0.5  ¾ 0.75;
 - `"^ctrl..."` multi-line strings, with/without indents, with/without interpretation, etc.
 - more operations on strings, numbers;
 - env (note, on windows it's case-insens.);

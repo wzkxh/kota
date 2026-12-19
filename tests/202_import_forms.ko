@@ -1,0 +1,8 @@
+-- an import is `< item, item, ...`, an item is `m` or `*m`: the tokens are `<`, `*`, `m`; blanks between them or none
+<mod_base                                 -- m.x
+< *mod_shapes, mod_other                  -- a mix: x and m.x (the usual form has a blank after `<`)
+<*mod_uses                                -- no blanks at all
+< * mod_uses                              -- the same module again, in the other spelling
+assert mod_base.ZERO==0 && mod_other.ZERO==1
+assert SIDES==4 && area(3)==9 && four==4
+print 'ok'                                 -- => ok

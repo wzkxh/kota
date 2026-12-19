@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "87"             # see RELEASE_NOTES.md
+VERSION = "88"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -805,6 +805,7 @@ class Parser:
       self.skip_seps()
       k, v, line = self.peek()
       k2, v2, _ = self.t[min(self.i + 1, len(self.t) - 1)]
+      k3 = self.t[min(self.i + 2, len(self.t) - 1)][0]
       if k == "op" and v == ">" and k2 == "id":                     # >a, b
         self.next()
         cont, first = None, True
@@ -817,8 +818,9 @@ class Parser:
           if self.peek()[2] != comma[2]:
             cont = comma[2]
         self.end_list(cont)
-      elif k == "op" and v in ("<", "<*") and k2 == "id":           # <m, *m2
-        star = self.next()[1] == "<*"
+      elif k == "op" and (v == "<*" and k2 == "id" or v == "<" and (k2 == "id" or k2 == "op" and v2 == "*" and k3 == "id")):     # < m, *m2: items `m` or `*m`
+        star = self.next()[1] == "<*"            # (the lexer makes `<*` of `<*m`: it is `<` and `*m` here)
+        star = self.accept("*") or star
         cont, first = None, True
         while True:
           name = self.plain_name("of a module" if first else AFTER_COMMA, line)

@@ -1,6 +1,21 @@
 # Kota (see LANGUAGE.md) - release notes
 
 Kota is not yet stable.
+## Version 86
+- The include `%'file'` is removed (modules replace it).
+- Symbols: `√` (`/`), `∞` (`#inf`, `_∞`), `π` (`#pi`), `τ` (`#tau`); `≡` is `===` now.
+- `a === b` compares arrays and dictionaries (it was the binary `~~`, now an error; `~~x` rounds as
+  before).
+- `k#:v` is at level 12, the tightest. A comma at the end of an export or import list has a clear
+  message.
+- `+s` also reads `#hhh`, `0xhhh`, `2#bbb` (sign before, `_` inside, blanks around; 64 bits).
+- repr writes int and float arrays in the J form: `1 2 _5 0`, `1 7 _9 2.0`.
+- `\14(y,x)` is atan2. `> a,b` and `< m` are written with a blank; kota.vim knows the symbols.
+- examples/ and performance/ follow the syntax; rt.py does not run them (EXAMPLES is empty, for now).
+- Tests: 6 include tests and 1 `#:` test are gone; new `200_parse_hex_bin`, `201_atan2`, 7 `rt_parse_*`,
+  3 `err_*comma*`; tools/migrate_print.py unchanged.
+- Total **800** programs in `tests/`, expected results in `tests/results/`, also a few programs in
+  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 85
 - `print a,b` puts a blank between the items (as Python). `!!`, `‼` and `print print` print without
@@ -13,8 +28,6 @@ Kota is not yet stable.
 - Symbols `∃` (`if`), `∄` (`else`), `≤`, `≥`, `≠`, `‼`. kota.vim knows all the operators.
 - Tests: `197_print_forms`, `198_unicode_ops`, `199_getch`, `heap_36_print_file`, 3 `rt_*`/`err_*`;
   `rt_input_mode` is gone.
-- Total **798** programs in `tests/`, expected results in `tests/results/`, also a few programs in
-  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 84
 - The prime test is `::n` (it was `*n`). The unary `*a` scatters an array in a call: `f(1,*[2,3])`,

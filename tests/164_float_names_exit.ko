@@ -1,9 +1,9 @@
 -- float literals #inf #nan #pi #tau, the match a~~b and exit with a message
 a = 1.0 2 #inf #tau
 assert #inf>1e308 && _#inf<_1e308 && #nan!=#nan && #tau==2*#pi && _#pi<_3.14
-assert a ~~ (1.0 2 #inf #tau) && !(a~~1.0 2)
+assert a === (1.0 2 #inf #tau) && !(a===1.0 2)
 n = #nan 1
-assert !(n~~n)                                       -- a nan is not equal to itself
+assert !(n===n)                                       -- a nan is not equal to itself
 assert 1 2 ≡ 1 2
 print a
 print #nan, _#inf, #pi

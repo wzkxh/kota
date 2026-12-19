@@ -29,12 +29,12 @@ h = +>f; assert put('de',h)==2; done(h)
 assert load(f)=='abcde'
 
 names = ['tmp_test_189a.txt','tmp_test_189b.txt']
-assert ('x'*>names)~~1 1 && (<names)~~['x','x']
-hs = <*names; assert (<<hs)~~['x','x']
+assert ('x'*>names)===1 1 && (<names)===['x','x']
+hs = <*names; assert (<<hs)===['x','x']
 for k::hs: &k
 for i=..600: k = <*f; &k                     -- closed handles free their places
 
 assert <<(1-1)=='one^n' && &<<0=='two' && <<0==''
-assert <2.7==2 && (<1.5 _1.5)~~1 _2          -- <x of a float is the floor
+assert <2.7==2 && (<1.5 _1.5)===1 _2          -- <x of a float is the floor
 print 'ab'*>f                                -- => 2
 print 'ok'                                   -- => ok

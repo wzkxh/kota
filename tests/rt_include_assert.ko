@@ -1,3 +1,0 @@
--- an assert of an included file names the file and its line
-%"inc/assert_fail.ko"
-print 'not reached'

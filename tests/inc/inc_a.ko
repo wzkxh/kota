@@ -1,6 +1,0 @@
--- included by 173_inc_basic.ko: a constant, a variable, a function; it includes inc_b.ko in its own directory
-%'inc_b.ko'
-A = 10
-va = A+B
-function fa(x):
-  return x*A+B

@@ -93,9 +93,10 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
 
 ### Operators and other tokens
-- **Unicode forms:** `∀` is `for`, `∃` is `if`, `∄` is `else`, `…` is `...`, `λ` is `\\`, `≡` is `~~`,
-  `∈` is `::`, `≤` is `<=`, `≥` is `>=`, `≠` is `!=`, `‼` is `!!`; the lexer
-  makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`,
+- **Unicode forms:** `∀` is `for`, `∃` is `if`, `∄` is `else`, `…` is `...`, `λ` is `\\`, `≡` is `===`,
+  `∈` is `::`, `≤` is `<=`, `≥` is `>=`, `≠` is `!=`, `‼` is `!!`, `√` is `/` (`√9.0` is 3.0), and the
+  float literals `∞` is `#inf`, `π` is `#pi`, `τ` is `#tau` (`_∞` is `_#inf`: `x = 1.0 π τ ∞ _∞`); the
+  lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`,
   `a ≡ b`). They don't require spaces around them. Inside strings and comments they are ordinary
   characters.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of
@@ -190,7 +191,7 @@ Seven types, and `void` for a function without a result:
   `text` branches must match exactly.
 - **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of
   the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and
-  `d[k;w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `~~`, by `for`,
+  `d[k;w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`,
   by `x::d` (is `x` a key). Nothing else (no `==`, no operators, no slices, no deleting). A
   parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an
   array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
@@ -248,17 +249,16 @@ Blocks do not create scopes.
 ## 5. Expressions
 Precedence, highest to lowest; binary operators are left-associative except `^` `$` `@`:
 
-- level 12: call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`; primary: number, string,
-  function literal; variable; `(expr)`,
-  `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`
+- level 12: call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`, `k#:v` (empty dictionary, not
+  chained; `v` is a primary); primary: number, variable, `(expr)`,
+  `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal
 - level 11: unary `+` `-` `~` `!` `?` `|` `/` `<<` `>>` `>` `<` `<*` `*>` `+>` `&` `~~` `++` `::` `*` `$`
 - level 10: `^` power, `$` reshape/format, `@` ord (all right-associative)
 - level 9: `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&`
 - level 8: `+` `-` `~` `|`
-- level 7: `++` append and pair, `#:` empty dictionary (left to right; nothing can follow `#:` at this
-  level)
+- level 7: `++` append and pair (left to right)
 - level 6: `<` `<=` `>` `>=` (chained)
-- level 5: `==` `!=` (chained), `~~` `::` (not chained)
+- level 5: `==` `!=` (chained), `===` `::` (not chained)
 - level 4: `&&` logical and
 - level 3: `||` logical or
 - level 2: `c ? a ! b` conditional, `x ?! y` (right-associative)
@@ -382,7 +382,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   at the front (`0 ++ 1 2` is `0 1 2`). `a` and `b` both items: an array of the two (`1 ++ 2` is
   `1 2`), so `0 ++ 1 ++ a` is `(0 ++ 1) ++ a`; the items have exactly the same type (an int is not
   turned into a float, a `str` and a `text` do not mix); a new array, `a` and `b` are not changed.
-  `++` is looser than `+` `-` (it has the level of `#:`), left to right: `a ++ 1 + 1` is
+  `++` is looser than `+` `-`, left to right: `a ++ 1 + 1` is
   `a ++ 2`, `a ++ 2 * 3` is `a ++ 6`, `a + 1 ++ 5` is `(a + 1) ++ 5`. `a ++= x` is `a = a ++ x`
   (`x ++= a` for an item `x` is a type error:
   the result is an array); it appends to the array of the variable when nobody else holds it (a
@@ -413,7 +413,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `arrays of different lengths in an operation`; an empty array gives an empty array. `a op= x` is
   `a = a op x`: the result must have the type of `a` (`a += 1` for ints, not for `a += 0.5`). Not
   item by item: `!a`, `&&`, `||`, `c ? x ! y` (they use the truth of the whole array), unary and
-  binary `$` and `~~`, the join `array / sep`, the split `s / sep` and the words `/s` (a str on the
+  binary `$` and `===`, the join `array / sep`, the split `s / sep` and the words `/s` (a str on the
   right of `/`, or an array of ints, floats or strings with a str on the right, is a split or a
   join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown type (a parameter
   of a function) are decided by the calls: `function f(x): return x * 2` works for ints, floats and
@@ -439,12 +439,12 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   handle`. Handles of closed files are never given out again. At most 256 files can be open at once
   (`runtime error: too many open files`). Files still open at the end are closed by the system.
 - **Standard input**, `<<i` of an int `i` (any int expression; a file handle is never 0 or 1):
-  - `<<0` reads a line: the next line as a `str`, with its newline (CR LF is given as
+  - `<<0` reads a line: the next line as a `str`, with its newline (cr lf is given as
     `^n`; the last line may have none); the empty string at the end of the input, so an empty line
     (`'^n'`) differs from the end. `&<<0` is the line without the newline. The bytes are not
     converted: input typed in a console is in the console's code page.
   - `<<1` reads one character (one byte) as a `str` of length 1, the bytes as they are (Enter is
-    `^r`, a console gives no CR LF pair); the empty string at the end of the input. If the input
+    `^r`, a console gives no cr lf pair); the empty string at the end of the input. If the input
     is a console, the character is taken at once, without waiting for Enter and without an echo
     (`!'password: ',..; p=''; until c=='^r' {c = <<1; p+=c} !'^nentered:',p`); else the next byte
     is read.
@@ -470,13 +470,15 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
   (ASCII only) with a single `_` between two digits; for `++s` also `.` and digits (digits are
-  required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`++'7'`
-  is 7.0). Not accepted yet: `#hhh`, `0xhhh`, `2#bbb` (they will be added). Anything else, an empty
-  string, a number that does not fit into an int (`+'9223372036854775808'`) or that is too large for
-  a float (`++'1e999'`) is the runtime error `runtime error: bad number in a string`. The result of
-  `++s` is the nearest float when the digits make a whole number below 2^53 and the exponent is
-  within 22 (`3.14`, `1.5e10`, `0.000125`); otherwise it may differ from the literal in the last
-  digit (at most 18 digits are used).
+  required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`/'7'`
+  is 7.0). For `+s` the digits may also be written as in a program, after the sign: hexadecimal
+  `#hhh`, `0xhhh`, `0Xhhh` and binary `2#bbb` (base 2 only), with a single `_` between two digits,
+  of up to 64 bits (the bit pattern is the int: `+'#ffffffffffffffff'` is -1, `+'-#ff'` is -255).
+  Anything else, an empty string, a number that does not fit into an int (`+'9223372036854775808'`)
+  or that is too large for a float (`++'1e999'`) is the runtime error
+  `runtime error: bad number in a string`. The result of `++s` is the nearest float when the digits
+  make a whole number below 2^53 and the exponent is within 22 (`3.14`, `1.5e10`, `0.000125`);
+  otherwise it may differ from the literal in the last digit (at most 18 digits are used).
 - **Strings: character and slice.** `s[i]` is the character number `i` of a str or a text (the first
   is 0, a negative `i` counts from the end: `s[-1]` is the last) as a string of one character of the
   same type (a byte for `str`, a code point for `text`); an `i` outside the string is the runtime
@@ -563,8 +565,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   comprehension (see above); a key that comes again keeps its place and gets the later value;
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
   literal as `v` needs parentheses: `#[i:(\x:=x*2) for i=1...3]`.
-- **Empty dictionary**, `k#:v` (the level of `++`, between `+ -` and the comparisons; `a ++ b #: c`
-  is `(a ++ b) #: c`; `++` or `#:` after a `#:` is an error, use parentheses): the operands only
+- **Empty dictionary**, `k#:v` (level 12, the tightest: `a ++ b #: c` is `a ++ (b #: c)`; both operands
+  are calls, indexes or primaries, anything else needs parentheses; `#:` after a `#:` is an error,
+  use parentheses): the operands only
   give the types of the keys and of the values, they are not computed, and the result is an EMPTY
   dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`, `""`
   or `\0` (a function: its type comes from what is stored in the dictionary or called):
@@ -624,7 +627,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **Chained comparisons:** `a < b <= c` is `a < b && b <= c` with `b` evaluated once; evaluation
   stops at the first false link. Chains form within `== !=` or within `< <= > >=`; `a < b == c` is
   `(a < b) == c`.
-- **Array comparison**, `a ~~ b` (the level of `== !=`, no chain): 1 if the two arrays have the
+- **Array comparison**, `a === b` (the level of `== !=`, no chain): 1 if the two arrays have the
   same type, the same length and the same items, else 0. It compares whole arrays; the operands must
   be arrays of the same type (an int, a float or a string is a compile error: use `==`). Two
   dictionaries of the same type: 1 if they have the same keys and equal values (in any order), else
@@ -676,13 +679,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - `if cond block [elif cond block]... [else block]`: conditional (`else if` also works)
 - `case [expr] block` of `when v,... block` ... `[else block]`: choice among several blocks, see
   below
-- `>a, b`, `<m, *n`: export and import of modules, only at the top of a file (see 7)
-- `%"file.ko"`, `%'file.ko'`: include: the statements of that file stand here. The name is a string
-  literal, the file is looked for in the directory of the file that includes it (`-c`: the current
-  directory). A file is included once: a later include of it, also from another file, does nothing.
-  Only at the top level of a file (not inside a block or a function); the included file is a whole
-  program text: its blocks and brackets are closed in it. Errors and `assert` reports in it name the
-  file: `line 2 in inc/b.ko`
+- `> a, b`, `< m, *n`: export and import of modules, only at the top of a file (see 7)
 - `while cond block`: loop: test first
 - `until cond block`: loop: the body runs first, the loop ends when `cond` is true (so the body runs
   at least once); `continue` goes to the test
@@ -931,6 +928,8 @@ arrays item by item.
 - `\11(x)` (float -> float): sine (x in radians)
 - `\12(x)` (float -> float): cosine
 - `\13(x)` (float -> float): tangent
+- `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in radians,
+  from -pi to pi (`\14(1.0,1.0)` is pi/4, `\14(0.0,-1.0)` is pi, `\14(0.0,0.0)` is 0.0)
 - `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down
 - `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0
 - `\90()` (-> []str): the arguments of the program, UTF-8, without the program name; the split is
@@ -988,7 +987,7 @@ import it. Modules cannot import each other in a circle. An importer may assign 
 The names of different files never clash, except:
 
 - the same name exported by two modules that are both imported with `*` is an error;
-- after `<*m` the name `x` in the importing file **is** the `x` of the module: `x = 5` assigns it,
+- after `< *m` the name `x` in the importing file **is** the `x` of the module: `x = 5` assigns it,
   and `function x` is an error. A local variable or a parameter `x` of a function is a new one, as
   for any global name.
 
@@ -1036,8 +1035,8 @@ half up (-), `-m` the heap statistics (-). `kota.py -h` lists all the options.
 
 ### Pragmas: `%-x` and `%+x`
 The statement `%-x` (off) or `%+x` (on) sets the same switch from inside the program (`x` is one of
-`i b n a w r m`, as on the command line). Written directly at the top level of a file (an included
-file too) it is for the whole program; written directly in the body of a function it is for that
+`i b n a w r m`, as on the command line). Written directly at the top level of a file (also of a
+module) it is for the whole program; written directly in the body of a function it is for that
 function (a function inside it starts with the switches of the function around it). Not inside an
 `if`, a loop or another block. `%+m` / `%-m` is for the whole program only (not in a function). A
 pragma must come before any code that depends on the switch, else it is an error:
@@ -1047,13 +1046,13 @@ call; `r` `~x` and `~~x`. A switch that was given on the command line is not cha
 (the command line wins; the pragma is not an error then).
 
 ## 9. Compile errors and warnings
-`file: error: line N: message`, `file: warning: line N: message` (a line of an included file:
-`line N in name`). The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error`
+`file: error: line N: message`, `file: warning: line N: message` (a line of a module:
+`line N in name.ko`). The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error`
 files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
   `'[...k]' is not allowed`, `a range in an expression needs its end`,
-  `a list comprehension needs an end`, `type mismatch in '~~': expected an array`,
+  `a list comprehension needs an end`, `type mismatch in '===': expected an array`,
   `bad format 'c' for a float: the type 'c' is for an int`,
   `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`,
   `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`,
@@ -1122,7 +1121,7 @@ files (`.warn` for warnings).
 - %: modulo (floored), find in a string, center; `%=`
 - &: strip/close a file, bitwise and; `&&` logical and; `&=` `&&=`
 - |: absolute value/length of string, bitwise or; || logical or; |= ||=
-- ~: bitwise not/round to int, xor; `~~` round to float / arrays match; `~=`
+- ~: bitwise not/round to int, xor; `~~` round to float; `~=`
 - *: prime test, multiply/repeat; `\*=` ; `<*` rotate/open to read, `*>` rotate/open to write/write
   file
 - +: identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>`

@@ -1,2 +1,2 @@
->x, nothing
+> x, nothing
 x = 1  -- ERROR: line 1: 'nothing' is exported but not defined

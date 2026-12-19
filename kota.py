@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "85"             # see RELEASE_NOTES.md
+VERSION = "86"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -56,11 +56,11 @@ class Names:
     self.used = set()          # the (renamed) names that the file uses
 
 
-LINE_STEP = 1_000_000      # line numbers of an included file (the n-th, from 1) are n * LINE_STEP + the line in that file
+LINE_STEP = 1_000_000      # line numbers of a module (the n-th, from 1) are n * LINE_STEP + the line in that file
 
 
 def localize(msg, files):
-  """the `line N` of a message from an included file -> `line M in name` (files[n]: the name of the n-th file)"""
+  """the `line N` of a message from a module -> `line M in name` (files[n]: the name of the n-th file)"""
   def one(m):
     n = int(m[1])
     return m[0] if n < LINE_STEP else f"line {n % LINE_STEP} in {files[n // LINE_STEP]}"
@@ -170,11 +170,12 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
-  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
-UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "~~", "\u2208": "::", "\u03c9": "while",  # ∀ … λ ≡ ∈ ω
-                 "\u2203": "if", "\u2204": "else", "\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u203c": "!!"}     # ∃ ∄ ≤ ≥ ≠ ‼
+UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::",
+                 "\u2203": "if", "\u2204": "else", "\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u203c": "!!",
+                 "\u221a": "/", "\u221e": "#inf", "\u03c0": "#pi", "\u03c4": "#tau"}     # ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ
 
 SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
@@ -187,7 +188,7 @@ COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
-CONT_OPS = {"++", "+", "-", "*", "/", "%", "~~", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
+CONT_OPS = {"++", "+", "-", "*", "/", "%", "~~", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
@@ -259,7 +260,7 @@ def show_char(c):
   return "^u%04x" % o if o < 0x10000 else "^U%06x" % o
 
 
-def tokenize(src, base=0):                 # base: added to the line numbers (an included file, see LINE_STEP)
+def tokenize(src, base=0):                 # base: added to the line numbers (a module, the prelude, see LINE_STEP)
   toks, pos, line, n = [], 0, 1 + base, len(src)
   paren, paren_line, paren_char = 0, 0, "("
   paren_saved = []              # paren state of the enclosing level while inside '{ }'
@@ -305,13 +306,14 @@ def tokenize(src, base=0):                 # base: added to the line numbers (an
       data, kind, pos = lex_string(src, pos, line)
       toks.append(("str", (data, kind), line))
       continue
-    neg = src[pos] == "_" and (src[pos + 1:pos + 2].isdigit() or (src[pos + 1:pos + 2] == "#" and src[pos + 2:pos + 3].isalnum()))
+    neg = src[pos] == "_" and (src[pos + 1:pos + 2].isdigit() or (src[pos + 1:pos + 2] == "#" and src[pos + 2:pos + 3].isalnum())
+                               or (UNICODE_ALIASES and src[pos + 1:pos + 2] in ("\u221e", "\u03c0", "\u03c4")))
     # _5 _0xff _2#101 _#ff _1.5: a number with the minus sign (version 8.0)
     if neg:
       pos += 1
     if UNICODE_ALIASES and src[pos] in UNICODE_FORMS:     # ∀ is `for`, … is `...`, λ is `\`, ≡ is `~~`, ∈ is `::`
       text = UNICODE_FORMS[src[pos]]
-      kind = "id" if text.isalpha() else "op"
+      kind = "hex" if text in FLOAT_NAMES else "id" if text.isalpha() else "op"       # ∞ π τ are the float literals #inf #pi #tau
       pos += 1
     elif src.startswith("!!", pos) and (not toks or toks[-1][0] in ("nl", "indent", "dedent") or (toks[-1][0] == "op" and toks[-1][1] in (";", ":", "{", "}"))):
       text, kind = "!!", "op"                           # `!!` at the start of a statement: print without separators
@@ -624,14 +626,12 @@ class Parser:
     self.ns = Names(None)               # the names of the file being parsed
     self.modules = {}                   # the loaded modules: name -> (real path, exported names)
     self.loading = []                   # the files whose imports are being loaded: (real path, name)
-    self.files = [None]                 # names of the files: 0 is the main one, the included ones follow (see LINE_STEP)
-    self.included = set()               # the files already read (an include of one of them is skipped)
-    self.cur_dir = os.getcwd()          # the directory of the file being parsed: includes are found there
+    self.files = [None]                 # names of the files: 0 is the main one, the modules follow (see LINE_STEP)
+    self.cur_dir = os.getcwd()          # the directory of the file being parsed: its modules are found there
 
-  def set_source(self, path):           # the main file (None: the source is not a file: includes are searched in the current directory)
+  def set_source(self, path):           # the main file (None: the source is not a file: modules are searched in the current directory)
     if path is not None:
       self.cur_dir = os.path.dirname(os.path.abspath(path))
-      self.included.add(os.path.normcase(os.path.realpath(path)))
       self.loading.append((os.path.normcase(os.path.realpath(path)), os.path.basename(path).rpartition(".")[0]))
 
   # -- helpers
@@ -704,10 +704,7 @@ class Parser:
       self.skip_seps()
       if self.peek()[0] == "eof":
         return stmts
-      if self.is_("%") and self.t[self.i + 1][0] == "str":
-        stmts.extend(self.include())
-      else:
-        stmts.append(self.stmt())
+      stmts.append(self.stmt())
 
   def use(self, f, line):                 # code that depends on the switch f is compiled here: a pragma for f after it is too late
     sc = self.scope
@@ -735,8 +732,10 @@ class Parser:
     k, sign, _ = self.next()
     k2, f, _ = self.peek()
     f = f.rpartition(".")[2] if k2 == "id" else f      # (in a module the letter is renamed like a name)
+    if k == "str":
+      raise CompileError(f"line {line}: there is no include '%\"file\"' any more: write the file as a module and import it with '< name'")
     if k != "op" or sign not in ("+", "-") or k2 != "id" or f not in FLAG_NAMES:
-      raise CompileError(f"line {line}: expected a file name in quotes or a switch (%+x or %-x, x is one of {' '.join(FLAG_NAMES)}) after '%'")
+      raise CompileError(f"line {line}: expected a switch (%+x or %-x, x is one of {' '.join(FLAG_NAMES)}) after '%'")
     self.next()
     if self.nblock != (0 if self.scope.parent is None else 1):
       raise CompileError(f"line {line}: '%{sign}{f}' can only be written directly at the top level of the program or of a function (not inside an 'if', a loop or another block)")
@@ -793,23 +792,49 @@ class Parser:
       k2, v2, _ = self.t[min(self.i + 1, len(self.t) - 1)]
       if k == "op" and v == ">" and k2 == "id":                     # >a, b
         self.next()
+        cont, first = None, True
         while True:
-          exports.append((self.plain_name("after '>'", line), line))
+          exports.append((self.plain_name("after '>'" if first else AFTER_COMMA, line), line))
+          first = False
+          comma = self.peek()
           if not self.accept(","):
             break
-        self.end_stmt()
+          if self.peek()[2] != comma[2]:
+            cont = comma[2]
+        self.end_list(cont)
       elif k == "op" and v in ("<", "<*") and k2 == "id":           # <m, *m2
         star = self.next()[1] == "<*"
+        cont, first = None, True
         while True:
-          stmts += self.load(self.plain_name("of a module", line), star, line)
+          name = self.plain_name("of a module" if first else AFTER_COMMA, line)
+          try:
+            stmts += self.load(name, star, line)
+          except CompileError as e:
+            if cont is None:
+              raise
+            raise CompileError(f"{e} (the name '{name}' is on the line after a comma that ends a line: that comma continues the list)") from None
+          first = False
+          comma = self.peek()
           if not self.accept(","):
             break
+          if self.peek()[2] != comma[2]:
+            cont = comma[2]
           star = self.accept("*")
-        self.end_stmt()
+        self.end_list(cont)
       elif k == "op" and v == "%" and k2 == "op" and v2 in ("+", "-"):
         stmts.append(self.stmt())
       else:
         return stmts, exports
+
+  def end_list(self, cont):
+    """the end of the statement after a list of names; cont: the line of a comma at the end of a line (the list went on in the next one)"""
+    try:
+      self.end_stmt()
+    except CompileError:
+      if cont is None:
+        raise
+      raise CompileError(f"line {cont}: the comma at the end of this line continues the list on the next line, "
+                         "where there is no name that fits: a list of names does not end with a comma") from None
 
   def plain_name(self, what, line):
     k, v, _ = self.next()
@@ -875,29 +900,7 @@ class Parser:
       out.append(tok)
     return out
 
-  def include(self):                      # %"file.ko"  at the top level of a file: the statements of that file, once
-    line = self.next()[2]
-    t = self.next()
-    if t[0] != "str":
-      raise CompileError(f"line {line}: expected a file name in quotes after '%'")
-    try:
-      name = t[1][0].decode("utf-8")
-    except UnicodeDecodeError:
-      raise CompileError(f"line {line}: bad file name") from None
-    self.end_stmt()
-    path = os.path.join(self.cur_dir, name)
-    key = os.path.normcase(os.path.realpath(path))
-    if key in self.included:
-      return []
-    self.included.add(key)
-    try:
-      with open(path, encoding="utf-8") as f:
-        text = f.read()
-    except (OSError, UnicodeDecodeError) as e:
-      raise CompileError(f"line {line}: cannot read '{name}': {getattr(e, 'strerror', None) or e}") from None
-    return self.parse_text(text, name, os.path.dirname(path))
-
-  def parse_text(self, text, name, directory, library=False, module=None):     # the statements of a text that is another file (a module, an include, a library function)
+  def parse_text(self, text, name, directory, library=False, module=None):     # the statements of a text that is another file (a module, the prelude, a library function)
     base = len(self.files) * LINE_STEP
     self.files.append(name)
     toks = tokenize(strip_comments(text.replace("\r\n", "\n"), base), base)
@@ -907,7 +910,7 @@ class Parser:
       if module:
         self.ns = Names(module)
         return self.unit()
-      if not library:                     # an included file: the names are those of the includer
+      if not library:                     # the lines of the prelude: the names are those of the file
         self.t = self.rename(toks)
       return self.program()
     finally:
@@ -1774,8 +1777,6 @@ class Parser:
         return self.assign(v, None)
       return self.expr_stmt()
     if k == "op" and v == "%":
-      if self.t[self.i + 1][0] == "str":
-        self.err("an include %'file' is only allowed at the top level of a file")
       return self.pragma(line)
     if k == "op" and v == ">":
       self.err("an export '>names' is only allowed at the top of a file")
@@ -2030,9 +2031,11 @@ class Parser:
   def eq(self):
     first = self.cmp()
     tok = self.peek()
-    if tok[0] == "op" and tok[1] == "~~":               # a ~~ b: the arrays (the dictionaries) are the same (the whole values are compared, not item by item)
+    if tok[0] == "op" and tok[1] == "===":              # a === b: the arrays (the dictionaries) are the same (the whole values are compared, not item by item)
       self.next()
       return ("aeq", first, self.cmp(), tok[2])
+    if tok[0] == "op" and tok[1] == "~~":
+      raise CompileError(f"line {tok[2]}: the arrays (the dictionaries) are compared with 'a === b' ('~~' is only the unary rounding '~~x')")
     if tok[0] == "op" and tok[1] == "::" and (self.no_in_depth is None or len(self.ctx) > self.no_in_depth):     # x::c: x is an item of the array c, a substring of the string c, a key of the dictionary c (no chain)
       self.next()
       return ("in", first, self.cmp(), tok[2])
@@ -2041,18 +2044,11 @@ class Parser:
   def cmp(self):
     return self.chain(("<", "<=", ">", ">="), self.mk)
 
-  def mk(self):                                         # the level of ++ (append and pair) and #: (keys#:values: a dictionary made of two arrays, or an empty one from two examples of the types)
+  def mk(self):                                         # the level of ++ (append and pair)
     l = self.add()
-    made = False
-    while self.peek()[0] == "op" and self.peek()[1] in ("++", "#:"):
+    while self.peek()[0] == "op" and self.peek()[1] == "++":
       tok = self.next()
-      if made:
-        raise CompileError(f"line {tok[2]}: '{tok[1]}' after '#:' is not allowed (the level of '#:' is not chained): use parentheses")
-      if tok[1] == "++":
-        l = ("bin", "++", l, self.add())
-      else:
-        l = ("mkdict", l, self.add(), tok[2])
-        made = True
+      l = ("bin", "++", l, self.add())
     return l
 
   def add(self):                                      # the additive level: + - ~ (xor) | (or)
@@ -2135,7 +2131,7 @@ class Parser:
       return ("hi", self.unary())
     return self.postfix()
 
-  def postfix(self):                                  # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
+  def postfix(self, dict_ok=True):                    # calls:  f(x)  f(x)(y)  (\\a: =a)(1);  at the top level (12) also keys#:values (see below)
     e = self.primary()
     while self.is_("(") or self.is_("["):
       if self.is_("["):                               # a[i]  a[idx]: items; a[i..j] a[i...j] a[i:j] a[..] a[:]: slices (of an array or a string)
@@ -2191,6 +2187,11 @@ class Parser:
       if len(args) > MAX_PARAMS:
         raise CompileError(f"line {line}: too many arguments (at most {MAX_PARAMS})")
       e = ("call", e, args, line)
+    if dict_ok and self.is_("#:"):                    # keys#:values: a dictionary made of two arrays, or an empty one from two examples of the types (not chained)
+      tok = self.next()
+      e = ("mkdict", e, self.postfix(False), tok[2])
+      if self.is_("#:"):
+        raise CompileError(f"line {tok[2]}: '#:' is not chained: use parentheses")
     return e
 
   def primary(self):
@@ -2360,12 +2361,14 @@ STR = Ty("str")
 TEXT = Ty("text")
 VOID = Ty("void")                       # the result of a function that returns no value: only a call statement may use it
 # Library functions \10 ... \99 (no names): {number: (name for the messages, [versions])}; a version is (argument kinds, result kind, how it is made):
+#   ("f2", routine): a (float, float) -> float routine (xmm0, xmm1 in, xmm0 out);
 #   ("f1", routine): a float -> float routine of the runtime (xmm0 in and out); with a third item the routine returns edx != 0 for a domain error (jump to that label)
 #   ("kfn", name): a call of the function `name` written in Kota (KOTA_LIB); a fourth item is the kind of the rest arguments of a version with `*c`
 LIB = {
   11: ("sin", [(("float",), "float", ("f1", "rt_fsin"))]),
   12: ("cos", [(("float",), "float", ("f1", "rt_fcos"))]),
   13: ("tan", [(("float",), "float", ("f1", "rt_ftan"))]),
+  14: ("atan2", [(("float", "float"), "float", ("f2", "rt_fatan2"))]),         # atan2(y,x)
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
@@ -2578,6 +2581,26 @@ def repr_lib(name):
   if name.startswith("[]"):
     t = name[2:]
     empty = "0$" + REPR_ZERO[t]
+    if t == "int":                                  # the J form: 1 2 _5 0 (one item: [5], else it would be a scalar)
+      return ((t,), f"""function kota_repr_a_{t}(a):
+  if 0: a = {empty}
+  if !$a: return '{empty.replace("'", "^'")}'
+  if $a == 1: return '['+kota_repr_{t}(a[0])+']'
+  return [kota_repr_{t}(x) for x::a]/' '
+""")
+    if t == "float":                                # the J form: 1 7 _9 2.0: the whole numbers lose their .0, except the last one if all are whole (a float must be seen)
+      return ((t,), f"""function kota_repr_a_{t}(a):
+  if 0: a = {empty}
+  if !$a: return '{empty.replace("'", "^'")}'
+  r = [kota_repr_{t}(x) for x::a]
+  if $a == 1: return '['+r[0]+']'
+  n = $a
+  seen = 0                                        -- 1: an item is a float for sure (a fraction, an exponent, #inf, #nan, -0.0)
+  for i=..n: if |r[i] < 3 || r[i][|r[i]-2..] != '.0' || r[i] == '_0.0': seen = 1
+  for i=..n:
+    if |r[i] >= 3 && r[i][|r[i]-2..] == '.0' && r[i] != '_0.0' && (seen || i < n-1): r[i] = r[i][..|r[i]-2]
+  return r/' '
+""")
     return ((t,), f"""function kota_repr_a_{t}(a):
   if 0: a = {empty}
   if !$a: return '{empty.replace("'", "^'")}'
@@ -2635,6 +2658,7 @@ def prelude_names(text):
   return names
 
 
+AFTER_COMMA = "after the comma (a list of names does not end with a comma; a comma at the end of a line continues the list on the next line)"
 OPEN_OPS = {"oread": "<*", "owrite": "*>", "oappend": "+>"}
 ARITH_OPS = ("+", "-", "*", "%", "^")      # float if either side is float (`/` is always float, `\\` always int)
 
@@ -3067,19 +3091,19 @@ class Checker(Resolver):
         return False
       self.unify(res, STR if "str" in (a.kind, b.kind) else INT, line, "")
       return True
-    if kind == "aeq":                   # a ~~ b: both are arrays of the same type, or both are dictionaries of the same type
+    if kind == "aeq":                   # a === b: both are arrays of the same type, or both are dictionaries of the same type
       _, ta, tb, line = c
       ta, tb = prune(ta), prune(tb)
       for t in (ta, tb):
         if t.kind not in ("var", "array", "dict"):
-          self.err(line, f"type mismatch in '~~': expected an array or a dictionary, found {show(t)} (~~ compares whole arrays and dictionaries; use == for numbers and strings)")
+          self.err(line, f"type mismatch in '===': expected an array or a dictionary, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
       if ta.kind == "dict" and tb.kind == "var":
         unify_raw(tb, ta)
       elif tb.kind == "dict" and ta.kind == "var":
         unify_raw(ta, tb)
       if ta.kind == "var" or tb.kind == "var":
         return False
-      self.unify(ta, tb, line, "in '~~' (both sides must have the same type)")
+      self.unify(ta, tb, line, "in '===' (both sides must have the same type)")
       return True
     if kind == "isstr":                 # an operand that must be a str or a text
       _, t, line, what = c
@@ -3645,7 +3669,7 @@ class Checker(Resolver):
             if prune(t).kind == "var":
               unify_raw(prune(t), INT)
           continue
-        if c[0] == "aeq":                                       # an operand of ~~ of an unknown type: an array of ints
+        if c[0] == "aeq":                                       # an operand of === of an unknown type: an array of ints
           for t in (c[1], c[2]):
             if prune(t).kind == "var":
               unify_raw(prune(t), Ty("array", [Ty("var")]))
@@ -4433,7 +4457,7 @@ class Checker(Resolver):
         self.constrain(("sbin", res, ta, tb, line, op, e, sc))
         return res
       return INT
-    if k == "aeq":                      # a ~~ b: two arrays of the same type; the result is an int (0 or 1)
+    if k == "aeq":                      # a === b: two arrays of the same type; the result is an int (0 or 1)
       ta, tb = self.expr(e[1], sc, e[3]), self.expr(e[2], sc, e[3])
       self.constrain(("aeq", ta, tb, e[3]))
       return INT
@@ -4943,6 +4967,9 @@ FLOAT_RT = {
     "4883ec1866c74424107f03d96c2410f20f110424dd0424d9fedfe0f6c4040f850d000000dd1c24f20f1004244883c418c3dd"
     "d84883c41848b8000000000000f87f66480f6ec0c3"
   ),
+  "rt_fatan2": bytes.fromhex(
+    "4883ec1866c74424107f03d96c2410f20f110424f20f114c2408dd0424dd442408d9f3dd1c24f20f1004244883c418c3"
+  ),
   "rt_fcos": bytes.fromhex(
     "4883ec1866c74424107f03d96c2410f20f110424dd0424d9ffdfe0f6c4040f850d000000dd1c24f20f1004244883c418c3dd"
     "d84883c41848b8000000000000f87f66480f6ec0c3"
@@ -5053,14 +5080,22 @@ INT_RT = {
     "0100000002000000d00400002e050000010000000200000000000000000000000000000000000000"
   ),
   "rt_parse_int": (bytes.fromhex(
-    "4531c94531d24531db31ff4885c90f843a0100004183f8010f85080000000fb606e9020000008b06e8000000000f850b0000"
+    "4531c94531d24531db31ff4885c90f84c10200004183f8010f85080000000fb606e9020000008b06e8000000000f850b0000"
     "004c01c648ffc9e9cdffffff83f82b0f841d00000083f82d0f840e00000083f85f0f8405000000e90c00000041b901000000"
-    "4c01c648ffc94885c90f847e0000004183f8010f85080000000fb606e9020000008b068d50d083fa090f873a00000048b8cc"
-    "cccccccccccc0c4839c70f87a80000000f820900000083fa080f8799000000488d3cbf4801ff4801d741bb0100000049ffc2"
-    "e91900000083f85f0f851b0000004183fb010f856e00000041bb020000004c01c648ffc9e979ffffff4183fb010f85530000"
-    "004885c90f842a0000004183f8010f85080000000fb606e9020000008b06e8000000000f852b0000004c01c648ffc9e9cdff"
-    "ffff4889f84d85c90f840800000048f7d8e9090000004885c00f880300000031d2c331c0ba01000000c3"
-  ), [(41, 'rt_is_blank'), (281, 'rt_is_blank')]),
+    "4c01c648ffc94885c90f846d0100004183f8010f85080000000fb606e9020000008b0683f8230f84630000004883f9020f82"
+    "460100004183f8010f85090000000fb65601e9030000008b560483f8300f851700000083fa780f842b00000083fa580f8422"
+    "000000e91001000083f8320f850701000083fa230f85fe00000041ba01000000e9170000004c01c648ffc941ba040000004c"
+    "01c648ffc9e90c0000004c01c648ffc94c01c648ffc94183c9024885c90f844a0100004183f8010f85080000000fb606e902"
+    "0000008b068d50d083fa090f86230000008d50bf83fa050f870800000083c20ae90f0000008d509f83fa050f875f00000083"
+    "c20a4183fa010f850900000083fa020f834900000041bb01000000524889fa4183fa040f850900000048c1ea3ce904000000"
+    "48c1ea3f4885d25a0f85370100004183fa040f850900000048c1e704e9030000004801ff4801d7e91900000083f85f0f85a2"
+    "0000004183fb010f850601000041bb020000004c01c648ffc9e934ffffff4885c90f847e0000004183f8010f85080000000f"
+    "b606e9020000008b068d50d083fa090f873a00000048b8cccccccccccccc0c4839c70f87b90000000f820900000083fa080f"
+    "87aa000000488d3cbf4801ff4801d741bb0100000049ffc2e91900000083f85f0f851b0000004183fb010f857f00000041bb"
+    "020000004c01c648ffc9e979ffffff4183fb010f85640000004885c90f842a0000004183f8010f85080000000fb606e90200"
+    "00008b06e8000000000f853c0000004c01c648ffc9e9cdffffff4889f841f7c1010000000f840800000048f7d8e916000000"
+    "41f7c1020000000f85090000004885c00f880300000031d2c331c0ba01000000c3"
+  ), [(41, 'rt_is_blank'), (655, 'rt_is_blank')]),
   "rt_parse_float": (bytes.fromhex(
     "534154415541564531c94531db4531ed31db31ff4885c90f844c0300004183f8010f85080000000fb606e9020000008b06e8"
     "000000000f850b0000004c01c648ffc9e9cdffffff83f82b0f841d00000083f82d0f840e00000083f85f0f8405000000e90c"
@@ -6132,7 +6167,7 @@ class CodeGen(Resolver):
       for i in range(n - 1, -1, -1):
         a.emit(0x5A)                                     # pop rdx
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
-    elif k == "aeq":                                     # a ~~ b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content); dictionaries: the same pairs
+    elif k == "aeq":                                     # a === b: 1 if the arrays have the same length and the same items (floats as numbers, strings by content); dictionaries: the same pairs
       isdict = self.tk(e[1]) == "dict"
       kind = self.dict_kinds(e[1])[1] if isdict else self.elem_kind(e[1])
       self.expr(e[1])
@@ -6556,6 +6591,15 @@ class CodeGen(Resolver):
       v = self.types[("lib", id(e))]
       if v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
+      elif v[2][0] == "f2":                            # a float routine of two floats: xmm0, xmm1 -> xmm0
+        self.expr(e[2][0])
+        a.emit(0x50)                                   # push rax
+        self.expr(e[2][1])
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC8)           # movq xmm1,rax
+        a.emit(0x58)                                   # pop rax
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)           # movq xmm0,rax
+        a.call(v[2][1])
+        a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)           # movq rax,xmm0
       else:                                            # a float routine: xmm0 -> xmm0
         self.expr(e[2][0])
         a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)           # movq xmm0,rax

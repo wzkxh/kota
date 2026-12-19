@@ -1,5 +1,5 @@
 -- the prelude names are bound only if the program uses them and does not define them itself
-<mod_prelude
+< mod_prelude
 assert sin(0.0)==0.0 && cos(0.0)==1.0 && exp(0.0)==1.0 && log(1.0)==0.0 && tan(0.0)==0.0
 assert replace('a-b','-','+')=='a+b'
 assert mod_prelude.root=='a+b' && mod_prelude.twice(4)==20       -- the module's own sin

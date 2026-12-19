@@ -257,7 +257,8 @@ lower_table:
   db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00    ; end
 ;;; rt_parse_int
 ;;; (version 8.4) the unary operator +s for a str or a text: the int in the string. Accepted: blanks, an optional sign (+ - _), decimal digits
-;;;   with a single _ between two digits, blanks. in: rsi = characters (bytes or u32 code points), rcx = how many (may be 0), r8 = size of a character (1 or 4)
+;;;   with a single _ between two digits, blanks. (version 86) also #hhh, 0xhhh, 0Xhhh (hex digits) and 2#bbb (binary digits), with a single _
+;;;   between two digits, of up to 64 bits: as in a program, the bit pattern is the int (#ffffffffffffffff is -1); the sign (+ - _) comes before. in: rsi = characters (bytes or u32 code points), rcx = how many (may be 0), r8 = size of a character (1 or 4)
 ;;;   out: rax = the value, rdx = 0 ok / 1 bad (not a number, or it does not fit into an int)
   xor r9d, r9d
   xor r10d, r10d
@@ -285,12 +286,123 @@ pi_sign:
   je pi_neg
   cmp eax, 95
   je pi_neg
-  jmp pi_digits
+  jmp pi_prefix
 pi_neg:
   mov r9d, 1
 pi_adv0:
   add rsi, r8
   dec rcx
+pi_prefix:
+  test rcx, rcx
+  jz pi_digits
+  cmp r8d, 1
+  jne pp_w1
+  movzx eax, byte ptr [rsi]
+  jmp pp_g1
+pp_w1:
+  mov eax, dword ptr [rsi]
+pp_g1:
+  cmp eax, 35
+  je ph_hex1
+  cmp rcx, 2
+  jb pi_digits
+  cmp r8d, 1
+  jne pp_w2
+  movzx edx, byte ptr [rsi + 1]
+  jmp pp_g2
+pp_w2:
+  mov edx, dword ptr [rsi + 4]
+pp_g2:
+  cmp eax, 48
+  jne pp_two
+  cmp edx, 120
+  je ph_hex2
+  cmp edx, 88
+  je ph_hex2
+  jmp pi_digits
+pp_two:
+  cmp eax, 50
+  jne pi_digits
+  cmp edx, 35
+  jne pi_digits
+  mov r10d, 1
+  jmp ph_skip2
+ph_hex2:
+  add rsi, r8
+  dec rcx
+ph_hex1:
+  mov r10d, 4
+  add rsi, r8
+  dec rcx
+  jmp ph_start
+ph_skip2:
+  add rsi, r8
+  dec rcx
+  add rsi, r8
+  dec rcx
+ph_start:
+  or r9d, 2
+ph_loop:
+  test rcx, rcx
+  jz pi_end
+  cmp r8d, 1
+  jne ph_w
+  movzx eax, byte ptr [rsi]
+  jmp ph_g
+ph_w:
+  mov eax, dword ptr [rsi]
+ph_g:
+  lea edx, [rax - 48]
+  cmp edx, 9
+  jbe ph_dig
+  lea edx, [rax - 65]
+  cmp edx, 5
+  ja ph_lower
+  add edx, 10
+  jmp ph_dig
+ph_lower:
+  lea edx, [rax - 97]
+  cmp edx, 5
+  ja ph_notdigit
+  add edx, 10
+ph_dig:
+  cmp r10d, 1
+  jne ph_room
+  cmp edx, 2
+  jae ph_notdigit
+ph_room:
+  mov r11d, 1
+  push rdx
+  mov rdx, rdi
+  cmp r10d, 4
+  jne ph_b1
+  shr rdx, 60
+  jmp ph_chk
+ph_b1:
+  shr rdx, 63
+ph_chk:
+  test rdx, rdx
+  pop rdx
+  jnz pi_bad
+  cmp r10d, 4
+  jne ph_s1
+  shl rdi, 4
+  jmp ph_add
+ph_s1:
+  add rdi, rdi
+ph_add:
+  add rdi, rdx
+  jmp ph_adv
+ph_notdigit:
+  cmp eax, 95
+  jne pi_end
+  cmp r11d, 1
+  jne pi_bad
+  mov r11d, 2
+ph_adv:
+  add rsi, r8
+  dec rcx
+  jmp ph_loop
 pi_digits:
   test rcx, rcx
   jz pi_end
@@ -347,11 +459,13 @@ cg:
   jmp pi_skip2
 pi_done:
   mov rax, rdi
-  test r9, r9
+  test r9d, 1
   jz pi_pos
   neg rax
   jmp pi_ok
 pi_pos:
+  test r9d, 2
+  jnz pi_ok
   test rax, rax
   js pi_bad
 pi_ok:

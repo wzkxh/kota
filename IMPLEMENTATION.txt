@@ -2142,3 +2142,23 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   byte) and `rt_ioread` (0, 1, else a handle).
 - **Migration:** tools/migrate_print.py changed 803 statements of the tests, examples and performance
   programs (run once per file; `!!e` of the old language is `! !e`).
+
+73. Version 86: no include, `===`, `#:` at level 12, hex and binary in `+s`, repr in J form, atan2
+----------------------------------------------------------------------------------------------
+- **Owner's decisions:** the include `%'file'` is gone (modules replace it; the message of the
+  pragma says so); `√` `∞` `π` `τ`; the equality of arrays and dictionaries is `a === b`, the binary
+  `~~` is an error that names `===` (the unary `~~x` is the rounding); `k#:v` has level 12; `+s`
+  also reads `#hhh`, `0xhhh`, `2#bbb`; repr of int and float arrays in the J form; `\14(y,x)`;
+  `> names` and `< m` with a blank. The examples and performance programs follow the syntax, but
+  rt.py does not run them (EXAMPLES is empty).
+- **Choices of Claude (the owner may change them):** the hex and binary digits of `+s` have the rules of
+  the literals of a program: 64 bits, the bit pattern is the int (`+'#ffffffffffffffff'` is -1), only
+  base 2 besides 16; the right side of `#:` is a call, an index or a primary (`Parser.postfix(False)`);
+  a one-item array keeps `[5]` in repr (a bare `5` would be a scalar); the floats of repr lose `.0`
+  except the last one if all are whole numbers (`1 7 _9 2.0`), `_0.0` keeps it.
+- **Where:** `unit` no longer reads includes; `parse_text` renames the prelude lines (that is what
+  is left of the old include branch). `end_list` and `AFTER_COMMA` explain a comma at the end of an
+  export or import list (a comma at the end of a line continues the list). `rt_parse_int` got
+  `pi_prefix`/`ph_*` (tools/int_rt.asm, the bit 2 of r9 means hex or binary: no sign check).
+  `rt_fatan2` is the x87 fpatan (library entry 14, kind `f2`: two floats in xmm0, xmm1). The tools
+  fuzz_date, fuzz_prime, fuzz_repr follow the new syntax.

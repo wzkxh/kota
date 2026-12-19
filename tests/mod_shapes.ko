@@ -1,6 +1,6 @@
 -- a module: exports by '>', imports by '<'. Run as a program it prints its own line.
->SIDES,count,area,bump,title
-<mod_base
+> SIDES,count,area,bump,title
+< mod_base
 SIDES = 4
 count = mod_base.ZERO
 secret = 'not exported'

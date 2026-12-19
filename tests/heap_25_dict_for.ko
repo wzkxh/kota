@@ -8,7 +8,7 @@ function work(n):
   for k,_::d: s = s+k
   e = d
   e['z'] = 'q'
-  same = (d ~~ e)+(d ~~ d)+(#['a':'x'] ~~ #['a':'x'])
+  same = (d === e)+(d === d)+(#['a':'x'] === #['a':'x'])
   t = [k for k,_::e]
   u = (r=0; r+|v for v::e)
   return (|s)+same+($t)+u

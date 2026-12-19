@@ -1,5 +1,5 @@
 -- a module with test code: `if %MAIN:` is compiled only when this file is the program
->area
+> area
 function area(w,h): return w*h
 if %MAIN:
   assert area(2,3)==6

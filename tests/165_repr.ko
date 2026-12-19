@@ -12,5 +12,5 @@ function f(v): return \30(v)                         -- never called: an int
 function g(v): return \30(v)
 assert g(2.5) == '2.5' && 1e_3 == 1e-3 && 1.5E_2 == 0.015
 a = #[1:'x^ty']
-assert a ~~ #[1:'x^ty'] && \30(a) == '#[1:^'x^^ty^']'
+assert a === #[1:'x^ty'] && \30(a) == '#[1:^'x^^ty^']'
 print 'ok'

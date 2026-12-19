@@ -73,18 +73,20 @@ syn match   kotaNumber      "\%([0-9_]\)\@<!_\=\d\%(_\=\d\)*\%([0-9_]\)\@!"
 syn match   kotaOperator    "\.\.\.\="
 syn match   kotaOperator    "::"
 
-" Unicode forms: ∀ is 'for', ∃ is 'if', ∄ is 'else', … is '...', λ is '\', ≡ is '~~', ∈ is '::',
-" ≤ is '<=', ≥ is '>=', ≠ is '!=', ‼ is '!!'
+" Unicode forms: ∀ is 'for', ∃ is 'if', ∄ is 'else', … is '...', λ is '\', ≡ is '===', ∈ is '::',
+" ≤ is '<=', ≥ is '>=', ≠ is '!=', ‼ is '!!',
+" √ is '/', ∞ is '#inf', π is '#pi', τ is '#tau'
 syn match   kotaRepeat      "[∀ω]"
 syn match   kotaConditional "[∃∄]"
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
-syn match   kotaOperator    "[…≡∈≤≥≠]"
+syn match   kotaOperator    "[…≡∈≤≥≠√]"
+syn match   kotaNumber      "_\=[∞πτ]"
 syn match   kotaStatement   "‼"
 
 " Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values
 syn match   kotaOperator    "#\[\|#:"
 " Multi-char operators first
-syn match   kotaOperator    "[?]!\|[+][+]\|[~][~]\|[+]>\|<\*\|\*>\|<<\|>>\|&&\|||\|==\|!=\|<=\|>="
+syn match   kotaOperator    "[?]!\|[+][+]\|[~][~]\|[+]>\|<\*\|\*>\|<<\|>>\|===\|&&\|||\|==\|!=\|<=\|>="
 " Standalone '=' and compound assignments like '+=', '-=', etc. (excluding '==' and '--')
 syn match   kotaOperator    "\%(==\)\@!\%([+\-*/\\%^&|~?!$]\)\@<!="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$]="

@@ -63,7 +63,9 @@ def run_exe(exe, stdin, emu, args=None):
   return norm(p.stdout), p.returncode, None
 
 
-EXAMPLES = ("bigint", "security", "security_demo")      # programs of examples/ that are tests too (the modules test themselves)
+# the programs of examples/ that may be tests too (the modules test themselves, expectations in examples/results/): off for now, maybe later
+# EXAMPLES = ("bigint", "security", "security_demo")
+EXAMPLES = ()
 
 
 def run_one(path, outdir, emu):

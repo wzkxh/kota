@@ -448,6 +448,20 @@ no_result:
   mov rax, 0x7FF8000000000000
   movq xmm0, rax
   ret
+;;; (version 86) rt_fatan2   in: xmm0 = y, xmm1 = x   out: xmm0 = atan2(y, x), the angle of the point (x, y) from -pi to pi (library function \14; x87 fpatan)
+;;; rt_fatan2
+  sub rsp, 24
+  mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest
+  fldcw word ptr [rsp+16]
+  movsd qword ptr [rsp], xmm0
+  movsd qword ptr [rsp+8], xmm1
+  fld qword ptr [rsp]            ; y
+  fld qword ptr [rsp+8]          ; x: st0 = x, st1 = y
+  fpatan                         ; st0 = atan(st1 / st0) in the right quadrant, st1 is popped
+  fstp qword ptr [rsp]
+  movsd xmm0, qword ptr [rsp]
+  add rsp, 24
+  ret
 ;;; rt_fcos
   sub rsp, 24
   mov word ptr [rsp+16], 0x37F   ; extended precision, round to nearest

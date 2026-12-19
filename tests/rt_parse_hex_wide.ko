@@ -1,0 +1,2 @@
+print 'before'  -- => before
+print +('#10000000000000000')  -- => runtime error: bad number in a string (exit code 1)

@@ -45,8 +45,7 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   `rt_*` (a runtime error), `warn_*` (a warning), `heap_*` (heap statistics). No new classes of
   names. (The class `ftr_*` of feature tests was numbered in version 81, at the owner's wish.) The
   tests of file operations write `tmp_test_*.txt` in the project folder; rt.py removes them. Helper
-  files of a test: `tests/inc/` (included files),
-  `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
+  modules of the tests: `tests/mod_*.ko`; `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
 - **Loops (user, 11.16):** never `while 1:` (also in tests and in the library written in Kota):
   the endless loop is `for:`; the compiler warns about `while 1`.
 - **Brackets (user, 6.3):** blanks between arguments -> blanks also after `(` and before `)`:
@@ -428,6 +427,10 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 85: print separators, `!!`, redirects, `<<0` `<<1`, `∃ ∄ ≤ ≥ ≠ ‼` (section 72). Programs of the
   old `print`: `python tools/migrate_print.py FILE.ko` (once per file). Keep kota.vim up to date
   with every new operator.
+- 86: no include; `===` (not `~~`); `#:` is a postfix at level 12; hex and binary in `+s`; J form in
+  repr; `\14`; symbols `√ ∞ π τ` (section 73). examples/ and performance/ are not run by rt.py; keep
+  them compiling (loop:
+  `for f in examples/*.ko performance/*.ko; do python kota.py $f -o /tmp/x.exe; done`).
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

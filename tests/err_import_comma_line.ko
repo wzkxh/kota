@@ -1,0 +1,2 @@
+< mod_base,  -- ERROR: line 1: cannot read the module 'x' (x.ko): No such file or directory (the name 'x' is on the line after a comma that ends a line: that comma continues the list)
+x = 1

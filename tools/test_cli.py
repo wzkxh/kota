@@ -43,7 +43,7 @@ def check(what, ok):
 
 with tempfile.TemporaryDirectory() as d:
   os.chdir(d)
-  open("p.ko", "w").write('print "hello", 1+2\n')
+  open("p.ko", "w").write('print print "hello ", 1+2\n')
   open("bad.ko", "w").write("print +\n")
   open("three.ko", "w").write("exit 3\n")
 
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as d:
   code, o, e = run(["-e", "three.ko"])
   check("the exit code of the program is the exit code of kota.py", code == 3)
 
-  code, o, e = run(["-c", 'print "cmd", 6*7'])
+  code, o, e = run(["-c", 'print print "cmd ", 6 * 7'])
   check("-c runs the text", code == 0 and o == "cmd 42\n" and sorted(os.listdir(d)) == ["bad.ko", "p.ko", "three.ko"])
 
   code, o, e = run(["-c", "x = 1\nx += 4\nprint x"])
@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as d:
   code, o, e = run(["missing.xx"])
   check("a missing source file is an error message, not a crash", code == 1 and "missing.xx: error: cannot read the source file" in e and "Traceback" not in e)
   # switches and preprocessor variables
-  code, o, e = run(["-c", "!! %V, '|', %W, '|', %Z, '|', %U", "-dV", "-d", "W=x y", "-dZ=", "-d", "V2=1"])
+  code, o, e = run(["-c", "print print %V, '|', %W, '|', %Z, '|', %U", "-dV", "-d", "W=x y", "-dZ=", "-d", "V2=1"])
   check("-d: -dV is '1', -d W=x y, -dZ= is empty, an undefined one is empty", code == 0 and o == "1|x y||\n")
   code, o, e = run(["-c", "if %V: print 'on'\nelse: print 'off'", "-dV=0"])
   check("-dV=0: a defined variable (any non-empty value) is true", code == 0 and o == "on\n")

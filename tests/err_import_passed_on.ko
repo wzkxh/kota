@@ -1,2 +1,2 @@
-<mod_uses
+< mod_uses
 print mod_uses.twice(1)  -- ERROR: line 2: the module 'mod_uses' does not export 'twice'

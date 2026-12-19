@@ -1,0 +1,13 @@
+-- +s: also #hhh, 0xhhh, 0Xhhh and 2#bbb: a sign (+ - _) before, a single _ between digits, blanks around; up to 64 bits as in a program
+function int(s): return +s
+assert int('#ff')==255 && int('0xff')==255 && int('0XFf')==255 && int('2#1011')==11
+assert int('+#ff')==255 && int('-#ff')==_255 && int('_0xff')==_255 && int('-2#101')==_5
+assert int(' #FF_ff ')==65535 && int('2#1_0_1')==5
+assert int('#0')==0 && int('0x00')==0 && int('2#0')==0 && int('#00_0')==0
+assert int('#ffffffffffffffff')==_1 && int('#7fffffffffffffff')==9223372036854775807
+assert int('#8000000000000000')==_9223372036854775807-1 && int('0xFFFFFFFFFFFFFFFF')==_1
+assert int('2#'+64*'1')==_1 && int('2#1'+63*'0')==_9223372036854775807-1
+assert +"#ff"==255 && +"  _0x1f  "==_31 && +"2#11"==3                       -- a text as well
+assert int('12')==12 && int(' _12_000 ')==_12000 && int('0')==0 && int('20')==20 && int('2')==2   -- decimal as before
+assert int('0_1')==1 && int('2_0')==20
+print 'ok'                                                                     -- => ok

@@ -32,7 +32,7 @@ def main():
   picks = [cal[0], cal[-1]] + [by_date[k] for k in ((1582, 10, 4), (1582, 10, 15), (1582, 12, 31), (1583, 1, 1), (1600, 2, 29), (1700, 2, 28), (1700, 3, 1),
                                                     (1968, 5, 24), (1970, 1, 1), (2000, 2, 29), (2100, 3, 1), (2400, 12, 31))]
   picks += [rnd.choice(cal) for _ in range(count)]
-  src = "\\d(x): print x,' ',x@1,' ',x@2,' ',x@3,' ',x@_3,' ',x@7\n"
+  src = "\\d(x): print print x,' ',x@1,' ',x@2,' ',x@3,' ',x@_3,' ',x@7\n"
   src += "".join(f"d({y:04}.{m:02}.{d:02})\n" for _, y, m, d, _, _ in picks)
   open("/tmp/fuzz_date.exe", "wb").write(kota.compile_source(src))
   out, code, err = emu.run_pe("/tmp/fuzz_date.exe", max_insns=2_000_000_000)

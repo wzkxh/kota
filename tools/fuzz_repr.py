@@ -68,7 +68,7 @@ def main():
   first = run("".join(f"v{i} = {v}\nprint \\30(v{i})\n" for i, (_, v) in enumerate(values))).split(b"\n")[:-1]
   assert len(first) == len(values), (len(first), len(values))
   again = run("".join(f"w{i} = {r.decode()}\nprint \\30(w{i})\n" for i, r in enumerate(first))).split(b"\n")[:-1]
-  same = "".join(f"v{i} = {v}\nw{i} = {r.decode()}\nassert v{i}{'==' if t in ('str', 'text') else '~~'}w{i}, {i}\n" for i, ((t, v), r) in enumerate(zip(values, first)))
+  same = "".join(f"v{i} = {v}\nw{i} = {r.decode()}\nassert v{i}{'==' if t in ('str', 'text') else '==='}w{i}, {i}\n" for i, ((t, v), r) in enumerate(zip(values, first)))
   run(same)
   print(f"{len(values)} strings and containers: {sum(a != b for a, b in zip(first, again))} mismatches")
 

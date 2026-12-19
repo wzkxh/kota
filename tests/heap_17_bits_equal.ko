@@ -5,7 +5,7 @@ function work(n):
   u = ~s
   v = (s ~ u) | 'a'
   w = [x & 'y' for x::[s, t, u]]
-  e = [x for x::w] ~~ w
+  e = [x for x::w] === w
   c = 'c'$(n + 60)
   return |t + |u + |v + $w + e + |c
 r = 0

@@ -6,11 +6,9 @@
   return fib(n-1) + fib(n-2)
 
 \main():
-  i = 0
   res = 0
-  while i < 36:
+  for i = ..36:
     res = fib(i)
-    i = i + 1
   print(res)
 
 main()

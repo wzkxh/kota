@@ -2162,3 +2162,18 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `pi_prefix`/`ph_*` (tools/int_rt.asm, the bit 2 of r9 means hex or binary: no sign check).
   `rt_fatan2` is the x87 fpatan (library entry 14, kind `f2`: two floats in xmm0, xmm1). The tools
   fuzz_date, fuzz_prime, fuzz_repr follow the new syntax.
+
+74. Version 87: the head of a print is made by the lexer
+------------------------------------------------------
+- **Owner's decision:** the head of a print statement is `!`, `!!` (`‼`), `print` or `print!`,
+  without blanks inside; `>>h`, `+>f` and `*>f` belong to the print only if they follow the head at
+  once. `print print` became `print!`.
+- **Where:** the tokens carry no columns, so the parser cannot see blanks: the lexer decides.
+  `head_end` is the position where a head (`print`, or `!` / `!!` at the start of a statement)
+  ended; if the next characters there are `>>`, `+>` or `*>`, the token is made `P>>`, `P+>`, `P*>`
+  (names that no source can write); `print!` (not `print!=`) is made the token `!!`.
+  `Parser.print_stmt` looks for the P tokens only. So `print >>s` is a print of the upper case of
+  `s` again (no parentheses).
+- **Migration:** the programs were changed by text: `print print` -> `print!`, the redirects lost
+  the blank. tools/migrate_print.py (for programs of before 85) writes `print!` and no longer wraps
+  `print >>s`.

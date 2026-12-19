@@ -1,6 +1,16 @@
 # Kota (see LANGUAGE.md) - release notes
 
 Kota is not yet stable.
+
+## Version 87
+- The head of a print is `!`, `!!` (`‼`), `print` or `print!` (it replaces `print print`), with no
+  blank inside. An output file `>>h`, `+>f`, `*>f` belongs to the print only if it follows the head
+  at once: `print>>h,x` writes x to h, `print >>h,x` prints `>>h` and x. A blank is the end of the
+  head, so `print !x`, `print >>s` are prints of expressions (no parentheses).
+- All programs changed (`print print` -> `print!`, `print >>h` -> `print>>h`).
+- Total **800** programs in `tests/`, expected results in `tests/results/`, also a few programs in
+  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
+
 ## Version 86
 - The include `%'file'` is removed (modules replace it).
 - Symbols: `√` (`/`), `∞` (`#inf`, `_∞`), `π` (`#pi`), `τ` (`#tau`); `≡` is `===` now.
@@ -14,8 +24,6 @@ Kota is not yet stable.
 - examples/ and performance/ follow the syntax; rt.py does not run them (EXAMPLES is empty, for now).
 - Tests: 6 include tests and 1 `#:` test are gone; new `200_parse_hex_bin`, `201_atan2`, 7 `rt_parse_*`,
   3 `err_*comma*`; tools/migrate_print.py unchanged.
-- Total **800** programs in `tests/`, expected results in `tests/results/`, also a few programs in
-  `examples/`. The tests were checked with the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 85
 - `print a,b` puts a blank between the items (as Python). `!!`, `‼` and `print print` print without

@@ -23,7 +23,7 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print exit function return skip
   assert case when`. `\` (read: λ) is a synonym of `function` where an operand or statement is
-  expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print print`.
+  expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print!`.
 
 ### Integer literals
 - **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_`
@@ -162,7 +162,7 @@ Seven types, and `void` for a function without a result:
 - **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
   signature), by `++`, `!`, `&& ||` and conditions.
 - **Strings** (`str`, `text`) are accepted by:
-  - unary `+` (convert to int), `++` (convert to float), `-` (reverse), `|` (the length), `<<` `>>`
+  - unary `+` (parse int), `++` (parse float), `-` (reverse), `|` (the length), `<<` `>>`
     (lower, upper case), `&` (strip), `/` (the words), `<` (read the file), `<*` `*>` `+>` (open
     file), `?` (the time), `!` (is empty);
   - binary `*> +>` (write or append to a file) and `>>` with an int (write to a handle);
@@ -662,20 +662,24 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `&&=`, `||=` and `?!=` short-circuit; also `^name op= expr`, `@name op= expr`
 - `print a, b, "text", ...`, `!a,b,"text", ...`: print the items separated by a blank, then a
   newline; `print` alone prints an empty line. `!` is a short `print` at the start of a statement
-  (`!1 2 3`, `!-1,'=',_1`; `!` alone prints an empty line; elsewhere `!` is the logical not or the
-  second half of `c ? a ! b`). `!!` at the start of a statement (also `‼`, or `print print`) prints
-  without the blanks between the items: `!! 1,'a',2.5` is `1a2.5`; to print a negation write
-  `! !e`. A last item `..` or `...` leaves out the newline: `print 'x',...` (the next output
+  (`!1 2 3`, `!-1,'=',_1`, `!2+x`, `!~x`; `!` alone prints an empty line; elsewhere `!` is the
+  logical not or the second half of `c ? a ! b`). `!!` (also `‼`) and `print!` at the start of a
+  statement print without the blanks between the items: `!!1,'a',2.5` and `print! 1,'a',2.5` are
+  `1a2.5`. A last item `..` or `...` leaves out the newline: `print 'x',...` (the next output
   continues the line). Items are numbers, strings, arrays or dictionaries; a dictionary prints
   `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a
   blank (`1 2 3`, `1.5 2.0`).
-  Where to: right after `print` (`!`, `!!`, `‼`) a file can be named: `print >>h, a, b` writes to the
-  open file of the handle `h`, `print +>f a, b` appends to the file `f` and `print *>f a, b`
-  replaces it (`f` is a `str` or a `text`; the file is opened and closed by the statement; a comma
-  after the file is optional). So `>>x`, `+>x` and `*>x` as the first item need parentheses:
-  `print (>>s)`. The items are evaluated before they are written, so output of a function (that has
-  print inside) that is
-  called in an item goes to the screen. A runtime error is written to the screen.
+  The head of the statement is `!`, `!!`, `‼`, `print` or `print!`; no blank may stand inside it
+  (`print !x` prints the logical not of `x`, `print!x` prints `x` without blanks). A blank (or none,
+  where the next character cannot go on the head) separates the head from the items; the blank
+  matters for items that begin with `!`, `>`, `*` or `+`.
+  Where to: the head may be followed at once, with no blank, by `>>h`, `+>f` or `*>f`: `print>>h, a, b`
+  writes to the open file of the handle `h`, `print+>f a, b` appends to the file `f` and `print*>f a, b`
+  replaces it (`f` is a `str` or a `text`; the file is opened and closed by the statement). The file is
+  one operand (a name, a call, an index, a literal), then a blank or a comma. With a blank before it,
+  `print >>h,x` is a print of two items, `>>h` (the upper case of `h`) and `x`. The items are
+  evaluated before they are written, so output of a function that is called in an item goes to the
+  screen. A runtime error is written to the screen.
 - `if cond block [elif cond block]... [else block]`: conditional (`else if` also works)
 - `case [expr] block` of `when v,... block` ... `[else block]`: choice among several blocks, see
   below

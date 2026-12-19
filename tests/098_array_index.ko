@@ -69,7 +69,7 @@ print m1, m2  -- => 7 0 5 7
 sa = ['a','b']
 sb = ['c','d']
 sa[1] = sb[-1] = 'v' + 'w'
-print print sa, '|', sb  -- => a vw|c vw
+print sa, '|', sb  -- => a vw | c vw
 -- the same string in several items
 q = 'ab'
 r = [q,q,q]

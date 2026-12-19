@@ -3,9 +3,9 @@ f = 'tmp_test_heap36.txt'
 function name(): return 'tmp_test_heap36.txt'
 for i=..5:
   s = 'ab'+'c'
-  print *>f,s,[1,2],'x'
-  print +>name() s,"t"
+  print*>f s,[1,2],'x'
+  print+>name() s,"t"
   h = +>f
-  print >>h,s
+  print>>h s
   &h
 print <f

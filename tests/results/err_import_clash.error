@@ -1,1 +1,1 @@
-line 1: expected end of statement, found ','
+line 1: 'ZERO' is imported from both 'mod_base' and 'mod_other'

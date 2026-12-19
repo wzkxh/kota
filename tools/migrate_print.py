@@ -1,8 +1,7 @@
 """Migrates programs to the `print` of version 85, in which `print a,b` puts a blank between the items.
   print x1,' ',x2        ->  print x1,x2                 (the blanks that stood between the items are dropped)
-  print x1,x2            ->  print print x1,x2           (no separators, as the old `print`; also `!`  ->  `!!`)
+  print x1,x2            ->  print! x1,x2                (no separators, as the old `print`; also `!`  ->  `!!`)
   !!e                    ->  ! !e                        (the old `!!e` printed the negation of e)
-  print >>s              ->  print (>>s)                 (`>>`, `+>` and `*>` after `print` name a file now)
 Only the statements of two or more items are changed. Usage: python tools/migrate_print.py FILE.ko ...
 RUN IT ONCE for a file: it cannot tell a statement that is migrated already from an old one (both are
 `print a,b`), so a second run would change the meaning again. The files are rewritten."""
@@ -10,7 +9,6 @@ import os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import kota
 
-REDIRECTS = (">>", "+>", "*>")
 CLOSE = {")": "(", "]": "[", "}": "{"}
 
 
@@ -112,12 +110,9 @@ def migrate(src):
         is_print = d == 0
     if not is_print:
       continue
-    prv = toks[i - 1] if i else None
-    if kind == "kw" and prv is not None and prv[0] == "kw" and prv[1] == "print":
-      continue                                                       # the second word of `print print`
     nxt = toks[i + 1] if i + 1 < len(toks) else None
-    if nxt is not None and nxt[0] == "kw" and nxt[1] == "print":
-      continue                                                       # `print print`
+    if kind == "kw" and nxt is not None and nxt[0] == "op" and nxt[1] == "!" and nxt[2] == end:
+      continue                                                       # `print!`: migrated already
     if kind == "op" and nxt is not None and nxt[0] == "op" and nxt[1] == "!" and nxt[2] == end:
       edits.append((end, end, " "))                                  # `!!e` printed `!e`: now `!!` is a print itself, `! !e`
     if kind == "op" and text == "\u203c":
@@ -144,11 +139,6 @@ def migrate(src):
       items.append(cur)
     if not items:
       continue
-    first = items[0][0]
-    if first[0] == "op" and first[1] in REDIRECTS:                   # print >>s: an expression, not a file now
-      edits.append((first[2], first[2], "("))
-      edits.append((items[0][-1][3], items[0][-1][3], ")"))
-      count += 1
     if len(items) < 2:
       continue
     blank = [len(it) == 1 and it[0][0] == "str" and it[0][1] in ("' '", '" "') for it in items]
@@ -156,7 +146,7 @@ def migrate(src):
       for k in range(1, len(items), 2):                              # the blank items between the others go
         edits.append((items[k - 1][-1][3], items[k][-1][3], ""))
     elif kind == "kw":
-      edits.append((end, end, " print"))                             # print print: the old print
+      edits.append((end, end + 0, "!"))                                # print!: the old print (no blank between)
     else:
       edits.append((start, end, "!!"))
     count += 1

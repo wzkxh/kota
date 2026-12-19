@@ -5,4 +5,4 @@ for i=_4..5:
   b = f('xyz', i)
 w = ['one','three']
 w /= 4; w -= 1; w %= 7
-print a + '|' + b + '|' + w/'|'
+print! a, '|', b, '|', w/'|', '|'

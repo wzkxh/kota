@@ -1,2 +1,2 @@
-abc abc |xyz xyz |  ne   |  hre  
-heap: allocs=94 frees=82 live=12
+abc abc |xyz xyz |  ne   |  hre  |
+heap: allocs=90 frees=78 live=12

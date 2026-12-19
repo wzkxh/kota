@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "86"             # see RELEASE_NOTES.md
+VERSION = "87"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -267,6 +267,7 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
   stacks = [[]]                 # one indentation stack per open '{'
   brace_lines = []
   at_start, colon_pending = True, False
+  head_end = -1             # where a `print` / `!` / `!!` ends: an output file `>>h` `+>f` `*>f` that follows at once (no blank) belongs to the print
   conds, cond_bang = 0, -1      # `?` of conditionals still without their `!`; the index of the last `!` of a conditional
 
   def add(kind, val):
@@ -302,6 +303,12 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
               raise CompileError(f"line {line}: inconsistent indentation")
         colon_pending = False
 
+    if head_end == pos and src.startswith((">>", "*>", "+>"), pos):     # print>>h  !*>f ...: the file of the print (with a blank it is the first item)
+      toks.append(("op", "P" + src[pos:pos + 2], line))
+      pos += 2
+      head_end = -1
+      continue
+    head_end = -1
     if src[pos] in "\"'":
       data, kind, pos = lex_string(src, pos, line)
       toks.append(("str", (data, kind), line))
@@ -397,6 +404,9 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
         if v >= 2 ** 64:
           raise CompileError(f"line {line}: hex literal too large")
         toks.append(("hex", v - 2 ** 64 if v >= 2 ** 63 else v, line))
+      elif kind == "id" and text == "print" and src[pos:pos + 1] == "!" and src[pos:pos + 2] != "!=":
+        toks.append(("op", "!!", line))                # `print!` (no blank): print without separators, the same as `!!`
+        pos += 1
       elif kind == "id":
         toks.append(("kw" if text in KEYWORDS else "id", text, line))
       else:
@@ -434,6 +444,11 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
       if neg:                                        # the message names the literal with its underscore
         raise CompileError(str(err).replace("'" + text, "'_" + text, 1))
       raise
+    if len(toks) > ntok:                             # the head of a print: `print`, `print!`, `!`, `!!` (at the start of a statement)
+      k0, v0, _ = toks[-1]
+      before = toks[-2] if len(toks) > 1 else None
+      if (k0 == "kw" and v0 == "print") or (k0 == "op" and v0 in ("!", "!!") and (before is None or before[0] in ("nl", "indent", "dedent") or (before[0] == "op" and before[1] in (";", ":", "{", "}")))):
+        head_end = pos
     if neg:                                          # negate the number token that was just added
       k, v, ln = toks[ntok]
       if k == "flt":
@@ -1699,9 +1714,6 @@ class Parser:
         return ("skip",)
       if v == "print":
         self.next()
-        if self.peek()[:2] == ("kw", "print"):                  # print print: no separators
-          self.next()
-          return self.print_stmt(line, "")
         return self.print_stmt(line)
       if v == "case":
         self.next()
@@ -1807,7 +1819,7 @@ class Parser:
 
   def print_stmt(self, line, sep=" "):    # after `print` (`!`): [>>h | +>f | *>f] the items separated by sep; a last item `..` or `...`: no newline
     target = None
-    for op, kind in ((">>", None), ("+>", "oappend"), ("*>", "owrite")):     # where to: a file handle, a file to append to, a file to write
+    for op, kind in (("P>>", None), ("P+>", "oappend"), ("P*>", "owrite")):     # where to (the lexer makes these tokens when there is no blank before them): a file handle, a file to append to, a file to write
       if self.is_(op):
         self.next()
         e = self.unary()

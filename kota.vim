@@ -23,6 +23,8 @@ syn keyword kotaConditional if elif else case when
 syn keyword kotaRepeat      while until for
 syn keyword kotaStatement   skip break continue return exit
 syn keyword kotaStatement   print assert
+syn match   kotaStatement   "\%(print\)\@<=!"
+
 syn keyword kotaKeyword     function nextgroup=kotaFunction skipwhite
 
 " '\' as synonym of 'function' (when starting a statement/operand, not integer division)

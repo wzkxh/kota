@@ -56,9 +56,9 @@ i = 0
 while i < 3: total, i = total + i, i + 1
 print total, i  -- => 3 3
 if 1: k1, k2 = 'one', 'two'
-print print k1, k2  -- => onetwo
+print! k1, k2  -- => onetwo
 -- the most variables
 a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20 = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
 print a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20, a20  -- => 210 20
 -- a plain print with commas is not affected
-print print a, ',', b  -- => 12,21
+print! a, ',', b  -- => 12,21

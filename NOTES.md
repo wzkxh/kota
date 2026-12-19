@@ -431,6 +431,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   repr; `\14`; symbols `√ ∞ π τ` (section 73). examples/ and performance/ are not run by rt.py; keep
   them compiling (loop:
   `for f in examples/*.ko performance/*.ko; do python kota.py $f -o /tmp/x.exe; done`).
+- 87: the head of a print (`!`, `!!`, `print`, `print!`, attached `>>h` `+>f` `*>f`) is made by the lexer
+  (section 74).
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

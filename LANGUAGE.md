@@ -162,8 +162,8 @@ Seven types, and `void` for a function without a result:
 - **Functions** are accepted by `==` and `!=` (equal if they are the same function; same
   signature), by `++`, `!`, `&& ||` and conditions.
 - **Strings** (`str`, `text`) are accepted by:
-  - unary `+` (parse int), `++` (parse float), `-` (reverse), `|` (the length), `<<` `>>`
-    (lower, upper case), `&` (strip), `/` (the words), `<` (read the file), `<*` `*>` `+>` (open
+  - unary `+` (parse int), `++` (parse float), `-` (reverse), `|` (the length), `<` `>`
+    (lower, upper case), `&` (strip), `/` (the words), `<<` (read the file), `<*` `*>` `+>` (open
     file), `?` (the time), `!` (is empty);
   - binary `*> +>` (write or append to a file) and `>>` with an int (write to a handle);
   - `+` (concatenation, also with a number), `*` with an int (repetition, `s * n` or `n * s`: 0
@@ -305,15 +305,17 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   reverse order as a new string: `-'abc'` is `'cba'`. A `str` is reversed by bytes (UTF-8 text in a
   `str` is not kept), a `text` by characters. `-` before a number literal is part of the literal.
   The empty string stays empty. `- -s` or `-(-s)` is `s` (`--` starts a comment).
-- **`<<x` and `>>x`** depend on the type of `x`; the
-  result has the type of `x`:
-  - `float`: floor / ceiling: the largest whole number not above `x` / the smallest not below `x`,
-    as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0`, `>>2.1` is `3.0`. `inf`, `-inf` and NaN stay
-    as they are, `>>-0.5` is `-0.0`.
-  - `int`: `>>x` is an error; `<<0` reads a line of the standard input, `<<1` a character of it
-    without echo, any other `<<h` reads the file of the handle `h` (see files, below).
-  - `str`, `text`: lower case / upper case as a new string: `>>'abc'` is `'ABC'`, `<<"ABC"` is
-    `"abc"`. A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the
+- **`<<x`** depends on the type of `x`:
+  - `float`: the floor as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0` (`inf`, `-inf` and NaN stay
+    as they are);
+  - `int`: `<<0` reads a line of the standard input, `<<1` a character of it, any other `<<h` reads
+    the file of the handle `h`; the result is a `str` (see below);
+  - `str`, `text`: the content of the file of that name, a `str` (see below).
+- **`>>x`** has the type of `x`: a `float`: the ceiling as a float (`>>2.1` is `3.0`, `>>-0.5` is
+  `-0.0`); a `str` or a `text`: the upper case, as `>x` (below); an int is an error.
+- **Lower and upper case**, unary `<s` and `>s` of a `str` or a `text`: a new string of the same
+  type: `>'abc'` is `'ABC'`, `<"ABC"` is `"abc"` (for a float they are the floor and the ceiling,
+  an int). A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the
     letters of Latin-1, Latin Extended-A, Greek and Cyrillic that have a one-character form in the
     other case and whose other case gives the letter back (the sharp s `ß` and `İ` stay; `Σ` gives
     `σ`, `ς` gives `Σ`).
@@ -418,11 +420,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown type (a parameter
   of a function) are decided by the calls: `function f(x): return x * 2` works for ints, floats and
   arrays, one type for each function.
-- **Read a file**, unary `<s` of a `str` or a `text`, a
+- **Read a file**, unary `<<s` of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at
   most 1000 characters; an empty name, a missing or unreadable file (also a directory) is the
-  runtime error `cannot read the file`. `/<'f.txt'` are the words of a file.
+  runtime error `cannot read the file`. `/<<'f.txt'` are the words of a file.
 - **Write and append**, binary `s *> name` and `s +> name`: `s` (a `str`, or a `text`, written as
   UTF-8) is written to the file `name` (`str` or `text`): `*>` replaces the file, `+>` adds at its
   end; both make a missing file. The result is the number of bytes written, an int. Failure:
@@ -853,7 +855,7 @@ print (\(a,b):=a*b)(6,7)
     is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
     `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
     known, else the runtime error `runtime error: bad format`; `runtime error: cannot read the file`
-    (`<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files` (see
+    (`<<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files` (see
     files); `runtime error: bad character code` (the format type `c`);
     `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
@@ -979,10 +981,10 @@ imports stand at the top of a file, before every other statement (pragmas may st
 - `> a, b, c`: the names (variables, constants, functions) that an importer sees. Without any `>` all
   top-level objects of the file are exported. An exported name must be defined at the top level of
   the same file. What a module imports is its own business: it is not exported.
-- `< m`, `< m1, m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
+- `< m`, `< m1,m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
   (with `-c`: the current directory). The exported `x` of `m` is written `m.x`.
 - `< *m`: the exported names of `m` are written `x` (without `m.`), as names of the importing file itself.
-  `< *m1, *m2, m3` mixes both forms. There is no way to select single names for the import.
+  `< *m1,m2,*m3` mixes both forms. There is no way to select single names for the import.
 
 The test code of a module belongs under `if %MAIN:` (see "Preprocessor variables").
 The top-level statements of a module run at the place of its import, once, also if several files
@@ -1131,10 +1133,10 @@ files (`.warn` for warnings).
 - +: identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>`
   arithmetic shift right/open to append/append to a file
 - -: negative/string reverse, minus/remove characters/drop; `-=`
-- <: floor to int/less; `<=` ≤; `<` also read file, `<<` floor/lower case/read stdin or a handle,
+- <: floor to int/lower case/less; `<=` ≤; `<<` floor/read a file, stdin or a handle,
   shift left/starts with, `<*` open/rotate left
-- >: ceiling to int/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write by handle,
-  `+>` `*>`
+- >: ceiling to int/upper case/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write
+  by handle, `+>` `*>`
 - =: return, assignment; `==` - equal
 - ,: separate parameters, arguments
 - :: start block; `::` membership, loop `for e::a`, `for k,v::d`; `#:` empty dictionary

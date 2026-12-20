@@ -8,4 +8,4 @@ for i=..5:
   h = +>f
   print>>h s
   &h
-print <f
+print <<f

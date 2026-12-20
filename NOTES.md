@@ -422,8 +422,9 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   `-p`. Limits: a call through a variable of a function parameter is not packed.
 - 84: `::n` is the prime test, `*a` the scatter (section 71), `%MAIN`; examples/security.ko,
   bigint.ko are modules and tests (rt.py EXAMPLES). Before every delivery run
-  `python tools/check_docs.py` (aligned comments at the top of kota.py, lines of the documents
-  within 105 characters, tables included: a wide table is a list).
+  `python tools/check_docs.py` (lines of the documents within 105 characters, tables included: a wide
+  table is a list; no blank at the end of a line). The comments at the top of kota.py are aligned by the
+  owner, by hand: do not touch their columns.
 - 85: print separators, `!!`, redirects, `<<0` `<<1`, `∃ ∄ ≤ ≥ ≠ ‼` (section 72). Keep kota.vim up
   to date with every new operator.
 - 86: no include; `===` (not `~~`); `#:` is a postfix at level 12; hex and binary in `+s`; J form in
@@ -432,6 +433,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   `for f in examples/*.ko performance/*.ko; do python kota.py $f -o /tmp/x.exe; done`).
 - 87: the head of a print (`!`, `!!`, `print`, `print!`, attached `>>h` `+>f` `*>f`) is made by the lexer
   (section 74).
+- 89: `<<s` reads a file, `<s` `>s` lower / upper case (section 76). The comments at the top of
+  kota.py are aligned by the owner by hand.
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

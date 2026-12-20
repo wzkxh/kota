@@ -2187,3 +2187,17 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `tools/check_docs.py` also checks that no line of any file of the project ends with a blank (also
   the expected outputs of the tests: a test must not print such a line: `heap_33_cut_pad` ends its
   line with a `|`). tools/migrate_print.py (see 72, 74) is removed: nothing needs it any more.
+
+76. Version 89: `<<s` reads a file, `<s` and `>s` change the case
+---------------------------------------------------------------
+- **Owner's decision:** `<<s` (str, text) reads the file; `<s` lower case, `>s` upper case; `<<0`
+  and `<<1` are no longer experimental. The type-driven rewriting of the programs was done with the
+  old compiler: the parser was patched to remember each unary `<` and `<<` (line, ordinal on the
+  line), the checker told the type of the operand, and the tokens of the source text were exchanged
+  (a `<<<<s` had to become `< <s`: two `<` next to each other are one `<<`).
+- **Choices of Claude (the owner may change them):** `>>s` stays the upper case (as `>s`), `<<x` of
+  a float stays the floor as a float, `<x` and `>x` of a float the floor and the ceiling as ints.
+- **Where:** the constraints `lt` and `gt` (new) give the type of `<x`, `>x`: an int for a float,
+  the type of x for a string; `lo` gives a str for an int, a str, a text. The code generator:
+  `ifloor` and `iceil` of a string use the lower/upper case routines, `lo` of a string is the old
+  read-a-file code.

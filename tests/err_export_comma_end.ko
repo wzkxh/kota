@@ -1,1 +1,1 @@
-> a, b,  -- ERROR: line 1: expected a name after the comma (a list of names does not end with a comma; a comma at the end of a line continues the list on the next line)
+> a, b,  -- ERROR: line 1: expected a name after the comma

@@ -1,6 +1,18 @@
 # Kota (see LANGUAGE.md) - release notes
 
-Kota is not yet stable.
+*Kota is not yet stable.*
+
+## Version 89
+- `<<s` (a str or a text) reads the file of that name (it was `<s`); `<s` and `>s` are the lower and
+  upper case of a str or a text (`<<s` was the lower case); `<x` and `>x` of a float are the floor
+  and the ceiling as before. `>>s` is still the upper case. `<<0` and `<<1` are not experimental any
+  more.
+- The import and export messages: `expected a name after the comma`. tools/check_docs.py only checks the
+  width of the lines and the blanks at the ends of lines (the comments at the top of kota.py are
+  aligned by hand).
+- All programs changed where a string stood after `<` or `<<` (55 places; 2 `<` in a row need a blank).
+- Total **802** programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+  the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 88
 - Imports: `< item, item, ...`, an item is `m` or `*m`; the tokens are `<`, `*`, `m` with blanks
@@ -8,8 +20,6 @@ Kota is not yet stable.
   documents have a blank after `<`.
 - No line of a file of the project ends with a blank (tools/check_docs.py checks it; `heap_33_cut_pad`
   and `036_tab_in_text` changed). tools/migrate_print.py is removed.
-- Total **801** programs in `tests/`, expected results in `tests/results/`. The tests were checked with
-  the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 87
 - The head of a print is `!`, `!!` (`‼`), `print` or `print!` (it replaces `print print`), with no

@@ -342,7 +342,7 @@ function unseal(sealed,key):
 function read_all(name):
   file = '' -- (the hint tells that the name is a str, also if nothing calls the function)
   file = name
-  return <file
+  return <<file
 
 function encrypt_file(name,out,key):
   return seal(read_all(name),key,new_nonce()) *> out

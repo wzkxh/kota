@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "88"             # see RELEASE_NOTES.md
+VERSION = "89"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -829,7 +829,7 @@ class Parser:
           except CompileError as e:
             if cont is None:
               raise
-            raise CompileError(f"{e} (the name '{name}' is on the line after a comma that ends a line: that comma continues the list)") from None
+            raise CompileError(f"{e} (the comma at the end of the line continues the list)") from None
           first = False
           comma = self.peek()
           if not self.accept(","):
@@ -850,8 +850,7 @@ class Parser:
     except CompileError:
       if cont is None:
         raise
-      raise CompileError(f"line {cont}: the comma at the end of this line continues the list on the next line, "
-                         "where there is no name that fits: a list of names does not end with a comma") from None
+      raise CompileError(f"line {cont}: the comma at the end of the line continues the list on the next line") from None
 
   def plain_name(self, what, line):
     k, v, _ = self.next()
@@ -2127,10 +2126,10 @@ class Parser:
       return ("pfloat", self.unary())
     if self.accept("&"):                            # &s: the str or text s without the blanks at both ends
       return ("amp", self.unary())
-    if self.is_("<"):                               # <x by the type of x: floor of a float (an int), read a file (str, text), <0: a line of stdin
+    if self.is_("<"):                               # <x by the type of x: floor of a float (an int), lower case of a str or a text
       line = self.next()[2]
       return ("ifloor", self.unary(), line)
-    if self.is_(">"):                               # >x: the ceiling of a float, an int
+    if self.is_(">"):                               # >x: the ceiling of a float (an int), upper case of a str or a text
       line = self.next()[2]
       return ("iceil", self.unary(), line)
     for op, kind in (("<*", "oread"), ("*>", "owrite"), ("+>", "oappend")):     # <*s *>s +>s: open the file s, a handle
@@ -2139,7 +2138,7 @@ class Parser:
         return (kind, self.unary(), line)
     if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text
       return ("sqrt", self.unary())
-    if self.accept("<<"):                           # <<x: lower case of a str / text, floor of a float, read all by a handle (int)
+    if self.accept("<<"):                           # <<x: read the file named x (str, text), floor of a float (a float), 0: a line of stdin, 1: a character, else read all by a handle (int)
       return ("lo", self.unary())
     if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float
       return ("hi", self.unary())
@@ -2672,7 +2671,7 @@ def prelude_names(text):
   return names
 
 
-AFTER_COMMA = "after the comma (a list of names does not end with a comma; a comma at the end of a line continues the list on the next line)"
+AFTER_COMMA = "after the comma"
 OPEN_OPS = {"oread": "<*", "owrite": "*>", "oappend": "+>"}
 ARITH_OPS = ("+", "-", "*", "%", "^")      # float if either side is float (`/` is always float, `\\` always int)
 
@@ -3240,21 +3239,22 @@ class Checker(Resolver):
         self.unify(INT, b, line, f"in right operand of '{op}'")
         self.unify(res, INT, line, f"in '{op}'")
       return True
-    if kind == "lt":                    # <x
+    if kind in ("lt", "gt"):            # <x, >x: float: the floor, the ceiling (an int); str, text: lower, upper case (the same type)
       _, res, t, line = c
       t = prune(t)
+      op = "<" if kind == "lt" else ">"
       if t.kind == "var":
         return False
       if t.kind not in ("float", "str", "text"):
-        self.err(line, f"type mismatch in operand of '<': expected a float, a str or a text, found {show(t)}")
-      self.unify(res, INT if t.kind == "float" else STR, line, "in '<'")
+        self.err(line, f"type mismatch in operand of '{op}': expected a float, a str or a text, found {show(t)}")
+      self.unify(res, INT if t.kind == "float" else t, line, f"in '{op}'")
       return True
     if kind == "lo":                    # <<x
       _, res, t, line = c
       t = prune(t)
       if t.kind == "var":
         return False
-      self.unify(res, STR if t.kind == "int" else t, line, "in '<<'")
+      self.unify(res, STR if t.kind in ("int", "str", "text") else t, line, "in '<<'")
       return True
     if kind == "lohi":                  # >>x: not for an int
       _, t, op, line = c
@@ -3610,12 +3610,12 @@ class Checker(Resolver):
           d = self.lift_decision(e, [p if p.kind != "var" else INT for p in ps])
           self.result_of_lift(e, sc, line, res, d)
         continue
-      reads = [c for c in self.pending if c[0] in ("lt", "lo") and prune(c[2]).kind == "var"]
+      reads = [c for c in self.pending if c[0] in ("lt", "gt", "lo") and prune(c[2]).kind == "var"]
       if reads:               # <x, <<x of an unknown type, before the operators that use the result: <<x: an int (a handle) or what the result says; <x: a float
         for c in sorted(reads, key=lambda c: c[0] != "lo"):
           if prune(c[2]).kind == "var":
             r = prune(c[1])
-            unify_raw(prune(c[2]), FLOAT if c[0] == "lt" else r if r.kind in ("float", "str", "text") else INT)
+            unify_raw(prune(c[2]), FLOAT if c[0] in ("lt", "gt") else r if r.kind in ("float", "str", "text") else INT)
         continue
       if any(c[0] == "inplace" for c in self.pending):           # never decided: the plain assignment stays
         self.pending = [c for c in self.pending if c[0] != "inplace"]
@@ -4513,7 +4513,7 @@ class Checker(Resolver):
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '-'", True)
       return t
-    if k == "lo":                       # <<x: str, text (lower case), float (floor): the type of x; int (a handle): the str read
+    if k == "lo":                       # <<x: str, text (the file of that name): the str read; float (floor): a float; int (0 a line, 1 a character, else a handle): the str read
       res = Ty("var")
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, "in operand of '<<'", True)
@@ -4534,13 +4534,14 @@ class Checker(Resolver):
     if k == "fround":                   # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '~~'"))
       return FLOAT
-    if k == "ifloor":                   # <x: float: the floor, an int; int: a line of stdin; str / text: the file
+    if k == "ifloor":                   # <x: float: the floor, an int; str / text: lower case, the same type
       res = Ty("var")
       self.constrain(("lt", res, self.expr(e[1], sc, line), e[2]))
       return res
-    if k == "iceil":                    # >x: the ceiling of a float, an int
-      self.constrain(("isfloat", self.expr(e[1], sc, line), line, "in operand of '>'"))
-      return INT
+    if k == "iceil":                    # >x: float: the ceiling, an int; str / text: upper case, the same type
+      res = Ty("var")
+      self.constrain(("gt", res, self.expr(e[1], sc, line), line))
+      return res
     if k == "amp":                      # &s: a str or a text stripped (the blanks at both ends removed)
       res = Ty("var")
       self.constrain(("amp", res, self.expr(e[1], sc, line), line, e, sc))
@@ -6636,7 +6637,10 @@ class CodeGen(Resolver):
       self.expr(e[1])
       if self.tk(e[1]) in ("str", "text"):
         self.parse_string(self.tk(e[1]), "rt_parse_int")
-    elif k in ("lo", "hi") and self.tk(e[1]) != "int":   # <<x, >>x by the type of x
+    elif k in ("ifloor", "iceil") and self.tk(e[1]) in ("str", "text"):      # <s, >s: lower / upper case (a new string)
+      self.expr(e[1])
+      self.str_unary("rt_" + self.tk(e[1]) + ("lower" if k == "ifloor" else "upper"))
+    elif k in ("lo", "hi") and self.tk(e[1]) != "int" and not (k == "lo" and self.tk(e[1]) in ("str", "text")):   # <<x, >>x by the type of x
       self.expr(e[1])
       tx = self.tk(e[1])
       if tx in ("str", "text"):                          # lower / upper case (a new string)
@@ -6713,7 +6717,7 @@ class CodeGen(Resolver):
     elif k == "fround":                                  # ~~x: a float rounded (to the nearest whole number, a tie to the even one), a float
       self.expr(e[1])
       self.round_rax("near")
-    elif k in ("bnot", "ifloor", "iceil") and self.tk(e[1]) == "float" or k == "iceil":   # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
+    elif k in ("bnot", "ifloor", "iceil") and self.tk(e[1]) == "float":   # ~x, <x, >x of a float: rounded, floor, ceiling, as an int (a runtime error if it does not fit)
       self.expr(e[1])
       self.round_rax({"bnot": "near", "ifloor": "floor", "iceil": "ceil"}[k])
       self.float_to_int_rax()
@@ -6726,14 +6730,14 @@ class CodeGen(Resolver):
       self.release_slot(8)
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
-    elif k == "ifloor" or k in OPEN_OPS:                 # <s: the content of the file s; <*s *>s +>s: open it (a handle)
+    elif (k == "lo" and self.tk(e[1]) in ("str", "text")) or k in OPEN_OPS:   # <<s: the content of the file s; <*s *>s +>s: open it (a handle)
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the name, owned)
       converted = self.tk(e[1]) == "str"
       if converted:
         a.call("rt_str_to_text")                         # a text (the file name is code points)
         a.emit(0x50)                                     # push rax   (the converted name)
-      if k == "ifloor":
+      if k == "lo":
         a.call("rt_read_file")
       else:
         a.emit(0xB9, struct.pack("<I", ("oread", "owrite", "oappend").index(k)))     # mov ecx,kind
@@ -8630,7 +8634,7 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    # rt_readline (<0, experimental): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
+    # rt_readline (<<0): -> rax = a new str with the next line of stdin, "\n" included (cr lf becomes lf); 0 (the empty str) at the end of input.
     # Locals: [rbp-8] handle, -16 the str, -24 capacity, -32 length, -40 count read, -48 the byte, -56 the new str while growing.
     a.label("rt_readline")
     L_rl_loop, L_rl_store, L_rl_done, L_rl_empty, L_rl_end = (a.new_label(n) for n in ("rl_loop", "rl_store", "rl_done", "rl_empty", "rl_end"))

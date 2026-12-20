@@ -1,4 +1,4 @@
--- a runtime error in an item of `print >>h` is written on the screen, not into the file
+-- a runtime error in an item of `print>>h` is written on the screen, not into the file
 f = 'tmp_test_pe.txt'
 h = *>f
 z = 0

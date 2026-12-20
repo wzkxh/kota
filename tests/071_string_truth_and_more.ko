@@ -36,9 +36,9 @@ hi = make('hi ')
 print hi('there'), hi('you')                  -- => hi there hi you
 counter = function():
   acc = ''
-  =function():
+  return function():
     @acc = acc + '#'
-    =acc
+    return acc
 c = counter()
 c(); c()
 print c()                                         -- => ###

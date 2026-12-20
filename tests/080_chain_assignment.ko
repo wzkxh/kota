@@ -31,7 +31,7 @@ function outer():
   w = 1
   function inner():
     @w = z = 9
-    =z
+    return z
   inner()
   print w                                                            -- => 9
 outer()

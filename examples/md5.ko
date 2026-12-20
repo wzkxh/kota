@@ -43,13 +43,16 @@ function md5(msg):
     for sh=..4: out += '02x'$((word >> (sh * 8)) & #ff)
   return out
 
-assert 'd41d8cd98f00b204e9800998ecf8427e' == md5('')
-assert '0cc175b9c0f1b6a831c399e269772661' == md5('a')
-assert '900150983cd24fb0d6963f7d28e17f72' == md5('abc')
-assert 'f96b697d7cb7938d525a2f31aaf161d0' == md5('message digest')
-a = 'abcdefghijklmnopqrstuvwxyz'
-assert 'c3fcd3d76192e4007dfb496cca67e13b' == md5(a)
-assert 'd174ab98d277d9f5a5611c2c9f419d9f' == md5(>a+a+'0123456789')
-assert '57edf4a22be3c955ac49da2e2107b67a' == md5(8*'1234567890')
-
-print md5(<<'md5.ko')
+a = \90()
+if !$a:
+  assert 'd41d8cd98f00b204e9800998ecf8427e' == md5('')
+  assert '0cc175b9c0f1b6a831c399e269772661' == md5('a')
+  assert '900150983cd24fb0d6963f7d28e17f72' == md5('abc')
+  assert 'f96b697d7cb7938d525a2f31aaf161d0' == md5('message digest')
+  abc = 'abcdefghijklmnopqrstuvwxyz'
+  assert 'c3fcd3d76192e4007dfb496cca67e13b' == md5(abc)
+  assert 'd174ab98d277d9f5a5611c2c9f419d9f' == md5(>abc+abc+'0123456789')
+  assert '57edf4a22be3c955ac49da2e2107b67a' == md5(8*'1234567890')
+else:
+  for n::a:
+    print md5(<<n),'*'+n

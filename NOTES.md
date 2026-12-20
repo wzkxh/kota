@@ -1,7 +1,7 @@
 # NOTES for Claude (working notes on the Kota compiler)
 
 Read this first in every new session, then LANGUAGE.md (the language), then skim `kota.py`. Reasons
-behind decisions: IMPLEMENTATION.txt. History and state: RELEASE_NOTES.md. Plans of the owner:
+behind decisions: IMPLEMENTATION.txt. History: RELEASE_NOTES.md. Plans of the owner:
 PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" with extension
 `.tiny` until version 2, when it became Ka / `.ka` (compiler `ka.py`); in version 7.0 it became Kota
 / `.ko` (compiler `kota.py`).)
@@ -19,8 +19,9 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   knowing (decisions, reasons, alternatives, memory layouts, algorithms, issues); it completes
   LANGUAGE.md and has numbered sections that other files refer to: after a renumbering check every
   "section N" in all files. RELEASE_NOTES.md = no details, a list of what changed per version,
-  newest first, with the current state on top; old entries are history and keep the names of their
-  time (old file and test names). LIBRARY.txt = the runtime routines as C (add every new routine).
+  newest first (no "current state" part: the owner removed it); old entries are history and keep the
+  names of their time (old file and test names). LIBRARY.txt = the runtime routines as C (add every
+  new routine).
   NOTES.md = this file, only for me. README.md = what the files are and how to run. PLANS.md = the
   owner's private list of plans.
 - Rules of the owner: do only what was asked, his time is limited (do not start changes or run
@@ -370,9 +371,13 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - Operators on arrays (9.5): the checker's `lift` rewrites an operator with an array operand into a
   list comprehension (hidden variables `%e<n>`); the code generator follows
   `types[("lifted", id(node))]`; details in IMPLEMENTATION.txt section 34.
-- RELEASE_NOTES.md: keep the owner's sentence about the tests (checked with the emulator on Linux
-  and on real Windows 10 & 11, all tests pass); change only the number of tests, so the owner can
-  push the file without editing it.
+- RELEASE_NOTES.md: keep the owner's paragraph about the tests (`Total N programs in tests/ ...,
+  checked with the emulator on Linux, and on real Windows 10 & 11`, all tests pass) in the newest
+  release only: each new release takes it over from the previous one; change only the numbers (the
+  tests: all `tests/*.ko` except `mod_*.ko`; the programs of `examples/` and `performance/` are
+  counted, but not run by rt.py), so the owner can push the file without editing it. The owner does
+  the final checks.
+- The smallest `.exe` (`tests/001_hello.ko`) is 28 672 bytes (measured in version 91).
 - In place `a op= x` (9.6): the checker's constraint `inplace` / `Checker.inplace` makes a loop of
   item stores, kept in `types[("inplace", id(stmt))]`; the code generator follows it in `assign`;
   details in IMPLEMENTATION.txt section 35.
@@ -435,6 +440,9 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   (section 74).
 - 89: `<<s` reads a file, `<s` `>s` lower / upper case (section 76). The comments at the top of
   kota.py are aligned by the owner by hand.
+- 91: `ω ↑ ↓ ⊢ ∧ ∨` are `while continue break assert && ||` (`UNICODE_FORMS`, section 77; kota.vim
+  highlights them, `%+x` `%-x` `%MAIN` and the binary `@` too).
+
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

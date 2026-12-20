@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "90"             # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.15"
+VERSION = "91"             # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.20"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -175,7 +175,9 @@ TOKEN_RE = re.compile(r"""
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::",
                  "\u2203": "if", "\u2204": "else", "\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u203c": "!!",
-                 "\u221a": "/", "\u221e": "#inf", "\u03c0": "#pi", "\u03c4": "#tau"}     # ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ
+                 "\u221a": "/", "\u221e": "#inf", "\u03c0": "#pi", "\u03c4": "#tau",
+                 "\u2227": "&&", "\u2228": "||", "\u03c9": "while", "\u22a2": "assert", "\u2191": "continue",
+                 "\u2193": "break"}     # ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ ∧ ∨ ω ⊢ ↑ ↓
 
 SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
@@ -322,6 +324,9 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
       text = UNICODE_FORMS[src[pos]]
       kind = "hex" if text in FLOAT_NAMES else "id" if text.isalpha() else "op"       # ∞ π τ are the float literals #inf #pi #tau
       pos += 1
+      if text in ("&&", "||") and src[pos:pos + 1] == "=" and src[pos + 1:pos + 2] != "=":     # `∧=` `∨=` are `&&=` `||=`
+        text += "="
+        pos += 1
     elif src.startswith("!!", pos) and (not toks or toks[-1][0] in ("nl", "indent", "dedent") or (toks[-1][0] == "op" and toks[-1][1] in (";", ":", "{", "}"))):
       text, kind = "!!", "op"                           # `!!` at the start of a statement: print without separators
       pos += 2

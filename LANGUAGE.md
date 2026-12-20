@@ -93,12 +93,13 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
 
 ### Operators and other tokens
-- **Unicode forms:** `∀` is `for`, `∃` is `if`, `∄` is `else`, `…` is `...`, `λ` is `\\`, `≡` is `===`,
-  `∈` is `::`, `≤` is `<=`, `≥` is `>=`, `≠` is `!=`, `‼` is `!!`, `√` is `/` (`√9.0` is 3.0), and the
-  float literals `∞` is `#inf`, `π` is `#pi`, `τ` is `#tau` (`_∞` is `_#inf`: `x = 1.0 π τ ∞ _∞`); the
-  lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`, `λx:=x*2`, `for i=1…3`,
-  `a ≡ b`). They don't require spaces around them. Inside strings and comments they are ordinary
-  characters.
+- **Unicode forms:** `∀` is `for`, `ω` is `while`, `∃` is `if`, `∄` is `else`, `↑` is `continue`,
+  `↓` is `break`, `⊢` is `assert`, `∧` is `&&`, `∨` is `||`, `…` is `...`, `λ` is `\\`, `≡` is
+  `===`, `∈` is `::`, `≤` is `<=`, `≥` is `>=`, `≠` is `!=`, `‼` is `!!`, `√` is `/` (`√9.0` is
+  3.0), and the float literals `∞` is `#inf`, `π` is `#pi`, `τ` is `#tau` (`_∞` is `_#inf`: `x = 1.0
+  π τ ∞ _∞`); the lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`,
+  `λx:=x*2`, `for i=1…3`, `a ≡ b`, `ω x ≠ 0 ∧ y: x -= 1`; `∧=` and `∨=` are `&&=` and `||=`). They
+  don't require spaces around them. Inside strings and comments they are ordinary characters.
 - **Compatibility forms:** `# ` comments and `0x` hex literals exist only to ease the migration of
   existing sources and programs from other languages, and for the ease of copying code and constants
   between them. They are not Kota style and are discouraged in new programs: write `--` comments and
@@ -448,7 +449,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - `<<1` reads one character (one byte) as a `str` of length 1, the bytes as they are (Enter is
     `^r`, a console gives no cr lf pair); the empty string at the end of the input. If the input
     is a console, the character is taken at once, without waiting for Enter and without an echo
-    (`!'password: ',..; p=''; until c=='^r' {c = <<1; p+=c} !'^nentered:',p`); else the next byte
+    (`!'password: ',..; p=''; until c=='^r' {c = <<1; p+=c} !'^nentered:',&p`); else the next byte
     is read. Another example: `!!':',<<1,':'` -- prints ':', waits for a key, prints the key,
     prints ':'. Pressing ^c aborts the program.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `~~x` round, `<<x` floor,
@@ -981,8 +982,8 @@ imports stand at the top of a file, before every other statement (pragmas may st
   the same file. What a module imports is its own business: it is not exported.
 - `<m`, `< m1,m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
   (with `-c`: the current directory). The exported `x` of `m` is written `m.x`.
-- `< *m`: the exported names of `m` are written `x` (without `m.`), as names of the importing file itself.
-  `< *m1,m2,*m3` mixes both forms. There is no way to select single names for the import.
+- `< *m`: the exported names of `m` are written `x` (without `m.`), as names of the importing file
+  itself. `< *m1,m2,*m3` mixes both forms. There is no way to select single names for the import.
 
 The test code of a module belongs under `if %MAIN:` (see "Preprocessor variables").
 The top-level statements of a module run at the place of its import, once, also if several files
@@ -1114,41 +1115,3 @@ files (`.warn` for warnings).
   `in 'c ? a ! b' (both branches must have the same type, or both be numbers)`,
   `in '?!' (both sides must have the same type, or both be numbers)`, `in the condition of '?'`.
 
-
-## 10. Characters (JFYI)
-- ': byte string `str`
-- ": unicode string `text`
-- #: hex literal `#ff`, binary literal `2#101`, `#inf #nan #pi #tau`; `# ` comment
-- !: logical not, conditional `c ? a ! b`; `!=` not equal ≠; `print` statement
-- ?: random and time, conditional `c ? a ! b`, first true `x ?! y`, `?!=`
-- /: square root/words, float division/split/join/cut/pad; `/=`
-- %: modulo (floored), find in a string, center; `%=`
-- &: strip/close a file, bitwise and; `&&` logical and; `&=` `&&=`
-- |: absolute value/length of string, bitwise or; || logical or; |= ||=
-- ~: bitwise not/round to int, xor; `~~` round to float; `~=`
-- *: prime test, multiply/repeat; `\*=` ; `<*` rotate/open to read, `*>` rotate/open to write/write
-  file
-- +: identity/parse int, add/concatenate; `+=` ; `++` parse float/append/pair, `++=`; `+>`
-  arithmetic shift right/open to append/append to a file
-- -: negative/string reverse, minus/remove characters/drop; `-=`
-- <: floor to int/lower case/less; `<=` ≤; `<<` floor/read a file, stdin or a handle,
-  shift left/starts with, `<*` open/rotate left
-- >: ceiling to int/upper case/greater; `>=` ≥; `>>` ceiling/upper case, shift right/ends with/write
-  by handle, `+>` `*>`
-- =: return, assignment; `==` - equal
-- ,: separate parameters, arguments
-- :: start block; `::` membership, loop `for e::a`, `for k,v::d`; `#:` empty dictionary
-- ;: separate statements, unary - nothing
-- \\: function def/literal (read: λ); integer division/count in a string (binary); `\\=`
-- ^: global variable (prefix), power; `^=`
-- $: shape, reshape/format
-- _: negative sign, 'blank' in ids and numbers; ids can start/end with it
-- @: upper-level variable (prefix); code of a character `s@i`, `s@ii`, date component `d@k` (binary)
-- (): expressions, parameters, arguments, fold `(v=start; e for header)`
-- []: array expression `[e,...]`, index `a[i]`, `a[ii]`, `a[i] = v`, dictionary item `d[k]`,
-  `d[k] = v`, `d[k;w]`, slice `a[i..j]`, `a[i..j] = v`, character and slice of a string `s[i]`,
-  `s[i..j]`
-- #[]: dictionary literal `#[k:v,...]`
-- {}: block
-- .: decimal dot; range `..` 0 to n-1, `...` 1 to n
-- `: -

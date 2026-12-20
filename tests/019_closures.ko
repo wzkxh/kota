@@ -1,8 +1,8 @@
 make_counter = function():
   c = 0
-  =function():
+  return function():
     @c = c + 1
-    =c
+    return c
 c1 = make_counter()
 c2 = make_counter()
 c1(); c1()

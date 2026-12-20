@@ -23,7 +23,7 @@ print n                                                        -- => 10
 function absolute(x): return |x
 function length(s): return |s
 function size_of(x):
-  =|x
+  return |x
 print absolute(-7), length("añ€"), size_of('abcd')   -- => 7 3 4
 function fabs(x): return |x
 print fabs(-1.5), fabs(2.0) + 1                           -- => 1.5 3.0

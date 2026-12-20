@@ -2202,3 +2202,17 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   the type of x for a string; `lo` gives a str for an int, a str, a text. The code generator:
   `ifloor` and `iceil` of a string use the lower/upper case routines, `lo` of a string is the old
   read-a-file code.
+
+77. Version 91: Unicode forms of keywords, the import text moved from LANGUAGE.md
+-------------------------------------------------------------------------------
+- **Owner's decision:** `ω` is `while`, `↑` is `continue`, `↓` is `break`, `⊢` is `assert`, `∧` is
+  `&&`, `∨` is `||`. They are entries of `UNICODE_FORMS` in the lexer, so the parser sees the same
+  tokens as for the ASCII forms (the text of a failed `assert` shows `&&` and `||`). `∧=` and `∨=`
+  are `&&=` and `||=`: the lexer joins an `=` that follows at once (but not `==`).
+- **The import, in full** (this text was removed from LANGUAGE.md, which keeps a short form):
+  `< item, item, ...` imports the modules `m.ko`, ..., looked for in the directory of the importing
+  file (`-c`: the current directory). An item is `m` or `*m`: the tokens are `<`, `*` and `m`, with
+  blanks between them or without (`< m`, `<m`, `< *m`, `<*m`, `< * m`; the usual form has a blank
+  after `<`). With `m` the exported `x` of `m` is written `m.x`; with `*m` the exported names of `m`
+  are written `x`, as names of the importing file itself. `< m1, *m2, m3` mixes both forms. There is
+  no way to select single names (see 75 for the parser).

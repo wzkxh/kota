@@ -1,8 +1,8 @@
 -- print text file with line numbers
-\lines(f):=(&<f-'^r')/'^n'
+\lines(f):=(&<<f-'^r')/'^n'
 a = \90() -- args
 if $a!=1: exit 1,'provide text file name'
 t = lines(a[0]) -- []s text
 n = $t -- n lines
 f = (n<10?1!n<100?2!n<1000?3!4)+'d' -- format
-for i,l::t:!f$(i+1),' ',l
+for i,l::t:!f$(i+1),l

@@ -37,7 +37,8 @@ syn match   kotaFunction    "\<[A-Za-z_][A-Za-z0-9_]*\>" contained
 syn match   kotaConstant    "\<_*[A-Z][A-Z0-9_]*\>"
 
 " Global (^name) and enclosing (@name) variable prefixes
-syn match   kotaScopeVar    "[\^@][A-Za-z_][A-Za-z0-9_]*"
+" (not after an operand: `s@i` is the operator @, `x^n` is the power)
+syn match   kotaScopeVar    "\%([A-Za-z0-9_)\]'\"]\)\@<![\^@][A-Za-z_][A-Za-z0-9_]*"
 
 " Strings ('...' byte str, "..." unicode text) with '^' escapes
 " Invalid '^' escape inside strings
@@ -75,13 +76,15 @@ syn match   kotaNumber      "\%([0-9_]\)\@<!_\=\d\%(_\=\d\)*\%([0-9_]\)\@!"
 syn match   kotaOperator    "\.\.\.\="
 syn match   kotaOperator    "::"
 
-" Unicode forms: ∀ is 'for', ∃ is 'if', ∄ is 'else', … is '...', λ is '\', ≡ is '===', ∈ is '::',
-" ≤ is '<=', ≥ is '>=', ≠ is '!=', ‼ is '!!',
-" √ is '/', ∞ is '#inf', π is '#pi', τ is '#tau'
+" Unicode forms: ∀ 'for',      ∃ 'if',  ∄ 'else',  … '...',  λ '\',    ≡ '===',
+"                ω 'while',    ≤ '<=',  ≥ '>=',    ≠ '!=',   ∈ '::',   ∧ '&&',
+"                ↓ 'break',    √ '/',   ∞ '#inf',  π '#pi',  τ '#tau'  ∨ '||',
+"                ↑ 'continue', ‼ '!!',  ⊢ 'assert',
 syn match   kotaRepeat      "[∀ω]"
 syn match   kotaConditional "[∃∄]"
+syn match   kotaStatement   "[⊢↑↓]"
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
-syn match   kotaOperator    "[…≡∈≤≥≠√]"
+syn match   kotaOperator    "[…≡∈≤≥≠√∧∨]"
 syn match   kotaNumber      "_\=[∞πτ]"
 syn match   kotaStatement   "‼"
 
@@ -96,6 +99,14 @@ syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$<>=]"
 
 " '!' at the start of a statement is a short 'print', '!!' prints without the blanks between the items
 syn match   kotaStatement   "\%(^\s*\|[;:{}]\s*\)\@<=!!\="
+
+" Binary @ (code of a character, date part): after an operand, or with blanks around it
+syn match   kotaOperator    "\%([A-Za-z0-9_)\]'\"]\)\@<=@"
+syn match   kotaOperator    "\s\@<=@\s\@="
+
+" Pragmas %+x %-x and preprocessor variables %MAIN %V at the start of a statement or an operand
+syn match   kotaPreProc     "\%(^\s*\|[;:{]\s*\)\@<=%[-+][A-Za-z]\>"
+syn match   kotaPreProc     "\%(^\s*\|\<\%(if\|elif\|while\|until\)\s\+\|[;:{(,=!&|]\s*\)\@<=%[A-Za-z_][A-Za-z0-9_]*"
 
 " Comments (placed after the operators so that '--' takes precedence over '-')
 syn keyword kotaTodo         contained TODO FIXME XXX NOTE NOTES BUG
@@ -134,6 +145,7 @@ if version >= 508 || !exists("did_kota_syn_inits")
   HiLink kotaEscapeError Error
   HiLink kotaNumber      Number
   HiLink kotaOperator    Operator
+  HiLink kotaPreProc     PreProc
 
   " Distinct red-on-yellow hues per escape group
   hi kotaEscapeCtrl  guifg=#0000ff guibg=#fff080 ctermfg=124 ctermbg=229

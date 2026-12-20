@@ -6,7 +6,7 @@ abc = function(n) {m=2*n; =m}
 print foo(), bar(), baz(3,4), xyz(5), abc(6)  -- => 10 10 7 10 12
 sq = function(x):
   y = x * x
-  =y
+  return y
 cube = function(x):
   y = x * x * x
   return y
@@ -16,7 +16,7 @@ print apply( function(x):=x+1, 41 ), apply(sq,12)
 print apply( function(x)
 {
   t = x * 10
-  =t + 5
+  return t + 5
 }, 7 )
 print (function(a, b):=a*b)(6,7)                       -- => 42
 function twice(f, x):=f(f(x))

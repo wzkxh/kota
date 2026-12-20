@@ -11,6 +11,6 @@ function prime(n):
     p += 2
   return p-2
 
-print prime(10001)
+print prime(10001) -- 104743
 
 -- !(\n:∃n==1{=2}p,q=3,1ωq<n{∃::p{q+=1}p+=2}=p-2)(10001)

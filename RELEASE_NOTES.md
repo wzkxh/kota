@@ -2,11 +2,22 @@
 
 *Kota is not yet stable.*
 
+## Version 91
+- Unicode forms: `ω` is `while`, `↑` is `continue`, `↓` is `break`, `⊢` is `assert`, `∧` is `&&`,
+  `∨` is `||` (also `∧=` `∨=`).
+- Tests: `204_unicode_keywords`, `rt_assert_unicode`; short functions of several lines written with
+  `function` return with `return` (8 places in 7 tests).
+- `examples/security.ko`: `>>s` of version 90 is `>s`. LANGUAGE.md: the aliases, the password
+  example of `<<1`, the lines of section 10 (`>>`, `*`, `::`), the import text (the long form is
+  in IMPLEMENTATION.txt section 77). kota.vim: the new forms, `%+x` `%-x` `%MAIN`, binary `@`.
+  characters.txt follows the current operators. README.md: `kota.ico`, `kota.reg`.
+- Total **804** programs in `tests/`, expected results in `tests/results/`, also 19 programs in
+  `examples/` and 12 in `performance/`. The tests were checked with the emulator on Linux, and on
+  real Windows 10 & 11.
+
 ## Version 90
 - `>>s` is gone: only `>s` is the upper case of a str or a text (as only `<s` is the lower case);
   `>>x` is for floats only (the ceiling). The programs that used `>>s` use `>s`.
-- Total **802** programs in `tests/`, expected results in `tests/results/`. The tests were checked with
-  the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 89
 - `<<s` (a str or a text) reads the file of that name (it was `<s`); `<s` and `>s` are the lower and

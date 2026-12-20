@@ -360,7 +360,7 @@ if %MAIN: -- the tests of the three parts and of the sealed data
   assert 'f96b697d7cb7938d525a2f31aaf161d0' == md5('message digest')
   alpha = 'abcdefghijklmnopqrstuvwxyz'
   assert 'c3fcd3d76192e4007dfb496cca67e13b' == md5(alpha)
-  assert 'd174ab98d277d9f5a5611c2c9f419d9f' == md5(>>alpha+alpha+'0123456789')
+  assert 'd174ab98d277d9f5a5611c2c9f419d9f' == md5(>alpha+alpha+'0123456789')
   assert '57edf4a22be3c955ac49da2e2107b67a' == md5(8*'1234567890')
 
   -- https://million.tools/blake2s/ etc

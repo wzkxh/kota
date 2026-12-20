@@ -1,0 +1,199 @@
+i int, f float, n i|f, b str (bytes), c 1-char-str, t text, s b|t,
+a array, d dictionary, v variable (can be name[idxexpr]), e any expression, z zero literal
+x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict type
+
+\ \name block        expr: 1-arg function literal
+  \(...) block       expr: function literal
+  \name name block   stmt: 1-arg function definition
+  \name (...) block  stmt: function definition
+  \0                 term: null function (false; calling it is an error; type comes from use)
+  \nn                term: sys/lib function
+  e\e                expr: n,n integer division -> i
+  e\e                expr: s,s count s2 in s1, not overlapping (empty s2: |s1|+1) -> i
+  v\=e               stmt: i,n integer division
+  \: block           expr: stmts as expr; must have return     NYI
+  \{ block }         expr: stmts as expr; must have return     NYI
+/ /n      expr: n sqrt -> f
+  /s      expr: s split at blanks -> []s
+  e/e     expr: n,n float division -> f
+  e/e     expr: s,s split -> []s
+  e/e     expr: []s,s join -> s
+  e/e     expr: []n,s convert items to s and join -> s
+  e/e     expr: s,i cut/pad to |i| chars -> s
+  v/=e    stmt: f,n float division
+  v/=e    stmt: s,i cut/pad
+% e%e     expr: n,n modulo, floored -> n (i,i -> i; otherwise f)
+  e%e     expr: s,s find s2 in s1 -> i
+  e%e     expr: s,i center in the width i (a longer s stays) -> s
+  v%=e    stmt: n,n modulo (i,i; f,n)
+  v%=e    stmt: s,i center string
+  %name   expr: preproc var; absent='' -> b
+  %+x %-x stmt: pragma, switch x on/off
+| |e      expr: n abs -> n
+  |e      expr: s length (str bytes, text chars) -> i
+  e|e     expr: i,i b,b b,c c,b b,i i,b bitwise or -> i/b
+  v|=e    stmt: i,i b,b b,c b,i bitwise or
+  e||e    expr: e,e logical or -> 0/1
+  v||=e   stmt: i,e logical or
+  &s      expr: s strip blanks -> s
+  &i      expr: i close the file handle -> void
+  e&e     expr: i,i b,b b,c c,b b,i i,b bitwise and -> i/b
+  v&=e    stmt: i,i b,b b,c b,i bitwise and -> i/b
+  e&&e    expr: e,e logical and -> 0/1
+  v&&=e   stmt: i,e logical and
+~ ~e      expr: i bitwise not -> i
+  ~e      expr: b bitwise not -> b
+  ~e      expr: f round, tie to even -> i
+  ~~e     expr: f round, tie to even -> f
+  e~e     expr: i,i b,b b,c c,b b,i i,b bitwise xor -> i/b
+  v~=e    stmt: i,i b,b b,c b,i bitwise xor
+< <m,…    stmt: import modules (m or *m) at top of file
+  <e      expr: f floor -> i
+  <e      expr: s lower case -> s
+  <<e     expr: f floor -> f
+  <<e     expr: s read file -> b
+  <<0     expr: read a line of stdin -> b
+  <<1     expr: read a char of stdin (no echo) -> b
+  <<i     expr: i read the rest of the file with handle -> b
+  <*e     expr: s open a file to read -> i (handle)
+  e<e     expr: n,n s,s less -> 0/1
+  e<=e    expr: n,n s,s less/eq ≤ -> 0/1
+  e<<e    expr: i,i shift left -> i
+  e<<e    expr: s,s s1 starts with s2 -> 0/1
+  e<*e    expr: i,i rotate left -> i
+> >a,…    stmt: export the names at top of file
+  >e      expr: f ceiling -> i
+  >e      expr: s upper case -> s
+  e>e     expr: n,n s,s greater -> 0/1
+  e>=e    expr: n,n s,s greater/eq ≥ -> 0/1
+  >>e     expr: f ceiling -> f
+  e>>e    expr: i,i logical shift right -> i
+  e>>e    expr: s,s s1 ends with s2 -> 0/1
+  e>>e    expr: s,i write s to the file handle i -> i
+  *>e     expr: s open a file to write -> i (handle)
+  +>e     expr: s open a file to append -> i (handle)
+  e*>e    expr: s,s write s1 to the file s2 -> i
+  e+>e    expr: s,s append s1 to the file s2 -> i
+  e+>e    expr: i,i arithmetic shift right -> i
+  e*>e    expr: i,i rotate right -> i
+  v◇=e    stmt: shifts in place `<<` `>>` `+>` `<*` `*>`
+? c?x!y   expr: conditional, one branch evaluated -> T(x,y)
+  e?!e    expr: e1 if true, else e2
+  ?e      expr: f random 0.0 to f -> f
+  ?e      expr: i random (..i, 0 raw, <0 set seed) -> i
+  ?e      expr: 1 utc time in µs -> i
+  ?e      expr: s current local time formatted -> s
+! ![…]    stmt: print line/exprs with blanks
+  !!…     stmt: print w/o blanks (also `‼` `print!`)
+  !…,..   stmt: a last item `..` or `...`: no newline
+  !>>h …  stmt: print to the handle h (`!+>f` appends to f, `!*>f` replaces f)
+  !e      expr: logical not -> 0/1
+  e!=e    expr: not equal ≠ -> 0/1
+= e==e    expr: n,n s,s fn,fn eq -> i
+  e===e   expr: []T,[]T [K]V,[K]V whole object comparison -> 0/1
+  =e      stmt: return e
+  v=e     stmt: assignment
+  v,…=e,… stmt: group assignment
+  v◇=e    stmt: `+=` `-=` `*=` `/=` `\=` `%=` `^=` `++=` `&=` `|=` `~=` `&&=` `||=` `?!=`
++ +e      expr: n identity -> n
+  +e      expr: s parse int -> i
+  e+e     expr: n,n add -> n (i,i->i; else f)
+  v+=e    stmt: i,i add (i,i; f,n)
+  e+e     expr: s,s concat -> s
+  e+e     expr: s,n n,s convert n to s and concat -> s
+  v+=e    stmt: s,n convert n to s and concat
+  ++e     expr: s parse float -> f
+  e++e    expr: []T,[]T []T,T T,[]T T,T extend,append/pair -> []T
+  v++=e   stmt: []T,[]T []T,T extend/append
+  +>      see `>`
+- -e      expr: n negate -> n
+  -e      expr: s reverse -> s
+  e-e     expr: n,n subtract -> n (i,i->i; else f)
+  v-=e    stmt: n,n subtract (i,i; f,n)
+  e-e     expr: s,s remove chars of s2 from s1 -> s
+  v-=e    stmt: s,s remove chars of s2 from s1
+  e-e     expr: s,i drop the first i chars (the last, if i<0) -> s
+  v-=e    stmt: s,i drop first/last chars
+  -- ...  syntax: end-of-line comment
+  --[[... syntax: stream comment
+* e*e     expr: n,n multiply -> n
+  v*=e    stmt: n,n multiply
+  e*e     expr: s,i i,s repeat -> s
+  v*=e    stmt: s,i repeat
+  *e      call(...*e...)    scatter: the items of an array are the arguments
+  \f(a,*c) param    the rest arguments as the array c
+  a,*b = ...        stmt: gather the rest                      NIY
+  e*e     expr: s,s match pattern in s2 -> (i,i)       NIY
+  <* *>   see `<` `>`
+^ e^e     expr: i,i power (i2>=0) -> i
+  v^=e    stmt: i,i power (i2>=0)
+  e^e     expr: f,n power -> f
+  v^=e    expr: f,n power
+  ^name   expr/lval: variable of the top level
+  ^x      in strings: escape (^n ^t ^r ^^ ^' ^" ^@ ^XX ^uXXXX)
+$ $e      expr: a d shape -- number of items / entries -> i
+  e$e     expr: i,e reshape -- array of i items of x -> a
+  e$e     expr: s,e format (incl. t s c) e -> s
+  e$e     expr: s,[]i 'c'/"c"$ints string of the chars with the codes a -> s
+@ @name   expr/lval: variable of the enclosing function
+  e@e     expr: s,i code of the char at position i -> i
+  e@e     expr: s,[]i codes of the chars at positions a -> []i
+  e@e     expr: i,i i,[]i date part of the day -> i/[]i
+# #hhh    term: hexadecimal int literal -> i (also 0xhhh)
+  2#bbb   term: binary int literal -> i
+  #+space syntax: comment
+  #'...'  term: hexadecimal string -> str
+  z#:z    term: empty dictionary -> d
+  #[...]  term: dictionary literal `#[k:v,...]`
+  #[...for...]  term: dictionary comprehension
+  #(...)  term: tuple, struct                        NYI
+  #{...}  term: set                                  NYI
+' '...'   term: ascii/byte string `str`
+  #'...'  term: hexadecimal string -> str
+" "..."   term: unicode string `text` -> text
+_  _ddd   term: negative sign
+   d_d    term: 'blank' in number literals
+   _n_n_  term: like a letter in ids
+   _      term: dummy var
+; ...;...      stmt: separate statements
+  d[e;e]       expr: [K]V,K,V get from dictionary with default -> V
+  (v=e;...)    expr: fold
+. ddd.ddd      term: floating-point number -> f
+  ddd.dddE±ddd term: floating-point number -> f
+  i=e.. in for hdr: e..∞         .. in for    hdr: 0..∞
+  i=e... in for hdr: e...∞       ... in for   hdr: 1..∞
+  e[..]        idx: 0..∞
+  e[..e]       idx: i 0..i
+  e[e..]       idx: i i..∞
+  e[e..e]      idx: i,i i1..i2
+  yyyy.mm.dd   term: date, day number -> i
+  ..e          expr: i range 0..i -> []i
+  ...e         expr: i range 1...i -> []i
+  e..e         expr: i,i range i1..i2 -> []i
+  e...e        expr: i,i range i1...i2 -> []i
+  when range   stmt: when-ranges
+[ e[e]    expr: s,i string index (1-char string) -> s
+  e[e]    expr: []T,i [K]V,x array/dictionary index -> T/V
+  d[e;e]  expr: [K]V,K,V get value with default -> V
+  e[idx]  expr: s,x a,x slice/gather idx: ..e ...e e.. e..e e...e e:e array
+  #[..:..; ...] term: dictionary
+  [e,...]      term: array
+  [e for ...]  term: list comprehension
+  #[k:v for ...] term: dict compr.
+{ { body }     syntax: stmt block
+: : body       syntax: stmt block
+  for name::e  hdr: x
+  for k,v::e   hdr: [K]V
+  e::e         expr: s,s T,[]T K,[K]V e1 in e2 -> i
+  ::e          expr: i prime test -> 0/1
+  z#:z         expr: empty dictionary; z: 0 0.0 '' "" \0
+( f(...s)      expr: fn def/call
+  (v=e;...)    expr: fold
+, f(...,...)   expr: fn def/call
+  = e,e,...    stmt: return
+  v,...=...    stmt: assignment
+  when e,e,... stmt: when-cases
+λ ∀ ω … ≡ ∈ ∃ ∄ ↑ ↓ ⊢ ∧ ∨ ≤ ≥ ≠ ‼ √ ∞ π τ
+  Unicode forms of \ for while ... === :: if else continue break assert && || <= >= != !! / #inf #pi #tau
+` nothing yet
+

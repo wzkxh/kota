@@ -37,7 +37,7 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
 - `LIBRARY.txt`: the runtime routines as readable C code (keep in sync with `kota.py` and
   `tools/*.asm`)
 - `NOTES.md`: how the code works, rules for the files (mainly for Claude)
-- `RELEASE_NOTES.md`: what changed in each version (a list), newest first, with the current state
+- `RELEASE_NOTES.md`: what changed in each version (a list), newest first
 - `PLANS.md`: the owner's list of plans
 - `tests/`: the test programs, only `.ko` files; `err_*.ko` must not compile
 - `tests/results/`: what a test must give: `NAME.expected` (stdout), `NAME.exit`, `NAME.warn`,
@@ -45,6 +45,11 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
 - `rt.py`: test runner (run tests)
 - `performance/`: some benchmarks vs Python 3.3; 5x to 16x faster
 - `kota.vim`: Vim syntax for Kota
+- `kota.ico`, `kota.reg`: the icon of the `.ko` files and the Windows registry entries that make a
+  double click run a program: `.ko` files get the icon `kota.ico` and are opened with
+  `py.exe kota.py "%1"` (compile, as with `kota.py program.ko`). The paths in `kota.reg` are
+  `C:\BIN\kota.ico` and `C:\BIN\kota.py`: edit them if the files are elsewhere, then double click
+  `kota.reg` (it changes only the current user's keys, `HKEY_CURRENT_USER\Software\Classes`).
 - `tools/emu.py`: Unicorn-based `.exe` emulator used for checking without Windows
 - `tools/float_rt.asm`, `tools/time_rt.asm`, `tools/int_rt.asm`, `tools/dict_rt.asm`,
   `tools/build_float_rt.py`: source of the float, time, integer and dictionary runtime machine code

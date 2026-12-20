@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "89"             # see RELEASE_NOTES.md
+VERSION = "90"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.15"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -3256,13 +3256,13 @@ class Checker(Resolver):
         return False
       self.unify(res, STR if t.kind in ("int", "str", "text") else t, line, "in '<<'")
       return True
-    if kind == "lohi":                  # >>x: not for an int
+    if kind == "lohi":                  # >>x: only for a float
       _, t, op, line = c
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind == "int":
-        self.err(line, f"type mismatch in operand of '{'<<' if op == 'lo' else '>>'}': expected a float, a str or a text, found int")
+      if t.kind != "float":
+        self.err(line, f"type mismatch in operand of '>>': expected a float, found {show(t)}")
       return True
     if kind == "first":                 # a, b = f(): the type of the call is known: several values (a tuple) or an array of that many items
       _, tf, r0, tup, node, line = c
@@ -3659,8 +3659,8 @@ class Checker(Resolver):
           if prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]).kind == "var":      # (another default of this round may have decided it)
             unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "usqrt": INT, "amp": STR}[c[0]])
           continue
-        if c[0] == "lohi":                                      # >>x of an unknown type: an int (the step says it is an error)
-          unify_raw(prune(c[1]), INT)
+        if c[0] == "lohi":                                      # >>x of an unknown type: a float
+          unify_raw(prune(c[1]), FLOAT)
           continue
         if c[0] == "first":                                     # a call that nothing decided: several values
           unify_raw(prune(c[1]), c[3])
@@ -4519,7 +4519,7 @@ class Checker(Resolver):
       self.need_num(t, line, "in operand of '<<'", True)
       self.constrain(("lo", res, t, line))
       return res
-    if k == "hi":                       # >>x has the type of x: str, text (upper case), float (ceiling)
+    if k == "hi":                       # >>x: the ceiling of a float, a float
       t = self.expr(e[1], sc, line)
       self.need_num(t, line, f"in operand of '{'<<' if k == 'lo' else '>>'}'", True)
       self.constrain(("lohi", t, k, line))

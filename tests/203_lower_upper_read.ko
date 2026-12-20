@@ -1,7 +1,7 @@
 -- <s and >s: lower and upper case of a str or a text (of a float: the floor and the ceiling, an int); <<s: the content of the file s
 assert <'ABC d'=='abc d' && >'abc D'=='ABC D' && <"ÄÖΣ"=="äöσ" && >"äöσ"=="ÄÖΣ"
 assert <['A','Bc']===['a','bc'] && >['a','bc']===['A','BC']        -- item by item
-assert >>'abc'=='ABC' && <<2.7==2.0 && <2.7==2 && >2.1==3 && >>2.1==3.0
+assert >'abc'=='ABC' && <<2.7==2.0 && <2.7==2 && >2.1==3 && >>2.1==3.0
 f = 'tmp_test_203.txt'
 'Hello^n' *> f
 assert <<f=='Hello^n' && <<"tmp_test_203.txt"=='Hello^n'             -- the name: a str or a text

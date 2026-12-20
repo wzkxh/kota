@@ -2195,8 +2195,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   old compiler: the parser was patched to remember each unary `<` and `<<` (line, ordinal on the
   line), the checker told the type of the operand, and the tokens of the source text were exchanged
   (a `<<<<s` had to become `< <s`: two `<` next to each other are one `<<`).
-- **Choices of Claude (the owner may change them):** `>>s` stays the upper case (as `>s`), `<<x` of
-  a float stays the floor as a float, `<x` and `>x` of a float the floor and the ceiling as ints.
+- **Then:** `>>s` (the old upper case) is gone, only `>s` is the upper case, `>>x` is for floats
+  only; `<<x` of a float stays the floor as a float, `<x` and `>x` of a float the floor and the
+  ceiling as ints.
 - **Where:** the constraints `lt` and `gt` (new) give the type of `<x`, `>x`: an int for a float,
   the type of x for a string; `lo` gives a str for an int, a str, a text. The code generator:
   `ifloor` and `iceil` of a string use the lower/upper case routines, `lo` of a string is the old

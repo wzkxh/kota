@@ -9,13 +9,15 @@ print (>s), s, >t, t  -- => HELLO hello HELLO hello
 print (>(s + ' you')), >'a' + 'b'  -- => HELLO YOU Ab
 print <'ABC' + 'D', <('ABC' + 'D')  -- => abcD abcd
 !! '[', >'', ']', '[', <"", ']'  -- => [][]
-print |>'', |>>"abc", |<'x^00Y'  -- => 0 3 3
+print |>'', |>"abc", |<'x^00Y'  -- => 0 3 3
 -- the other bytes and characters are copied
 print |<'A^c9Z', |>'añ'  -- => 3 3
 print (>"añé ÿ ž"), >"ß"  -- => AÑÉ Ÿ Ž ß
 print <"AÑÉ Ÿ Ž Σ Ω ΑΒΓ ДЖЗ", <"İ"  -- => añé ÿ ž σ ω αβγ джз İ
 print <"ΣΑΣ ΜΜ", >"σας µ"  -- => σασ μμ ΣΑΣ Μ
-print <(>'aBc'), >(<"AbC"), <'XY'  -- => abc ABC xy
+assert <"ҐІЇЄ" ==  "ґіїє"
+assert  "ҐІЇЄ" == >"ґіїє"
+print <(>'aBc'), >(<"AbC"), < <'XY'  -- => abc ABC xy
 -- in functions the type follows the argument
 function up_s(v): return >v
 function low_t(v) { = <v }

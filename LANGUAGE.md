@@ -311,8 +311,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - `int`: `<<0` reads a line of the standard input, `<<1` a character of it, any other `<<h` reads
     the file of the handle `h`; the result is a `str` (see below);
   - `str`, `text`: the content of the file of that name, a `str` (see below).
-- **`>>x`** has the type of `x`: a `float`: the ceiling as a float (`>>2.1` is `3.0`, `>>-0.5` is
-  `-0.0`); a `str` or a `text`: the upper case, as `>x` (below); an int is an error.
+- **`>>x`**, a `float`: the ceiling as a float (`>>2.1` is `3.0`, `>>-0.5` is `-0.0`); any other
+  type is an error.
 - **Lower and upper case**, unary `<s` and `>s` of a `str` or a `text`: a new string of the same
   type: `>'abc'` is `'ABC'`, `<"ABC"` is `"abc"` (for a float they are the floor and the ceiling,
   an int). A `str` changes the ASCII letters only (other bytes stay); a `text` also changes the
@@ -449,9 +449,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     `^r`, a console gives no cr lf pair); the empty string at the end of the input. If the input
     is a console, the character is taken at once, without waiting for Enter and without an echo
     (`!'password: ',..; p=''; until c=='^r' {c = <<1; p+=c} !'^nentered:',p`); else the next byte
-    is read.
-    Another example: !!':',<<1,':' -- prints ':', waits for a key, prints the key, prints ':'.
-    ^c stops the program.
+    is read. Another example: `!!':',<<1,':'` -- prints ':', waits for a key, prints the key,
+    prints ':'. Pressing ^c aborts the program.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `~~x` round, `<<x` floor,
   `>>x` ceiling of a float. Result an int: `~x` round, `<x` floor, `>x` ceiling of a float. Round:
   the nearest whole number, a tie goes to the even one (`~~2.5` is `2.0`, `~~3.5` is `4.0`, `~~-2.5`
@@ -468,8 +467,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   in size, unless it is a multiple of a power of 2) is the runtime error
   `the int is not exact as a float`.
 - **Number in a string (parse int/float):** `+s` is the int, `++s` is the float in a `str` or a
-  `text` (`+'42'` is 42,
-  `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
+  `text` (`+'42'` is 42, `+" -1_000 "` is -1000, `++'2.5e-3'` is `0.0025`). Accepted: blanks at
   both ends, an optional sign `+` `-` `_` (`_` is the minus sign, as in a literal), decimal digits
   (ASCII only) with a single `_` between two digits; for `++s` also `.` and digits (digits are
   required on both sides of the dot) and an exponent `e` or `E`, an optional sign and digits (`/'7'`
@@ -679,7 +677,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   writes to the open file of the handle `h`, `print+>f a, b` appends to the file `f` and `print*>f a, b`
   replaces it (`f` is a `str` or a `text`; the file is opened and closed by the statement). The file is
   one operand (a name, a call, an index, a literal), then a blank or a comma. With a blank before it,
-  `print >>h,x` is a print of two items, `>>h` (the upper case of `h`) and `x`. The items are
+  `print >>h,x` is a print of two items, the expression `>>h` and `x`. The items are
   evaluated before they are written, so output of a function that is called in an item goes to the
   screen. A runtime error is written to the screen.
 - `if cond block [elif cond block]... [else block]`: conditional (`else if` also works)
@@ -981,7 +979,7 @@ imports stand at the top of a file, before every other statement (pragmas may st
 - `> a, b, c`: the names (variables, constants, functions) that an importer sees. Without any `>` all
   top-level objects of the file are exported. An exported name must be defined at the top level of
   the same file. What a module imports is its own business: it is not exported.
-- `< m`, `< m1,m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
+- `<m`, `< m1,m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
   (with `-c`: the current directory). The exported `x` of `m` is written `m.x`.
 - `< *m`: the exported names of `m` are written `x` (without `m.`), as names of the importing file itself.
   `< *m1,m2,*m3` mixes both forms. There is no way to select single names for the import.

@@ -20,7 +20,7 @@ function flt(v): return ++v
 function num_t(v): return +v
 function flt_t(v): return ++v
 print num('5') + num_t("6"), flt('0.5') + flt_t("0.25")  -- => 11 0.75
-print +('1' + '2'), ++('1' + '.5'), +(>>'9'), +-'12'  -- => 12 1.5 9 21
+print +('1' + '2'), ++('1' + '.5'), +(>'9'), +-'12'  -- => 12 1.5 9 21
 -- an int is also accepted by /: it is the square root; +x of a number is the number
 print /16, /16.0, +5, +2.5  -- => 4.0 4.0 5 2.5
 -- in a loop

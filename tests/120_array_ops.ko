@@ -47,7 +47,7 @@ print '<' + w                               -- => <a <bb <c
 print w + w                                 -- => aa bbbb cc
 print w * 2, 2 * w                     -- => aa bbbb cc aa bbbb cc
 print |w                                    -- => 1 2 1
-print -w, >>w                          -- => a bb c A BB C
+print -w, >w                          -- => a bb c A BB C
 print w == 'bb'                             -- => 0 1 0
 print w < 'b'                               -- => 1 0 0
 print ["x","y"] + "z"                       -- => xz yz

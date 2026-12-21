@@ -8,10 +8,11 @@ emu.py - run a Windows x64 console .exe produced by kota.py inside a CPU emulato
     python tools/emu.py prog.exe ["stdin text with \\n escapes"]
 
 Library use:  stdout, exit_code, error = run_pe(path, stdin=b"...")
-Faked API: CreateFileW, GetFileSizeEx, ReadFile, WriteFile, CloseHandle (files of the host), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
+Faked API: CreateFileW, DeleteFileW, GetFileSizeEx, ReadFile, WriteFile, CloseHandle (files of the host), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
 GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetCommandLineW (cmdline=, default `C:\\test\\prog.exe`), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
 given as run_pe(..., now=datetime, unix_us=microseconds)). Checks stack alignment at every call.
 """
+import os
 import struct
 import sys
 
@@ -87,6 +88,18 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
         next_handle[0] += 1
       except (OSError, ValueError):
         rax = 0xFFFFFFFFFFFFFFFF
+    elif name == "DeleteFileW":                    # 1 if the file of the host is deleted
+      raw = bytearray()
+      while True:
+        w = bytes(uc.mem_read(rcx + len(raw), 2))
+        if w == b"\0\0":
+          break
+        raw += w
+      try:
+        os.remove(raw.decode("utf-16-le", "surrogatepass"))
+        rax = 1
+      except (OSError, ValueError):
+        rax = 0
     elif name == "GetFileSizeEx":
       f = files[rcx]
       pos = f.tell()

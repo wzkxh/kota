@@ -25,10 +25,13 @@ print 'the wrong key: the checksum does not fit, nothing is written'
 -- a changed byte: the same
 data = <<enc
 changed = 'demo_changed.tmp'
-(data[:40] + 'c'$(data@40 ~ 1) + data[41:]) *> changed       -- (the parentheses: `*>` binds tighter than `+`)
+(data[:40] + 'c'$(data@40 ~ 1) + data[41:]) *> changed
 assert |<<changed == n
 assert security.decrypt_file(changed,wrong,'a secret passphrase') == 0
 print 'a changed byte: the checksum does not fit'
+assert \88(plain)+\88(enc)+\88(back)+\88(changed) == 4 -- the files of the demo are deleted
+assert \88(wrong) == 0                                 -- (the wrong key wrote nothing)
+
 print 'ok'
 
 --[[

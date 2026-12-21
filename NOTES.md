@@ -46,7 +46,7 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   `--check` verifies that the existing ones still tell the truth: run it after a change of
   behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `er*` tests.
 - **Names of the tests (user, 11.16; 92):** `NNN_name` (numbered, the old ones), `erNNN_*` (a
-  compile error, 001..413), `rtNNN_*` (a runtime error, 001..150), `hpNN_*` (heap statistics,
+  compile error, 001..413), `rtNNN_*` (a runtime error, 001..151), `hpNN_*` (heap statistics,
   01..38), `warn_*` (a warning). Each class is numbered by itself, a new test takes the next number
   (version 92 renamed `err_*`, `rt_*`, `heap_N_*`; the old names are in the history; `err_type_*`
   and the like in IMPLEMENTATION.txt are old names too, the new names are in the same alphabetical
@@ -341,7 +341,7 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   (`-e -k -c` with the emulator).
 - Tests named `hpNN_*` are compiled with `DEBUG_HEAP` (the program prints
   `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
-  the numbered tests run 001..204 without gaps or duplicates; a new numbered test takes the next
+  the numbered tests run 001..205 without gaps or duplicates; a new numbered test takes the next
   number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
@@ -380,11 +380,11 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   `types[("lifted", id(node))]`; details in IMPLEMENTATION.txt section 34.
 - RELEASE_NOTES.md: keep the owner's paragraph about the tests (`Total N programs in tests/ ...,
   checked with the emulator on Linux, and on real Windows 10 & 11`, all tests pass) in the newest
-  release only: each new release takes it over from the previous one; change only the numbers (the
-  tests: all `tests/*.ko` except `mod_*.ko`; the programs of `examples/` and `performance/` are
-  counted, but not run by rt.py), so the owner can push the file without editing it. The owner does
+  release only: each new release takes it over from the previous one; change only the number (the
+  tests: all `tests/*.ko` except `mod_*.ko`; do not count or mention `examples/` and `performance/`:
+  they are the owner's for now), so the owner can push the file without editing it. The owner does
   the final checks.
-- The smallest `.exe` (`tests/001_hello.ko`) is 28 672 bytes (measured in version 91).
+- The smallest `.exe` (`tests/001_hello.ko`) is 28 672 bytes (measured in version 94).
 - In place `a op= x` (9.6): the checker's constraint `inplace` / `Checker.inplace` makes a loop of
   item stores, kept in `types[("inplace", id(stmt))]`; the code generator follows it in `assign`;
   details in IMPLEMENTATION.txt section 35.

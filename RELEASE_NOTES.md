@@ -2,6 +2,14 @@
 
 *Kota is not yet stable.*
 
+## Version 94
+- Library function `\88(f)`: deletes the file `f` (a str or a text); 1 if it is deleted, else 0. New
+  import `DeleteFileW`; tests `205_delete_file`, `rt151_delete_then_read`. `examples/security_demo.ko`
+  deletes the files that it makes. LANGUAGE.md: `\88`, a typo in the text of `\90` (`\91`), and the
+  section 10 "Characters" is removed (`characters.txt` has it).
+- Total **807** programs in `tests/`, expected results in `tests/results/`. The tests were checked with
+  the emulator on Linux, and on real Windows 10 & 11.
+
 ## Version 93
 - Python 3.11: `kota.py` had a backslash inside an f-string expression (the message of `#:`), which
   only Python 3.12 accepts; the texts are made before the f-string now. All the Python files of the
@@ -12,9 +20,6 @@
 - IMPLEMENTATION.txt section 17: the statements of the versions 6 and 7 are removed or updated
   (strings have indexing and input, `>>s` `<<s` are `>s` `<s`, no `<<n` `>>n` prime neighbours,
   `minint \ -1` is a run-time error).
-- Total **805** programs in `tests/`, expected results in `tests/results/`, also 19 programs in
-  `examples/` and 12 in `performance/`. The tests were checked with the emulator on Linux, and on
-  real Windows 10 & 11.
 
 ## Version 92
 - The tests are renamed and numbered inside their groups: `err_NAME` is `erNNN_NAME` (412 tests),

@@ -1,0 +1,12 @@
+-- \88(f) deletes the file f (a str or a text): 1 if it is deleted, else 0
+f = 'tmp_test_205.txt'
+'hello' *> f
+assert <<f == 'hello'
+assert \88(f) == 1
+assert \88(f) == 0                           -- it is gone
+g = "tmp_test_205b.txt"
+"x" *> g
+assert \88(g) == 1
+assert \88('no_such_dir/none.txt') == 0
+assert \88('') == 0
+print 'ok'                                  -- => ok

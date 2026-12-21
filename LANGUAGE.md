@@ -941,8 +941,11 @@ arrays item by item.
   done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks
   (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works,
   `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
-  the empty array. Written in Kota: a real function, so `args = \91` can be passed and stored like
+  the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
   any function
+- `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
+  else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
+  error
 - `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
   the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
   valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
@@ -1114,4 +1117,3 @@ files (`.warn` for warnings).
   `in the condition of 'when'`,
   `in 'c ? a ! b' (both branches must have the same type, or both be numbers)`,
   `in '?!' (both sides must have the same type, or both be numbers)`, `in the condition of '?'`.
-

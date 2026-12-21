@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "93"             # see RELEASE_NOTES.md
+VERSION = "94"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.21"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2390,10 +2390,11 @@ LIB = {
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
+  88: ("delete file", [(("str",), "int", ("delfile",)), (("text",), "int", ("delfile",))]),        # 1: the file is deleted, 0: it is not (no such file, a directory, ...)
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
 }
-LIB_TY = {"float": FLOAT, "str": STR, "text": TEXT}
+LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT}
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
@@ -6615,6 +6616,20 @@ class CodeGen(Resolver):
       v = self.types[("lib", id(e))]
       if v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
+      elif v[2][0] == "delfile":                       # \\88(f): delete the file f (a str or a text) -> 1 / 0
+        self.expr(e[2][0])
+        a.emit(0x50)                                   # push rax   (the name, owned)
+        converted = self.tk(e[2][0]) == "str"
+        if converted:
+          a.call("rt_str_to_text")
+          a.emit(0x50)                                 # push rax   (the converted name)
+        a.call("rt_delete_file")
+        a.emit(0x50)                                   # push rax   (result)
+        self.release_slot(8)
+        if converted:
+          self.release_slot(16)
+        a.emit(0x58)                                   # pop rax
+        a.emit(0x48, 0x83, 0xC4, 0x10 if converted else 0x08)   # add rsp,..
       elif v[2][0] == "f2":                            # a float routine of two floats: xmm0, xmm1 -> xmm0
         self.expr(e[2][0])
         a.emit(0x50)                                   # push rax
@@ -8257,6 +8272,14 @@ class CodeGen(Resolver):
     a.emit(0x31, 0xC0)  # xor eax, eax
     a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
     a.emit(0x48, 0x8D, 0x8C, 0x24, 0x00, 0x01, 0x00, 0x00)  # lea rcx, [rsp+0x100]
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x63)  # cmp qword ptr [rbp-16], 99   the disposition 99 of rt_delete_file: delete the file
+    a.jcc(5, "rt_create_open")  # jne .open
+    a.rip([0xFF, 0x15], "DeleteFileW")  # api DeleteFileW
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.emit(0x0F, 0x95, 0xC0)  # setne al
+    a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
+    a.jmp("rt_create_end")  # jmp .end
+    a.label("rt_create_open")
     a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, qword ptr [rbp-8]
     a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3   FILE_SHARE_READ | FILE_SHARE_WRITE
     a.emit(0x45, 0x31, 0xC9)  # xor r9d, r9d
@@ -8392,6 +8415,22 @@ class CodeGen(Resolver):
     a.jmp("rt_write_loop")  # jmp .loop
     a.label("rt_write_done")
     a.emit(0x48, 0x8B, 0x45, 0xE0)  # mov rax, qword ptr [rbp-32]
+    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
+    a.emit(0x5D)  # pop rbp
+    a.emit(0xC3)  # ret
+    # rt_delete_file (\\88): rax = the name (a text) -> rax = 1 if the file is deleted, else 0 (a bad name too)
+    a.label("rt_delete_file")
+    a.emit(0x55)  # push rbp
+    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x20)  # sub rsp, 0x20
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x31, 0xD2)  # xor edx, edx
+    a.emit(0x41, 0xB8, 0x63, 0x00, 0x00, 0x00)  # mov r8d, 99   (rt_create: delete)
+    a.call("rt_create")  # call rt_create
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(5, "rt_delete_file_end")  # jne .end
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.label("rt_delete_file_end")
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
@@ -9511,7 +9550,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW"]
 
 
 def align(x, a):

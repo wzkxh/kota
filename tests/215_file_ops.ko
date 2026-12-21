@@ -1,0 +1,49 @@
+-- file functions: \80 exists, \81 is file, \82 is dir, \83 size, \86 make dir, \87 remove dir, \88 delete file, \89 rename/move
+
+d = 'tmp_test_215_dir'
+sub = 'tmp_test_215_dir/a/b'
+f = 'tmp_test_215_dir/a/b/hello.txt'
+f2 = 'tmp_test_215_dir/moved.txt'
+missing = 'tmp_test_215_no_such_file.xyz'
+
+-- clean any leftovers from a previous run
+\88(f); \88(f2)
+\87(sub); \87('tmp_test_215_dir/a'); \87(d)
+
+-- non-existent path
+assert \80(missing) == 0 && \81(missing) == 0 && \82(missing) == 0 && \83(missing) == -1
+assert \88(missing) == 0 && \87(missing) == 0 && \89(missing, f2) == 0
+
+-- make dir (recursive, str and text)
+assert \86(sub) == 1
+assert \80(sub) == 1 && \81(sub) == 0 && \82(sub) == 1 && \83(sub) == -1
+assert \86("tmp_test_215_dir/a/b") == 1    -- already exists -> 1
+
+-- create file and check exists / is_file / is_dir / size
+assert 'hello'*>f == 5
+assert \80(f) == 1 && \81(f) == 1 && \82(f) == 0 && \83(f) == 5
+assert \80("tmp_test_215_dir/a/b/hello.txt") == 1
+assert \81("tmp_test_215_dir/a/b/hello.txt") == 1
+assert \82("tmp_test_215_dir/a/b/hello.txt") == 0
+assert \83("tmp_test_215_dir/a/b/hello.txt") == 5
+
+-- make dir on existing file fails
+assert \86(f) == 0
+-- remove non-empty dir fails
+assert \87(sub) == 0
+-- delete dir as file fails
+assert \88(sub) == 0
+
+-- rename / move file
+assert \89(f, f2) == 1
+assert \80(f) == 0 && \80(f2) == 1 && \83(f2) == 5 && <<f2 == 'hello'
+
+-- rename back with text arguments
+assert \89("tmp_test_215_dir/moved.txt", "tmp_test_215_dir/a/b/hello.txt") == 1
+assert \80(f) == 1 && \80(f2) == 0
+
+-- cleanup: delete file and empty dirs
+assert \88(f) == 1 && \80(f) == 0
+assert \87(sub) == 1 && \87('tmp_test_215_dir/a') == 1 && \87(d) == 1
+assert \80(d) == 0
+print 'ok'

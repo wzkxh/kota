@@ -1,0 +1,62 @@
+-- \85(f): list dir, and \87(f): recursive empty-tree remove dir
+root = 'kota_tmp_ld_216'
+if \80(root):
+  if \80(root + '/sub/a.txt'): \88(root + '/sub/a.txt')
+  if \80(root + '/b.txt'): \88(root + '/b.txt')
+  \87(root)
+
+-- missing dir returns empty array
+miss = \85(root)
+assert $miss == 0
+
+-- create empty dir
+assert \86(root) == 1
+empty = \85(root)
+assert $empty == 0
+
+-- create files and nested subdir
+'hello' *> (root + '/b.txt')
+assert \86(root + '/sub/deep') == 1
+'hi' *> (root + '/sub/a.txt')
+
+-- list dir with str path, trailing slash, and text path
+names = <= \85(root)
+assert names == ['b.txt', 'sub']
+names_slash = <= \85(root + '/')
+assert names_slash == ['b.txt', 'sub']
+names_bslash = <= \85(root + '\\')
+assert names_bslash == ['b.txt', 'sub']
+names_t = <= \85("kota_tmp_ld_216")
+assert names_t == ['b.txt', 'sub']
+
+-- nested subdir listing
+sub_names = <= \85(root + '/sub')
+assert sub_names == ['a.txt', 'deep']
+assert $\85(root + '/sub/deep') == 0
+
+-- \87 refuses non-empty tree (contains files)
+assert \87(root) == 0
+assert \82(root) == 1
+
+-- delete files and verify \87 removes the whole empty tree
+assert \88(root + '/sub/a.txt') == 1
+assert \88(root + '/b.txt') == 1
+assert \87(root) == 1
+assert \80(root) == 0
+
+-- more than 16 entries to exercise array buffer growth (cap 16 -> 32)
+many = 'kota_tmp_ld_many'
+if \80(many):
+  for f :: \85(many): \88(many + '/' + f)
+  \87(many)
+assert \86(many) == 1
+for i=1...20:
+  'x' *> (many + '/f' + i + '.txt')
+mlist = \85(many)
+assert $mlist == 20
+for i=1...20:
+  assert \88(many + '/f' + i + '.txt') == 1
+assert \87(many) == 1
+assert \80(many) == 0
+
+print 'ok'

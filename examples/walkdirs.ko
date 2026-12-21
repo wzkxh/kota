@@ -1,0 +1,20 @@
+
+function walk(dir, f):
+  -- walk.ko: traverse a directory tree and call f(path,name,is_file) for every entry
+  sep = '/'
+  if |dir > 0 && (dir[-1] == '/' || dir[-1] == '\\'): sep = ''
+  for name :: <= \85(dir):
+    sub = dir + sep + name
+    if \82(sub):
+      f(dir, name, 0)
+      walk(sub, f)
+    elif \81(sub):
+      f(dir, name, 1)
+
+-- example: list the current directory tree
+function show(path, name, is_file):
+  tag = is_file ? 'F' ! 'D'
+  print tag + '  ' + path + '/' + name
+
+walk('.', show)
+

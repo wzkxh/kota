@@ -2,6 +2,32 @@
 
 *Kota is not yet stable.*
 
+## Version 100
+- File functions (step 2):
+  - `\85(f)` list dir: returns `[]str` (UTF-8 names) excluding `.` and `..`, or empty array if
+    missing / empty. Handles `str` and `text` paths, trailing `/` or `\`, UTF-16LE surrogate pairs,
+    and dynamic buffer growth (16 -> 32 -> ...).
+  - `\87(f)` remove dir is now recursive over empty subdirectories (using internal `\3` and `\85`);
+    returns 0 and leaves the tree intact if any file is found inside.
+  - Fixed parameter type pinning (`r = ''; r = p` / `r = ""; r = p`) in `KOTA_LIB[86]` and
+    `KOTA_LIB[87]` so calling only the `str` or only the `text` version compiles cleanly.
+  - New imports: `FindFirstFileW`, `FindNextFileW`, `FindClose`.
+- Added test `216_list_dir` (covers missing dir, empty dir, nested dirs, trailing slashes, `text`
+  path, >16 entries buffer growth, and recursive empty-tree `\87`).
+- Total **823** programs in `tests/`, expected results in `tests/results/` (194 numbered tests use
+  `tests/results/ok.expected`).
+
+## Version 99
+- File functions (step 1, Windows API via `rt_create` and `MoveFileW`):
+  - `\80(f)` file exists (1/0), `\81(f)` is file (1/0), `\82(f)` is dir (1/0).
+  - `\83(f)` file size in bytes (-1 if missing, directory, or error).
+  - `\86(f)` make dir (recursive, creates missing parents; 1/0).
+  - `\87(f)` remove dir (empty dir; 1/0).
+  - `\89(f, f2)` rename / move file (1/0).
+  - New imports: `GetFileAttributesW`, `CreateDirectoryW`, `RemoveDirectoryW`, `MoveFileW`.
+  - `\84` (mtime) and `\85` (list dir) are deferred to the next step.
+- Added test `215_file_ops`.
+
 ## Version 98
 - Pair with conversion: `str`/`text` `++` number and number `++` `str`/`text` convert the number
   as `s + n` does and make a 2-element array (`'ab' ++ 5` is `['ab','5']`, `5.5 ++ "xy"` is
@@ -10,8 +36,6 @@
   descending (Shell sort, as in `examples/sort.ko`), for int, float, str, and text arrays.
 - Updated `characters.txt`, `ops_table.txt`, and `NOTES.md`.
 - Added tests `213_pair_conv` and `214_sort_unary`.
-- Total **821** programs in `tests/`, expected results in `tests/results/` (192 numbered tests use
-  `tests/results/ok.expected`). Compile-checked all 821 tests; run `rt.py` locally to execute.
 
 ## Version 97
 - `assert`: when a failed assertion without a custom report is a single comparison

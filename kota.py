@@ -2433,14 +2433,78 @@ LIB = {
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
+  2: ("make single dir", [(("str",), "int", ("fop", "rt_make_single_dir")), (("text",), "int", ("fop", "rt_make_single_dir"))]),  # internal for \86
+  3: ("remove single dir", [(("str",), "int", ("fop", "rt_remove_dir")), (("text",), "int", ("fop", "rt_remove_dir"))]),  # internal for \87
+  80: ("file exists", [(("str",), "int", ("fop", "rt_file_exists")), (("text",), "int", ("fop", "rt_file_exists"))]),
+  81: ("is file", [(("str",), "int", ("fop", "rt_is_file")), (("text",), "int", ("fop", "rt_is_file"))]),
+  82: ("is dir", [(("str",), "int", ("fop", "rt_is_dir")), (("text",), "int", ("fop", "rt_is_dir"))]),
+  83: ("file size", [(("str",), "int", ("fop", "rt_file_size")), (("text",), "int", ("fop", "rt_file_size"))]),
+  85: ("list dir", [(("str",), "arr_str", ("fop", "rt_list_dir")), (("text",), "arr_str", ("fop", "rt_list_dir"))]),
+  86: ("make dir", [(("str",), "int", ("kfn", "kota_lib86_s")), (("text",), "int", ("kfn", "kota_lib86_t"))]),
+  87: ("remove dir", [(("str",), "int", ("kfn", "kota_lib87_s")), (("text",), "int", ("kfn", "kota_lib87_t"))]),
   88: ("delete file", [(("str",), "int", ("delfile",)), (("text",), "int", ("delfile",))]),        # 1: the file is deleted, 0: it is not (no such file, a directory, ...)
+  89: ("rename file", [(("str", "str"), "int", ("rename",)), (("text", "text"), "int", ("rename",))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
 }
-LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT}
+LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("array", [STR])}
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
+  86: (None, """-- \\86(p): create directory p and any missing parent directories; 1 on success, 0 on failure.
+function kota_lib86_s(p):
+  r = ''
+  r = p
+  if |p == 0: return 0
+  if \\82(p): return 1
+  if \\80(p): return 0
+  n = |p
+  for i=1..n:
+    ch = p[i]
+    if ch == '/' || ch == '\\':
+      sub = p[..i]
+      if |sub > 0 && !(|sub == 2 && sub[1] == ':') && !\\82(sub):
+        if !\\2(sub): return 0
+  if \\82(p): return 1
+  return \\2(p)
+function kota_lib86_t(p):
+  r = ""
+  r = p
+  if |p == 0: return 0
+  if \\82(p): return 1
+  if \\80(p): return 0
+  n = |p
+  for i=1..n:
+    ch = p[i]
+    if ch == "/" || ch == "\\":
+      sub = p[..i]
+      if |sub > 0 && !(|sub == 2 && sub[1] == ":") && !\\82(sub):
+        if !\\2(sub): return 0
+  if \\82(p): return 1
+  return \\2(p)
+"""),
+  87: (None, """-- \\87(p): remove directory p and any empty subdirectories (no files inside); 1 on success, 0 on failure.
+function kota_lib87_s(p):
+  r = ''
+  r = p
+  if |p == 0 || !\\82(p): return 0
+  sep = '/'
+  last = p[-1]
+  if last == '/' || last == '\\': sep = ''
+  entries = \\85(p)
+  for e :: entries:
+    sub = p + sep + e
+    if \\82(sub):
+      if !kota_lib87_s(sub): return 0
+    else:
+      return 0
+  return \\3(p)
+function kota_lib87_t(p):
+  r = ""
+  r = p
+  if |p == 0 || !\\82(p): return 0
+  return kota_lib87_s(''$p)
+"""),
   31: (None, """-- \\31 replace(s,a1,b1,a2,b2,...): in s every a1 is replaced with b1, then (in the result) every a2 with b2 ...: a pair at a time.
 -- An odd array: the last item is replaced with nothing. The two versions (str, text) are made so that their types are fixed.
 function kota_lib31_s(s,*p):
@@ -6729,6 +6793,49 @@ class CodeGen(Resolver):
           self.release_slot(16)
         a.emit(0x58)                                   # pop rax
         a.emit(0x48, 0x83, 0xC4, 0x10 if converted else 0x08)   # add rsp,..
+      elif v[2][0] == "fop":                           # \\80-\\83, \\87, internal \\2: 1-path file op -> int
+        self.expr(e[2][0])
+        a.emit(0x50)                                   # push rax   (the name, owned)
+        converted = self.tk(e[2][0]) == "str"
+        if converted:
+          a.call("rt_str_to_text")
+          a.emit(0x50)                                 # push rax   (the converted name)
+        a.call(v[2][1])
+        a.emit(0x50)                                   # push rax   (result)
+        self.release_slot(8)
+        if converted:
+          self.release_slot(16)
+        a.emit(0x58)                                   # pop rax
+        a.emit(0x48, 0x83, 0xC4, 0x10 if converted else 0x08)   # add rsp,..
+      elif v[2][0] == "rename":                        # \\89(f, f2): MoveFileW -> 1 / 0
+        conv = self.tk(e[2][0]) == "str"
+        self.expr(e[2][0])
+        a.emit(0x50)                                   # push rax   (src, owned)
+        if conv:
+          a.call("rt_str_to_text")
+          a.emit(0x50)                                 # push rax   (src text)
+        self.expr(e[2][1])
+        a.emit(0x50)                                   # push rax   (dst, owned)
+        if conv:
+          a.call("rt_str_to_text")
+          a.emit(0x50)                                 # push rax   (dst text)
+        if conv:
+          # stack: [rsp+0]=dst_t, [rsp+8]=dst, [rsp+16]=src_t, [rsp+24]=src
+          a.emit(0x48, 0x8B, 0x54, 0x24, 0x00)         # mov rdx, [rsp]     (dst_t)
+          a.emit(0x48, 0x8B, 0x44, 0x24, 0x10)         # mov rax, [rsp+16]  (src_t)
+        else:
+          # stack: [rsp+0]=dst, [rsp+8]=src
+          a.emit(0x48, 0x8B, 0x54, 0x24, 0x00)         # mov rdx, [rsp]     (dst)
+          a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)         # mov rax, [rsp+8]   (src)
+        a.call("rt_rename_file")
+        a.emit(0x50)                                   # push rax   (result)
+        self.release_slot(8)
+        self.release_slot(16)
+        if conv:
+          self.release_slot(24)
+          self.release_slot(32)
+        a.emit(0x58)                                   # pop rax
+        a.emit(0x48, 0x83, 0xC4, 0x20 if conv else 0x10)   # add rsp,..
       elif v[2][0] == "f2":                            # a float routine of two floats: xmm0, xmm1 -> xmm0
         self.expr(e[2][0])
         a.emit(0x50)                                   # push rax
@@ -8371,13 +8478,61 @@ class CodeGen(Resolver):
     a.emit(0x31, 0xC0)  # xor eax, eax
     a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
     a.emit(0x48, 0x8D, 0x8C, 0x24, 0x00, 0x01, 0x00, 0x00)  # lea rcx, [rsp+0x100]
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x63)  # cmp qword ptr [rbp-16], 99   the disposition 99 of rt_delete_file: delete the file
-    a.jcc(5, "rt_create_open")  # jne .open
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x63)  # cmp qword ptr [rbp-16], 99   DeleteFileW
+    a.jcc(5, "rt_create_not99")  # jne .not99
     a.rip([0xFF, 0x15], "DeleteFileW")  # api DeleteFileW
     a.emit(0x85, 0xC0)  # test eax, eax
     a.emit(0x0F, 0x95, 0xC0)  # setne al
     a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
-    a.jmp("rt_create_end")  # jmp .end
+    a.jmp("rt_create_end")
+    a.label("rt_create_not99")
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x62)  # cmp qword ptr [rbp-16], 98   GetFileAttributesW
+    a.jcc(5, "rt_create_not98")
+    a.rip([0xFF, 0x15], "GetFileAttributesW")
+    a.emit(0x83, 0xF8, 0xFF)  # cmp eax, -1
+    a.jcc(4, "rt_create_bad")  # je .bad (returns -1)
+    a.emit(0x89, 0xC0)  # mov eax, eax (zero-extend to 64-bit rax)
+    a.jmp("rt_create_end")
+    a.label("rt_create_not98")
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x61)  # cmp qword ptr [rbp-16], 97   CreateDirectoryW
+    a.jcc(5, "rt_create_not97")
+    a.emit(0x31, 0xD2)  # xor edx, edx   (lpSecurityAttributes = NULL)
+    a.rip([0xFF, 0x15], "CreateDirectoryW")
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.emit(0x0F, 0x95, 0xC0)  # setne al
+    a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
+    a.jmp("rt_create_end")
+    a.label("rt_create_not97")
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x60)  # cmp qword ptr [rbp-16], 96   RemoveDirectoryW
+    a.jcc(5, "rt_create_not96")
+    a.rip([0xFF, 0x15], "RemoveDirectoryW")
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.emit(0x0F, 0x95, 0xC0)  # setne al
+    a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
+    a.jmp("rt_create_end")
+    a.label("rt_create_not96")
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x5F)  # cmp qword ptr [rbp-16], 95   file size
+    a.jcc(5, "rt_create_open")
+    a.emit(0xBA, 0x00, 0x00, 0x00, 0x80)  # mov edx, 0x80000000 (GENERIC_READ)
+    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3 (FILE_SHARE_READ | FILE_SHARE_WRITE)
+    a.emit(0x45, 0x31, 0xC9)  # xor r9d, r9d
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x03, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 3 (OPEN_EXISTING)
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x28], 0x80
+    a.emit(0x48, 0xC7, 0x44, 0x24, 0x30, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x30], 0
+    a.rip([0xFF, 0x15], "CreateFileW")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(4, "rt_create_bad")  # je .bad (returns -1)
+    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax   (save handle)
+    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
+    a.emit(0x48, 0x8D, 0x55, 0xF0)  # lea rdx, [rbp-16]  (LARGE_INTEGER out)
+    a.rip([0xFF, 0x15], "GetFileSizeEx")
+    a.emit(0x48, 0x89, 0x45, 0xE8)  # mov [rbp-24], rax  (save ok)
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, [rbp-8]
+    a.rip([0xFF, 0x15], "CloseHandle")
+    a.emit(0x83, 0x7D, 0xE8, 0x00)  # cmp dword ptr [rbp-24], 0
+    a.jcc(4, "rt_create_bad")  # je .bad
+    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, [rbp-16]  (size in bytes)
+    a.jmp("rt_create_end")
     a.label("rt_create_open")
     a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, qword ptr [rbp-8]
     a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3   FILE_SHARE_READ | FILE_SHARE_WRITE
@@ -8533,6 +8688,351 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
+    # rt_file_exists (\80): rax = text -> 1 if exists, else 0
+    a.label("rt_file_exists")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x62, 0x00, 0x00, 0x00)  # mov r8d, 98
+    a.call("rt_create")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.emit(0x0F, 0x95, 0xC0, 0x0F, 0xB6, 0xC0)  # setne al; movzx eax, al
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_is_file (\81): rax = text -> 1 if exists and not FILE_ATTRIBUTE_DIRECTORY (0x10)
+    a.label("rt_is_file")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x62, 0x00, 0x00, 0x00)  # mov r8d, 98
+    a.call("rt_create")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(4, "rt_is_file_no")
+    a.emit(0xA8, 0x10)  # test al, 0x10
+    a.emit(0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0)  # sete al; movzx eax, al
+    a.jmp("rt_is_file_end")
+    a.label("rt_is_file_no")
+    a.emit(0x31, 0xC0)
+    a.label("rt_is_file_end")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_is_dir (\82): rax = text -> 1 if exists and FILE_ATTRIBUTE_DIRECTORY (0x10)
+    a.label("rt_is_dir")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x62, 0x00, 0x00, 0x00)  # mov r8d, 98
+    a.call("rt_create")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(4, "rt_is_dir_no")
+    a.emit(0xA8, 0x10)  # test al, 0x10
+    a.emit(0x0F, 0x95, 0xC0, 0x0F, 0xB6, 0xC0)  # setne al; movzx eax, al
+    a.jmp("rt_is_dir_end")
+    a.label("rt_is_dir_no")
+    a.emit(0x31, 0xC0)
+    a.label("rt_is_dir_end")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_file_size (\83): rax = text -> byte size or -1
+    a.label("rt_file_size")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x5F, 0x00, 0x00, 0x00)  # mov r8d, 95
+    a.call("rt_create")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_make_single_dir (internal \2): rax = text -> 1 / 0
+    a.label("rt_make_single_dir")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x61, 0x00, 0x00, 0x00)  # mov r8d, 97
+    a.call("rt_create")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)
+    a.jcc(5, "rt_make_single_dir_end")
+    a.emit(0x31, 0xC0)
+    a.label("rt_make_single_dir_end")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_remove_dir (\87): rax = text -> 1 / 0
+    a.label("rt_remove_dir")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x60, 0x00, 0x00, 0x00)  # mov r8d, 96
+    a.call("rt_create")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)
+    a.jcc(5, "rt_remove_dir_end")
+    a.emit(0x31, 0xC0)
+    a.label("rt_remove_dir_end")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_to_utf16: rax = text, rdi = buf (2004+ bytes) -> eax = 1 ok, 0 bad
+    a.label("rt_to_utf16")
+    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
+    a.jcc(4, "rt_to_utf16_bad")
+    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
+    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
+    a.jcc(4, "rt_to_utf16_bad")
+    a.emit(0x48, 0x81, 0xF9, 0xE8, 0x03, 0x00, 0x00)  # cmp rcx, 1000
+    a.jcc(7, "rt_to_utf16_bad")
+    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
+    a.emit(0x4C, 0x8D, 0x87, 0xD0, 0x07, 0x00, 0x00)  # lea r8, [rdi+0x7d0]
+    a.label("rt_to_utf16_loop")
+    a.emit(0x4C, 0x39, 0xC7)  # cmp rdi, r8
+    a.jcc(7, "rt_to_utf16_bad")
+    a.emit(0x8B, 0x06)  # mov eax, [rsi]
+    a.emit(0x48, 0x83, 0xC6, 0x04)  # add rsi, 4
+    a.emit(0x3D, 0x00, 0x00, 0x01, 0x00)  # cmp eax, 0x10000
+    a.jcc(2, "rt_to_utf16_one")
+    a.emit(0x2D, 0x00, 0x00, 0x01, 0x00)  # sub eax, 0x10000
+    a.emit(0x89, 0xC2)  # mov edx, eax
+    a.emit(0xC1, 0xE8, 0x0A)  # shr eax, 10
+    a.emit(0x05, 0x00, 0xD8, 0x00, 0x00)  # add eax, 0xd800
+    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
+    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
+    a.emit(0x81, 0xE2, 0xFF, 0x03, 0x00, 0x00)  # and edx, 0x3ff
+    a.emit(0x81, 0xC2, 0x00, 0xDC, 0x00, 0x00)  # add edx, 0xdc00
+    a.emit(0x66, 0x89, 0x17)  # mov [rdi], dx
+    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
+    a.jmp("rt_to_utf16_next")
+    a.label("rt_to_utf16_one")
+    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
+    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
+    a.label("rt_to_utf16_next")
+    a.emit(0x48, 0xFF, 0xC9)  # dec rcx
+    a.jcc(5, "rt_to_utf16_loop")
+    a.emit(0x31, 0xC0)  # xor eax, eax
+    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
+    a.emit(0xB8, 0x01, 0x00, 0x00, 0x00)  # mov eax, 1
+    a.emit(0xC3)
+    a.label("rt_to_utf16_bad")
+    a.emit(0x31, 0xC0, 0xC3)
+    # rt_rename_file (\89): rax = src text, rdx = dst text -> 1 / 0
+    a.label("rt_rename_file")
+    a.emit(0x55, 0x48, 0x89, 0xE5)
+    a.emit(0x48, 0x81, 0xEC, 0x60, 0x10, 0x00, 0x00)  # sub rsp, 0x1060
+    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
+    a.emit(0x48, 0x89, 0x55, 0xF8)  # mov [rbp-8], rdx  (save dst)
+    a.emit(0x48, 0x8D, 0x7C, 0x24, 0x40)  # lea rdi, [rsp+0x40] (src buf)
+    a.call("rt_to_utf16")
+    a.emit(0x85, 0xC0)
+    a.jcc(4, "rt_rename_bad")
+    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]  (dst)
+    a.emit(0x48, 0x8D, 0xBC, 0x24, 0x40, 0x08, 0x00, 0x00)  # lea rdi, [rsp+0x840] (dst buf)
+    a.call("rt_to_utf16")
+    a.emit(0x85, 0xC0)
+    a.jcc(4, "rt_rename_bad")
+    a.emit(0x48, 0x8D, 0x4C, 0x24, 0x40)  # lea rcx, [rsp+0x40]
+    a.emit(0x48, 0x8D, 0x94, 0x24, 0x40, 0x08, 0x00, 0x00)  # lea rdx, [rsp+0x840]
+    a.rip([0xFF, 0x15], "MoveFileW")
+    a.emit(0x85, 0xC0, 0x0F, 0x95, 0xC0, 0x0F, 0xB6, 0xC0)  # setne al; movzx eax, al
+    a.jmp("rt_rename_end")
+    a.label("rt_rename_bad")
+    a.emit(0x31, 0xC0)
+    a.label("rt_rename_end")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_list_dir (\85): rax = path (text) -> rax = new []str (excluding "." and "..")
+    # Locals: [rbp-0x08]=hFind, [rbp-0x10]=data_buf, [rbp-0x18]=len, [rbp-0x20]=cap,
+    #         [rbp-0x28]=byte_len, [rbp-0x30]=cur_str, [rbp-0x38]=new_cap
+    # Buffers: [rsp+0x40..0x85F]=pat_buf (UTF-16LE), [rsp+0x860..0xAAF]=find_buf (WIN32_FIND_DATAW, cFileName at +0x2C)
+    a.label("rt_list_dir")
+    a.emit(0x55, 0x48, 0x89, 0xE5)                                # push rbp; mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x00, 0x0B, 0x00, 0x00)              # sub rsp, 0xB00
+    a.emit(0x48, 0x83, 0xE4, 0xF0)                                # and rsp, -16
+    a.emit(0x31, 0xC9)                                            # xor ecx, ecx
+    a.emit(0x48, 0x89, 0x4D, 0xF0)                                # mov [rbp-0x10], rcx  (data_buf)
+    a.emit(0x48, 0x89, 0x4D, 0xE8)                                # mov [rbp-0x18], rcx  (len)
+    a.emit(0x48, 0x89, 0x4D, 0xE0)                                # mov [rbp-0x20], rcx  (cap)
+    a.emit(0x48, 0x8D, 0x7C, 0x24, 0x40)                          # lea rdi, [rsp+0x40]  (pat_buf)
+    a.call("rt_to_utf16")
+    a.emit(0x85, 0xC0)                                            # test eax, eax
+    a.jcc(4, "rt_ld_empty")                                       # jz rt_ld_empty
+    # Find NUL terminator of pat_buf
+    a.emit(0x48, 0x8D, 0x7C, 0x24, 0x40)                          # lea rdi, [rsp+0x40]
+    a.label("rt_ld_scan")
+    a.emit(0x66, 0x83, 0x3F, 0x00)                                # cmp word [rdi], 0
+    a.jcc(4, "rt_ld_scanned")                                     # jz rt_ld_scanned
+    a.emit(0x48, 0x83, 0xC7, 0x02)                                # add rdi, 2
+    a.jmp("rt_ld_scan")
+    a.label("rt_ld_scanned")
+    a.emit(0x0F, 0xB7, 0x47, 0xFE)                                # movzx eax, word [rdi-2]
+    a.emit(0x66, 0x3D, 0x2F, 0x00)                                # cmp ax, '/'
+    a.jcc(4, "rt_ld_star")                                        # je rt_ld_star
+    a.emit(0x66, 0x3D, 0x5C, 0x00)                                # cmp ax, '\\'
+    a.jcc(4, "rt_ld_star")                                        # je rt_ld_star
+    a.emit(0x66, 0xC7, 0x07, 0x5C, 0x00)                          # mov word [rdi], '\\'
+    a.emit(0x48, 0x83, 0xC7, 0x02)                                # add rdi, 2
+    a.label("rt_ld_star")
+    a.emit(0x66, 0xC7, 0x07, 0x2A, 0x00)                          # mov word [rdi], '*'
+    a.emit(0x66, 0xC7, 0x47, 0x02, 0x00, 0x00)                    # mov word [rdi+2], 0
+    # FindFirstFileW(pat_buf, find_buf)
+    a.emit(0x48, 0x8D, 0x4C, 0x24, 0x40)                          # lea rcx, [rsp+0x40]
+    a.emit(0x48, 0x8D, 0x94, 0x24, 0x60, 0x08, 0x00, 0x00)        # lea rdx, [rsp+0x860]
+    a.rip([0xFF, 0x15], "FindFirstFileW")
+    a.emit(0x48, 0x83, 0xF8, 0xFF)                                # cmp rax, -1
+    a.jcc(4, "rt_ld_empty")                                       # je rt_ld_empty
+    a.emit(0x48, 0x89, 0x45, 0xF8)                                # mov [rbp-0x08], rax  (hFind)
+    a.label("rt_ld_entry")
+    # Skip "." and ".." at find_buf + 0x2C = rsp + 0x88C
+    a.emit(0x48, 0x8D, 0xB4, 0x24, 0x8C, 0x08, 0x00, 0x00)        # lea rsi, [rsp+0x88C]
+    a.emit(0x0F, 0xB7, 0x06)                                      # movzx eax, word [rsi]
+    a.emit(0x66, 0x3D, 0x2E, 0x00)                                # cmp ax, '.'
+    a.jcc(5, "rt_ld_keep")                                        # jne rt_ld_keep
+    a.emit(0x0F, 0xB7, 0x46, 0x02)                                # movzx eax, word [rsi+2]
+    a.emit(0x85, 0xC0)                                            # test eax, eax
+    a.jcc(4, "rt_ld_next")                                        # jz rt_ld_next  (".")
+    a.emit(0x66, 0x3D, 0x2E, 0x00)                                # cmp ax, '.'
+    a.jcc(5, "rt_ld_keep")                                        # jne rt_ld_keep
+    a.emit(0x0F, 0xB7, 0x46, 0x04)                                # movzx eax, word [rsi+4]
+    a.emit(0x85, 0xC0)                                            # test eax, eax
+    a.jcc(4, "rt_ld_next")                                        # jz rt_ld_next  ("..")
+    a.label("rt_ld_keep")
+    # Pass 1: compute UTF-8 byte_len into rcx
+    a.emit(0x48, 0x8D, 0xB4, 0x24, 0x8C, 0x08, 0x00, 0x00)        # lea rsi, [rsp+0x88C]
+    a.emit(0x31, 0xC9)                                            # xor ecx, ecx
+    a.label("rt_ld_len_loop")
+    a.emit(0x0F, 0xB7, 0x06)                                      # movzx eax, word [rsi]
+    a.emit(0x85, 0xC0)                                            # test eax, eax
+    a.jcc(4, "rt_ld_len_done")                                    # jz rt_ld_len_done
+    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
+    a.emit(0x3D, 0x80, 0x00, 0x00, 0x00)                          # cmp eax, 0x80
+    a.jcc(2, "rt_ld_len_1")                                       # jb rt_ld_len_1
+    a.emit(0x3D, 0x00, 0x08, 0x00, 0x00)                          # cmp eax, 0x800
+    a.jcc(2, "rt_ld_len_2")                                       # jb rt_ld_len_2
+    a.emit(0x3D, 0x00, 0xD8, 0x00, 0x00)                          # cmp eax, 0xD800
+    a.jcc(2, "rt_ld_len_3")                                       # jb rt_ld_len_3
+    a.emit(0x3D, 0x00, 0xDC, 0x00, 0x00)                          # cmp eax, 0xDC00
+    a.jcc(3, "rt_ld_len_3")                                       # jae rt_ld_len_3
+    a.emit(0x0F, 0xB7, 0x16)                                      # movzx edx, word [rsi]
+    a.emit(0x81, 0xFA, 0x00, 0xDC, 0x00, 0x00)                    # cmp edx, 0xDC00
+    a.jcc(2, "rt_ld_len_3")                                       # jb rt_ld_len_3
+    a.emit(0x81, 0xFA, 0x00, 0xE0, 0x00, 0x00)                    # cmp edx, 0xE000
+    a.jcc(3, "rt_ld_len_3")                                       # jae rt_ld_len_3
+    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
+    a.emit(0x48, 0x83, 0xC1, 0x04)                                # add rcx, 4
+    a.jmp("rt_ld_len_loop")
+    a.label("rt_ld_len_3")
+    a.emit(0x48, 0x83, 0xC1, 0x03)                                # add rcx, 3
+    a.jmp("rt_ld_len_loop")
+    a.label("rt_ld_len_2")
+    a.emit(0x48, 0x83, 0xC1, 0x02)                                # add rcx, 2
+    a.jmp("rt_ld_len_loop")
+    a.label("rt_ld_len_1")
+    a.emit(0x48, 0xFF, 0xC1)                                      # inc rcx
+    a.jmp("rt_ld_len_loop")
+    a.label("rt_ld_len_done")
+    # Allocate Kota str object
+    a.emit(0x48, 0x89, 0x4D, 0xD8)                                # mov [rbp-0x28], rcx  (byte_len)
+    a.emit(0x48, 0x83, 0xC1, 0x08)                                # add rcx, 8
+    a.call("rt_alloc")
+    a.emit(0x48, 0x8B, 0x4D, 0xD8)                                # mov rcx, [rbp-0x28]
+    a.emit(0x48, 0x89, 0x08)                                      # mov [rax], rcx
+    a.emit(0x48, 0x89, 0x45, 0xD0)                                # mov [rbp-0x30], rax  (cur_str)
+    # Pass 2: encode UTF-16LE -> UTF-8
+    a.emit(0x48, 0x8D, 0xB4, 0x24, 0x8C, 0x08, 0x00, 0x00)        # lea rsi, [rsp+0x88C]
+    a.emit(0x48, 0x8D, 0x78, 0x08)                                # lea rdi, [rax+8]
+    a.label("rt_ld_enc_loop")
+    a.emit(0x0F, 0xB7, 0x06)                                      # movzx eax, word [rsi]
+    a.emit(0x85, 0xC0)                                            # test eax, eax
+    a.jcc(4, "rt_ld_enc_done")                                    # jz rt_ld_enc_done
+    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
+    a.emit(0x3D, 0x80, 0x00, 0x00, 0x00)                          # cmp eax, 0x80
+    a.jcc(2, "rt_ld_enc_1")                                       # jb rt_ld_enc_1
+    a.emit(0x3D, 0x00, 0x08, 0x00, 0x00)                          # cmp eax, 0x800
+    a.jcc(2, "rt_ld_enc_2")                                       # jb rt_ld_enc_2
+    a.emit(0x3D, 0x00, 0xD8, 0x00, 0x00)                          # cmp eax, 0xD800
+    a.jcc(2, "rt_ld_enc_3")                                       # jb rt_ld_enc_3
+    a.emit(0x3D, 0x00, 0xDC, 0x00, 0x00)                          # cmp eax, 0xDC00
+    a.jcc(3, "rt_ld_enc_3")                                       # jae rt_ld_enc_3
+    a.emit(0x0F, 0xB7, 0x16)                                      # movzx edx, word [rsi]
+    a.emit(0x81, 0xFA, 0x00, 0xDC, 0x00, 0x00)                    # cmp edx, 0xDC00
+    a.jcc(2, "rt_ld_enc_3")                                       # jb rt_ld_enc_3
+    a.emit(0x81, 0xFA, 0x00, 0xE0, 0x00, 0x00)                    # cmp edx, 0xE000
+    a.jcc(3, "rt_ld_enc_3")                                       # jae rt_ld_enc_3
+    # Surrogate pair -> 4 UTF-8 bytes
+    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
+    a.emit(0x2D, 0x00, 0xD8, 0x00, 0x00)                          # sub eax, 0xD800
+    a.emit(0xC1, 0xE0, 0x0A)                                      # shl eax, 10
+    a.emit(0x81, 0xEA, 0x00, 0xDC, 0x00, 0x00)                    # sub edx, 0xDC00
+    a.emit(0x09, 0xD0)                                            # or eax, edx
+    a.emit(0x05, 0x00, 0x00, 0x01, 0x00)                          # add eax, 0x10000
+    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x12, 0x80, 0xC9, 0xF0, 0x88, 0x0F)            # byte 0
+    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x0C, 0x80, 0xE1, 0x3F, 0x80, 0xC9, 0x80, 0x88, 0x4F, 0x01)  # byte 1
+    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x06, 0x80, 0xE1, 0x3F, 0x80, 0xC9, 0x80, 0x88, 0x4F, 0x02)  # byte 2
+    a.emit(0x24, 0x3F, 0x0C, 0x80, 0x88, 0x47, 0x03)              # byte 3
+    a.emit(0x48, 0x83, 0xC7, 0x04)                                # add rdi, 4
+    a.jmp("rt_ld_enc_loop")
+    a.label("rt_ld_enc_3")
+    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x0C, 0x80, 0xC9, 0xE0, 0x88, 0x0F)            # byte 0
+    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x06, 0x80, 0xE1, 0x3F, 0x80, 0xC9, 0x80, 0x88, 0x4F, 0x01)  # byte 1
+    a.emit(0x24, 0x3F, 0x0C, 0x80, 0x88, 0x47, 0x02)              # byte 2
+    a.emit(0x48, 0x83, 0xC7, 0x03)                                # add rdi, 3
+    a.jmp("rt_ld_enc_loop")
+    a.label("rt_ld_enc_2")
+    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x06, 0x80, 0xC9, 0xC0, 0x88, 0x0F)            # byte 0
+    a.emit(0x24, 0x3F, 0x0C, 0x80, 0x88, 0x47, 0x01)              # byte 1
+    a.emit(0x48, 0x83, 0xC7, 0x02)                                # add rdi, 2
+    a.jmp("rt_ld_enc_loop")
+    a.label("rt_ld_enc_1")
+    a.emit(0x88, 0x07, 0x48, 0xFF, 0xC7)                          # mov [rdi], al; inc rdi
+    a.jmp("rt_ld_enc_loop")
+    a.label("rt_ld_enc_done")
+    # Append cur_str to (data_buf, len, cap)
+    a.emit(0x48, 0x8B, 0x45, 0xE8)                                # mov rax, [rbp-0x18]  (len)
+    a.emit(0x48, 0x3B, 0x45, 0xE0)                                # cmp rax, [rbp-0x20]  (cap)
+    a.jcc(2, "rt_ld_store")                                       # jb rt_ld_store
+    # Grow data_buf: new_cap = 16 if cap == 0 else cap * 2
+    a.emit(0x48, 0x8B, 0x45, 0xE0)                                # mov rax, [rbp-0x20]
+    a.emit(0x48, 0x85, 0xC0)                                      # test rax, rax
+    a.jcc(5, "rt_ld_dbl")                                         # jnz rt_ld_dbl
+    a.emit(0xB8, 0x10, 0x00, 0x00, 0x00)                          # mov eax, 16
+    a.jmp("rt_ld_galloc")
+    a.label("rt_ld_dbl")
+    a.emit(0x48, 0xD1, 0xE0)                                      # shl rax, 1
+    a.label("rt_ld_galloc")
+    a.emit(0x48, 0x89, 0x45, 0xC8)                                # mov [rbp-0x38], rax  (new_cap)
+    a.emit(0x4C, 0x8D, 0x04, 0xC5, 0x00, 0x00, 0x00, 0x00)        # lea r8, [rax*8]
+    a.rip([0x48, 0x8B, 0x0D], "heap")                             # mov rcx, [heap]
+    a.emit(0x31, 0xD2)                                            # xor edx, edx
+    a.rip([0xFF, 0x15], "HeapAlloc")
+    a.emit(0x48, 0x85, 0xC0)                                      # test rax, rax
+    a.jcc(4, "rt_nomem")                                          # jz rt_nomem
+    a.emit(0x48, 0x8B, 0x75, 0xF0)                                # mov rsi, [rbp-0x10]  (old data_buf)
+    a.emit(0x48, 0x85, 0xF6)                                      # test rsi, rsi
+    a.jcc(4, "rt_ld_setbuf")                                      # jz rt_ld_setbuf
+    a.emit(0x48, 0x89, 0xC7)                                      # mov rdi, rax
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]  (len)
+    a.emit(0x48, 0xC1, 0xE1, 0x03)                                # shl rcx, 3
+    a.emit(0xF3, 0xA4)                                            # rep movsb
+    a.emit(0x48, 0x89, 0x45, 0xD8)                                # mov [rbp-0x28], rax  (save new_buf)
+    a.emit(0x4C, 0x8B, 0x45, 0xF0)                                # mov r8, [rbp-0x10]   (old data_buf)
+    a.rip([0x48, 0x8B, 0x0D], "heap")                             # mov rcx, [heap]
+    a.emit(0x31, 0xD2)                                            # xor edx, edx
+    a.rip([0xFF, 0x15], "HeapFree")
+    a.emit(0x48, 0x8B, 0x45, 0xD8)                                # mov rax, [rbp-0x28]  (restore new_buf)
+    a.label("rt_ld_setbuf")
+    a.emit(0x48, 0x89, 0x45, 0xF0)                                # mov [rbp-0x10], rax  (data_buf)
+    a.emit(0x48, 0x8B, 0x4D, 0xC8)                                # mov rcx, [rbp-0x38]  (new_cap)
+    a.emit(0x48, 0x89, 0x4D, 0xE0)                                # mov [rbp-0x20], rcx  (cap)
+    a.label("rt_ld_store")
+    a.emit(0x48, 0x8B, 0x55, 0xF0)                                # mov rdx, [rbp-0x10]
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]
+    a.emit(0x48, 0x8B, 0x45, 0xD0)                                # mov rax, [rbp-0x30]
+    a.emit(0x48, 0x89, 0x04, 0xCA)                                # mov [rdx+rcx*8], rax
+    a.emit(0x48, 0xFF, 0x45, 0xE8)                                # inc qword [rbp-0x18]
+    a.label("rt_ld_next")
+    # FindNextFileW(hFind, find_buf)
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)                                # mov rcx, [rbp-0x08]
+    a.emit(0x48, 0x8D, 0x94, 0x24, 0x60, 0x08, 0x00, 0x00)        # lea rdx, [rsp+0x860]
+    a.rip([0xFF, 0x15], "FindNextFileW")
+    a.emit(0x85, 0xC0)                                            # test eax, eax
+    a.jcc(5, "rt_ld_entry")                                       # jnz rt_ld_entry
+    # FindClose(hFind)
+    a.emit(0x48, 0x8B, 0x4D, 0xF8)                                # mov rcx, [rbp-0x08]
+    a.rip([0xFF, 0x15], "FindClose")
+    # Build result array header
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]  (len)
+    a.emit(0x48, 0x85, 0xC9)                                      # test rcx, rcx
+    a.jcc(4, "rt_ld_empty")                                       # jz rt_ld_empty
+    a.emit(0xB9, 0x18, 0x00, 0x00, 0x00)                          # mov ecx, 24
+    a.call("rt_alloc")
+    a.emit(0x48, 0xC7, 0x40, 0xF8, 0x0D, 0x00, 0x00, 0x00)        # mov qword [rax-8], 8 | 5
+    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]
+    a.emit(0x48, 0x89, 0x08)                                      # mov [rax], rcx
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)                                # mov rcx, [rbp-0x20]
+    a.emit(0x48, 0x89, 0x48, 0x08)                                # mov [rax+8], rcx
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)                                # mov rcx, [rbp-0x10]
+    a.emit(0x48, 0x89, 0x48, 0x10)                                # mov [rax+16], rcx
+    a.jmp("rt_ld_end")
+    a.label("rt_ld_empty")
+    a.emit(0x31, 0xC9)                                            # xor ecx, ecx
+    self.new_array_n(True)
+    a.label("rt_ld_end")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
     # rt_write_file (s*>f, s+>f): rax = the name (a text), rcx = the data (a str), rdx = 1 to append -> rax = the number of bytes written.
     a.label("rt_write_file")
     a.emit(0x55)  # push rbp
@@ -9649,7 +10149,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose"]
 
 
 def align(x, a):

@@ -1,0 +1,29 @@
+-- dirsizes.ko: list directories in the current directory with recursive sizes in bytes
+
+function dir_size(path):
+  total = 0
+  for name :: \85(path):
+    sub = path + '/' + name
+    if \82(sub):
+      total += dir_size(sub)
+    elif \81(sub):
+      sz = \83(sub)
+      if sz > 0: total += sz
+  return total
+
+grand = 0
+root_files = 0
+for name :: <= \85('.'):
+  if \82(name):
+    sz = dir_size(name)
+    grand += sz
+    print '12d'$sz,name
+  elif \81(name):
+    sz = \83(name)
+    if sz > 0:
+      root_files += sz
+      grand += sz
+
+print '12d'$root_files,'(files)'
+print '12d'$grand,'TOTAL'
+

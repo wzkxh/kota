@@ -1,45 +1,45 @@
 a = 'apple'
 b = 'apple'
 c = 'apricot'
-print (a == b), (a != c), (a < c), (c > a), (a <= b), (c >= b)
+print (a == b), (a != c), (a < c), (c > a), (a <= b), (c >= b)  -- => 1 1 1 1 1 1
 chain1 = 'a' < 'b' < 'c'
 chain2 = 'a' < 'c' < 'b'
 chain3 = 'a' < 'b' < 'c' < 'd'
 chain4 = 'a' < 'c' < 'b' < 'd'
-print chain1, chain2, chain3, chain4
+print chain1, chain2, chain3, chain4  -- => 1 0 1 0
 empty_eq = '' == ''
 empty_lt = '' < 'a'
 a_gt_empty = 'a' > ''
-print empty_eq, empty_lt, a_gt_empty
+print empty_eq, empty_lt, a_gt_empty  -- => 1 1 1
 high_gt = '^ff' > '^7f'
 zero_lt = 'A^00B' < 'A^00C'
-print high_gt, zero_lt
+print high_gt, zero_lt  -- => 1 1
 x = 'Hello'
 y = x + ' '
 y += 'world'
 y += '!'
-print y
+print y  -- => Hello world!
 z = 'foo' + 'bar'
-print z
+print z  -- => foobar
 function join(a, b): return a + b
-print join('left', 'right')
+print join('left', 'right')  -- => leftright
 function less(a, b): return a < b
-print less('abc', 'abd')
+print less('abc', 'abd')  -- => 1
 function decorate(s): return s + '!'
-print decorate('immutable')
+print decorate('immutable')  -- => immutable!
 empty = '' + ''
-print empty == ''
+print empty == ''  -- => 1
 dup = 'ha'
 dup += dup
-print dup
+print dup  -- => haha
 
 -- longer strings: a few chars, a dozen, and one hundred bytes
 short_a = 'abc'
 short_b = 'abd'
-print (short_a < short_b), (short_a + short_b)
+print (short_a < short_b), (short_a + short_b)  -- => 1 abcabd
 mid_a = 'abcdefghijkl'
 mid_b = 'abcdefghijkm'
-print (mid_a < mid_b), (mid_a + mid_b)
+print (mid_a < mid_b), (mid_a + mid_b)  -- => 1 abcdefghijklabcdefghijkm
 long_a = '0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789'
 long_b = '0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456788'
 print (long_a == long_a), (long_a < long_b), (long_a + long_b)

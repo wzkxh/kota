@@ -18,16 +18,11 @@ Test files (same base name; the programs are in tests/, everything else in tests
     tests/results/NAME.exit      expected exit code         (optional, default 0)
     tests/results/NAME.warn      text that must appear in a compiler warning (optional)
     tests/mod_NAME.ko            a module that tests import: not a test by itself
-    tests/err_NAME.ko + tests/results/err_NAME.error : the compiler must FAIL, and its message must
+    tests/erNNN_NAME.ko + tests/results/erNNN_NAME.error : the compiler must FAIL, and its message must
                                      contain the text in the .error file (first line)
 """
-import argparse
-import glob
-import os
-import subprocess
-import sys
-import tempfile
-import time
+
+import argparse, glob, re, time, sys, tempfile, subprocess, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -74,7 +69,7 @@ def run_one(path, outdir, emu):
   src = read(path)
   warnings = []
   try:
-    kota.DEBUG_HEAP = name.startswith("heap_")         # heap_*.ko: the program prints "heap: allocs=A frees=F live=L" before it ends
+    kota.DEBUG_HEAP = bool(re.match(r"hp\d+_", name))   # hpNN_*.ko: the program prints "heap: allocs=A frees=F live=L" before it ends
     kota.ROUND_HALF_UP = "half_up" in name             # *half_up*.ko: compiled with ROUND_HALF_UP
     kota.CHECK_OVERFLOW = "wrap" not in name and name not in WRAPS   # *wrap*.ko and WRAPS: compiled without CHECK_OVERFLOW (the ints wrap around)
     defs = {}                                          # NAME.defs: the preprocessor variables (-d), one per line: V or V=X
@@ -88,7 +83,7 @@ def run_one(path, outdir, emu):
     kota.DEBUG_HEAP = False
     kota.ROUND_HALF_UP = False
 
-  if name.startswith("err_"):
+  if re.match(r"er\d+_", name):
     want = (read(base + ".error") or "").strip()
     if compile_error is None:
       return False, "expected a compile error but compilation succeeded"

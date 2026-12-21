@@ -41,12 +41,16 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   Tests carry `-- =>` comments with the result of a statement
   (`python tools/annotate_tests.py [names] [--whole-output]` adds them from the real behaviour,
   `--check` verifies that the existing ones still tell the truth: run it after a change of
-  behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `err_*` tests.
-- **Names of the tests (user, 11.16):** `NNN_name` (numbered, the old ones), `err_*` (a compile error),
-  `rt_*` (a runtime error), `warn_*` (a warning), `heap_*` (heap statistics). No new classes of
-  names. (The class `ftr_*` of feature tests was numbered in version 81, at the owner's wish.) The
-  tests of file operations write `tmp_test_*.txt` in the project folder; rt.py removes them. Helper
-  modules of the tests: `tests/mod_*.ko`; `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
+  behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `er*` tests.
+- **Names of the tests (user, 11.16; 92):** `NNN_name` (numbered, the old ones), `erNNN_*` (a
+  compile error, 001..412), `rtNNN_*` (a runtime error, 001..150), `hpNN_*` (heap statistics,
+  01..38), `warn_*` (a warning). Each class is numbered by itself, a new test takes the next number
+  (version 92 renamed `err_*`, `rt_*`, `heap_N_*`; the old names are in the history; `err_type_*`
+  and the like in IMPLEMENTATION.txt are old names too, the new names are in the same alphabetical
+  order). No new classes of names. (The class `ftr_*` of feature tests was numbered in version 81,
+  at the owner's wish.) The tests of file operations write `tmp_test_*.txt` in the project folder;
+  rt.py removes them. Helper modules of the tests: `tests/mod_*.ko`;
+  `tests/results/NAME.{expected,error,warn,exit,in,args,defs}`.
 - **Loops (user, 11.16):** never `while 1:` (also in tests and in the library written in Kota):
   the endless loop is `for:`; the compiler warns about `while 1`.
 - **Brackets (user, 6.3):** blanks between arguments -> blanks also after `(` and before `)`:
@@ -317,7 +321,7 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 
 ## 2. Testing and tools
 - `python rt.py [-k name] [-v] [--emu] [--keep]`; the programs are `tests/NAME.ko`, what they must
-  give is in `tests/results/` (`NAME.expected/.exit/.warn`, `err_NAME.error`); see the header of
+  give is in `tests/results/` (`NAME.expected/.exit/.warn`, `erNNN_NAME.error`); see the header of
   rt.py. Output is compared as raw bytes.
 - The emulator fakes kernel32 and asserts 16-byte stack alignment at every API call. It starts with
   a 64-bit x87 precision (real Windows: 53); QEMU's x87 transcendental functions are only ~4e-15
@@ -332,9 +336,9 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9),
   `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py`
   (`-e -k -c` with the emulator).
-- Tests named `heap_*` are compiled with `DEBUG_HEAP` (the program prints
+- Tests named `hpNN_*` are compiled with `DEBUG_HEAP` (the program prints
   `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
-  the numbered tests run 001..165 without gaps or duplicates; a new numbered test takes the next
+  the numbered tests run 001..204 without gaps or duplicates; a new numbered test takes the next
   number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist

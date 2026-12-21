@@ -3,7 +3,7 @@
   python tools/annotate_tests.py [name ...] [--whole-output]
   python tools/annotate_tests.py --check [name ...]      only check that every `-- =>` comment tells what the program really prints
 - a `print ...` statement at the start of a line gets `-- => <its output>` (when it prints exactly one line);
-- a `err_*.ko` test gets `-- ERROR: <expected message>` on the line where the compiler reports the error;
+- a `erNNN_*.ko` test gets `-- ERROR: <expected message>` on the line where the compiler reports the error;
 - an `exit N` line of a test with an .exit file gets `-- => exit code N`;
 - with --whole-output, a test with output that no comment explains gets the whole output as a comment block at the end.
 Lines that already have a `=>` / `ERROR:` note are left alone, so it can be run again after adding tests. Needs unicorn (emulator)."""
@@ -64,7 +64,7 @@ def has_semicolon(code):
 def run_src(src, heap=False, half_up=False, path=None):
   with tempfile.TemporaryDirectory() as d:
     exe = os.path.join(d, "t.exe")
-    kota.DEBUG_HEAP = heap                                 # heap_*.ko: the program prints its allocation counters
+    kota.DEBUG_HEAP = heap                                 # hpNN_*.ko: the program prints its allocation counters
     kota.ROUND_HALF_UP = half_up                           # *half_up*.ko: compiled with ROUND_HALF_UP
     try:
       open(exe, "wb").write(kota.compile_source(src, None, path))
@@ -95,7 +95,7 @@ def annotate_runtime_test(name, whole_output, wrong=None):
   inst = list(lines)
   for n, (i, code) in enumerate(cands):                  # mark every candidate print with a unique marker in the output
     inst[i] = f"print! '^01', '{n}', '^02',...; " + code            # the marker, no newline, then the print itself
-  out, _, _ = run_src("\n".join(inst), name.startswith("heap_"), "half_up" in name, path)
+  out, _, _ = run_src("\n".join(inst), bool(re.match(r"hp\d+_", name)), "half_up" in name, path)
   parts = re.split(rb"\x01(\d+)\x02", out)
   segs, counts = {}, {}
   for k in range(1, len(parts), 2):
@@ -184,13 +184,13 @@ def main():
   if "--check" in sys.argv:
     wrong = []
     for name in names:
-      if not name.startswith("err_"):
+      if not re.match(r"er\d+_", name):
         annotate_runtime_test(name, False, wrong)
     print("\n".join(wrong) if wrong else "all `-- =>` comments agree with the output")
     sys.exit(1 if wrong else 0)
   changed = 0
   for name in names:
-    res = annotate_error_test(name) if name.startswith("err_") else annotate_runtime_test(name, "--whole-output" in sys.argv)
+    res = annotate_error_test(name) if re.match(r"er\d+_", name) else annotate_runtime_test(name, "--whole-output" in sys.argv)
     if res and res[0] != res[1]:
       open(TESTS + name + ".ko", "w", newline="").write("\n".join(res[0]))
       changed += 1

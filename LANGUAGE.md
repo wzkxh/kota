@@ -1052,7 +1052,7 @@ call; `r` `~x` and `~~x`. A switch that was given on the command line is not cha
 
 ## 9. Compile errors and warnings
 `file: error: line N: message`, `file: warning: line N: message` (a line of a module:
-`line N in name.ko`). The texts are fixed by `tests/err_*.ko` and their `tests/results/err_*.error`
+`line N in name.ko`). The texts are fixed by `tests/er*.ko` and their `tests/results/er*.error`
 files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,

@@ -39,9 +39,9 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
 - `NOTES.md`: how the code works, rules for the files (mainly for Claude)
 - `RELEASE_NOTES.md`: what changed in each version (a list), newest first
 - `PLANS.md`: the owner's list of plans
-- `tests/`: the test programs, only `.ko` files; `err_*.ko` must not compile
+- `tests/`: the test programs, only `.ko` files; `erNNN_*.ko` must not compile
 - `tests/results/`: what a test must give: `NAME.expected` (stdout), `NAME.exit`, `NAME.warn`,
-  `err_NAME.error` (text of the error)
+  `erNNN_NAME.error` (text of the error)
 - `rt.py`: test runner (run tests)
 - `performance/`: some benchmarks vs Python 3.3; 5x to 16x faster
 - `kota.vim`: Vim syntax for Kota

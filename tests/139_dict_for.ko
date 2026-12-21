@@ -14,7 +14,7 @@ for n,w::e:
 print $e  -- => 4
 -- the clauses, a comprehension and a fold
 print [k for k,_::d]  -- => a b c
-print [v*2 for v::d]
+print [v*2 for v::d]  -- => 2 4 6
 print [k+k for k,v::d until v>1]
 print (s=0;s+v for v::d)
 print (s=0;s+v for k,v::d if k!='b')

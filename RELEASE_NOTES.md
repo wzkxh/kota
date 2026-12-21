@@ -2,6 +2,16 @@
 
 *Kota is not yet stable.*
 
+## Version 92
+- The tests are renamed and numbered inside their groups: `err_NAME` is `erNNN_NAME` (412 tests),
+  `rt_NAME` is `rtNNN_NAME` (150), `heap_N_NAME` is `hpNN_NAME` (38; the duplicate number 31 and
+  `heap_repr` got their own numbers). The numbers follow the alphabetical order of the old names; the
+  numbered tests and `warn_*` keep their names. `rt.py` and the other scripts, README.md, NOTES.md,
+  LANGUAGE.md and IMPLEMENTATION.txt (exact names) follow; old entries below keep the old names.
+- Total **804** programs in `tests/`, expected results in `tests/results/`, also 19 programs in
+  `examples/` and 12 in `performance/`. The tests were checked with the emulator on Linux, and on
+  real Windows 10 & 11.
+
 ## Version 91
 - Unicode forms: `ω` is `while`, `↑` is `continue`, `↓` is `break`, `⊢` is `assert`, `∧` is `&&`,
   `∨` is `||` (also `∧=` `∨=`).
@@ -11,9 +21,6 @@
   example of `<<1`, the lines of section 10 (`>>`, `*`, `::`), the import text (the long form is
   in IMPLEMENTATION.txt section 77). kota.vim: the new forms, `%+x` `%-x` `%MAIN`, binary `@`.
   characters.txt follows the current operators. README.md: `kota.ico`, `kota.reg`.
-- Total **804** programs in `tests/`, expected results in `tests/results/`, also 19 programs in
-  `examples/` and 12 in `performance/`. The tests were checked with the emulator on Linux, and on
-  real Windows 10 & 11.
 
 ## Version 90
 - `>>s` is gone: only `>s` is the upper case of a str or a text (as only `<s` is the lower case);

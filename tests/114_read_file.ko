@@ -10,6 +10,6 @@ print (<<name) == src, (<<"tests/114_read_file.ko") == src  -- => 1 1
 lines = /src
 !! $lines > 20, ' ', lines[0], lines[1]  -- => 1 --<s:
 -- the words of a file
-words = /<<'tests/err_format_int_s.ko'
+words = /<<'tests/er178_format_int_s.ko'
 !! words[0], '|', words[1]  -- => print|'s'$5
 -- an empty file name or a file that does not exist: runtime error (see rt_read_file_*)

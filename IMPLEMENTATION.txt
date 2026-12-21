@@ -438,7 +438,7 @@ end a path.
   is cleared (`btr rax,63`), so `|-0.0` is `0.0` and a NaN stays a NaN.
 - Length: the first 8 bytes of the object (section 6): bytes for a `str`, code points for a `text`;
   the empty string is the address 0 and has length 0, so it is one test and one load, no call.
-- Tests: `76_abs_length`, `err_type_abs_function`.
+- Tests: `76_abs_length`, `er321_type_abs_function`.
 
 
 12. Prime test: unary * (version 7.4; since 8.1 unary %, see 19)
@@ -473,8 +473,8 @@ end a path.
   5 * 10^8 steps (173 s in the emulator). The user's own test `78_primes` has numbers up to about
   10^9.
 - Tests: `77_prime` (the numbers -2..100 one by one, the primes below 100000 counted, a comparison
-  with a trial division written in Kota), `78_primes` (user), `err_type_prime_float`,
-  `err_type_prime_text`.
+  with a trial division written in Kota), `78_primes` (user), `er364_type_prime_float`,
+  `er365_type_prime_text`.
 
 
 13. Random numbers (version 6.3)
@@ -610,7 +610,7 @@ next_u64, rand_int64, rand_float64), translated to machine code.
   in the parser; `-'abc'` is the unary operator. The type of `-x` is the type of `x`; a function is
   `in operand of '-'`: expected a number or a string.
 - Tests: `83_floor_ceil`, `84_reverse`, `85_void`, `err_type_void_*`, `err_return_*`,
-  `err_type_floor_*`, `err_type_ceil_text`, `err_type_reverse_function`. Three older tests printed
+  `err_type_floor_*`, `err_type_ceil_text`, `er370_type_reverse_function`. Three older tests printed
   the 0 of a void function (`14_functions_basic`, `30_return_shortcut`,
   `34_unused_value_no_warning`): they call it as a statement now.
 
@@ -743,7 +743,7 @@ them are the binary operators as before.
   values, with a divisor that is not a literal). Only the int literal 1 (not `1.0`, not a constant
   `ONE`).
 - **Tests:** 77 and 78 use `%`, 79 only numbers, 83 `<<`/`>>`, 84 `>>`; new 89 (upper / lower), 90
-  (round, sqrt), 91 (prime neighbours), 92 (`\1`, `/1`), `rt_sqrt_negative*`, `err_type_*` for the
+  (round, sqrt), 91 (prime neighbours), 92 (`\1`, `/1`), `rt131_sqrt_negative*`, `err_type_*` for the
   new operators. Removed: `err_type_ceil_text`, `err_type_floor_int`, `err_type_float_bnot` (those
   forms are legal now).
 - Planned (the owner): `+s` = str to int and `/s` = str to float (parsers): done in 8.4, section 22.
@@ -767,10 +767,10 @@ parsed like the arguments of a call (a `,` ends a one-line function body:
 - Cost: the hidden variables are real variables (slots of a frame, or of the globals) and hold the
   last values of their statement: in a function until it returns, at the top level for ever, so an
   object assigned by a multiple assignment can live one round (one execution of the statement)
-  longer than with single assignments: `heap_6_multi` shows 2 such objects. It is a few words per
+  longer than with single assignments: `hp06_multi` shows 2 such objects. It is a few words per
   statement; freeing them earlier would need a native code path (push all the values, store from the
   stack), which was not worth it now.
-- Tests: `93_multi_assign`, `heap_6_multi`, `err_multi_*`.
+- Tests: `93_multi_assign`, `hp06_multi`, `err_multi_*`.
 
 21. Version 8.3: several return values
 ---------------------------------------
@@ -805,7 +805,7 @@ calling convention.
   number of values on two returns of a function, more than 20 values.
 - **Limits:** the buffer is one set of cells: the values of one call at a time (this is why a call
   must be unpacked at once). Threads would need a buffer per thread.
-- Tests: `94_multi_return`, `heap_7_multi_return`, `err_ret_*`. The message "expected a value, found
+- Tests: `94_multi_return`, `hp07_multi_return`, `err_ret_*`. The message "expected a value, found
   void" now shows the real type (`found (int,int)`).
 
 22. Version 8.4: strings to numbers, `+s` and `/s`
@@ -840,7 +840,7 @@ it to the user, but there is no way yet"); `str` and `text` both, ASCII digits o
 - **Not done:** `#hhh`, `0xhhh`, `2#bbb` (easy to add in the digit loop later).
 - A duplicated label in a block of tools/int_rt.asm is not an error in tools/build_float_rt.py (the
   later one wins): `pf_sign` was defined twice at first. Check the labels of a new routine.
-- Tests: `95_string_to_number`, `heap_8_parse`, `rt_bad_number_*` (18 bad strings),
+- Tests: `95_string_to_number`, `hp08_parse`, `rt_bad_number_*` (18 bad strings),
   `err_type_plus_*`, `err_type_sqrt_*`.
 
 23. Version 8.5: formatting, `fmt(x)`
@@ -890,7 +890,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Strings:** the unit is the character of the format's type: a `str` format counts bytes (the
   owner prefers `str` as raw bytes or ASCII: width of a UTF-8 text in a `str` is in bytes), a `text`
   format counts code points.
-- **Tests:** `96_format`, `heap_9_format`, `rt_bad_format_*` (formats that are not literals),
+- **Tests:** `96_format`, `hp09_format`, `rt_bad_format_*` (formats that are not literals),
   `err_format_*` (literals). `tools/fuzz_format.py [count] [seed]` compares the three assembly
   routines with a Python reference on random formats and values (it found two bugs: the digit buffer
   overlapped the output buffer; the 17-digit effect above). The build tool `tools/build_float_rt.py`
@@ -958,8 +958,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   (a float index is a compile error). The array a function returns can be indexed at once
   (`pick()[1]`). Items cannot be arrays (no arrays of arrays yet), arrays are not growable, and an
   array of functions cannot be printed. Tests: `97_array_general`, `98_array_index`,
-  `99_array_size_reshape`, `heap_10_array_objects`, `rt_array_*` (also a chain with a bad index),
-  `err_array_*`, `err_format_underscore_hex`, `err_backtick` (replaces `err_dollar`).
+  `99_array_size_reshape`, `hp10_array_objects`, `rt_array_*` (also a chain with a bad index),
+  `err_array_*`, `err_format_underscore_hex`, `er032_backtick` (replaces `err_dollar`).
 
 25. Version 8.7: arrays are values (copy on write); item assignment on variables; `until` and `for`
 ---------------------------------------------------------------------------------------------------
@@ -1012,8 +1012,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Lexer:** the tokens `...`, `..`, `::`; a number may be followed by `..` (`1..5`, `1...5`,
   `1.5..5`), a single `.` after a number is still an error. The keywords `until` and `for` are new
   (a variable of this name is an error now).
-- **Tests:** `100_array_value`, `101_array_assign_forms`, `102_loops`, `heap_11_loops_arrays`,
-  `rt_uninit_array_item`, `err_for_*`, `err_item_*`; `98_array_index` and `heap_10_array_objects`
+- **Tests:** `100_array_value`, `101_array_assign_forms`, `102_loops`, `hp11_loops_arrays`,
+  `rt139_uninit_array_item`, `err_for_*`, `err_item_*`; `98_array_index` and `hp10_array_objects`
   changed (values, not shared arrays).
 
 26. Version 8.9: the separator in `x X b` and in the fraction of floats
@@ -1027,7 +1027,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   grouped, and the `.0` that `print` adds to `1.0` is one digit. The compiler's `format_error` lost
   its rules "separator not with x X b e". `tools/fuzz_format.py` was changed to the new reference
   (groups by size, `frac`); 4000 random cases agree.
-- Tests: `96_format` (new lines), `rt_bad_format_separator_zero` (was `rt_bad_format_comma_hex`);
+- Tests: `96_format` (new lines), `rt028_bad_format_separator_zero` (was `rt_bad_format_comma_hex`);
   the compile-error tests `err_format_comma_hex` and `err_format_underscore_hex` are removed because
   the formats are valid now. The result of `',f'(-1234.5)` changed to `-1,234.500,000` (the fraction
   is grouped now).
@@ -1044,7 +1044,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   of `+` (8 bytes of length plus the characters, 4 bytes each for text) and filled by
   `rt_str_repeat` (tools/int_rt.asm: `rep movsb` of the source `n` times); the operand string is
   released. `s *= n` works through the general `op=` rule.
-- Tests: `104_string_repeat`, `heap_12_string_repeat`, `rt_string_repeat_negative`,
+- Tests: `104_string_repeat`, `hp12_string_repeat`, `rt138_string_repeat_negative`,
   `err_string_repeat_*`.
 
 28. Version 8.10: `s[i]` and slices of strings
@@ -1069,9 +1069,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   The operand string is released. One more runtime message: 15 "string index out of range".
 - **Not done:** assigning a character, slices of arrays (`a[i..j]` is a compile error), the
   whole-string copy `s[..]`.
-- **Tests:** `105_string_index_slice`, `heap_13_string_slices`, `rt_string_index_*`,
-  `err_string_slice_*`, `err_string_assign_char`, `err_slice_array`, `err_string_index_float`; the
-  message of `err_array_index_scalar` became "expected an array or a string".
+- **Tests:** `105_string_index_slice`, `hp13_string_slices`, `rt_string_index_*`,
+  `err_string_slice_*`, `er306_string_assign_char`, `err_slice_array`, `er307_string_index_float`; the
+  message of `er012_array_index_scalar` became "expected an array or a string".
 
 29. Version 9.0: ranges, slices of arrays, index arrays, `:`
 -----------------------------------------------------------
@@ -1109,8 +1109,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   array` are new.
 - **Costs:** a slice store builds an index array (simple, one store routine); a slice read of
   objects increments each reference.
-- **Tests:** `106` to `111`, `heap_14_array_slices`, `rt_slice_assign_*`, `rt_index_array_*`,
-  `rt_string_index_array_*`, `warn_slice_dots_open`, `err_range_no_end`, `err_slice_*`, `err_for_*`;
+- **Tests:** `106` to `111`, `hp14_array_slices`, `rt_slice_assign_*`, `rt_index_array_*`,
+  `rt_string_index_array_*`, `warn_slice_dots_open`, `er261_range_no_end`, `err_slice_*`, `err_for_*`;
   `tools/fuzz_slices.py` (random programs against a Python model, also checks leaks).
 
 30. Version 9.1: `>s`, `%s`, format as `$`
@@ -1173,7 +1173,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   count is needed before the loop, so `e` and `c` are computed once for every step.
 - **Passes:** `comp` and `cpush` are handled by the checker, `InitCheck` (the loop is walked as
   statements), the analysis of `CodeGen` and the code generator.
-- **Tests:** `115_list_comprehension`, `heap_16_list_comprehension` (functions with strings,
+- **Tests:** `115_list_comprehension`, `hp16_list_comprehension` (functions with strings,
   filters, nesting: no leaks), `err_comp_*`.
 
 32. Version 9.3: exact comprehension, format type c, `===`, bit operators for strings
@@ -1206,7 +1206,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   byte 255. `rt_str_bits` (in kota.py) checks the ints and the lengths, allocates the result and
   calls `rt_str_bits_fill` (tools/int_rt.asm) that makes the bytes. The compound forms `s &= x` are
   `s = s & x` as always.
-- **Tests:** `116_format_char`, `117_array_equal`, `118_string_bits`, `heap_17_bits_equal`
+- **Tests:** `116_format_char`, `117_array_equal`, `118_string_bits`, `hp17_bits_equal`
   (functions with strings: no leaks), the `rt_*`, `err_*` tests of the new errors.
 
 33. Version 9.4: `%` joins and splits, no joining of literals
@@ -1233,8 +1233,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   every non-empty piece. `rt_join` calls `rt_join_len` (sum of the lengths; more than 2^36 is
   `out of memory`), allocates, and `rt_join_fill` copies (`rep movsb`). No new runtime error. `%=`
   is a type error (the result type differs).
-- **Tests:** `119_split_join`, `heap_18_split_join` (no leaks), `err_sep_*`,
-  `err_adjacent_literals*`, `err_mixed_quotes` (new message). Checked once against Python with
+- **Tests:** `119_split_join`, `hp18_split_join` (no leaks), `err_sep_*`,
+  `er001_adjacent_literals*`, `er233_mixed_quotes` (new message). Checked once against Python with
   random str/text cases (about 500). tools/annotate_tests.py used adjacent literals for its markers:
   now commas.
 
@@ -1271,8 +1271,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Costs:** a loop of the comprehension with an `index` for each item (bounds are checked), so an
   operation on arrays is not as fast as hand-written code. Memory: the hidden variables hold the
   operands until the end of the function.
-- **Tests:** `120_array_ops`, `121_array_ops_functions`, `heap_19_array_ops` (no leaks),
-  `rt_array_ops_length`, `err_array_op_*`; removed: the error tests that used an array with an
+- **Tests:** `120_array_ops`, `121_array_ops_functions`, `hp19_array_ops` (no leaks),
+  `rt008_array_ops_length`, `err_array_op_*`; removed: the error tests that used an array with an
   operator (`err_array_add`, `err_array_equal`, `err_array_length`, `err_array_neg`,
   `err_array_order`, `err_read_file_array`, `err_type_plus_array`, `err_type_sqrt_array`,
   `err_sep_array_in_number_mod`).
@@ -1298,8 +1298,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Costs:** one `index` and one item store (with its bounds and sharing checks) for each item.
   Faster than the new array when `a` is large and not shared; the same order of speed for short
   arrays.
-- **Tests:** `122_array_in_place`, `heap_20_array_in_place` (the allocations do not grow with the
-  steps), `rt_array_in_place_length`.
+- **Tests:** `122_array_in_place`, `hp20_array_in_place` (the allocations do not grow with the
+  steps), `rt003_array_in_place_length`.
 
 36. Version 9.7: `++` joins and appends
 - **Owner's decisions:** `a ++ b` like `,` in J: join two arrays of the same type, or append an item
@@ -1329,7 +1329,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Costs:** `a ++ b` is a loop with `index` and a conditional for each item (the new array has the
   exact size); `a ++= x` is amortized O(1) with doubling, but the first append to a literal or a
   copied array grows it at once (its capacity is its length).
-- **Tests:** `123_slice_copy`, `124_array_join`, `125_array_append_in_place`, `heap_21_array_join`
+- **Tests:** `123_slice_copy`, `124_array_join`, `125_array_append_in_place`, `hp21_array_join`
   (no leaks, few allocations), `err_cat_*`.
 
 37. Version 9.8: `x ++ a` prepends
@@ -1348,7 +1348,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Chains:** `++` is left-associative, so `0 ++ 1 ++ a` is `(0 ++ 1) ++ a` and fails (two items):
   write `0 ++ (1 ++ a)`. A prepend chain therefore needs parentheses; an append chain does not.
 - **Costs:** a prepend copies all the items (a loop with `index`), like a join.
-- **Tests:** `126_array_prepend`, `heap_22_array_prepend` (no leaks), `err_cat_scalar_assign`;
+- **Tests:** `126_array_prepend`, `hp22_array_prepend` (no leaks), `er057_cat_scalar_assign`;
   `err_cat_left_scalar` has the new message.
 
 38. Version 9.9: pairs, round half up, folds, clauses
@@ -1382,7 +1382,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   A type error of the step is reported as
   `in the step of a fold (it has the type of the start value)`.
 - **Tests:** `127_round_half_up`, `128_round_half_even`, `129_fold`, `130_comprehension_clauses`,
-  `heap_23_fold`, `err_fold_*`; `err_comp_two_if` removed; the pair tests are in
+  `hp23_fold`, `err_fold_*`; `er070_comp_two_if` removed; the pair tests are in
   `126_array_prepend`.
 
 39. Version 9.9.1: clauses on `for`, one of each, the short half up
@@ -1409,7 +1409,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   0.49999999999999994, the neighbours of ties, whole numbers around 2^52).
 - **The switch:** removed from the command line by the owner (like `DEBUG_HEAP`); README and the
   help text say nothing about it.
-- **Tests:** `131_for_clauses`, `err_for_two_if`, `err_comp_two_while`, `err_comp_two_if` (back),
+- **Tests:** `131_for_clauses`, `er164_for_two_if`, `er071_comp_two_while`, `er070_comp_two_if` (back),
   `127_round_half_up` and `128_round_half_even` with `-0.0`, inf, nan; `130_comprehension_clauses`
   without the second `if`.
 
@@ -1489,9 +1489,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   key (use `d[k;w] op= v`). A key or a value of a dictionary that is the parameter of a function is
   decided by the calls, as for arrays.
 - **Tests:** `134_dict_basic`, `135_dict_strings`, `136_dict_values`, `137_dict_functions`,
-  `138_dict_assign_forms`, `heap_24_dict` (allocs = frees, nothing is left), `rt_dict_nokey`,
-  `err_dict_*` (17), `err_fold_brackets`, `err_fold_no_for`, `err_fold_no_end`;
-  `err_fold_no_semicolon` has a new message; `err_array_index_scalar` has the new text of the
+  `138_dict_assign_forms`, `hp24_dict` (allocs = frees, nothing is left), `rt065_dict_nokey`,
+  `err_dict_*` (17), `er146_fold_brackets`, `er149_fold_no_for`, `er148_fold_no_end`;
+  `er150_fold_no_semicolon` has a new message; `er012_array_index_scalar` has the new text of the
   indexing message ("an array, a dictionary or a string").
 
 42. Version 10.1: `for` over dictionaries, `===` of dictionaries
@@ -1522,9 +1522,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   questions). In the language it is still an ordinary name outside `for`. Where it could be a
   placeholder later: multiple assignment (`a, _ = f()`), parameters of function literals, a
   discarded result.
-- **Tests:** `139_dict_for`, `140_dict_equal`, `heap_25_dict_for`, `err_dict_eq_key_types`,
-  `err_dict_eq_array`, `err_for_dict_same_names`; the messages of `err_array_equal_scalar`,
-  `err_array_equal_types`, `err_for_not_array` changed (they name dictionaries / "both sides").
+- **Tests:** `139_dict_for`, `140_dict_equal`, `hp25_dict_for`, `er109_dict_eq_key_types`,
+  `er108_dict_eq_array`, `er154_for_dict_same_names`; the messages of `er009_array_equal_scalar`,
+  `er010_array_equal_types`, `er162_for_not_array` changed (they name dictionaries / "both sides").
 
 43. Version 10.1.1 (experimental): Unicode forms
 - **Owner's wish:** `∀` for `for`, `…` for `...`, `λ` for `\`, `≡` for `===`, `∈` for `::`.
@@ -1544,7 +1544,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   statement ends) reads the default and makes the node `dget`; a `,` is the error `a comma in an
   index is not supported (the default value of an item of a dictionary is written d[k;w])`;
   `d[k;w] op= v` and `d[k;w] = v` as before. Nothing else changed.
-- **Tests:** `err_dict_comma_default`; the tests with the old form were changed; the tests of
+- **Tests:** `er100_dict_comma_default`; the tests with the old form were changed; the tests of
   versions 10 to 10.1.1 were rewritten densely (no spaces around operators and after commas, a space
   after the keywords and after the colon of a block): the style of J and K, the token streams are
   the same (checked by tokenizing).
@@ -1604,9 +1604,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   of a dictionary comprehension needs parentheses (as in a list comprehension); the closures of a
   comprehension share the loop variable (all see the last value).
 - **Tests (new style: `assert` lines and `print 'ok'`):** `142_global_arrays`, `143_dict_make`,
-  `144_in_operator`, `145_dict_comprehension`, `146_slice_op_assign`, `heap_26_dict_features`,
-  `rt_dict_make_length`, `rt_slice_opassign_length`, `err_dict_make_*`, `err_in_*`,
-  `err_dict_comp_*`, `err_slice_opassign_string`; `136_dict_values` has the three cases of the
+  `144_in_operator`, `145_dict_comprehension`, `146_slice_op_assign`, `hp26_dict_features`,
+  `rt_dict_make_length`, `rt130_slice_opassign_length`, `err_dict_make_*`, `err_in_*`,
+  `err_dict_comp_*`, `er305_slice_opassign_string`; `136_dict_values` has the three cases of the
   global (`^`, no `^`, where `^` is needed), `137_dict_functions` does not use the name `put` any
   more.
 
@@ -1644,10 +1644,10 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   each character (the list of one-character strings), so it is slow for long arrays; a direct
   routine (like `rt_str_gather`) is possible if it matters. An array whose type is not known when the
   format is checked (a parameter) is not turned into a string: use it with the type known.
-- **Tests:** `147_char_code`, `148_join_dict_level`, `heap_27_char_code`, `rt_char_code_high`,
-  `rt_char_code_low`, `rt_char_code_array_high`, `rt_char_code_empty`, `err_char_code_left`,
-  `err_char_code_right`, `err_char_code_right_array`, `err_format_codes_other`,
-  `err_dict_make_join`, `err_dict_make_chain`; `124_array_join` and `132_precedence` have new
+- **Tests:** `147_char_code`, `148_join_dict_level`, `hp27_char_code`, `rt062_char_code_high`,
+  `rt063_char_code_low`, `rt060_char_code_array_high`, `rt061_char_code_empty`, `er059_char_code_left`,
+  `er060_char_code_right`, `er061_char_code_right_array`, `er172_format_codes_other`,
+  `err_dict_make_join`, `er116_dict_make_chain`; `124_array_join` and `132_precedence` have new
   results for `a ++ 1 + 1`, `a ++ b + 1`, `a ++ 3 - 1`, `a ++ 3 | 4` (the comments were changed too).
 
 47. Version 10.4.1: examples-only `#:`, the null function `\0`, `!` as `print`, no prime neighbours
@@ -1861,7 +1861,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   is on and the node is a `Chk`. Two new messages (27, 28), labels `rt_overflow` and `rt_inexact`.
   The checker has the constraint `tofloat` (str, text, int, float) for `pfloat`.
 - **Tests:** `ovf_ok` (the limits that fit), `ovf_wrap` (compiled without the check: its name has
-  `wrap`), `rt_ovf_*` (one error each), `rt_ovf_inexact`. Old tests that showed the wrap around:
+  `wrap`), `rt_ovf_*` (one error each), `rt105_ovf_inexact`. Old tests that showed the wrap around:
   the set `WRAPS` in rt.py.
 
 57. Version 11.13: the arguments of the program, `\90()` (`\91` until 11.16)
@@ -1938,7 +1938,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   a library function (`Parser.in_library`; in a user program it is "no library function \1"); the
   warning is for a condition that is a number literal other than 0 (`while 1`, `while 2`); other
   constant conditions are not looked at. The old tests that have `while 1` (006_while_break_continue,
-  heap_30_stdin, heap_5_control, err_unclosed_brace) were left as they are: the warning does not
+  hp30_stdin, hp05_control, er391_unclosed_brace) were left as they are: the warning does not
   change what they test (rt.py compares warnings only for a test with a NAME.warn file).
 
 61. Version 11.17: the letters `n` and `m`; the width of the text files
@@ -1963,7 +1963,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   (`rt_badunpack`, string 29). Hex strings are one token (`#'...'`, `hexstr`); the text form
   `#"..."` is an error with a hint, so nothing is decided for it.
 - **Heap tests:** the folding removes allocations: 12 expected files with `heap:` lines were made
-  again (every other line of them is the same); new `heap_31_fold_strings` shows 0 allocations.
+  again (every other line of them is the same); new `hp32_fold_strings` shows 0 allocations.
 - **-h:** no epilog; one line per switch: `-i: off, +i: on (check ... [+])`, the default from `DEFAULTS`;
   `Help` prints `-d, --define V[=X]`.
 
@@ -1977,7 +1977,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   checks the length (`rt_badunpack`), copies the items 1 ... N-1 into the result buffer slots `ret:j-1`
   that the `rest` nodes read (with an increment of the reference count for the items that are objects),
   keeps the first item in rax and releases the array. So the code of `rest` did not change. Checked: the
-  live count of objects does not grow in a loop (heap_32_unpack_call).
+  live count of objects does not grow in a loop (hp33_unpack_call).
 
 64. Version 76: `~` and `~~` round, `*n` is the prime test; simple version numbers
 - **Owner's decisions:** the rounding to an int moves from `&x` to `~x`, the rounding to a float from
@@ -2185,7 +2185,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Where:** `Parser.header` takes `<` followed by `*` and a name, or the lexer's `<*` followed by a
   name, as a star item (the lexer cannot know that `<*m` is not the operator `<*`).
   `tools/check_docs.py` also checks that no line of any file of the project ends with a blank (also
-  the expected outputs of the tests: a test must not print such a line: `heap_33_cut_pad` ends its
+  the expected outputs of the tests: a test must not print such a line: `hp34_cut_pad` ends its
   line with a `|`). tools/migrate_print.py (see 72, 74) is removed: nothing needs it any more.
 
 76. Version 89: `<<s` reads a file, `<s` and `>s` change the case

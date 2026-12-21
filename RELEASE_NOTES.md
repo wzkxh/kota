@@ -1,4 +1,4 @@
-# Kota (see LANGUAGE.md) - release notes
+# [Kota](LANGUAGE.md) - release notes
 
 *Kota is not yet stable.*
 

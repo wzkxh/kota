@@ -31,4 +31,4 @@ assert &'^01a^01' == '^01a^01' && &'a  b' == 'a  b'
 assert (&['  a','b  ',' c d ']) === ['a','b','c d']
 function strip(v): return &v
 assert strip(' x ') == 'x'
-print 'ok'  -- => ok
+print 'ok'

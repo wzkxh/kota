@@ -1,14 +1,18 @@
--- ∃ is `if`, ∄ is `else`, ≤ ≥ ≠ are `<=` `>=` `!=`, ∀ is `for`, ≡ is `~~`, ∈ is `::`, ‼ is `!!`
 x = 5
-∃ x ≥ 5 && x ≤ 5 && x ≠ 4: print 'yes'
-∄: print 'no'
+r1 = ''
+∃ x ≥ 5 && x ≤ 5 && x ≠ 4: r1 = 'yes'
+∄: r1 = 'no'
+assert r1 == 'yes'
+r2 = ''
 ∃ x ≠ 5:
-  print 'no'
+  r2 = 'no'
 elif x ≥ 6:
-  print 'no'
+  r2 = 'no'
 ∄:
-  print 'else'
-∀ i=..3: ‼ i
-print ''
+  r2 = 'else'
+assert r2 == 'else'
+arr = 0$0
+∀ i=..3: arr ++= i
+assert arr === 0 1 2
 assert (1 2 3)≡(1 2 3) && 2∈(1 2 3) && 3≠2 && 2≤2 && 2≥2
-print 'ok'                                  -- => ok
+print 'ok'

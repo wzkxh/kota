@@ -1,4 +1,3 @@
--- an "object" is a closure over private variables; the returned function is its method dispatcher
 function Counter()
 {
   count = 0;
@@ -10,17 +9,12 @@ function Counter()
 }
 
 counter = Counter()
-
 counter('increment',1)
 counter('increment',3)
-
-print counter('get',0)    -- => 4
-
+assert counter('get',0) == 4
 counter('set',50)
-
-print counter('get',0)    -- => 50
-
--- every call of Counter() makes its own object
+assert counter('get',0) == 50
 other = Counter()
 other('increment',7)
-print counter('get',0), other('get',0)    -- => 50 7
+assert counter('get',0) == 50 && other('get',0) == 7
+print 'ok'

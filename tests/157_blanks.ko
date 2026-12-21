@@ -33,4 +33,4 @@ assert |("s"$'^ef^bb^bf')==0 && "5s"$'^ef^bb^bfa'=="a    "
 assert |("s"$'^ef^bb^bf^ef^bb^bfx')==2 && |("s"$'x^ef^bb^bf')==2
 assert |("s"$'^ef^bb')==2 && |("s"$'^ef^bbA')==3
 assert 't'$t=='hi'
-print 'ok'  -- => ok
+print 'ok'

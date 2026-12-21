@@ -40,4 +40,4 @@ assert cut("abc",2)=="ab" && drop('abc',2)=='c' && mid('a',3)==' a '
 function half(x): return x/2
 function less(x): return x-1
 assert half('abcd')=='ab' && less(5)==4
-print 'ok'  -- => ok
+print 'ok'

@@ -37,4 +37,4 @@ h[0..2] &= 3
 assert h === 2 3 8
 h[1...2] <<= 1
 assert h === 2 6 16
-print 'ok'  -- => ok
+print 'ok'

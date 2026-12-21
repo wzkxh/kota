@@ -9,4 +9,4 @@ g = "tmp_test_205b.txt"
 assert \88(g) == 1
 assert \88('no_such_dir/none.txt') == 0
 assert \88('') == 0
-print 'ok'                                  -- => ok
+print 'ok'

@@ -49,4 +49,4 @@ assert h['a']==3 && h['b']==4
   ^x ?!= 100
   = x
 assert g()==3
-print 'ok'  -- => ok
+print 'ok'

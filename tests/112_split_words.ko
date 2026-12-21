@@ -1,22 +1,17 @@
--- /s: the words of a str or a text (an array of the same type); words are separated by blanks and control characters (all below 33)
 a = /'a bb ^n^rccc^t    d'
-!! $a, '|', a[0], '|', a[1], '|', a[2], '|', a[3]  -- => 4|a|bb|ccc|d
-!! $/'', $/'    ', $/' x ', $/'x', $/'^t^n^r'  -- => 00110
+assert $a == 4 && a === ['a', 'bb', 'ccc', 'd']
+assert $/' ' == 0 && $/'' == 0 && $/'    ' == 0 && $/' x ' == 1 && $/'x' == 1 && $/'^t^n^r' == 0
 w = /"héllo  wörld^t^tça"
-!! $w, '|', w[0], '|', w[1], '|', w[2]  -- => 3|héllo|wörld|ça
-print |w[1], |(/'héllo wörld')[1]  -- => 5 6
-print /'  one   two  '  -- => one two
--- the words are new strings; a word can be changed (an array is a value)
+assert $w == 3 && w === ["héllo", "wörld", "ça"]
+assert |w[1] == 5 && |(/'héllo wörld')[1] == 6
+assert /'  one   two  ' === ['one', 'two']
 t = /'x y z'
 t[1] = 'Y'
-print t  -- => x Y z
--- 33 and above are not blanks, bytes above 127 are not blanks
-!! $/'a!b', $/'a~b', $/'a^7fb', $/'aéb c'  -- => 1112
--- the words of a file-like text, counted
+assert t === ['x', 'Y', 'z']
+assert $/'a!b' == 1 && $/'a~b' == 1 && $/'a^7fb' == 1 && $/'aéb c' == 2
 text = 'one two^nthree^r^nfour   five^n'
 n = $/text
-print n
-for i=:n: !! i, ':', (/text)[i]
--- a function
+assert n == 5 && /text === ['one', 'two', 'three', 'four', 'five']
 function words(s) { = $/s }
-!! words('a b c'), words(''), words(' ')  -- => 300
+assert words('a b c') == 3 && words('') == 0 && words(' ') == 0
+print 'ok'

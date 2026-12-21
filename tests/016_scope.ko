@@ -10,12 +10,13 @@ function newglobal():
 setg()
 setg()
 newglobal()
-print g, readg(), ng, shadow()  -- => 12 24 77 5
+assert g == 12 && readg() == 24 && ng == 77 && shadow() == 5
 function blocks():
   i = 0
   while i < 3 { inner = i; i = i + 1 }
   return inner -- blocks do not create scopes
-print blocks()                                 -- => 2
+assert blocks() == 2
 x = 1
 function f(): x = 2; return x
-print f(), x                              -- => 2 1
+assert f() == 2 && x == 1
+print 'ok'

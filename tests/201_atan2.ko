@@ -5,4 +5,4 @@ assert near(atan2(1.0,1.0),π/4.0) && near(atan2(1.0,_1.0),3.0*π/4.0) && near(a
 assert near(atan2(1.0,0.0),π/2.0) && near(atan2(_1.0,0.0),_π/2.0) && near(atan2(2.0,3.0),0.5880026035475675)
 assert atan2(0.0,1.0)==0.0 && atan2(0.0,0.0)==0.0 && near(atan2(0.0,_1.0),π) && near(atan2(_0.0,_1.0),_π)
 assert near(atan2(sin(0.3),cos(0.3)),0.3) && near(\14(1.0,2.0),0.4636476090008061)
-print 'ok'                                                                  -- => ok
+print 'ok'

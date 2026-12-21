@@ -1,9 +1,10 @@
-print 1 + 2 * 3                     -- => 7
-print (1 + 2) * 3                   -- => 9
-print 7 \ 2, -7 \ 2, 7 % 3, -7 % 3  -- => 3 -4 1 2
-print 10 - 3 - 2                    -- => 5
-print 2 * 3 % 4                     -- => 2
-print -5 + 3                        -- => -2
-print - -4                          -- => 4
-print 100 \ 10 \ 5                  -- => 2
-print 2 * -3                        -- => -6
+assert 1 + 2 * 3 == 7
+assert (1 + 2) * 3 == 9
+assert 7 \ 2 == 3 && -7 \ 2 == -4 && 7 % 3 == 1 && -7 % 3 == 2
+assert 10 - 3 - 2 == 5
+assert 2 * 3 % 4 == 2
+assert -5 + 3 == -2
+assert - -4 == 4
+assert 100 \ 10 \ 5 == 2
+assert 2 * -3 == -6
+print 'ok'

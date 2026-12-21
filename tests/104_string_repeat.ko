@@ -1,23 +1,20 @@
--- s * n and n * s: the string repeated n times (str and text)
-print 'ab' * 3  -- => ababab
-print 3 * 'ab'  -- => ababab
-!! 'x' * 1, '|', 'x' * 0, '|', 0 * 'x', '|', '' * 5  -- => x|||
-!! "é" * 3, '|', 2 * "αβ"  -- => ééé|αβαβ
-!! |("é" * 4), '|', |('é' * 4)  -- => 4|8
--- n = 0 gives the empty string of the type of s: '' for str, "" for text (so it can be joined with its own kind)
-!! 'a' + 'x' * 0, '|', "a" + "é" * 0, '|', |("é" * 0)  -- => a|a|0
+assert 'ab' * 3 == 'ababab'
+assert 3 * 'ab' == 'ababab'
+assert 'x' * 1 == 'x' && 'x' * 0 == '' && 0 * 'x' == '' && '' * 5 == ''
+assert "é" * 3 == "ééé" && 2 * "αβ" == "αβαβ"
+assert |("é" * 4) == 4 && |('é' * 4) == 8
+assert 'a' + 'x' * 0 == 'a' && "a" + "é" * 0 == "a" && |("é" * 0) == 0
 s = 'ab'
 s *= 2
-!! s, '|', |s  -- => abab|4
+assert s == 'abab' && |s == 4
 n = 2
-!! 'xy' * n * 2, '|', 'a' * (n + 1) + 'b', '|', 'a' + 'b' * n  -- => xyxyxyxy|aaab|abb
-print '-' * 20  -- => --------------------
+assert 'xy' * n * 2 == 'xyxyxyxy' && 'a' * (n + 1) + 'b' == 'aaab' && 'a' + 'b' * n == 'abb'
+assert '-' * 20 == '--------------------'
 line = '=' * 3 + '>' * 2
-!! line, '|', '5d'$7 * 2  -- => ~~>>|    7    7
--- the result is a new string
+assert line == '===>>' && ('5d'$7) * 2 == '    7    7'
 t = 'ab'
 u = t * 1
-!! t == u, '|', t * 2 == 'abab'  -- => 1|1
--- a function with a repeated string
+assert t == u && t * 2 == 'abab'
 function indent(k): return ' ' * (2 * k) + 'x'
-!! indent(0), '|', indent(3)  -- => x|      x
+assert indent(0) == 'x' && indent(3) == '      x'
+print 'ok'

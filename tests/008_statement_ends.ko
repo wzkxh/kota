@@ -1,21 +1,16 @@
-a = 1; b = 2; print a + b
+a = 1; b = 2; assert a + b == 3
 x = 1 +
   2 +
   3
-print x  -- => 6
+assert x == 6
 y = (1
   + 2)
-print y
-print "a",
-  "b",
+assert y == 3
+s = 'a' +
+  'b' +
   x
+assert s == 'ab6'
 z = 5 > 3 &&
   2 > 1
-print z  -- => 1
-
--- the whole output:
---   3
---   6
---   3
---   a b 6
---   1
+assert z == 1
+print 'ok'

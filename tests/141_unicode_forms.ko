@@ -1,25 +1,32 @@
--- experimental (10.1.1):
--- ∀ is for, … is ..., λ is \, ≡ is ~~, ∈ is :: (belong, in)
--- (the same tokens: they can be mixed with the ASCII forms)
 a = 1 2 3
-∀x∈a: print x
-∀i=1…3: print i
-for i=…2: print i
+r1 = 0$0
+∀x∈a: r1 ++= x
+assert r1 === 1 2 3
+r2 = 0$0
+∀i=1…3: r2 ++= i
+assert r2 === 1 2 3
+r3 = 0$0
+for i=…2: r3 ++= i
+assert r3 === 1 2
 f = λx:=x*2
-print f(4)  -- => 8
+assert f(4) == 8
 g = \x:=x+1
-print g(4)  -- => 5
-print 7λ2  -- => 3
+assert g(4) == 5
+assert 7λ2 == 3
 p = 1 2
 q = 1 3
-print p≡p  -- => 1
-print p≡q  -- => 0
-print p===p
+assert (p≡p) == 1
+assert (p≡q) == 0
+assert (p===p) == 1
 d = #[1:2,3:4]
-∀k,v∈d: print k+v
-for k,_::d: print k
-print (s=0;s+x∀x∈a)
-print [x*x∀x∈a if x>1]  -- => 4 9
--- inside strings the characters stay as they are
-print 'a∀b…c'  -- => a∀b…c
-print "λ≡∈"  -- => λ≡∈
+r4 = 0$0
+∀k,v∈d: r4 ++= k+v
+assert r4 === 3 7
+r5 = 0$0
+for k,_::d: r5 ++= k
+assert r5 === 1 3
+assert (s=0;s+x∀x∈a) == 6
+assert [x*x∀x∈a if x>1] === 4 9
+assert 'a∀b…c' == 'a∀b…c' && |'a∀b…c' == 9
+assert "λ≡∈" == "λ≡∈" && |"λ≡∈" == 3
+print 'ok'

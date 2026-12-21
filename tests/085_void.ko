@@ -1,92 +1,96 @@
--- a function without `return expr` is void: it has no result, it is called as a statement and cannot be used as a value
-function say(s) { print s }
+o = ''
+function say(s) { ^o = s }
 function greet(name):
-  print 'hello,', name
-  return                              -- a naked return: still void
+  ^o = 'hello, ' + name
+  return
+
+cnt = 0
 function count_to(n):
   i = 1
   while i <= n:
-    print i
-    if i == 3: return                 -- leave early
+    ^cnt = i
+    if i == 3: return
     i += 1
+
 say('a')
+assert o == 'a'
 greet('b')
+assert o == 'hello, b'
+
 count_to(5)
+assert cnt == 3
 count_to(2)
--- recursion
+assert cnt == 2
+
+steps = 0
 function countdown(n):
   if n == 0:
-    print 'liftoff'
+    ^o = 'liftoff'
     return
-  print n
+  ^steps += 1
   countdown(n - 1)
 countdown(2)
--- a void call as a conditional statement
+assert steps == 2 && o == 'liftoff'
+
 function pick(n):
   n > 0 ? say('positive') ! say('not positive')
 pick(1)
+assert o == 'positive'
 pick(-1)
+assert o == 'not positive'
+
 1 ? say('x') ! say('y')
--- void functions are values: variables, parameters, literals, closures
+assert o == 'x'
+
 f = say
 f('via variable')
-function apply(g, x):
-  g(x)
+assert o == 'via variable'
+
+function apply(g, x): g(x)
 apply(say, 'via parameter')
+assert o == 'via parameter'
 apply(f, 'again')
-h = \x: print x * 2
+assert o == 'again'
+
+val = 0
+h = \x: ^val = x * 2
 h(21)
-(\(): print 'literal called at once')()
+assert val == 42
+
+(\(): ^val = 99)()
+assert val == 99
+
+sum = 0
 function repeat(n, act):
   i = 0
   while i < n:
     act(i)
     i += 1
-repeat( 3, \i: print 'step', i )
+repeat(3, \i: ^sum += i)
+assert sum == 3
+
+c = 0
 function make_counter():
   n = 0
-  return \(): @n += 1; print n
+  return \(): @n += 1; ^c = n
 bump = make_counter()
 bump()
+assert c == 1
 bump()
-k = \s: print s
-print say == f, say == k                 -- => 1 0
--- a nested void function inside a function that returns a value, and the other way round
+assert c == 2
+
+k = \s: ^o = s
+assert (say == f) == 1 && (say == k) == 0
+
 function twice(x):
-  function show(v): print 'v=' + v
+  function show(v): ^val = v
   show(x)
   return x * 2
-print twice(4)                                 -- => 8
+assert twice(4) == 8 && val == 4
+
 function outer():
   function inner(x): return x + 1
-  print inner(1)
+  ^val = inner(1)
 outer()
-
--- the whole output:
---   a
---   hello, b
---   1
---   2
---   3
---   1
---   2
---   2
---   1
---   liftoff
---   positive
---   not positive
---   x
---   via variable
---   via parameter
---   again
---   42
---   literal called at once
---   step 0
---   step 1
---   step 2
---   1
---   2
---   1 0
---   v=4
---   8
---   2
+assert val == 2
+print 'ok'

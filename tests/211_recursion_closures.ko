@@ -1,0 +1,64 @@
+-- recursion, fast exponentiation, closures, and higher-order array helpers
+
+function mod_pow(base, exp, mod):
+  res = 1 % mod
+  b = base % mod
+  e = exp
+  while e > 0:
+    if e & 1: res = (res * b) % mod
+    b = (b * b) % mod
+    e >>= 1
+  return res
+
+function ack(m, n):
+  if m == 0: return n + 1
+  if n == 0: return ack(m - 1, 1)
+  return ack(m - 1, ack(m, n - 1))
+
+function hanoi_moves(n):
+  if n == 0: return 0
+  return 2 * hanoi_moves(n - 1) + 1
+
+function is_even(n):
+  if n == 0: return 1
+  return is_odd(n - 1)
+function is_odd(n):
+  if n == 0: return 0
+  return is_even(n - 1)
+
+function make_counter(start, step):
+  box = [start]
+  function inc():
+    box[0] += step
+    return box[0]
+  return inc
+
+function map_int(a, f):
+  return [f(x) for x::a]
+
+function filter_int(a, pred):
+  return [x for x::a if pred(x)]
+
+-- fast modular exponentiation
+assert mod_pow(2, 0, 1000) == 1
+assert mod_pow(2, 10, 1000) == 24
+assert mod_pow(3, 13, 100) == 23
+assert mod_pow(2, 30, 1000000007) == 73741817
+
+-- Ackermann & Hanoi
+assert ack(0, 0) == 1 && ack(1, 2) == 4 && ack(2, 3) == 9 && ack(3, 2) == 29
+assert hanoi_moves(0) == 0 && hanoi_moves(1) == 1 && hanoi_moves(4) == 15 && hanoi_moves(10) == 1023
+
+-- mutual recursion
+assert is_even(0) && !is_odd(0) && is_even(14) && is_odd(15) && !is_even(15)
+
+-- independent closure instances
+c1 = make_counter(0, 1)
+c2 = make_counter(10, 5)
+assert c1() == 1 && c1() == 2 && c2() == 15 && c1() == 3 && c2() == 20
+
+-- higher-order map / filter
+nums = 1 2 3 4 5 6
+assert map_int(nums, \x:=x*x) === 1 4 9 16 25 36
+assert filter_int(nums, \x:=x%2==0) === 2 4 6
+print 'ok'

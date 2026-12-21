@@ -40,4 +40,4 @@ assert calls==2
 -- the escape ^@ is the character 0
 z = 'a^@b'
 assert |z==3 && z@1==0 && z=='a^00b' && "^@"=="^00" && |"x^@y"==3 && z@2==#62
-print 'ok'  -- => ok
+print 'ok'

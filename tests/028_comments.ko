@@ -1,15 +1,23 @@
-print 1 --[[ inline ]] + 2
-print 3 --[[ x ]] --[[ y ]] + 1
+assert 1 --[[ inline ]] + 2 == 3
+assert 3 --[[ x ]] --[[ y ]] + 1 == 4
+
+a = 0; b = 0
 --[[ first line
-print "hidden"
-]] print "after the closer the code goes on"
-print "visible --[[ not a comment ]]"
+a = 99
+]] a = 1
+b = 2
+assert a == 1 && b == 2
+
+c = 0
 --[[[ three brackets: a[b[0]] and ]] do not close it
-print "hidden" ]]]
+c = 99 ]]]
 --[[[[[ and five ]]]] ]]]]]
-print 5 +--[[
+assert c == 0
+
+assert 5 +--[[
   a comment is one blank: the statement does not end here
-]] 2
+]] 2 == 7
+
 x = 0
 if x==0: --[[ after ':'
 ]]
@@ -20,17 +28,11 @@ if x==0: --[[ after ':'
   x += 1
 --[[at the margin]]
   --[[ the indentation of this line is where the comment starts
-]] print x
-print 7 -- --[[ a plain line comment
----[[ a line comment too
-print 8--[ and this one
+]] assert x == 3
 
--- the whole output:
---   3
---   4
---   after the closer the code goes on
---   visible --[[ not a comment ]]
---   7
---   3
---   7
---   8
+y = 7 -- --[[ a plain line comment
+assert y == 7
+---[[ a line comment too
+z = 8--[ and this one
+assert z == 8
+print 'ok'

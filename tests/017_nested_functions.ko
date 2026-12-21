@@ -13,17 +13,13 @@ function outer(n):
     add(i)
     i = i + 1
   r = twice(10)
-  print "total=" + total
+  assert total == 51
   return r
-print outer(5)
+assert outer(5) == 5105
 function rec_nested(n):
   function go(k):
     if k == 0: return 0
     return k + go(k - 1) + n * 0
   return go(n)
-print rec_nested(100)  -- => 5050
-
--- the whole output:
---   total=51
---   5105
---   5050
+assert rec_nested(100) == 5050
+print 'ok'

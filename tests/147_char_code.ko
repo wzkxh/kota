@@ -35,4 +35,4 @@ d = 0
 for c::s@0 1 2: d += c
 assert d == 294
 assert ((s@0 1 2) + 1) === 98 99 100
-print 'ok'  -- => ok
+print 'ok'

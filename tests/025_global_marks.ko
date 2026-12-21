@@ -1,17 +1,17 @@
 ^a = 1            -- the same as a = 1 at the top level
 function inc(): ^a = a + 1
-function show(): print ^a, a
+function show(): assert ^a == 3 && a == 3
 inc(); inc()
 show()
-print a                     -- => 3
+assert a == 3
 function newg(): ^created = 42
 newg()
-print created               -- => 42
+assert created == 42
 function mixed(x):
   r = x * 2
   ^total = r + 1     -- total is global, r is local
   return r
-print mixed(5), total  -- => 10 11
+assert mixed(5) == 10 && total == 11
 function outer():
   v = 1
   function inner():
@@ -19,11 +19,5 @@ function outer():
     return v       -- after ^v the plain name is the global too
   r = inner()
   return r * 1000 + v
-print outer(), v       -- => 100001 100
-
--- the whole output:
---   3 3
---   3
---   42
---   10 11
---   100001 100
+assert outer() == 100001 && v == 100
+print 'ok'

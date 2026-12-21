@@ -40,8 +40,8 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
 - `RELEASE_NOTES.md`: what changed in each version (a list), newest first
 - `PLANS.md`: the owner's list of plans
 - `tests/`: the test programs, only `.ko` files; `erNNN_*.ko` must not compile
-- `tests/results/`: what a test must give: `NAME.expected` (stdout), `NAME.exit`, `NAME.warn`,
-  `erNNN_NAME.error` (text of the error)
+- `tests/results/`: what a test must give: `NAME.expected` (stdout, default `ok.expected`),
+  `NAME.exit`, `NAME.warn`, `erNNN_NAME.error` (text of the error)
 - `rt.py`: test runner (run tests)
 - `performance/`: some benchmarks vs Python 3.3; 5x to 16x faster
 - `kota.vim`: Vim syntax for Kota
@@ -58,8 +58,6 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
   emulator in place of Windows (dev only)
 - `tools/fuzz_float.py`, `tools/fuzz_time.py`, `tools/fuzz_prime.py`: fuzz tests of the float,
   time-format and prime routines in Unicorn against Python (dev only)
-- `tools/annotate_tests.py`: adds `-- =>` result comments to the tests from the real behaviour;
-  `--check` verifies the existing ones (dev only)
 
 ## Resuming work in a new Claude chat
 Upload this folder (or the zip) and write, for example:

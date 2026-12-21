@@ -2,9 +2,7 @@ function add3(a,
     b,
     c):
   return a + b + c
-print add3(1,
+assert add3(1,
       2,
-      3)
-
--- the whole output:
---   6
+      3) == 6
+print 'ok'

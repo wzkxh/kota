@@ -1,33 +1,27 @@
--- & | ~ and unary ~ work for a str, byte by byte (not for a text); the strings have the same length, or one of them has the length 1 (its byte is used for all), or one is an int from 0 to 255 (one byte)
 a = 'abcd'
-!! a & 'ABCD', a | 'ABCD', (a ~ 'ABCD') + '|'  -- => ABCDabcd    |
-!! (a ~ 'abcd') == '^00^00^00^00', (a ~ a) == '^00^00^00^00', |(a ~ a)  -- => 114
-!! ~'^00' == '^FF', (~'abc') ~ 'abc' == '^FF^FF^FF', ~(~a) == a  -- => 111
--- a string with a one-byte string, or an int
-!! a & 'a', '|', 'aaaa' & 'a' == 'aaaa', 'a' & a  -- => a`a`|1a`a`
-!! 'abc' & 255 == 'abc', 'abc' & 0 == '^00^00^00'  -- => 11
-!! (32 | 'ABC'), (32 ~ 'abc'), ('ABC' | 32)  -- => abcABCabc
--- ints are as before
-!! 5 & 3, 5 | 3, 5 ~ 3, ~5  -- => 176-6
--- op=
+assert (a & 'ABCD') == 'ABCD' && (a | 'ABCD') == 'abcd' && (a ~ 'ABCD') == '    '
+assert (a ~ 'abcd') == '^00^00^00^00' && (a ~ a) == '^00^00^00^00' && |(a ~ a) == 4
+assert ~'^00' == '^FF' && (~'abc') ~ 'abc' == '^FF^FF^FF' && ~(~a) == a
+assert (a & 'a') == 'a`a`' && ('aaaa' & 'a') == 'aaaa' && ('a' & a) == 'a`a`'
+assert ('abc' & 255) == 'abc' && ('abc' & 0) == '^00^00^00'
+assert (32 | 'ABC') == 'abc' && (32 ~ 'abc') == 'ABC' && ('ABC' | 32) == 'abc'
+assert (5 & 3) == 1 && (5 | 3) == 7 && (5 ~ 3) == 6 && ~5 == -6
 s = 'AbC'
 s |= 32
-print s  -- => abc
+assert s == 'abc'
 s &= 'a'
-print s  -- => a`a
+assert s == 'a`a'
 t = 'xy'
 t ~= 'xy'
-!! |t, t == '^00^00'  -- => 21
+assert |t == 2 && t == '^00^00'
 u = 'hello'
 u ~= 32
-print u  -- => HELLO
--- empty strings: nothing to do (an empty string and a one-byte string give an empty one)
-!! |('' & 'x'), |('' & ''), |('x' & ''), |(~'')  -- => 0000
--- words, files: upper case of a str the hard way
+assert u == 'HELLO'
+assert |('' & 'x') == 0 && |('' & '') == 0 && |('x' & '') == 0 && |(~'') == 0
 w = 'Hello World'
-!! (w & 'ZZZZZZZZZZZ') == (w & 'Z'), (w | ' ') == 'hello world'  -- => 11
--- in a function
+assert (w & 'ZZZZZZZZZZZ') == (w & 'Z') && (w | ' ') == 'hello world'
 function mask(x, m): return x & m
-print mask('abc', 'a')  -- => a`a
+assert mask('abc', 'a') == 'a`a'
 function imask(x, m): return x & m
-print imask(7, 3)  -- => 3
+assert imask(7, 3) == 3
+print 'ok'

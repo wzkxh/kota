@@ -1,0 +1,72 @@
+-- common sorting, binary search, and deduplication patterns
+
+function isort(a):
+  b = a[:]
+  for i=1..$b:
+    key = b[i]
+    j = i - 1
+    while j >= 0 && b[j] > key:
+      b[j + 1] = b[j]
+      j -= 1
+    b[j + 1] = key
+  return b
+
+function is_sorted(a):
+  for i=1..$a:
+    if a[i] < a[i - 1]: return 0
+  return 1
+
+function bsearch(a, target):
+  lo = 0
+  hi = $a - 1
+  while lo <= hi:
+    mid = (lo + hi) \ 2
+    if a[mid] == target: return mid
+    elif a[mid] < target: lo = mid + 1
+    else: hi = mid - 1
+  return -1
+
+function lower_bound(a, target):
+  lo = 0
+  hi = $a
+  while lo < hi:
+    mid = (lo + hi) \ 2
+    if a[mid] < target: lo = mid + 1
+    else: hi = mid
+  return lo
+
+function dedup(a):
+  seen = 0#:0
+  out = 0$0
+  for x::a:
+    if !seen[x;0]:
+      seen[x] = 1
+      out ++= x
+  return out
+
+-- empty, single, already sorted, reversed, duplicates, negatives
+assert isort(0$0) === 0$0
+assert isort([42]) === [42]
+assert isort(1 2 3 4 5) === 1 2 3 4 5
+assert isort(5 4 3 2 1) === 1 2 3 4 5
+assert isort([3, -1, 4, 1, 5, -9, 2, 6, 5, 3]) === [_9, _1, 1, 2, 3, 3, 4, 5, 5, 6]
+assert is_sorted(0$0) && is_sorted([7]) && is_sorted(1 1 2 3) && !is_sorted(1 3 2)
+
+-- binary search
+s = [2, 4, 4, 4, 7, 9, 12, 15]
+assert bsearch(0$0, 5) == -1
+assert bsearch([5], 5) == 0 && bsearch([5], 4) == -1
+assert bsearch(s, 2) == 0 && bsearch(s, 15) == 7 && bsearch(s, 7) == 4
+assert bsearch(s, 1) == -1 && bsearch(s, 8) == -1 && bsearch(s, 20) == -1
+assert lower_bound(s, 4) == 1 && lower_bound(s, 5) == 4 && lower_bound(s, 1) == 0 && lower_bound(s, 99) == 8
+
+-- dedup preserving first-seen order
+assert dedup(0$0) === 0$0
+assert dedup([9]) === [9]
+assert dedup(3 1 4 1 5 9 2 6 5 3 5) === 3 1 4 5 9 2 6
+
+-- original array not mutated by isort
+orig = 5 2 8 1
+sorted_orig = isort(orig)
+assert orig === 5 2 8 1 && sorted_orig === 1 2 5 8
+print 'ok'

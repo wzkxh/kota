@@ -1,26 +1,21 @@
--- unary -s: a str is reversed by bytes, a text by characters (a new string)
-print -'abc'                                    -- => cba
-print -"abc"                                    -- => cba
-print |-'', |-""                            -- => 0 0
-print -'a', -"z"                           -- => a z
+assert -'abc' == 'cba'
+assert -"abc" == "cba"
+assert |-'' == 0 && |-"" == 0
+assert -'a' == 'a' && -"z" == "z"
 s = 'hello'
-print -s, s                                -- => olleh hello
-print -(-s)                                     -- => hello
-print -'ab' + -'cd'                             -- => badc
-print -('ab' + 'cd')                            -- => dcba
-print (>-'abc'), -(>'abc')                     -- => CBA CBA
--- a text: characters, not bytes
+assert -s == 'olleh' && s == 'hello'
+assert -(-s) == 'hello'
+assert -'ab' + -'cd' == 'badc'
+assert -('ab' + 'cd') == 'dcba'
+assert (>-'abc') == 'CBA' && -(>'abc') == 'CBA'
 t = "héllo€😀"
-print -t                                        -- => 😀€olléh
-print |t, |-t                              -- => 7 7
--- a str: bytes (UTF-8 is not kept)
+assert -t == "😀€olléh"
+assert |t == 7 && |-t == 7
 u = 'é'
-print |u, |-u, -u == '^a9^c3'          -- => 2 2 1
-print -"é€" == "€é", -'a^00b' == 'b^00a'    -- => 1 1
--- palindromes
+assert |u == 2 && |-u == 2 && -u == '^a9^c3'
+assert -"é€" == "€é" && -'a^00b' == 'b^00a'
 p = 'level'
-print -p == p, -s == s                     -- => 1 0
--- a long string
+assert -p == p && -s != s
 a = ''
 b = ''
 i = 0
@@ -28,12 +23,11 @@ while i < 300:
   a += 'ab'
   b += 'ba'
   i += 1
-print |a, -a == b, -b == a             -- => 600 1 1
--- numbers are negated as before
+assert |a == 600 && -a == b && -b == a
 n = 5
 f = 2.5
-print -n, -f, -(-n), -(3)         -- => -5 -2.5 5 -3
--- in functions the type follows the argument
+assert -n == -5 && -f == -2.5 && -(-n) == 5 && -(3) == -3
 function rev(x): return -x
 function revt(x) { =-x }
-print rev('xyz'), revt("xyz")               -- => zyx zyx
+assert rev('xyz') == 'zyx' && revt("xyz") == "zyx"
+print 'ok'

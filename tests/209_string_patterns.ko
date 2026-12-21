@@ -1,0 +1,87 @@
+-- common string processing: palindrome, anagram, RLE, split/join, prefix
+
+function is_pal(s):
+  n = |s
+  for i=..n \ 2:
+    if s[i] != s[n - 1 - i]: return 0
+  return 1
+
+function is_anagram(a, b):
+  if |a != |b: return 0
+  cnt = ''#:0
+  for i=..|a:
+    k = a[i]
+    cnt[k;0] += 1
+  for i=..|b:
+    k = b[i]
+    cnt[k;0] -= 1
+  for _, v::cnt:
+    if v != 0: return 0
+  return 1
+
+function rle_encode(s):
+  n = |s
+  if n == 0: return ''
+  out = ''
+  i = 0
+  while i < n:
+    ch = s[i]
+    j = i + 1
+    while j < n && s[j] == ch: j += 1
+    out += ch + ('d' $ (j - i))
+    i = j
+  return out
+
+function count_nonoverlap(s, sub):
+  m = |sub
+  if m == 0: return 0
+  c = 0
+  i = 0
+  while i <= |s - m:
+    if s[i..i + m] == sub:
+      c += 1
+      i += m
+    else:
+      i += 1
+  return c
+
+function common_prefix(words):
+  if $words == 0: return ''
+  p = words[0]
+  for i=1..$words:
+    w = words[i]
+    lim = |p < |w ? |p ! |w
+    j = 0
+    while j < lim && p[j] == w[j]: j += 1
+    p = p[..j]
+    if |p == 0: return ''
+  return p
+
+-- palindrome
+assert is_pal('') && is_pal('a') && is_pal('racecar') && is_pal('abba') && !is_pal('abca')
+
+-- anagram
+assert is_anagram('', '') && is_anagram('listen', 'silent') && is_anagram('aabb', 'baba')
+assert !is_anagram('abc', 'abd') && !is_anagram('ab', 'abc')
+
+-- run-length encoding
+assert rle_encode('') == '' && rle_encode('a') == 'a1'
+assert rle_encode('aaabbcdddd') == 'a3b2c1d4'
+
+-- split / join round-trip (CSV-like)
+csv = 'alice,42,kyiv'
+parts = csv / ','
+assert parts === ['alice','42','kyiv']
+assert (parts / ',') == csv
+
+-- non-overlapping substring count
+assert count_nonoverlap('aaaa', 'aa') == 2
+assert count_nonoverlap('abababa', 'aba') == 2
+assert count_nonoverlap('hello', 'z') == 0
+
+-- longest common prefix
+assert common_prefix(['flower', 'flow', 'flight']) == 'fl'
+assert common_prefix(['dog', 'racecar', 'car']) == ''
+assert common_prefix(['solo']) == 'solo'
+assert common_prefix(0$'') == ''
+print 'ok'

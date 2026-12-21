@@ -10,4 +10,4 @@ assert int('2#'+64*'1')==_1 && int('2#1'+63*'0')==_9223372036854775807-1
 assert +"#ff"==255 && +"  _0x1f  "==_31 && +"2#11"==3                       -- a text as well
 assert int('12')==12 && int(' _12_000 ')==_12000 && int('0')==0 && int('20')==20 && int('2')==2   -- decimal as before
 assert int('0_1')==1 && int('2_0')==20
-print 'ok'                                                                     -- => ok
+print 'ok'

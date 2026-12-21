@@ -1,30 +1,28 @@
 function apply(f, v):=f(v)
-print apply( function(x):=x*2, 5 )
-print (function(a): if a: =2*a; else: =0)(4), (function(a): if a: =2*a; else: =0)(0)
-c = 1
+assert apply( function(x):=x*2, 5 ) == 10
+assert (function(a): if a: =2*a; else: =0)(4) == 8 && (function(a): if a: =2*a; else: =0)(0) == 0
+
+c = 1; n = 0
 function t1():
   if c: while c < 3:
     ^c = c + 1
-    print "c:", c
+    ^n = ^n + 1
 t1()
-if 0: print "x"
-else if c == 3: print "else-if ok"
+assert c == 3 && n == 2
+
+ok_else = 0
+if 0: ok_else = -1
+else if c == 3: ok_else = 1
+assert ok_else == 1
+
 a = 3; b = 2
-print a ^b, a ^ b ^ 2  -- => 9 81
+assert a ^b == 9 && a ^ b ^ 2 == 81
+
 function g(): ^gg = 5
 g()
-print a, ^gg                -- => 3 5
-print "é ^u00e9", 'é'       -- => é é é
-function deep(n): if n == 0: =0 else: =1 + deep(n - 1)
-print deep(5000)            -- => 5000
+assert a == 3 && ^gg == 5
+assert "é ^u00e9" == "é é" && 'é' == '^c3^a9'
 
--- the whole output:
---   10
---   8 0
---   c: 2
---   c: 3
---   else-if ok
---   9 81
---   3 5
---   é é é
---   5000
+function deep(k): if k == 0: =0 else: =1 + deep(k - 1)
+assert deep(5000) == 5000
+print 'ok'

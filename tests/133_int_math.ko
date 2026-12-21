@@ -59,7 +59,6 @@ assert fact(10) == 3628800
 assert fact(20) == 2432902008176640000
 for n=1...20: assert fact(n) == n*fact(n-1)
 
-# properties on a grid of values: symmetry, signs do not matter, the divisors, gcd*lcm == |a*b|, scaling by k
 for a=_30...30:
   for b=_30...30:
     g = gcd(a,b)
@@ -75,5 +74,4 @@ for a=_30...30:
       assert gcd(k*a,k*b) == k*g
       assert lcm(k*a,k*b) == k*l
 
-print 'int math pass'  -- => int math pass
-
+print 'ok'

@@ -2,6 +2,20 @@
 
 *Kota is not yet stable.*
 
+## Version 96 (Gemini Helium)
+- Tests: converted most numbered tests to use `assert` and print `'ok'`, sharing one
+  `tests/results/ok.expected` file (default in `rt.py` when `NAME.expected` is absent). Removed
+  `-- =>` annotation comments from all `ok`-based tests and deleted `tools/annotate_tests.py`.
+- Kept the individual `NAME.expected` schema for the 19 numbered tests that check printed output,
+  exit codes, negative zero, float formatting, heap stats, stdin UTF-8 output, or importing modules
+  that print on load (`001`, `012`, `027`, `036`, `053`, `054`, `065`, `072`, `074`, `081`, `150`,
+  `156`, `160`, `164`, `184`, `190`, `191`, `197`, `202`), plus `hp*`, `rt*`, `er*`, and `warn_*`.
+- Added 6 tests (`207_sorting_searching`, `208_array_patterns`, `209_string_patterns`,
+  `210_dict_patterns`, `211_recursion_closures`, `212_border_cases`) covering sorting, binary search,
+  deduplication, array/matrix ops, string patterns, memoization, BFS, closures, and border cases.
+- Total **814** programs in `tests/` (190 numbered tests use `tests/results/ok.expected`). Compile-
+  checked all 814 tests with Python 3.11; run `rt.py` or `rt.py --emu` locally for execution.
+
 ## Version 95
 - Formats: the new type `u` is the unsigned decimal (0 ... 2^64-1); `x`, `X` and `b` show the 64 bits as
   an unsigned number, with no sign (`'x'$-255` is `ffffffffffffff01`, was `-ff`); `d` and the format

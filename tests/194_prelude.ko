@@ -5,4 +5,4 @@ assert replace('a-b','-','+')=='a+b'
 assert mod_prelude.root=='a+b' && mod_prelude.twice(4)==20       -- the module's own sin
 function f(sin): return sin*2                         -- a parameter is a new name
 assert f(4)==8 && sin(0.0)==0.0
-print 'ok'                                             -- => ok
+print 'ok'

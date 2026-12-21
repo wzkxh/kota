@@ -1,13 +1,11 @@
-print 'single', "double"    -- => single double
-print 'a', 'b', 'c'
-print"x","y",
-  "z"
-print "one",
-    "two"
-print 'tab[^t] caret ^^ dq ^" sq ^''
-print "q: ^" and ^' and ^^"      -- => q: " and ' and ^
-print 'AB^43^44'                 -- => ABCD
-print "caf^e9: ^u00e9 ^U00263a"  -- => café: é ☺
+assert 'single' == 'single' && "double" == "double"
+assert 'a' + 'b' + 'c' == 'abc'
+s = 'tab[^t] caret ^^ dq ^" sq ^''
+assert |s == 24 && s@4 == 9 && s@13 == 94 && s@18 == 34 && s@23 == 39
+assert "q: ^" and ^' and ^^" == "q: ^" and ^' and ^^"
+assert 'AB^43^44' == 'ABCD'
+assert "caf^e9: ^u00e9 ^U00263a" == "café: é ☺"
 -- ^n new line, ^r carriage return, ^@ the zero byte
 assert 'a^nb'@1 == 10 && 'a^rb'@1 == 13 && 'a^@b'@1 == 0 && |'a^@b' == 3
 assert "a^nb"@1 == 10 && "a^rb"@1 == 13 && "a^@b"@1 == 0 && |"a^@b" == 3
+print 'ok'

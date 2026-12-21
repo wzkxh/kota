@@ -10,4 +10,4 @@ function low(s): return <s
 function up(s): return >s
 function load(name): return <<name
 assert low('ABC')=='abc' && up("abc")=="ABC" && load(f)=='Hello^n'
-print 'ok'                                                          -- => ok
+print 'ok'

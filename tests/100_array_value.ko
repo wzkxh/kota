@@ -1,46 +1,40 @@
--- an array is a value, like in J: assignment, passing and returning give copies (copy on write: the copy is made at the first change of a shared array)
 a = [1,2,3]
 b = a
 b[0] = 100
-!! a, '|', b  -- => 1 2 3|100 2 3
+assert a === 1 2 3 && b === 100 2 3
 a[2] = 30
-!! a, '|', b  -- => 1 2 30|100 2 3
--- a function gets its own array
+assert a === 1 2 30 && b === 100 2 3
 function set0(z):
   z[0] = 0
   return z
 c = set0(a)
-!! a, '|', c  -- => 1 2 30|0 2 30
--- the result is a copy too
+assert a === 1 2 30 && c === 0 2 30
 function same(z): return z
 d = same(a)
 d[1] = 99
-!! a, '|', d  -- => 1 2 30|1 99 30
--- a literal array is not changed in place
+assert a === 1 2 30 && d === 1 99 30
 function lit():
   x = 1 2 3
   x[0] = x[0] + 1
   return x
-!! lit(), '|', lit()  -- => 2 2 3|2 2 3
--- strings in arrays
+assert lit() === 2 2 3 && lit() === 2 2 3
 s = ['a','b']
 t = s
 t[0] = 'z'
-!! s, '|', t  -- => a b|z b
--- a closure shares the variable (not a copy of the array)
+assert s === ['a','b'] && t === ['z','b']
 w = [1,2,3]
 function bump():
   ^w[0] += 1
 bump()
 bump()
-print w  -- => 3 2 3
+assert w === 3 2 3
 v = w
 bump()
-!! w,'|', v  -- => 4 2 3|3 2 3
--- a loop over an array sees the array as it was at the start
+assert w === 4 2 3 && v === 3 2 3
 q = [1,2,3]
 sum = 0
 for x::q:
   q[2] = 100
   sum += x
-!! sum,'|', q  -- => 6|1 2 100
+assert sum == 6 && q === 1 2 100
+print 'ok'

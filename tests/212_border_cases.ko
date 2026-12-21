@@ -1,0 +1,55 @@
+-- border cases: empties, singletons, zero loops, nested break/continue, integer division invariants
+
+-- empty typed arrays & dict
+ei = 0$0
+ef = 0$0.0
+es = 0$''
+et = 0$""
+ed = 0#:0
+assert $ei == 0 && $ef == 0 && $es == 0 && $et == 0 && $ed == 0
+assert !ei && !ef && !es && !et && !ed
+assert (ei ++ 5) === [5]
+assert (5 ++ ei) === [5]
+assert (ef ++ 1.5) === [1.5]
+assert (es ++ 'a') === ['a']
+assert (et ++ "b") === ["b"]
+ed[42] = 99
+assert $ed == 1 && ed[42] == 99
+
+-- zero-iteration loops & ranges
+n = 0
+for i=..0: n += 1
+for i=5..2: n += 1
+for i=3..3: n += 1
+for x::ei: n += 1
+for k, v::ed if k == -999: n += 1
+assert n == 0
+
+-- single-iteration ranges
+m = 0
+for i=3...3: m += i
+assert m == 3
+
+-- floor division / modulo invariant across signs
+for a=_15...15:
+  for b=_7...7:
+    if b != 0:
+      assert (a \ b) * b + a % b == a
+
+-- break/continue in nested loops only affects inner loop
+hits = 0
+for i=..4:
+  for j=..4:
+    if j == 1: continue
+    if j == 3: break
+    hits += 1
+assert hits == 8
+
+-- bit shift & mask edges
+assert (1 << 0) == 1 && (42 >> 0) == 42 && (0 << 10) == 0 && (0 >> 10) == 0
+assert (255 & 0) == 0 && (255 | 0) == 255 && (255 ~ 255) == 0
+
+-- shadowing in fold does not clobber outer variable
+s = 100
+assert (s=0; s + x for x::1 2 3) == 6 && s == 100
+print 'ok'

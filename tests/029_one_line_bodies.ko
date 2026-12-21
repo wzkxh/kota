@@ -1,33 +1,39 @@
-a = 1; i = 0
-if a: print "a"; while i < 3: i = i + 1; if i == 2: print "two" else: print "other", i; print "end"
-x = 1
-if x == 1: if x == 2: print "inner" else: print "inner else"
-print "next"
-y = 0
-if y == 1: if y == 2: print "a" else: print "b"
-else: print "outer else"
-z = 5
-if z < 3: print "low" elif z < 10: print "mid" else: print "high"
-i = 0
-while i < 3: i = i + 1 if i == 2: print "two again"
-if a: {print "p1"; print "p2"} else: print "no"
-if 1 {print "b1"}else:print "b2";print "b3"
-if 0 {print "c1"}else:print "c2";print "c3"
+a = 1; i = 0; n = 0; hit = 0
+if a: n = 1; while i < 3: i = i + 1; if i == 2: hit = 1 else: n = n + 10; n = n + 100
+assert hit == 1 && n == 221
 
--- the whole output:
---   a
---   other 1
---   end
---   two
---   other 3
---   end
---   inner else
---   next
---   outer else
---   mid
---   two again
---   p1
---   p2
---   b1
---   c2
---   c3
+o1=o2=o3=""
+a = 1; i = 0;
+if a: o1="a"; while i < 3: i = i + 1; if i == 2: o2+="two" else: o2+=i; o3+="End"
+assert o1=="a" && o2=="1two3" && o3=="EndEnd"
+
+o = ''
+x = 1
+if x == 1: if x == 2: o = 'inner' else: o = 'inner else'
+assert o == 'inner else'
+
+y = 0
+if y == 1: if y == 2: o = 'a' else: o = 'b'
+else: o = 'outer else'
+assert o == 'outer else'
+
+z = 5
+if z < 3: o = 'low' elif z < 10: o = 'mid' else: o = 'high'
+assert o == 'mid'
+
+i = 0; hit = 0
+while i < 3: i = i + 1 if i == 2: hit = 1
+assert hit == 1
+
+p1 = 0; p2 = 0
+if a: {p1 = 1; p2 = 2} else: p1 = 9
+assert p1 == 1 && p2 == 2
+
+b1 = 0; b2 = 0; b3 = 0
+if 1 {b1 = 1}else:b2 = 1;b3 = 1
+assert b1 == 1 && b2 == 0 && b3 == 0
+
+c1 = 0; c2 = 0; c3 = 0
+if 0 {c1 = 1}else:c2 = 1;c3 = 1
+assert c1 == 0 && c2 == 1 && c3 == 1
+print 'ok'

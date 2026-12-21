@@ -2,30 +2,33 @@ function sign(x):
   if x < 0: return -1
   elif x == 0: return 0
   else: return 1
-print sign(-5), sign(0), sign(9)
+assert sign(-5) == -1 && sign(0) == 0 && sign(9) == 1
+
 x = 3
-if x > 1 { print "big" } else { print "small" }
-if x > 5 { print "huge" }
-elif x > 2 { print "medium" }
-else { print "tiny" }
-if x == 3: print "yes"; print "yes2" else: print "no"; print "no2"
-if x == 4: print "no"; print "no2"
-else: print "else1"; print "else2"
+o = ''
+if x > 1 { o = 'big' } else { o = 'small' }
+assert o == 'big'
+
+if x > 5 { o = 'huge' }
+elif x > 2 { o = 'medium' }
+else { o = 'tiny' }
+assert o == 'medium'
+
+a = 0; b = 0
+if x == 3: a = 1; b = 2 else: a = 9; b = 9
+assert a == 1 && b == 2
+
+if x == 4: a = 9; b = 9
+else: a = 3; b = 4
+assert a == 3 && b == 4
+
 if x == 3
 {
-  print "allman"
+  o = 'allman'
 }
 else
 {
-  print "no"
+  o = 'no'
 }
-
--- the whole output:
---   -1 0 1
---   big
---   medium
---   yes
---   yes2
---   else1
---   else2
---   allman
+assert o == 'allman'
+print 'ok'

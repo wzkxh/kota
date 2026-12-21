@@ -1,5 +1,6 @@
 -- full line comment
-print 1                     -- => 1  (trailing comment)
-print "a -- not a comment"  -- => a -- not a comment
+assert 1 == 1               -- trailing comment
+assert "a -- not a comment" == "a -- not a comment"
 x = 5 - -3 -- minus minus
-print x                     -- => 8
+assert x == 8
+print 'ok'

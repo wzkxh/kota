@@ -59,4 +59,4 @@ function ce(v): return >v
 function ro(v): return ~v
 assert fl(2.7) == 2 && ce(2.2) == 3 && ro(2.7) == 3 && fl(_2.2) == _3 && ce(_2.7) == _2
 assert [~1.6, <1.6, >1.6] === 2 1 2 && (~(1.6 2.6) ++ 7) === 2 3 7
-print 'ok'  -- => ok
+print 'ok'

@@ -1,0 +1,58 @@
+-- common dictionary patterns: frequency count, memoization, BFS reachability, merge
+
+function word_freq(text):
+  m = ''#:0
+  for w::/text:
+    m[w;0] += 1
+  return m
+
+function merge_sum(a, b):
+  out = a
+  for k, v::b:
+    out[k;0] += v
+  return out
+
+-- word frequency
+wf = word_freq('to be or not to be')
+assert wf['to'] == 2 && wf['be'] == 2 && wf['or'] == 1 && wf['not'] == 1 && wf['missing';0] == 0
+assert $wf == 4
+
+-- merge_sum leaves original unchanged
+m1 = #['a':1, 'b':2]
+m2 = #['b':10, 'c':3]
+m3 = merge_sum(m1, m2)
+assert m1 === #['a':1, 'b':2]
+assert m3 === #['a':1, 'b':12, 'c':3]
+
+-- memoized Fibonacci using global dict cache
+fib_cache = #[0:0, 1:1]
+function fib(n):
+  if n <= 1: return n
+  cached = fib_cache[n;-1]
+  if cached >= 0: return cached
+  v = fib(n - 1) + fib(n - 2)
+  fib_cache[n] = v
+  return v
+
+assert fib(0) == 0 && fib(1) == 1 && fib(10) == 55 && fib(30) == 832040 && fib(45) == 1134903170
+
+-- simple graph BFS distances on numbered nodes 0..5 stored in flat edge arrays
+-- edges: 0->1, 0->2, 1->3, 2->3, 3->4, 5 isolated
+edge_from = [0, 0, 1, 2, 3]
+edge_to   = [1, 2, 3, 3, 4]
+dist = #[0:0]
+queue = [0]
+head = 0
+while head < $queue:
+  u = queue[head]
+  head += 1
+  du = dist[u]
+  for i=..$edge_from:
+    if edge_from[i] == u:
+      v = edge_to[i]
+      if dist[v;-1] < 0:
+        dist[v] = du + 1
+        queue ++= v
+assert dist[0] == 0 && dist[1] == 1 && dist[2] == 1 && dist[3] == 2 && dist[4] == 3
+assert dist[5;-1] == -1
+print 'ok'

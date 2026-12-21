@@ -1,12 +1,11 @@
--- a non-empty array is true (an empty array is false: it cannot be written yet)
 a = 1 2
-if a: print 'true'
-if !a: print 'false'
-print !a  -- => 0
-print a && 1, a || 0, 0 || a  -- => 1 1 1
+assert a && !(!a)
+assert !a == 0
+assert (a && 1) == 1 && (a || 0) == 1 && (0 || a) == 1
 n = 0
 while a:
   n += 1
   if n >= 3: break
-print n  -- => 3
-print a ? 'yes' ! 'no'  -- => yes
+assert n == 3
+assert (a ? 'yes' ! 'no') == 'yes'
+print 'ok'

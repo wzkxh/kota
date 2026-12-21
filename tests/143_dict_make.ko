@@ -24,4 +24,4 @@ assert h[1](4) == 12
 assert $h == 1 && h[1]
 -- #: is tighter than the comparisons: ~~ compares the two dictionaries
 assert (0#:0.0 === 0#:0.0) == 1
-print 'ok'  -- => ok
+print 'ok'

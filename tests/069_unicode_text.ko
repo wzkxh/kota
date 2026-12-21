@@ -1,48 +1,26 @@
--- Unicode text values: assignment, copying, parameters, return, comparison and concatenation
 empty = ""
 empty_copy = empty
 hello = "Привіт!"
 copy = hello
-print empty, '|', empty_copy, '|', copy  -- =>  |  | Привіт!
-empty_join = "" + ""
-left_empty = "" + "x"
-right_empty = "x" + ""
-print (empty_join == ""), (left_empty == "x"), (right_empty == "x")  -- => 1 1 1
+assert empty == "" && empty_copy == "" && copy == "Привіт!"
+assert "" + "" == "" && "" + "x" == "x" && "x" + "" == "x"
 copy += " 🌍"
-print copy  -- => Привіт! 🌍
-print hello  -- => Привіт!
-
+assert copy == "Привіт! 🌍" && hello == "Привіт!"
 byte_hello = 'Привіт!'
 text_hello = "Привіт!"
-print byte_hello, '|', text_hello, '|', "你好", '|', "🚀"  -- => Привіт! | Привіт! | 你好 | 🚀
-
+assert byte_hello == 'Привіт!' && text_hello == "Привіт!"
 joined = "你好" + "，世界"
 joined += " 🚀"
-print joined  -- => 你好，世界 🚀
-
+assert joined == "你好，世界 🚀"
 function text_join(a, b): return a + b
 function text_same(a, b): return a == b
-print text_join("добрий ", "день"), '|', text_same("текст", "текст")  -- => добрий день | 1
-
-lt = "a" < "b"
-eq = "你好" == "你好"
-gt = "🚀" > "z"
-ne = "a" != "b"
-le = "a" <= "a"
-ge = "b" >= "a"
-print lt, eq, gt, ne, le, ge  -- => 1 1 1 1 1 1
-
-chain1 = "a" < "b" < "c"
-chain2 = "a" < "c" < "b"
-print chain1, chain2  -- => 1 0
-
-empty_eq = "" == ""
-empty_lt = "" < "a"
-a_gt_empty = "a" > ""
-print empty_eq, empty_lt, a_gt_empty  -- => 1 1 1
-
+assert text_join("добрий ", "день") == "добрий день" && text_same("текст", "текст") == 1
+assert "a" < "b" && "你好" == "你好" && "🚀" > "z" && "a" != "b" && "a" <= "a" && "b" >= "a"
+assert ("a" < "b" < "c") == 1 && ("a" < "c" < "b") == 0
+assert "" == "" && "" < "a" && "a" > ""
 function captured_text():
   value = "captured 🚀"
   function get(): return value
   return get()
-print captured_text()  -- => captured 🚀
+assert captured_text() == "captured 🚀"
+print 'ok'

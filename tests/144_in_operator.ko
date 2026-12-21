@@ -38,4 +38,4 @@ function has_s(c,x): return x::c
 assert has_s('abc','bc') && !has_s('abc','x')
 function has_k(c,x): return x::c
 assert has_k(#['k':0],'k') && !has_k(#['k':0],'j')
-print 'ok'  -- => ok
+print 'ok'

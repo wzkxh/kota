@@ -1,16 +1,15 @@
-k = 3
-while k < 6: k = k + 1; print k
-if 1: print "ok"; print "ok2"
-if 0: print "no"; print "no2" else: print "else"; print "else2"
-f = 1
-if f: print "a"; else: print "b"
+k = 3; n = 0
+while k < 6: k = k + 1; n = n + k
+assert k == 6 && n == 15
 
--- the whole output:
---   4
---   5
---   6
---   ok
---   ok2
---   else
---   else2
---   a
+a = 0; b = 0
+if 1: a = 1; b = 2
+assert a == 1 && b == 2
+
+if 0: a = 9; b = 9 else: a = 3; b = 4
+assert a == 3 && b == 4
+
+f = 1
+if f: a = 5; else: a = 6
+assert a == 5
+print 'ok'

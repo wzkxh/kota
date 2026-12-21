@@ -1,16 +1,17 @@
-print 7 / 2, 6 / 3, 1 / 4, -7 / 2           -- => 3.5 2.0 0.25 -3.5  (`/` is float division, also for ints)
-print 7 \ 2, -7 \ 2, 7 \ -2, 100 \ 10 \ 5   -- => 3 -4 -4 2  (`\` is integer division, it rounds toward minus infinity)
-print 7.5 \ 2, -7.5 \ 2, 7 \ 2.5, 7.5 \ 2.5, 0.3 \ 0.1, -0.5 \ 2   -- => 3 -4 2 3 2 -1  (an int also for floats)
-print 1e10 \ 3.0, 9007199254740993 \ 2, 2 \ 0.5  -- 3333333333 4503599627370496 4
-x = 17; x \= 5; print x                                    -- 3
-g = 7.0; g /= 2; print g                                   -- 3.5
-print 2 * 3 \ 4, 10 \ 3 * 3    -- => 1 9  (same level as `*`, left to right)
-print 7 \ 2 + 0.5                   -- => 3.5
+assert 7 / 2 == 3.5 && 6 / 3 == 2.0 && 1 / 4 == 0.25 && -7 / 2 == -3.5
+assert (7 \ 2) == 3 && (-7 \ 2) == -4 && (7 \ -2) == -4 && (100 \ 10 \ 5) == 2
+assert (7.5 \ 2) == 3 && (-7.5 \ 2) == -4 && (7 \ 2.5) == 2 && (7.5 \ 2.5) == 3 && (0.3 \ 0.1) == 2 && (-0.5 \ 2) == -1
+assert (1e10 \ 3.0) == 3333333333 && (9007199254740993 \ 2) == 4503599627370496 && (2 \ 0.5) == 4
+x = 17; x \= 5; assert x == 3
+g = 7.0; g /= 2; assert g == 3.5
+assert (2 * 3 \ 4) == 1 && (10 \ 3 * 3) == 9
+assert (7 \ 2) + 0.5 == 3.5
 total = 10
 total \=
   4
-print total                         -- => 2  (a line may end with `\=` or `\`)
+assert total == 2
 q = 7 \
   2
-print q                             -- => 3
-print 1e30 \ 1.0                    -- => -9223372036854775808 (out of the int range: the smallest int)
+assert q == 3
+assert (1e30 \ 1.0) == -9223372036854775808
+print 'ok'

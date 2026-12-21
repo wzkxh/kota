@@ -1,49 +1,37 @@
--- binary /: array / sep joins an array of str or text, s / sep splits a str or a text (as in Python)
-print ['a','bb','c'] / ','                       -- => a,bb,c
-print "a, b, ccc, dd" / ", "                     -- => a b ccc dd
+assert (['a','bb','c'] / ',') == 'a,bb,c'
+assert ("a, b, ccc, dd" / ", ") === ["a", "b", "ccc", "dd"]
 words = "a, b, ccc, dd" / ", "
-!! $words, |words[2], words[3]                -- => 43dd
-print ['a','b','c'] / ''                         -- => abc
-print ['one'] / ', '                             -- => one
-print |((0$'x') / ',')                           -- => 0  (no items: the empty string)
-print ['', '', ''] / '-'                         -- => --
-print ["я","бв","г"] / " → "                     -- => я → бв → г
-!! |(["я","бв"] / "→"), |(['я','бв'] / '→')   -- => 49  (4 characters, 9 bytes)
-
--- split: the pieces between the separators; empty pieces stay
-print $("a,b,,c," / ",")                         -- => 5
-!! $('' / ','), $(',' / ','), $('abc' / 'x')  -- => 121
-!! ("a,b,,c," / ",")[2] == "", ("a,b,,c," / ",")[4] == ""   -- => 11
-print |("a,b,,c," / ",")[2]                      -- => 0  (an empty piece is the empty string)
-
--- a separator of several characters; the matches do not overlap
-!! $('aaa' / 'aa'), ('aaa' / 'aa')[0] == '', ('aaa' / 'aa')[1]   -- => 21a
-!! $('abc' / 'abc'), $('abc' / 'abcd'), ('abc' / 'abcd')[0]       -- => 21abc
-!! $('a--b--c' / '--'), ('a--b--c' / '--')[2]  -- => 3c
-print ("héllo wörld" / "ö")[1]                    -- => rld
-print $("日本語、中文、한국어" / "、")             -- => 3
-
--- the types: str with str, text with text; the result of a split has the type of the string
+assert $words == 4 && |words[2] == 3 && words[3] == "dd"
+assert (['a','b','c'] / '') == 'abc'
+assert (['one'] / ', ') == 'one'
+assert |((0$'x') / ',') == 0
+assert (['', '', ''] / '-') == '--'
+assert (["я","бв","г"] / " → ") == "я → бв → г"
+assert |(["я","бв"] / "→") == 4 && |(['я','бв'] / '→') == 9
+assert $("a,b,,c," / ",") == 5
+assert $('' / ',') == 1 && $(',' / ',') == 2 && $('abc' / 'x') == 1
+assert ("a,b,,c," / ",")[2] == "" && ("a,b,,c," / ",")[4] == ""
+assert |("a,b,,c," / ",")[2] == 0
+assert $('aaa' / 'aa') == 2 && ('aaa' / 'aa')[0] == '' && ('aaa' / 'aa')[1] == 'a'
+assert $('abc' / 'abc') == 2 && $('abc' / 'abcd') == 1 && ('abc' / 'abcd')[0] == 'abc'
+assert $('a--b--c' / '--') == 3 && ('a--b--c' / '--')[2] == 'c'
+assert ("héllo wörld" / "ö")[1] == "rld"
+assert $("日本語、中文、한국어" / "、") == 3
 t = "x;y;z" / ";"
-!! t[1] == "y", |t[1]                         -- => 11
+assert t[1] == "y" && |t[1] == 1
 u = 'x;y;z' / ';'
-print u[2], u / '+'                          -- => z x+y+z
-
--- the empty separator splits into characters
-print 'abc' / ''                                  -- => a b c
-!! $('abc' / ''), $("" / ""), $('x' / '')     -- => 301
-print "héj→" / ""                                -- => h é j →
-!! $("héj→" / ""), $('héj' / '')              -- => 44
-print (['a','b'] / '') / ''                      -- => a b
-
--- a function that is never called may leave the type of its parameter undecided
+assert u[2] == 'z' && (u / '+') == 'x+y+z'
+assert ('abc' / '') === ['a', 'b', 'c']
+assert $('abc' / '') == 3 && $("" / "") == 0 && $('x' / '') == 1
+assert ("héj→" / "") === ["h", "é", "j", "→"]
+assert $("héj→" / "") == 4 && $('héj' / '') == 4
+assert ((['a','b'] / '') / '') === ['a', 'b']
 \f(a):=a / ','
 \g(a):=a / ','
-print g(['p','q']), g(['r'])                -- => p,q r
-
--- round trip, chains, expressions
+assert g(['p','q']) == 'p,q' && g(['r']) == 'r'
 data = 'k1=v1&k2=v2&k3=v3'
 pairs = data / '&'
-print pairs[1], pairs / ' '                 -- => k2=v2 k1=v1 k2=v2 k3=v3
-print (data / '&') / '|'                         -- => k1=v1|k2=v2|k3=v3
-print |(data / '&' / '|')                        -- => 17  (`/` groups to the left: (data / '&') / '|')
+assert pairs[1] == 'k2=v2' && (pairs / ' ') == 'k1=v1 k2=v2 k3=v3'
+assert ((data / '&') / '|') == 'k1=v1|k2=v2|k3=v3'
+assert |(data / '&' / '|') == 17
+print 'ok'

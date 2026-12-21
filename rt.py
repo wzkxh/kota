@@ -11,7 +11,8 @@ rt.py (run tests) - compile every tests/*.ko, run the program, compare with expe
 
 Test files (same base name; the programs are in tests/, everything else in tests/results/):
     tests/NAME.ko                program
-    tests/results/NAME.expected  expected stdout            (runtime tests)
+    tests/results/NAME.expected  expected stdout (optional; defaults to results/ok.expected)
+    tests/results/ok.expected    shared expected stdout ('ok\n') for assert-based tests
     tests/results/NAME.in        stdin to feed              (optional)
     tests/results/NAME.defs      the preprocessor variables, one per line: V or V=X  (optional)
     tests/results/NAME.args      the arguments after the program name, one line  (optional)
@@ -100,7 +101,10 @@ def run_one(path, outdir, emu):
   with open(exe, "wb") as f:
     f.write(exe_bytes)
   stdin = read(base + ".in", "rb") or b""
-  want_out = (read(base + ".expected", "rb") or b"").replace(b"\r\n", b"\n")
+  raw_out = read(base + ".expected", "rb")
+  if raw_out is None:
+    raw_out = read(os.path.join(os.path.dirname(path), "results", "ok.expected"), "rb") or b""
+  want_out = raw_out.replace(b"\r\n", b"\n")
   want_code = int((read(base + ".exit") or "0").strip())
   args = read(base + ".args")                           # NAME.args: the arguments of the command line, as Windows gets them (optional)
   out, code, err = run_exe(exe, stdin, emu, args.rstrip("\r\n") if args is not None else None)

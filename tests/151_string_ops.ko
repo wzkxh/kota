@@ -54,4 +54,4 @@ assert tail('n') == 'n1' && inc(2) == 3
 assert (cut('a-b','-') === ['a','b']) && join(['a','b'],'-') == 'a-b'
 -- numbers are as before
 assert 7 / 2 == 3.5 && 7 \ 2 == 3 && 7 % 4 == 3 && 7 - 3 == 4 && 1 << 4 == 16 && 256 >> 4 == 16
-print 'ok'  -- => ok
+print 'ok'

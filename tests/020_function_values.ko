@@ -1,10 +1,10 @@
-function hello(): print "hello"
-function world(): print "world"
+o = ''
+function hello(): ^o = 'hello'
+function world(): ^o = 'world'
 say = hello
 say()
+assert o == 'hello'
 say = world
 say()
-
--- the whole output:
---   hello
---   world
+assert o == 'world'
+print 'ok'

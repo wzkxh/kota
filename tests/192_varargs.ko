@@ -25,4 +25,4 @@ function words(sep,*w):
 assert words('-')=='' && words('-','a')=='a' && words('-','a','b','c')=='a-b-c'
 function fl(*x): =x[0]+x[1]
 assert fl(1.5,2.5)==4.0
-print 'ok'                                             -- => ok
+print 'ok'

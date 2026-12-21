@@ -10,4 +10,4 @@ function u(v): return ~v                             -- nothing decides: an int
 assert ::~2.6 && 3*::5 == 3 && 6 ~ ::5 == 7
 m = 6; m ~= ::5
 assert m == 7
-print 'ok'                                           -- => ok
+print 'ok'

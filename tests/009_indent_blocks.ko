@@ -1,28 +1,26 @@
+hits = 0
 i = 0
 while i < 3:
   j = 0
   while j < 2:
     if i == j:
-      print "eq",i
+      hits = hits + 1
 
     -- comment line inside block
     j = j + 1
   i = i + 1
-print "done"
+assert hits == 2
 
 k = 0
 if 1:
   while k < 3:
     k = k + 1
-  print! "k=",k
+assert k == 3
+
+o = ''
 if k == 3
 {
-  print "allman"
+  o = 'allman'
 }
-
--- the whole output:
---   eq 0
---   eq 1
---   done
---   k=3
---   allman
+assert o == 'allman'
+print 'ok'

@@ -1,51 +1,55 @@
-function a(): print "a"
-function b(): print "b"
-function c(): print "c"
-function d(): print "d"
+n = 0
+function a(): ^n = ^n * 10 + 1
+function b(): ^n = ^n * 10 + 2
+function c(): ^n = ^n * 10 + 3
+function d(): ^n = ^n * 10 + 4
+
 a(); {b(); c()}; d()
+assert n == 1234
+
+n = 0
 a() {b(); c()} d()
+assert n == 1234
+
+n = 0
 a(){b()}c(){d()}
+assert n == 1234
+
+n = 0
 if 0: a(); {b()} elif 1: c(); {d()}
+assert n == 34
+
 if 1: skip else: a()
+assert n == 34
+
 x = 1
 { x = 2; { x = x + 1 } }                  -- blocks do not create scopes
-print x
-if 1: {print "p"} print "q"               -- the rest of the line belongs to the body
-if 0 {print "r"} print "s"                -- here it does not
-i = 0
-while i < 5: i = i + 1; { if i == 2 {continue}; if i == 4 {break}; print "i="+i }
+assert x == 3
+
+p = 0; q = 0
+if 1: {p = 1} q = 1                       -- the rest of the line belongs to the body
+assert p == 1 && q == 1
+
+r = 0; s = 0
+if 0 {r = 1} s = 1                        -- here it does not
+assert r == 0 && s == 1
+
+i = 0; sum = 0
+while i < 5: i = i + 1; { if i == 2 {continue}; if i == 4 {break}; sum = sum + i }
+assert sum == 4
+
+m1 = 0; m2 = 0
 {
-  print "multi"
-  print "line"
+  m1 = 1
+  m2 = 2
 }
--- while i < 5: i = i + 1; { if i == 2: continue if i == 4: break print "i=", i } -- the same as above
+assert m1 == 1 && m2 == 2
+
 skip; skip
 ;;;
+o = 0
 if x == 3 {                               -- how not to write it: '{' at the end of a line (very discouraged)
-  print "end of line brace"
+  o = 1
 }
-
--- the whole output:
---   a
---   b
---   c
---   d
---   a
---   b
---   c
---   d
---   a
---   b
---   c
---   d
---   c
---   d
---   3
---   p
---   q
---   s
---   i=1
---   i=3
---   multi
---   line
---   end of line brace
+assert o == 1
+print 'ok'

@@ -4,4 +4,4 @@ log = 5
 exp = 'x'
 assert replace('a')=='a!' && log==5 && exp=='x'
 assert sin(1.0)>0.84 && sin(1.0)<0.85                 -- the others are still there
-print 'ok'                                             -- => ok
+print 'ok'

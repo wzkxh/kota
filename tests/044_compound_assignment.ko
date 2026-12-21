@@ -1,61 +1,37 @@
 x = 5
-x += 3; print x
-x -= 2; print x
-x *= 7; print x
-x \= 5; print x
-x %= 5; print x
-x ^= 3; print x
-x &= 25; print x
-x |= 6; print x
-x ~= 10; print x
-x <<= 2; print x
-x >>= 1; print x
-x +>= 1; print x
-x <*= 1; print x
-x *>= 1; print x
-x = 2; x *= 3 + 4; print x          -- the whole right side is used: x = x * (3 + 4)
-a = 1; a &&= 0; print a
-a ||= 5; print a
-function boom(): print "boom"; return 7
-a = 0; a &&= boom(); print a        -- short-circuit: boom is not called
-a = 1; a ||= boom(); print a
-a = 0; a ||= boom(); print a        -- called
+x += 3; assert x == 8
+x -= 2; assert x == 6
+x *= 7; assert x == 42
+x \= 5; assert x == 8
+x %= 5; assert x == 3
+x ^= 3; assert x == 27
+x &= 25; assert x == 25
+x |= 6; assert x == 31
+x ~= 10; assert x == 21
+x <<= 2; assert x == 84
+x >>= 1; assert x == 42
+x +>= 1; assert x == 21
+x <*= 1; assert x == 42
+x *>= 1; assert x == 21
+x = 2; x *= 3 + 4; assert x == 14
+a = 1; a &&= 0; assert a == 0
+a ||= 5; assert a == 1
+booms = 0
+function boom(): ^booms += 1; return 7
+a = 0; a &&= boom(); assert a == 0 && booms == 0
+a = 1; a ||= boom(); assert a == 1 && booms == 0
+a = 0; a ||= boom(); assert a == 1 && booms == 1
 g = 10
 function bump(): ^g += 5
-bump(); bump(); print g
+bump(); bump(); assert g == 20
 function outer():
   n = 1
   function inc(): @n += 1
   inc(); inc()
   return n
-print outer()  -- => 3
+assert outer() == 3
 s = 1
 s +=
   4
-print s        -- => 5
-
--- the whole output:
---   8
---   6
---   42
---   8
---   3
---   27
---   25
---   31
---   21
---   84
---   42
---   21
---   42
---   21
---   14
---   0
---   1
---   0
---   1
---   boom
---   1
---   20
---   3
---   5
+assert s == 5
+print 'ok'

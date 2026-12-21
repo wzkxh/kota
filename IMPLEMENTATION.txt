@@ -2213,3 +2213,17 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   after `<`). With `m` the exported `x` of `m` is written `m.x`; with `*m` the exported names of `m`
   are written `x`, as names of the importing file itself. `< m1, *m2, m3` mixes both forms. There is
   no way to select single names (see 75 for the parser).
+
+78. Version 95: the format types `u`, and `x X b` without a sign
+-----------------------------------------------------------------
+- **Owner's decision:** only the formatting, not the language: ints stay signed. `u` is the unsigned
+  decimal (0 ... 2^64-1); `x`, `X` and `b` show the 64 bits as an unsigned number, never with a `-`
+  (before: `'x'$-255` was `-ff`); `d` and no type stay signed. So `'x'$#9876_5432_10AB_CDEF` is
+  `9876543210abcdef`, as the literal was written.
+- **Where:** `rt_fmt_spec` knows the type 117 (`u`); in `rt_fmt_num` the sign is taken off (`neg`,
+  the minus flag) only for `d` and no type; the digits come from an unsigned `div`, which is
+  right for 64 bits. `FORMAT_RE` and `format_error` of kota.py know `u` (a float with `u` is the
+  error "the type 'u' is for ints"); tools/fuzz_format.py has the new reference (3000 cases: no
+  difference). The machine code is made by tools/build_float_rt.py from tools/int_rt.asm.
+- **Tests:** `206_format_unsigned`; `096_format` and `er182_format_syntax` have the new results (the
+  lines of `x`, `b` with a negative int; the message lists `u`).

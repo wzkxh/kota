@@ -341,7 +341,7 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   (`-e -k -c` with the emulator).
 - Tests named `hpNN_*` are compiled with `DEBUG_HEAP` (the program prints
   `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
-  the numbered tests run 001..205 without gaps or duplicates; a new numbered test takes the next
+  the numbered tests run 001..206 without gaps or duplicates; a new numbered test takes the next
   number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist

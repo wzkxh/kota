@@ -734,7 +734,7 @@ pf_bad:
   pop rbx
   ret
 ;;; rt_fmt_spec
-;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d x X b f e g s t c). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
+;;; (version 8.5) parses a format of the form [0][width][,|_][.precision][type] (type: d u x X b f e g s t c). in: rsi = characters (bytes or u32), rcx = how many (may be 0),
 ;;;   r8 = size of a character (1 or 4), rdi = a 40-byte record   out: rax = 0 ok / 1 bad.   Record: +0 zero flag, +8 width (0..2000), +16 separator (0 none, 44 ',' or 95 '_'),
 ;;;   +24 precision (-1 = none; 0..99), +32 type (the character, 0 = none)
   mov qword ptr [rdi], 0
@@ -841,6 +841,8 @@ eg:
 fs_type:
   cmp eax, 100
   je fs_t
+  cmp eax, 117
+  je fs_t
   cmp eax, 120
   je fs_t
   cmp eax, 88
@@ -922,7 +924,7 @@ fm_bad:
 ;;; rt_fmt_num
 ;;; (version 8.5) a number formatted by a record of rt_fmt_spec. in: rsi = the record, r9d = 0 int / 1 float, rax = the int or the bits of the float, rdi = output buffer (>= 1200 bytes); uses 1408 bytes of stack (digits at +64 and +96, the body of the number at +192)
 ;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a zero flag together with a separator)
-;;;   int: d x X o b (or f e g: converted to a float); float: f e g, or no type (like print). Digits of a float: 15 significant digits (printing's rt_fmt_float method),
+;;;   int: d (signed), u x X b (the 64 bits as an unsigned number, version 95) (or f e g: converted to a float); float: f e g, or no type (like print). Digits of a float: 15 significant digits (printing's rt_fmt_float method),
 ;;;   rounded half up to the digits needed; 16 and 17 digits are made directly; more digits are zeros. Alignment: right (blanks, or zeros after the sign with the zero flag).
   sub rsp, 1408
   mov r15, rsp
@@ -966,6 +968,11 @@ fn_nc:
   and al, byte ptr [rsi]
   jnz fn_bad
   mov rax, rbx
+  test rcx, rcx
+  jz fn_sg
+  cmp rcx, 100
+  jne fn_ip
+fn_sg:
   test rax, rax
   jns fn_ip
   neg rax

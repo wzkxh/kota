@@ -76,10 +76,9 @@ syn match   kotaNumber      "\%([0-9_]\)\@<!_\=\d\%(_\=\d\)*\%([0-9_]\)\@!"
 syn match   kotaOperator    "\.\.\.\="
 syn match   kotaOperator    "::"
 
-" Unicode forms: ∀ 'for',      ∃ 'if',  ∄ 'else',  … '...',  λ '\',    ≡ '===',
-"                ω 'while',    ≤ '<=',  ≥ '>=',    ≠ '!=',   ∈ '::',   ∧ '&&',
-"                ↓ 'break',    √ '/',   ∞ '#inf',  π '#pi',  τ '#tau'  ∨ '||',
-"                ↑ 'continue', ‼ '!!',  ⊢ 'assert',
+" Unicode forms: ∀ for   ω while     ∞ #inf  ⊢ assert  ≠ !=  ≡ ===  ‼ !!
+"                ∃ if    ↓ break     π #pi   ∧ &&      ≤ <=  … ...  λ \
+"                ∄ else  ↑ continue  τ #tau  ∨ ||      ≥ >=  ∈ ::   √ /
 syn match   kotaRepeat      "[∀ω]"
 syn match   kotaConditional "[∃∄]"
 syn match   kotaStatement   "[⊢↑↓]"

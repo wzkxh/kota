@@ -5,7 +5,7 @@ import math, os, random, re, struct, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import kota
 
-SPEC_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([dxXbfegst])?")
+SPEC_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([duxXbfegst])?")
 
 
 def ref_spec(spec):
@@ -128,13 +128,13 @@ def ref_num(spec, kind, v):
       return ref_num(spec, "float", float(v))
     if typ == "s" or prec is not None or (comma and zero):
       return None
-    n = abs(v)
+    n = abs(v) if typ in (None, "d") else v % (1 << 64)         # d: signed; u x X b: the 64 bits (version 95)
     base = {"x": 16, "X": 16, "b": 2}.get(typ, 10)
     digits = {"x": "%x", "X": "%X"}.get(typ)
     ds = (digits % n) if digits else (format(n, "b") if typ == "b" else str(n))
     if comma:
       ds = group(ds, comma, 4 if typ in ("x", "X", "b") else 3)
-    sign, body, zok = ("-" if v < 0 else ""), ds, True
+    sign, body, zok = ("-" if v < 0 and typ in (None, "d") else ""), ds, True
   else:
     if typ not in (None, "f", "e", "g") or (comma and zero):
       return None
@@ -243,7 +243,7 @@ def random_spec(rng, kind):
   if rng.random() < 0.5:
     s += "." + str(rng.choice([0, 1, 2, 3, 6, 10, 15, 16, 17, 20, 40]))
   if rng.random() < 0.85:
-    s += rng.choice("dxXbfegs" if kind == "int" else "fegfegfegs" if kind == "float" else "ssd")
+    s += rng.choice("duxXbfegs" if kind == "int" else "fegfegfegs" if kind == "float" else "ssd")
   return s
 
 

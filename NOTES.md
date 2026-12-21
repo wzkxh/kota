@@ -12,6 +12,9 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   `pip install unicorn pefile`, `python rt.py --emu`). Keystone (`pip install keystone-engine`) is
   only needed to rebuild the machine-code blocks of the runtime (`tools/*.asm`).
 - The compiler stays a single file, pure Python 3, no dependencies, emitting the PE itself.
+  In theory, it must run on Python 3.11 too (no backslash and no quote of the same kind inside an
+  f-string expression: 3.12 only); all the development should stay normally on 3.12, and you can
+  check with 3.11 ONLY on a special demand (`uv python install 3.11`).
 - Every language change = `kota.py` + `LANGUAGE.md` + tests, and a line in `RELEASE_NOTES.md`;
   decisions and their reasons go to `IMPLEMENTATION.txt`.
 - **Document split (the owner's rules):** LANGUAGE.md = the language as its user sees it: short but
@@ -43,7 +46,7 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   `--check` verifies that the existing ones still tell the truth: run it after a change of
   behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `er*` tests.
 - **Names of the tests (user, 11.16; 92):** `NNN_name` (numbered, the old ones), `erNNN_*` (a
-  compile error, 001..412), `rtNNN_*` (a runtime error, 001..150), `hpNN_*` (heap statistics,
+  compile error, 001..413), `rtNNN_*` (a runtime error, 001..150), `hpNN_*` (heap statistics,
   01..38), `warn_*` (a warning). Each class is numbered by itself, a new test takes the next number
   (version 92 renamed `err_*`, `rt_*`, `heap_N_*`; the old names are in the history; `err_type_*`
   and the like in IMPLEMENTATION.txt are old names too, the new names are in the same alphabetical

@@ -2,15 +2,26 @@
 
 *Kota is not yet stable.*
 
+## Version 93
+- Python 3.11: `kota.py` had a backslash inside an f-string expression (the message of `#:`), which
+  only Python 3.12 accepts; the texts are made before the f-string now. All the Python files of the
+  project compile with 3.11.
+- `n$d` with a dictionary `d` is a compile error (the `reshape` constraint of the checker rejects a
+  dictionary): before, it passed the checker and the program printed a pointer. Test
+  `er413_reshape_dict`.
+- IMPLEMENTATION.txt section 17: the statements of the versions 6 and 7 are removed or updated
+  (strings have indexing and input, `>>s` `<<s` are `>s` `<s`, no `<<n` `>>n` prime neighbours,
+  `minint \ -1` is a run-time error).
+- Total **805** programs in `tests/`, expected results in `tests/results/`, also 19 programs in
+  `examples/` and 12 in `performance/`. The tests were checked with the emulator on Linux, and on
+  real Windows 10 & 11.
+
 ## Version 92
 - The tests are renamed and numbered inside their groups: `err_NAME` is `erNNN_NAME` (412 tests),
   `rt_NAME` is `rtNNN_NAME` (150), `heap_N_NAME` is `hpNN_NAME` (38; the duplicate number 31 and
   `heap_repr` got their own numbers). The numbers follow the alphabetical order of the old names; the
   numbered tests and `warn_*` keep their names. `rt.py` and the other scripts, README.md, NOTES.md,
   LANGUAGE.md and IMPLEMENTATION.txt (exact names) follow; old entries below keep the old names.
-- Total **804** programs in `tests/`, expected results in `tests/results/`, also 19 programs in
-  `examples/` and 12 in `performance/`. The tests were checked with the emulator on Linux, and on
-  real Windows 10 & 11.
 
 ## Version 91
 - Unicode forms: `ω` is `while`, `↑` is `continue`, `↓` is `break`, `⊢` is `assert`, `∧` is `&&`,

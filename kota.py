@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "92"             # see RELEASE_NOTES.md
+VERSION = "93"             # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.21"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -3456,6 +3456,8 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
+      if t.kind == "dict":
+        self.err(line, f"type mismatch in the right operand of '$': expected an array or one value, found {show(t)}")
       self.unify(res if t.kind == "array" else res.params[0], t, line, "in the right operand of '$'")
       return True
     if kind == "order":                 # numbers (any mix) or two strings of the same kind
@@ -4232,7 +4234,9 @@ class Checker(Resolver):
         ok = (x[0] == "num" and x[1] == 0) or (x[0] == "flt" and x[1] == 0 and not is_key) or (x[0] == "bstr" and self.byte_strings[x[1]] == b"") \
              or (x[0] == "btext" and not self.text_strings[x[1]]) or (x[0] == "nullfn" and not is_key)
         if not ok:
-          self.err(line, f"type mismatch in '#:': an operand that only gives the type of the {'keys' if is_key else 'values'} must be {'0, \'\' or \"\"' if is_key else '0, 0.0, \'\', \"\" or \\0'} (it is not computed)")
+          what = "keys" if is_key else "values"
+          allowed = "0, '' or \"\"" if is_key else "0, 0.0, '', \"\" or \\0"          # (no backslash inside an f-string expression: Python < 3.12)
+          self.err(line, f"type mismatch in '#:': an operand that only gives the type of the {what} must be {allowed} (it is not computed)")
       return Ty("dict", [tk_, tv_])
     if k == "in":                       # x::c: 1 if x is an item of the array c, a substring of the string c, a key of the dictionary c
       tx = self.expr(e[1], sc, e[3])

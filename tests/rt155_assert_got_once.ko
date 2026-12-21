@@ -1,0 +1,4 @@
+function f():
+  print 'called'
+  return 7
+assert f() == 5

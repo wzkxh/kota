@@ -50,6 +50,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
 < <m,…    stmt: import modules (m or *m) at top of file
   <e      expr: f floor -> i
   <e      expr: s lower case -> s
+  <=e     expr: a copy sorted ascending -> a
   <<e     expr: f floor -> f
   <<e     expr: s read file -> b
   <<0     expr: read a line of stdin -> b
@@ -64,6 +65,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
 > >a,…    stmt: export the names at top of file
   >e      expr: f ceiling -> i
   >e      expr: s upper case -> s
+  >=e     expr: a copy sorted descending -> a
   e>e     expr: n,n s,s greater -> 0/1
   e>=e    expr: n,n s,s greater/eq ≥ -> 0/1
   >>e     expr: f ceiling -> f
@@ -104,6 +106,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   v+=e    stmt: s,n convert n to s and concat
   ++e     expr: s parse float -> f
   e++e    expr: []T,[]T []T,T T,[]T T,T extend,append/pair -> []T
+  e++e    expr: s,n n,s convert n to s and pair -> []s
   v++=e   stmt: []T,[]T []T,T extend/append
   +>      see `>`
 - -e      expr: n negate -> n

@@ -1,0 +1,43 @@
+-- unary <= and >=: sorted ascending/descending copy of an array
+a = 3 1 4 1 5 9 2 6
+b = <=a
+c = >=a
+assert b === 1 1 2 3 4 5 6 9
+assert c === 9 6 5 4 3 2 1 1
+assert a === 3 1 4 1 5 9 2 6        -- original unchanged
+
+assert (<=3 1 2) === 1 2 3
+assert (>=3 1 2) === 3 2 1
+
+-- empty and single-element arrays
+e = 0$0
+assert (<=e) === 0$0 && (>=e) === 0$0
+assert (<=[42]) === [42] && (>=[42]) === [42]
+
+-- floats
+f = [1.5, -2.5, 0.0, 3.0, -0.5]
+assert (<=f) === [_2.5, _0.5, 0.0, 1.5, 3.0]
+assert (>=f) === [3.0, 1.5, 0.0, _0.5, _2.5]
+assert f === [1.5, -2.5, 0.0, 3.0, -0.5]
+
+-- str and text arrays
+w = ['pear', 'apple', 'cherry', 'apple']
+assert (<=w) === ['apple', 'apple', 'cherry', 'pear']
+assert (>=w) === ['pear', 'cherry', 'apple', 'apple']
+assert w === ['pear', 'apple', 'cherry', 'apple']
+
+t = ["я", "а", "в", "б"]
+assert (<=t) === ["а", "б", "в", "я"]
+assert (>=t) === ["я", "в", "б", "а"]
+
+-- inside functions
+function sort_up(x): return <=x
+function sort_dn(x): return >=x
+assert sort_up(5 2 8 1) === 1 2 5 8
+assert sort_dn(5 2 8 1) === 8 5 2 1
+
+-- independent copy check
+s = <=a
+s[0] = 99
+assert a[0] == 3 && s[0] == 99
+print 'ok'

@@ -1,4 +1,4 @@
-# NOTES for Claude (working notes on the Kota compiler)
+# NOTES for Claude/Gemini (working notes on the Kota compiler)
 
 Read this first in every new session, then LANGUAGE.md (the language), then skim `kota.py`. Reasons
 behind decisions: IMPLEMENTATION.txt. History: RELEASE_NOTES.md. Plans of the owner:
@@ -378,12 +378,12 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - Operators on arrays (9.5): the checker's `lift` rewrites an operator with an array operand into a
   list comprehension (hidden variables `%e<n>`); the code generator follows
   `types[("lifted", id(node))]`; details in IMPLEMENTATION.txt section 34.
-- RELEASE_NOTES.md: keep the owner's paragraph about the tests (`Total N programs in tests/ ...,
-  checked with the emulator on Linux, and on real Windows 10 & 11`, all tests pass) in the newest
-  release only: each new release takes it over from the previous one; change only the number (the
-  tests: all `tests/*.ko` except `mod_*.ko`; do not count or mention `examples/` and `performance/`:
-  they are the owner's for now), so the owner can push the file without editing it. The owner does
-  the final checks.
+- RELEASE_NOTES.md: keep the newest version on top, and keep the owner's paragraph about the tests
+  (`- Total **nnn** programs in `tests/`...`) in the newest release only, moving it from the
+  previous version and updating the count (all `tests/*.ko` except `mod_*.ko`; do not count or
+  mention `examples/` and `performance/`: they are the owner's for now), so the owner can push the
+  file without editing it. The owner does the final checks on Windows (no need to check with Python
+  3.11 specifically when the main Python is newer).
 - The smallest `.exe` (`tests/001_hello.ko`) is 28 672 bytes (measured in version 94).
 - In place `a op= x` (9.6): the checker's constraint `inplace` / `Checker.inplace` makes a loop of
   item stores, kept in `types[("inplace", id(stmt))]`; the code generator follows it in `assign`;

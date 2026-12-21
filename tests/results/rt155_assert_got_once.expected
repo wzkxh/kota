@@ -1,0 +1,2 @@
+called
+assertion failed (line 4): f() == 5 (got 7)

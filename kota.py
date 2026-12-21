@@ -551,6 +551,22 @@ class Scope:
     self.local_flags = set()            # the switches that a pragma set in this scope
 
 
+def is_assert_const(node):
+  """True for a literal or fully constant container in `assert expr op const`."""
+  k = node[0]
+  if k in ("num", "flt", "bstr", "btext", "arr", "nullfn"):
+    return True
+  if k == "alit":
+    return all(is_assert_const(x) for x in node[1])
+  if k == "dlit":
+    return all(is_assert_const(a) and is_assert_const(b) for a, b in node[1])
+  if k in ("reshape", "mkdict"):
+    return is_assert_const(node[1]) and is_assert_const(node[2])
+  if k in ("neg", "pos"):
+    return is_assert_const(node[1])
+  return False
+
+
 def render_tokens(toks):
   """the source text of some tokens as one line, for the report of a failed assert (the spelling of numbers and the spaces are normalised)"""
   out, prev, prefix = [], None, False
@@ -572,7 +588,7 @@ def render_tokens(toks):
     else:
       t = v
     operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]"))
-    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "<<", ">>", ">", "&", "~~", "++", "*", "<") and not operand_before
+    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
     if out and not prefix and t not in (")", "]", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[")):
       out.append(" ")
     out.append(t)
@@ -1742,8 +1758,29 @@ class Parser:
         elif text:
           self.strings.append(text.encode())
           items.append(("str", len(self.strings) - 1))
+        pre = []
+        if not item and (cond[0] == "aeq" or (cond[0] == "bin" and cond[1] in ("==", "!=", "<", "<=", ">", ">="))):
+          lc = is_assert_const(cond[2] if cond[0] == "bin" else cond[1])
+          rc = is_assert_const(cond[3] if cond[0] == "bin" else cond[2])
+          if lc != rc:
+            val_expr = cond[3 if lc else 2] if cond[0] == "bin" else cond[2 if lc else 1]
+            tmp = f"%{self.ntemp}"
+            self.ntemp += 1
+            self.declare(tmp, None, line)
+            vnode = ("var", tmp, line, None)
+            pre.append(("assign", tmp, val_expr, line, None))
+            if cond[0] == "bin":
+              cond = ("bin", cond[1], cond[2] if lc else vnode, vnode if lc else cond[3])
+            else:
+              cond = ("aeq", cond[1] if lc else vnode, vnode if lc else cond[2], cond[3])
+            self.strings.append(b" (got ")
+            items.append(("str", len(self.strings) - 1))
+            items.append(("expr", vnode))
+            self.strings.append(b")")
+            items.append(("str", len(self.strings) - 1))
         # if !condition: print the report, exit 1   (the checker names the 'assert' in its messages: the third item of "not")
-        return ("if", ("not", cond, "in 'assert'"), [("print", items, line, "", True, None), ("exit", ("num", 1), line)], [], line)
+        chk_stmt = ("if", ("not", cond, "in 'assert'"), [("print", items, line, "", True, None), ("exit", ("num", 1), line)], [], line)
+        return ("block", pre + [chk_stmt]) if pre else chk_stmt
       if v == "if":
         self.next()
         return self.if_stmt(line)
@@ -1819,7 +1856,7 @@ class Parser:
         self.i += 2
         return self.assign(t1[1], v)
       return self.expr_stmt()
-    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "~~", "?", "|", "/", "<<", ">>", "&", "++", "*", "<")) or k == "str":      # ('text' *> name)
+    if k in ("num", "hex", "flt") or (k == "op" and v in ("(", "+", "-", "~", "~~", "?", "|", "/", "<<", ">>", "&", "++", "*", "<", "<=", ">=")) or k == "str":      # ('text' *> name)
       return self.expr_stmt()
     self.err(f"unexpected {describe(self.peek())}")
 
@@ -2137,6 +2174,12 @@ class Parser:
     if self.is_(">"):                               # >x: the ceiling of a float (an int), upper case of a str or a text
       line = self.next()[2]
       return ("iceil", self.unary(), line)
+    if self.is_("<="):                              # <=a: a copy of the array a, sorted ascending
+      line = self.next()[2]
+      return ("sort", self.unary(), "<=", line)
+    if self.is_(">="):                              # >=a: a copy of the array a, sorted descending
+      line = self.next()[2]
+      return ("sort", self.unary(), ">=", line)
     for op, kind in (("<*", "oread"), ("*>", "owrite"), ("+>", "oappend")):     # <*s *>s +>s: open the file s, a handle
       if self.is_(op):
         line = self.next()[2]
@@ -3184,6 +3227,21 @@ class Checker(Resolver):
       else:
         self.err(line, f"type mismatch in operand of '&': expected a str, a text or an int (a handle), found {show(t)}")
       return True
+    if kind == "sort":                  # <=a / >=a: a sorted copy of an array
+      _, res, t, line, e, sc = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      if t.kind == "array":
+        item = prune(t.params[0])
+        if item.kind == "var":
+          return False
+        if item.kind not in ("int", "float", "str", "text"):
+          self.err(line, f"type mismatch in operand of '{e[2]}': expected an array of numbers or strings, found {show(t)}")
+        self.sort_lift(e, sc, line, res)
+      else:
+        self.err(line, f"type mismatch in operand of '{e[2]}': expected an array, found {show(t)}")
+      return True
     if kind == "sbin":                  # a / b, a \\ b, a << b, a >> b: numbers, or strings (split / join, count, starts with, ends with)
       _, res, a, b, line, op, e, sc = c
       a, b = prune(a), prune(b)
@@ -3845,14 +3903,23 @@ class Checker(Resolver):
         the same for both sides (an int is not turned into a float)"""
     prepend = pa.kind != "array"
     pair = prepend and pb.kind != "array"
-    item = pa if prepend else prune(pb.params[0]) if pb.kind == "array" else pb
-    self.unify(pb if pair else pb.params[0] if prepend else pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
-    self.need_value(item, line, "in an operand of '++'")
+    conv_pair = pair and ((pa.kind in ("str", "text") and pb.kind in ("int", "float")) or
+                          (pb.kind in ("str", "text") and pa.kind in ("int", "float")))
+    if conv_pair:
+      st = pa if pa.kind in ("str", "text") else pb
+      fmt = self.empty_lit(st.kind)
+      s1 = ("typed", e[2]) if pa.kind in ("str", "text") else ("reshape", fmt, ("typed", e[2]), line)
+      s2 = ("typed", e[3]) if pb.kind in ("str", "text") else ("reshape", fmt, ("typed", e[3]), line)
+    else:
+      item = pa if prepend else prune(pb.params[0]) if pb.kind == "array" else pb
+      self.unify(pb if pair else pb.params[0] if prepend else pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
+      self.need_value(item, line, "in an operand of '++'")
     def hv(name):
       return ("var", name, line, None)
     t1, t2, na, n, c = (self.hidden_var(sc) for _ in range(5))
     if pair:                            # two items: an array of two
-      init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+      init = [("assign", t1, s1 if conv_pair else ("typed", e[2]), line, None),
+              ("assign", t2, s2 if conv_pair else ("typed", e[3]), line, None),
               ("assign", na, ("num", 1), line, None), ("assign", n, ("num", 2), line, None), ("assign", c, ("num", 0), line, None)]
       val = ("cond", ("bin", "<", hv(c), hv(na)), hv(t1), hv(t2))
     elif prepend:
@@ -3972,6 +4039,33 @@ class Checker(Resolver):
     fold = ("fold", init, [left, right], ("slice", hv(t), hv(i), hv(j), line, False), line)
     self.types[("lifted", id(e))] = fold
     self.result(res, self.expr(fold, sc, line), line, "&")
+
+  def sort_lift(self, e, sc, line, res):
+    """<=a / >=a as a Shell sort (like examples/sort.ko) on a fresh copy of a"""
+    def hv(name):
+      return ("var", name, line, None)
+    out, n, gap, i, j, tmp = (self.hidden_var(sc) for _ in range(6))
+    cmp_op = ">" if e[2] == "<=" else "<"
+    jmg = ("bin", "-", hv(j), hv(gap))
+    swap = [("assign", tmp, ("index", hv(out), jmg, line), line, None),
+            ("exprstmt", ("istore", hv(out), jmg, ("index", hv(out), hv(j), line), line), line),
+            ("exprstmt", ("istore", hv(out), hv(j), hv(tmp), line), line),
+            ("assign", j, jmg, line, None)]
+    inner = ("loop", [], ("and", ("bin", ">=", hv(j), hv(gap)),
+                          ("bin", cmp_op, ("index", hv(out), jmg, line), ("index", hv(out), hv(j), line))),
+             swap, [], line)
+    mid = ("loop", [], ("bin", "<", hv(i), hv(n)),
+           [("assign", j, hv(i), line, None), inner, ("assign", i, ("bin", "+", hv(i), ("num", 1)), line, None)],
+           [], line)
+    outer = ("loop", [], ("bin", ">", hv(gap), ("num", 0)),
+             [("assign", i, hv(gap), line, None), mid, ("assign", gap, ("bin", "\\", hv(gap), ("num", 2)), line, None)],
+             [], line)
+    init = [("assign", out, ("slice", ("typed", e[1]), None, None, line, False), line, None),
+            ("assign", n, ("size", hv(out), line, ""), line, None),
+            ("assign", gap, ("bin", "\\", hv(n), ("num", 2)), line, None)]
+    fold = ("fold", init, [outer], hv(out), line)
+    self.types[("lifted", id(e))] = fold
+    self.result(res, self.expr(fold, sc, line), line, e[2])
 
   # -- operations on strings (version 10.5): each is rewritten into existing nodes over hidden variables; the code generator compiles the rewriting
   def hv_(self, name, line):
@@ -4555,6 +4649,10 @@ class Checker(Resolver):
     if k == "amp":                      # &s: a str or a text stripped (the blanks at both ends removed)
       res = Ty("var")
       self.constrain(("amp", res, self.expr(e[1], sc, line), line, e, sc))
+      return res
+    if k == "sort":                     # <=a / >=a: a sorted copy of the array a
+      res = Ty("var")
+      self.constrain(("sort", res, self.expr(e[1], sc, line), e[3], e, sc))
       return res
     if k == "rand":                     # ?x has the type of x: int -> int, float -> float, str -> str, text -> text
       t = self.expr(e[1], sc, line)

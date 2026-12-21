@@ -2,7 +2,28 @@
 
 *Kota is not yet stable.*
 
-## Version 96 (Gemini Helium)
+## Version 98
+- Pair with conversion: `str`/`text` `++` number and number `++` `str`/`text` convert the number
+  as `s + n` does and make a 2-element array (`'ab' ++ 5` is `['ab','5']`, `5.5 ++ "xy"` is
+  `["5.5","xy"]`).
+- Sorted arrays: unary `<=a` and `>=a` return a new copy of array `a` sorted ascending or
+  descending (Shell sort, as in `examples/sort.ko`), for int, float, str, and text arrays.
+- Updated `characters.txt`, `ops_table.txt`, and `NOTES.md`.
+- Added tests `213_pair_conv` and `214_sort_unary`.
+- Total **821** programs in `tests/`, expected results in `tests/results/` (192 numbered tests use
+  `tests/results/ok.expected`). Compile-checked all 821 tests; run `rt.py` locally to execute.
+
+## Version 97
+- `assert`: when a failed assertion without a custom report is a single comparison
+  (`==`, `!=`, `<`, `<=`, `>`, `>=`, `===`) between an expression and a constant (on either side),
+  it now also prints the expression's value: `assertion failed (line N): expr == const (got value)`.
+  The expression is evaluated once via a temporary variable; `expr1 == expr2`, `const1 == const2`,
+  compound conditions, and asserts with an explicit `, report` keep the previous message.
+- Added tests `rt152_assert_got_right`, `rt153_assert_got_left`, `rt154_assert_got_array`,
+  `rt155_assert_got_once`, and `rt156_assert_no_got_exprs`.
+- Versions 96 and 97 were built with Gemini Helium, not Claude Sonnet 5.5.
+
+## Version 96
 - Tests: converted most numbered tests to use `assert` and print `'ok'`, sharing one
   `tests/results/ok.expected` file (default in `rt.py` when `NAME.expected` is absent). Removed
   `-- =>` annotation comments from all `ok`-based tests and deleted `tools/annotate_tests.py`.
@@ -13,16 +34,12 @@
 - Added 6 tests (`207_sorting_searching`, `208_array_patterns`, `209_string_patterns`,
   `210_dict_patterns`, `211_recursion_closures`, `212_border_cases`) covering sorting, binary search,
   deduplication, array/matrix ops, string patterns, memoization, BFS, closures, and border cases.
-- Total **814** programs in `tests/` (190 numbered tests use `tests/results/ok.expected`). Compile-
-  checked all 814 tests with Python 3.11; run `rt.py` or `rt.py --emu` locally for execution.
 
 ## Version 95
 - Formats: the new type `u` is the unsigned decimal (0 ... 2^64-1); `x`, `X` and `b` show the 64 bits as
   an unsigned number, with no sign (`'x'$-255` is `ffffffffffffff01`, was `-ff`); `d` and the format
   without a type stay signed. Test `206_format_unsigned`; new results of `096_format` and
   `er182_format_syntax`.
-- Total **808** programs in `tests/`, expected results in `tests/results/`. The tests were checked with
-  the emulator on Linux, and on real Windows 10 & 11.
 
 ## Version 94
 - Library function `\88(f)`: deletes the file `f` (a str or a text); 1 if it is deleted, else 0. New

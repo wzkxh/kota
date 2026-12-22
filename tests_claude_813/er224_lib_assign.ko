@@ -1,2 +1,0 @@
-sin = \11
-sin = 2.0  -- ERROR: type mismatch in assignment to 'sin': expected \11, found float

@@ -1,4 +1,0 @@
--- ERROR: comment '--[[[' is never closed
-print 1
---[[[ never closed: ]]
-print 2

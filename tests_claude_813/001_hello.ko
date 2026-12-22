@@ -1,3 +1,0 @@
-print "Hello, world!"  -- => Hello, world!
-print                  -- => (empty line)
-print "a", 'b', 1      -- => a b 1

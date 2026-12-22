@@ -1,9 +1,0 @@
--- a, b = f() with an array: the items are kept and the array is released (live does not grow with the loop)
-function g(i): return ["x"+i, "y"+i]
-function s(): return ['aa', 'bb']
-n = 0
-for i=..300:
-  a,b = g(i)
-  c,d = s()
-  n += |a+|b+|c+|d
-print n

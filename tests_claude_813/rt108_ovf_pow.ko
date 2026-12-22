@@ -1,5 +1,0 @@
--- ^: 2^63 does not fit (3^40 too)
-x = 3
-print 'a'
-print x^40
-print 'not reached'

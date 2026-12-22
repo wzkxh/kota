@@ -1,1 +1,0 @@
-type mismatch in operand of '::': expected int, found str

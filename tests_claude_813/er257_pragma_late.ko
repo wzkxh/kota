@@ -1,2 +1,0 @@
-x = 1+2
-%-n  -- ERROR: '%-n' is too late: code that depends on this switch was compiled at line 1

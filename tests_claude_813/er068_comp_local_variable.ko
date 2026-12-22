@@ -1,3 +1,0 @@
-a = [1, 2]
-b = [x for x::a]
-print x  -- ERROR: line 3: undefined variable 'x'

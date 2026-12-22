@@ -1,3 +1,0 @@
-print 'before'  -- => before
-print <<'tests'  -- => runtime error: cannot read the file (exit code 1)
-print 'not reached'

@@ -1,3 +1,0 @@
-f = "d"
-print "before"
-print f$""

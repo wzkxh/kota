@@ -1,4 +1,0 @@
-a = [1,2,3]
-print 'x'
-a[-5..2] = 0
-print 'not reached'

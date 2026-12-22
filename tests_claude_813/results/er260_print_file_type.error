@@ -1,1 +1,0 @@
-line 1: type mismatch in the file of 'print' (a handle, or a name of a file): expected int, found str

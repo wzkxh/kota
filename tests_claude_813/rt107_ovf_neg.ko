@@ -1,5 +1,0 @@
--- -x of the smallest int
-x = -9223372036854775807-1
-print 'a'
-print -x
-print 'not reached'

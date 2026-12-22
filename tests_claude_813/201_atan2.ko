@@ -1,8 +1,0 @@
--- \14(y,x): the angle of the point (x,y) from the x axis, from -pi to pi; (+-0.0,-1.0) is +-pi, (0.0,0.0) is 0.0
-atan2 = \14
-function near(a,b): return |(a-b) < 1e-12
-assert near(atan2(1.0,1.0),π/4.0) && near(atan2(1.0,_1.0),3.0*π/4.0) && near(atan2(_1.0,_1.0),_3.0*π/4.0)
-assert near(atan2(1.0,0.0),π/2.0) && near(atan2(_1.0,0.0),_π/2.0) && near(atan2(2.0,3.0),0.5880026035475675)
-assert atan2(0.0,1.0)==0.0 && atan2(0.0,0.0)==0.0 && near(atan2(0.0,_1.0),π) && near(atan2(_0.0,_1.0),_π)
-assert near(atan2(sin(0.3),cos(0.3)),0.3) && near(\14(1.0,2.0),0.4636476090008061)
-print 'ok'

@@ -1,1 +1,0 @@
-x = ~"a"  -- ERROR: type mismatch in operand of '~': expected a number or a str, found text (a text has no bytes to negate)

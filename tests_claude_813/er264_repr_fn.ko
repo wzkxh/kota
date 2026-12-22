@@ -1,1 +1,0 @@
-x = \30(\x:=x)  -- ERROR: a function has no literal form

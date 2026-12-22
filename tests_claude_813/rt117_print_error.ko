@@ -1,6 +1,0 @@
--- a runtime error in an item of `print>>h` is written on the screen, not into the file
-f = 'tmp_test_pe.txt'
-h = *>f
-z = 0
-print 'before'  -- => before
-print>>h,'a',1\z  -- => runtime error: division by zero (exit code 1)

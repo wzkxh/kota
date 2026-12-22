@@ -1,3 +1,0 @@
-print 'before'  -- => before
-print 'abc' | 'ab'  -- => runtime error: strings of different lengths in a bit operation (exit code 1)
-print 'not reached'

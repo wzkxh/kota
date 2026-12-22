@@ -1,1 +1,0 @@
-line 2: type mismatch in a bound of a slice: expected int, found float

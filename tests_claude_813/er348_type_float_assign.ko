@@ -1,2 +1,0 @@
-x = 1
-x = 2.5  -- ERROR: type mismatch in assignment to 'x': expected int, found float

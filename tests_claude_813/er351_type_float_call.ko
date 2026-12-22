@@ -1,2 +1,0 @@
-x = 1.5
-x()  -- ERROR: a float is not a function

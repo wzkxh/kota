@@ -1,2 +1,0 @@
-function f(a,*b): return a
-print f(1,2 3)  -- ERROR: line 2: argument 2 is an array, but the rest parameter takes items: write '*a' to pass the items of an array

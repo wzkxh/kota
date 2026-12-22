@@ -1,1 +1,0 @@
-print \47(1.0)  -- ERROR: there is no library function \47

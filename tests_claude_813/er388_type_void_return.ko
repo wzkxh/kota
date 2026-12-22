@@ -1,3 +1,0 @@
-function f(): print 1
-function g(): return f()  -- ERROR: in 'return': expected a value, found void
-g()

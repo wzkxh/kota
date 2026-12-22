@@ -1,3 +1,0 @@
-f = "2001d"
-print "before"
-print f$1

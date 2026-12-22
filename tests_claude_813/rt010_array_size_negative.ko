@@ -1,3 +1,0 @@
-n = 0 - 1
-print "x"  -- => x
-a = n$5  -- => runtime error: bad array size (exit code 1)

@@ -1,3 +1,0 @@
-A = B = 1
-print A
-B = 2  -- ERROR: constant 'B' is already defined (line 1)

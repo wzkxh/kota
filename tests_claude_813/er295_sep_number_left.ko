@@ -1,1 +1,0 @@
-x = 5 % 'a'  -- ERROR: expected a str or a text, found int

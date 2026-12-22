@@ -1,4 +1,0 @@
-function outer():
-  function inner():
-    @zz = 1  -- ERROR: no variable 'zz' in an enclosing function
-  inner()

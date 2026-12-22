@@ -1,2 +1,0 @@
-print 'before'  -- => before
-print +('3#1')  -- => runtime error: bad number in a string (exit code 1)

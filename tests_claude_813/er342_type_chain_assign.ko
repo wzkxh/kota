@@ -1,3 +1,0 @@
-a = 1
-b = c = 1.5
-a = b = c  -- ERROR: in assignment to 'a'

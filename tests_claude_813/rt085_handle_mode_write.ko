@@ -1,3 +1,0 @@
-h = <*'tests/189_files.ko'
-print 'before'  -- => before
-'x'>>h  -- => runtime error: bad file handle (exit code 1)

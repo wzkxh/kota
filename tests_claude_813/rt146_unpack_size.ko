@@ -1,3 +1,0 @@
--- the number of items of the array is not the number of the variables
-a,b,c = [1,2]
-print "not reached"

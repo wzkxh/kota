@@ -1,5 +1,0 @@
-f = 'tmp_test_rt151.txt'
-'x' *> f
-assert \88(f) == 1
-print <<f  -- => runtime error: cannot read the file (exit code 1)
-print 'not reached'

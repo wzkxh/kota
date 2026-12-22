@@ -1,8 +1,0 @@
--- no variables defined: %V is '' and `if %V:` drops its block
-assert %X == '' && |%X == 0
-if %X:
-  y = 1+'a'                       -- a type error: the code is parsed (the syntax must be right) but not compiled
-else:
-  y = 1
-assert y == 1
-print 'ok'

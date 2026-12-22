@@ -1,2 +1,0 @@
-function f(a,*b): return a
-print f(*[1],2)  -- ERROR: line 2: '*a' can only stand in the place of the rest parameter '*c'

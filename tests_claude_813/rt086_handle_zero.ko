@@ -1,2 +1,0 @@
-print 'before'  -- => before
-&0  -- => runtime error: bad file handle (exit code 1)

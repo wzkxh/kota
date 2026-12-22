@@ -1,2 +1,0 @@
-s = 'abc'
-print s[...2]  -- ERROR: line 2: '[...k]' is not allowed: use '..'

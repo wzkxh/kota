@@ -1,2 +1,0 @@
-case:
-  when 1..2: skip  -- ERROR: line 2: a range in 'when' needs a 'case' value

@@ -1,2 +1,0 @@
-function f(): return 1
-x = ++f  -- ERROR: type mismatch in operand of '++': expected a str, a text, an int or a float, found ()int

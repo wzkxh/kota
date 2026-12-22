@@ -1,2 +1,0 @@
-x = 1.5
-x <<= 1  -- ERROR: left operand of '<<'

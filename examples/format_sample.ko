@@ -1,0 +1,120 @@
+-- fmt$x: a str or a text as the left operand of `$` formats the value x;
+-- the result has the type of the format (version 9.1; 8.5: fmt(x))
+-- format: [0][width][,|_][.precision][type]; types: d x X b (ints) (also u),
+-- f e g (floats; also for ints), I (a str), t (a text); no type: d / print'I style / I
+-- numbers are aligned right (blanks, or zeros after the sign with the 0 flag), strings left
+-- (from tests/096)
+
+I = '|'; big = 1e308*10; nan = big - big; t = "héllo"; a = 'abc'; n = 42; H = #9876_5432_10AB_CDEF
+
+!! '>','5d'$42,I,'05d'$42,I,'05d'$-42,I,'d'$-7,I,''$123,I,'2d'$12345
+-- >   42|00042|-0042|-7|123|12345
+
+!! 'x'$255,I,'X'$255,I,'04x'$255,I,'b'$5,I,'08b'$5,I,'x'$-255,I,'b'$0
+-- ff|FF|00ff|101|00000101|ffffffffffffff01|0
+
+!! ',d'$1234567,I,',d'$999,I,',d'$1000,I,',d'$-1234567,I,'12,d'$1234567,I,',d'$0
+-- 1,234,567|999|1,000|-1,234,567|   1,234,567|0
+
+-- the separator can also be an underscore (version 8.6)
+!! '_d'$1234567,I,'_d'$999,I,'_d'$-1234567,I,'12_d'$1234567,I,'_.2f'$1234567.891,I,'_g'$1234567.0,I,"_d"$1000
+-- 1_234_567|999|-1_234_567|   1_234_567|1_234_567.89|1_234_567|1_000
+
+-- the separator in x X b: groups of 4 digits; in floats: groups of 3 on both sides of the point
+!! '_x'$1234567890,I,',X'$3735928559,I,'_b'$173,I,'_b'$5,I,'_x'$65536,I,'_x'$-255
+-- 4996_02d2|DEAD,BEEF|1010_1101|101|1_0000|ffff_ffff_ffff_ff01
+
+-- `u` is the unsigned decimal; `x X b` show the 64 bits as an unsigned number, without a sign; `d` stays signed
+!! '_x'$H,I,'_X'$H,I,'x'$H
+-- 9876_5432_10ab_cdef|9876_5432_10AB_CDEF|9876543210abcdef -- H = #9876_5432_10AB_CDEF
+
+!! 'u'$H,I,'_u'$H,I,'d'$H
+-- 10986060915021696495|10_986_060_915_021_696_495|-7460683158687855121
+
+!! 'u'$_1,I,'_u'$_1,I,'_x'$_1,I,'b'$_1
+-- 18446744073709551615|18_446_744_073_709_551_615|ffff_ffff_ffff_ffff|64*'1'
+
+!! 'u'$#8000_0000_0000_0000,I,'x'$#8000_0000_0000_0000
+-- 9223372036854775808|8000000000000000
+
+!! 'x'$_255,I,'_b'$_2
+-- ffffffffffffff01|1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1111_1110
+
+!! '020u'$5,I,'20u'$5,I,',u'$_1
+-- 00000000000000000005|                   5|18,446,744,073,709,551,615
+
+!! 'u'$0,I,'x'$0,I,'b'$0,I,'u'$9223372036854775807
+-- 0|0|0|9223372036854775807
+
+!! '016x'$#fedc_ba98_7654_3210,I,'016X'$255
+-- fedcba9876543210|00000000000000FF
+
+!! '_.5f'$1234.56789,I,',.4f'$0.12345,I,'_f'$1234567.5,I,'_g'$0.0123456789,I,'_.6e'$1234.5678
+-- 1_234.567_89|0.123,5|1_234_567.500_000|0.012_345_678_9|1.234_568e+03
+
+!! 'd'$9223372036854775807,I,'d'$-9223372036854775808,I,',d'$-9223372036854775808,I,'b'$-9223372036854775808
+-- 9223372036854775807|-9223372036854775808|-9,223,372,036,854,775,808|100..(60*0)..0
+
+-- floats: f e g, precision, default precisions (f e: 6, g and no type: 15 digits like print)
+!! 'f'$3.14159,I,'.2f'$3.14159,I,'.0f'$2.5,I,'.0f'$3.5,I,'8.3f'$3.14159,I,'08.3f'$-3.14159,I,'.3f'$0.0005
+-- 3.141590|3.14|3|4|   3.142|-003.142|0.001
+
+!! ',.2f'$1234567.891,I,',.0f'$999999.5,I,',f'$-1234.5,I,'.2f'$-0.0,I,'.2f'$0.001,I,'.1f'$0.05
+-- 1,234,567.89|1,000,000|-1,234.500,000|-0.00|0.00|0.1
+
+!! 'e'$12345.678,I,'.2e'$0.000123456,I,'.0e'$5.5,I,'e'$0.0,I,'.3e'$-1e100,I,'12.2e'$31415.9
+-- 1.234568e+04|1.23e-04|6e+00|0.000000e+00|-1.000e+100|    3.14e+04
+
+!! 'g'$0.5,I,'g'$100000.0,I,'g'$1e20,I,'g'$(1e-5),I,'g'$0.0001,I,'.3g'$1234.5678,I,'.3g'$0.00012345,I,'.1g'$0.95
+-- 0.5|100000|1e+20|1e-05|0.0001|1.23e+03|0.000123|1
+
+!! ''$2.5,I,''$3.0,I,''$1e15,I,''$(1e-5),I,'10'$0.1,I,'.3'$3.14159,I,''$-0.0
+-- 2.5|3.0|1e+15|1e-05|       0.1|3.14|-0.0
+
+-- rounding: a 5 is always rounded up (2.675 gives 2.68, 1.005 gives 1.01, 0.125 gives 0.13)
+!! '.2f'$2.675,I,'.2f'$1.005,I,'.2f'$0.125,I,'.1f'$0.25,I,'.0f'$0.5,I,'.0f'$1.5,I,'.2f'$-2.675
+-- 2.68|1.01|0.13|0.3|1|2|-2.68
+
+-- integers as floats, big and small numbers, inf and nan
+!! '.2f'$7,I,'e'$1234,I,'.3g'$100000,I,'8.1f'$-5,I,'f'$big,I,'8'$-big,I,'g'$nan,I,'010f'$nan
+-- 7.00|1.234000e+03|1e+05|    -5.0|inf|    -inf|nan|       nan
+
+!! '.2f'$1e22,I,'.1f'$123456789012345.67,I,'.17g'$0.1,I,'.17e'$0.1,I,'.16g'$(1.0 / 3.0)
+-- 10000000000000000000000.00|123456789012345.7|0.10000000000000001|1.00000000000000010e-01|0.3333333333333333
+
+-- strings: width, precision (a prefix), left aligned; a str and a text can be mixed: the result has
+-- the type of the format; the type letter is the type of the value: I for a str, t for a text
+-- a='abc' is a str; "abc" is a text; 's' of a text, and 't' of a str, are errors
+!! '8s'$(a),I,'8'$(a),I,'.2s'$(a),I,'5.3s'$('abcdef'),I,'s'$(a),I,''$(a),I,'3s'$('abcdef'),I,'4s'$(''), '<'
+-- abc     |abc     |ab|abc  |abc|abc|abcdef|    <
+
+-- (the width of a str is counted in bytes: 'é' is two bytes in UTF-8, so '8s' of "héllo"
+-- adds 2 blanks; the width of a text is counted in characters)
+print |('t'$t), |("t"$t), |('t'$("é")), |("s"$('é')), "8s"$('héllo') == "héllo   ", '8t'$t == 'héllo' + '  '
+-- 6 5 2 1 1 1
+
+-- the result is a str / text: it can be joined, measured, compared
+line = 'n = ' + '6d'$n + ' |' + '8.2f'$(n / 7) + '|'
+print line, |line
+-- n =     42 |    6.00| 21
+
+print '5d'$n == '   42', "5d"$n == "   42", |('1000d'$1)
+-- 1 1 1000
+
+-- the format and the value can be variables, and a function can use them
+fmt = '06.1f'
+v = 3.14159
+print fmt$v, fmt$2.0
+-- 0003.1 0002.0
+
+function money(x) { = ',.2f'$x }
+function label(s) { = '10s'$s }
+!! money(1234.5), ' ', money(0.999), ' [', label('ab'), ']'
+-- 1,234.50 1.00 [ab        ]
+
+-- in a loop
+total = ''
+for i=1...5:
+  total += '3d'$(i * i)
+!! '[', total, ']'  -- => [  1  4  9 16 25]
+

@@ -1,3 +1,0 @@
--- a module without '>names': all its top-level objects are exported
-ZERO = 0
-function twice(x): return 2*x

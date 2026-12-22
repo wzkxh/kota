@@ -1,3 +1,0 @@
-if 1:
-    a = 1
-  b = 2  -- ERROR: line 3: inconsistent indentation

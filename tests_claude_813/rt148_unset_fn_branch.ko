@@ -1,4 +1,0 @@
-a = 0
-if a: g = \():=1
-print "x"                   -- => x
-g()                         -- => runtime error: variable 'g' is not initialized (exit code 1)

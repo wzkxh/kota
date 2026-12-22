@@ -1,2 +1,0 @@
-a, b = 1, 2
-a, b += 1, 2  -- ERROR: line 2: expected end of statement, found ','

@@ -1,1 +1,0 @@
-line 2: type mismatch in assignment to 's': expected str, found []str

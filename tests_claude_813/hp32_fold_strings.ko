@@ -1,3 +1,0 @@
--- two literals joined with + are one literal: no allocation at run time
-c = 'abc' + 'def'
-print c

@@ -1,6 +1,0 @@
--- no arguments: an empty array of str
-a = \90()
-assert $a == 0
-a ++= 'x'
-assert $a == 1 && a[0] == 'x'
-print 'ok'

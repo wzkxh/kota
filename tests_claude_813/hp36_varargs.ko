@@ -1,9 +1,0 @@
--- the arrays of the rest arguments and the temporaries of replace are released
-function sum(a,*c):
-  for x::c: a += x
-  return a
-for i=..5:
-  t = sum(1,2,3) + sum(1) + sum(1,*[4,5])
-  s = replace('abc','a','x','b','y')
-  u = replace('abc',*['c','z'])
-print t, s, u

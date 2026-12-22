@@ -1,5 +1,0 @@
--- an operation on the items of an array is checked too
-a = [1,9223372036854775807]
-print 'a'
-print a+1
-print 'not reached'

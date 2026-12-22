@@ -1,1 +1,0 @@
-line 1: type mismatch in left operand of '&': expected an int or a str, found text

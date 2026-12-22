@@ -1,3 +1,0 @@
-f = '8s'
-print 'before'  -- => before
-print f$1.5  -- => runtime error: bad format (exit code 1)

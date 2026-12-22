@@ -1,3 +1,0 @@
-x = 1
-case x:
-when 1: skip  -- ERROR: line 3: expected an indented block after ':'

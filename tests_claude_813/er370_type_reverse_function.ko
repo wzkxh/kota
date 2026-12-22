@@ -1,2 +1,0 @@
-f = \x: x
-g = -f  -- ERROR: line 2: type mismatch in operand of '-': expected a number or a string, found (?)void

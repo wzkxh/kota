@@ -1,3 +1,0 @@
-f = "05s"
-print "before"
-print f$"ab"

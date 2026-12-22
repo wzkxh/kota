@@ -1,6 +1,0 @@
-function boom():
-  print "boom"
-  return 1
-assert !(0 && boom())
-assert 1 || boom()
-print 'ok'

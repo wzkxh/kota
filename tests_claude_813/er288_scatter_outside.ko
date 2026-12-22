@@ -1,1 +1,0 @@
-x = *[1,2]  -- ERROR: line 1: '*a' (the items of an array as arguments) can only stand in a call, in the place of a rest parameter '*c'

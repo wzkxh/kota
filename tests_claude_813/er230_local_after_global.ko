@@ -1,3 +1,0 @@
-function f():
-  ^x = 1
-  x = 2  -- ERROR: so it cannot also be a local variable

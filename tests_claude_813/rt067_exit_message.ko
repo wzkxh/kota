@@ -1,2 +1,0 @@
-x = 3
-exit x, 'bad value ' + x    -- exit code 3 after the message

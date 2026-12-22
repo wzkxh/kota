@@ -1,3 +1,0 @@
-f = "s"
-print "before"
-print f$5

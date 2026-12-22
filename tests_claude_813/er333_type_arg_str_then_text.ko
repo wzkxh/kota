@@ -1,7 +1,0 @@
-function f(s):
-  print s+'!'
-function g(s):
-  print s+'!'  -- ERROR: g("aa") makes s a text, and '!' is a str
-
-f('aa')
-g("aa")

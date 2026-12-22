@@ -1,2 +1,0 @@
-print 'before'  -- => before
-print +('#ff_')  -- => runtime error: bad number in a string (exit code 1)

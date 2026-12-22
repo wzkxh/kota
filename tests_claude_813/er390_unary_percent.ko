@@ -1,1 +1,0 @@
-x = %5  -- ERROR: line 1: expected the name of a preprocessor variable after '%'

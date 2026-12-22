@@ -1,3 +1,0 @@
-t = "abc"
-print "x"  -- => x
-print t@-4  -- => runtime error: string index out of range (exit code 1)

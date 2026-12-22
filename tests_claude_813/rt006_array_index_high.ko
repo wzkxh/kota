@@ -1,3 +1,0 @@
-a = [1,2,3]
-print "x"  -- => x
-print a[3]  -- => runtime error: array index out of range (exit code 1)

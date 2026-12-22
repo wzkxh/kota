@@ -1,9 +1,0 @@
--- 'abc' + 'def' (two literals of the same kind) is one literal, made when the program is compiled
-c = 'abc' +
-    'def'
-d = "é" + "€" + "x"
-assert c == 'abcdef' && d == "é€x" && |c == 6 && |d == 3
-e = 'a' + 'b' + c + 'x' + 'y'                         -- only the literals at the start are joined
-assert e == 'ababcdefxy'
-assert 'a' + #'62' == 'ab'
-print 'ok'

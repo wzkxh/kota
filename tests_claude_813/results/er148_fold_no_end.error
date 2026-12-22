@@ -1,1 +1,0 @@
-a fold needs an end: 'for i=a..b', 'for i=a...b', 'for x::array'

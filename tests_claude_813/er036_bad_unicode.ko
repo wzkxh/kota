@@ -1,1 +1,0 @@
-print "^ud800"  -- ERROR: bad unicode escape

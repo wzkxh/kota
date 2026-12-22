@@ -1,1 +1,0 @@
-line 3: type mismatch in '===' (both sides must have the same type): expected [int]int, found [str]int

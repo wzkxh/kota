@@ -1,2 +1,0 @@
-s = 'text'
-x = s - 1.5  -- ERROR: type mismatch in right operand of '-': expected a str, a text or an int, found float

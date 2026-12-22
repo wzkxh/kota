@@ -1,2 +1,0 @@
-function f(): print 1
-exit f()  -- ERROR: in 'exit': expected int, found void

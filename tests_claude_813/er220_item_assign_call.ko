@@ -1,2 +1,0 @@
-function f(): return [1,2]
-f()[0] = 1  -- ERROR: line 2: the array or dictionary of an item assignment must be a variable

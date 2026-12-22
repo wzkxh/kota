@@ -1,4 +1,0 @@
--- a,b = f(): f returns an array with another number of items
-function f(): return [1,2,3]
-a,b = f()
-print "not reached"

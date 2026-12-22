@@ -1,3 +1,0 @@
-for
-{  -- ERROR: line 2: '{' is never closed
-  print 1

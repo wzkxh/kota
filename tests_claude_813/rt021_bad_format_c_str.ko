@@ -1,3 +1,0 @@
-f = "c"
-print 'before'  -- => before
-print f$'a'  -- => runtime error: bad format (exit code 1)

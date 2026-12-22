@@ -1,6 +1,0 @@
--- the smallest int \ -1 (a trap of the processor before 11.12)
-x = -9223372036854775807-1
-y = -1
-print 'a'
-print x\y
-print 'not reached'

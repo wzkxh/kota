@@ -1,0 +1,10 @@
+%-n
+-- see 023_power.ko -- it must be compiled with -n option
+
+assert 2^62 == 4611686018427387904
+assert 2^63 == _9223372036854775808
+assert 2^64 == 0
+
+assert 10^18 == 1000000000000000000
+
+print 'ok'

@@ -1,0 +1,88 @@
+-- rmdir_tree: two-pass full empty-tree removal using \82, \85, and single-level \87
+
+function mkdir_p(p):
+  if |p == 0: return 0
+  if \82(p): return 1
+  if \80(p): return 0
+  n = |p
+  for i=1..n:
+    ch = p[i]
+    if ch == '/' || ch == '\\':
+      sub = p[..i]
+      if |sub > 0 && !(|sub == 2 && sub[1] == ':') && !\82(sub):
+        if !\86(sub): return 0
+  if \82(p): return 1
+  return \86(p)
+
+-- Pass 1: verify the entire tree contains only directories (no files)
+function is_tree_empty(p):
+  if !\82(p): return 0
+  sep = '/'
+  last = p[-1]
+  if last == '/' || last == '\\': sep = ''
+  entries = \85(p)
+  for e :: entries:
+    sub = p + sep + e
+    if \82(sub):
+      if !is_tree_empty(sub): return 0
+    else:
+      return 0
+  return 1
+
+-- Pass 2: remove all subdirectories bottom-up
+function rm_empty_tree(p):
+  sep = '/'
+  last = p[-1]
+  if last == '/' || last == '\\': sep = ''
+  entries = \85(p)
+  for e :: entries:
+    sub = p + sep + e
+    if \82(sub):
+      if !rm_empty_tree(sub): return 0
+  return \87(p)
+
+function rmdir_tree(p):
+  if |p == 0 || !\82(p): return 0
+  if !is_tree_empty(p): return 0
+  return rm_empty_tree(p)
+
+root = 'tmp_test_219_dir'
+leaf = root + '/b_with_file/sub/leaf.txt'
+
+-- clean any leftovers
+if \80(leaf): \88(leaf)
+rmdir_tree(root)
+
+-- empty and missing paths fail
+assert rmdir_tree('') == 0
+assert rmdir_tree(root) == 0
+
+-- build tree with empty branches before and after a branch containing a file
+assert mkdir_p(root + '/a_empty/deep') == 1
+assert mkdir_p(root + '/b_with_file/sub') == 1
+assert mkdir_p(root + '/c_empty') == 1
+assert 'hi' *> leaf == 2
+
+-- file is not a directory
+assert rmdir_tree(leaf) == 0
+
+-- two-pass guarantee: non-empty tree fails AND empty sibling dirs remain untouched
+assert rmdir_tree(root) == 0
+assert \82(root + '/a_empty/deep') == 1
+assert \82(root + '/a_empty') == 1
+assert \82(root + '/b_with_file/sub') == 1
+assert \82(root + '/c_empty') == 1
+
+-- after deleting the file, the entire empty tree is removed
+assert \88(leaf) == 1
+assert rmdir_tree(root) == 1
+assert \80(root) == 0
+
+-- trailing slash on single empty dir
+root2 = 'tmp_test_219_dir2'
+if \80(root2): \87(root2)
+assert \86(root2) == 1
+assert rmdir_tree(root2 + '/') == 1
+assert \80(root2) == 0
+
+print 'ok'

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "102"            # see RELEASE_NOTES.md
+VERSION = "103"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.22"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)

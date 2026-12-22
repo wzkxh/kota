@@ -2,6 +2,13 @@
 
 *Kota is not yet stable.*
 
+## Version 103
+- Added two tests demonstrating high-level directory functions written in Kota on top of single-level `\86` and `\87`:
+  - `tests/218_mkdir_p.ko`: `mkdir_p(p)` parses a path and creates each missing component one by one with `\86`.
+  - `tests/219_rmdir_tree.ko`: `rmdir_tree(p)` performs two passes (first checking via `\85`/`\82` that the entire tree has no files, then removing empty subdirectories bottom-up with `\87`).
+- Total **826** programs in `tests/`, expected results in `tests/results/` (197 numbered tests use
+  `tests/results/ok.expected`).
+
 ## Version 102
 - Low-level directory functions:
   - `\86(f)` make dir now creates only a single directory (the last level; direct `CreateDirectoryW`);
@@ -10,13 +17,11 @@
     returns 1 on success, 0 on failure (including if missing or not empty).
   - Removed internal `\2` / `\3` and `KOTA_LIB[86]` / `KOTA_LIB[87]`; recursive mkdir/rmdir can be
     written in Kota on top of `\85`, `\86`, `\87`.
-  - Updated `VERSION = "102"` in `kota.py`, `tests/215_file_ops.ko`, `tests/216_list_dir.ko`,
+  - Updated `tests/215_file_ops.ko`, `tests/216_list_dir.ko`,
     and `LANGUAGE.md` (all `\80`–`\89` documented).
-- Total **824** programs in `tests/`, expected results in `tests/results/` (195 numbered tests use
-  `tests/results/ok.expected`).
 
 ## Version 101
-- Dates (days) and timestamps (microseconds):
+- Dates and timestamps:
   - Date literals (`yyyy.mm.dd`) and `d@k` now use **MJD** (`0` = `1858.11.17`,
     `MJD = TJD + 40_000`; `1968.05.24` = `40_000`, `1970.01.01` = `40_587`, `2026.12.21` = `61_395`,
     `2132.08.31` = `99_999`). Negative MJDs work back to `0001.01.01` (`-678_577`).
@@ -29,7 +34,6 @@
     using the codes of `?'...'`.
   - New library functions (written in Kota): `\70()` today (MJD), `\71(s)` parse timestamp,
     `\72(y,m,d[,H,M[,S[,ffffff]]])` make timestamp, `\73(s)` parse date, `\74(y,m,d)` make date.
-  - Updated `VERSION = "101"` and `VERS_DATE = "2026.12.22"` in `kota.py`.
   - Cleaned up stale `annotate_tests` references and test counts in `NOTES.md`.
 - Updated tests `161_dates.ko` (MJD) and `073_time.ko` (`?1`); added `217_timestamps.ko`.
 - File modification time: `\84(f)` returns a file or directory's last-write time as `FILETIME\10` (UTC)

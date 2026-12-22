@@ -1,0 +1,68 @@
+-- mkdir_p: make all parts of a directory path one by one using single-level \86
+
+function mkdir_p(p):
+  if |p == 0: return 0
+  if \82(p): return 1
+  if \80(p): return 0
+  n = |p
+  for i=1..n:
+    ch = p[i]
+    if ch == '/' || ch == '\\':
+      sub = p[..i]
+      if |sub > 0 && !(|sub == 2 && sub[1] == ':') && !\82(sub):
+        if !\86(sub): return 0
+  if \82(p): return 1
+  return \86(p)
+
+function cleanup_218():
+  f = 'tmp_test_218_dir/a/b/c/d/file.txt'
+  if \80(f): \88(f)
+  \87('tmp_test_218_dir/a/b/c/d')
+  \87('tmp_test_218_dir/a/b/c')
+  \87('tmp_test_218_dir/a/b')
+  \87('tmp_test_218_dir/a')
+  \87('tmp_test_218_dir/x/y')
+  \87('tmp_test_218_dir/x')
+  \87('tmp_test_218_dir/m/n/o')
+  \87('tmp_test_218_dir/m/n')
+  \87('tmp_test_218_dir/m')
+  \87('tmp_test_218_dir')
+
+cleanup_218()
+
+root = 'tmp_test_218_dir'
+deep = 'tmp_test_218_dir/a/b/c/d'
+f = 'tmp_test_218_dir/a/b/c/d/file.txt'
+
+-- empty path fails
+assert mkdir_p('') == 0
+
+-- create deep nested path one part at a time
+assert mkdir_p(deep) == 1
+assert \82(root) == 1
+assert \82(root + '/a') == 1
+assert \82(root + '/a/b') == 1
+assert \82(root + '/a/b/c') == 1
+assert \82(deep) == 1
+
+-- already exists returns 1
+assert mkdir_p(deep) == 1
+
+-- trailing slash
+assert mkdir_p(root + '/x/y/') == 1
+assert \82(root + '/x/y') == 1
+
+-- mixed separators and repeated slashes
+assert mkdir_p(root + '\\m//n/o') == 1
+assert \82(root + '/m/n/o') == 1
+
+-- existing file and path under existing file fail
+assert 'data' *> f == 4
+assert mkdir_p(f) == 0
+assert mkdir_p(f + '/child') == 0
+
+-- cleanup
+cleanup_218()
+assert \80(root) == 0
+
+print 'ok'

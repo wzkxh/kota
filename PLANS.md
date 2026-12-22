@@ -5,6 +5,10 @@
 - Module paths (\<dir/m, \<../m, a library folder next to kota.py), and move the examples there.
 - A standard library written in Kota (sum, sort, map), now that rest parameters, Kota-written library functions and the prelude exist. Per-type copies would need a template mechanism.
 - Then the manual.
+- named and optional fn arguments; \*c in arguments; assert make_date(\*1582 10 15) == 1582.10.15;
+- sorted key of dictionary: <=d and >=d
+- guarded executions: try a|e: when_ok_block and catch a|e: when_bad_block (?..:.. ?!..:..)
+- both above can even have else: do_in_opposite_case
 - maybe even s>>0 writes to console;
 - can there be something like console_output.py? show that file;
 - str match s~\~re; can have some simple re? check js;
@@ -40,7 +44,6 @@
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
-- named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
 - fn(x) <=> fn x; statement fn x,y,...;
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;

@@ -477,7 +477,7 @@ in PLANS.md, not here.
   index stays free: the default of a dictionary item is `d[k;w]`). The checker rule "an item cannot
   be an array" and the copy on write through two levels (`m[i][j]=v`, an assignment target that is a
   chain) are the main work; the runtime already releases arrays of arrays through the kind of the
-  item.
+item.
 - The Unicode forms (10.1.1, `∀ … λ ≡ ∈`) are experimental: they may be removed (the constant
   `UNICODE_ALIASES`).
 
@@ -531,3 +531,9 @@ in PLANS.md, not here.
   with `4 5 6 _6`); `'@...'$x` dispatches to `rt_fmt_datetime_str`/`rt_fmt_datetime_text`;
   `KOTA_LIB` adds `\\70` (today), `\\71` (parse_ts), `\\72` (make_ts), `\\73` (parse_date),
   `\\74` (make_date). `VERSION = "101"`, `VERS_DATE = "2026.12.22"`.
+
+- Compile time errors and warnings are in file `compile-errors-warnings.md`, not in `LANGUAGE.md`.
+  Update that file when adding/removing/changing compilation error/warning reporting.
+- Runtime errors and critical conditions are in file `runtime-errors.md`, not in `LANGUAGE.md`.
+  Update that file when adding/removing/changing runtime errors.
+

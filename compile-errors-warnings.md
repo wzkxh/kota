@@ -1,0 +1,75 @@
+## Compile errors and warnings
+
+`file: error: line N: message`, `file: warning: line N: message` (a line of a module:
+`line N in name.ko`). The texts are fixed by `tests/er*.ko` and their `tests/results/er*.error`
+files (`.warn` for warnings).
+
+### Errors
+
+- *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
+  `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
+  `'[...k]' is not allowed`, `a range in an expression needs its end`,
+  `a list comprehension needs an end`, `type mismatch in '===': expected an array`,
+  `bad format 'c' for a float: the type 'c' is for an int`,
+  `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`,
+  `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`,
+  `bad format 's' for a text: the type 's' is for a str`,
+  `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`,
+  `the array of an item assignment must be a variable` (the character is written with the escapes of
+  strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
+  `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),
+  `bad number '12ab'` (with a hint for `1__0` and `0b101`), `bad hex literal` (`#` and `0x` forms),
+  `hex literal too large`, `bad binary literal`, `binary literal too large`,
+  `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`,
+  `float literal too large`, `integer literal too large`.
+- *layout / syntax:* `unexpected indentation`, `inconsistent indentation`,
+  `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
+  `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
+  `unexpected end of line in expression`, `unexpected 'else'`,
+  `expected '{' or ':' after the parameters`, `expected '(' or a parameter name`, `expected '!'`,
+  `'case' needs a 'when'`, `expected '{' or ':' after 'case'`,
+  `expected 'when' or 'else' in 'case'`, `'else' must be the last in 'case'`,
+  `a range in 'when' needs both bounds: 'm..n' or 'm...n'`,
+  `a range in 'when' needs a 'case' value`, `unexpected 'when'`, `'break' outside of a loop`,
+  `'return' outside of a function`, `'=' (return) needs a value`, `duplicate parameter 'a'`,
+  `too many parameters (at most 20)`, `function 'f' is already defined in this scope`.
+- *names:* `undefined variable 'x'`, `undefined global variable 'x'`,
+  `variable 'x' used before assignment`, `variable 'x' is local to function 'f' and used before
+  assignment (use '^x' ...)`, `'x' is already local to 'f', it cannot also be used as '^x'`, `'x' is
+  used as '^x' in 'f', so it cannot also be a local variable there`,
+  `'@x' needs an enclosing function`, `'@x': no variable 'x' in an enclosing function`,
+  `'f' is a function (defined with 'function') and cannot be assigned`.
+- *constants:* `constant 'X' can only be defined directly at the top level of the program or of a
+  function (not inside an 'if', a loop or another block)`, `constant 'X' cannot be written as ^X (a
+  constant belongs to the scope where it is defined)`, `constant 'X' is already defined (line N)`,
+  `constant 'X' cannot be changed`, `'@X': a constant cannot be an enclosing function's variable`,
+  `parameter 'N' looks like a constant`,
+- *void and return:* `'return' with a value, but the function has a 'return' without a value (line
+  N)`, `'return' without a value, but the function returns a value (line N)`,
+  `expected a value, found void` (`in assignment to 'x'`, `in argument 1 of the call`,
+  `in 'return'`), `expected a number, found void`, `a void value is not a function`.
+- *types:* `type mismatch <where>: expected T, found U` (`in assignment to 'x'`,
+  `in argument 2 of the call`, `in left operand of '+'`, `in the condition of 'if'`, `in 'print'
+  (only numbers, str, text, arrays and dictionaries can be printed)`,
+  `in 'return' (all returns of a function must agree)`, ...), `the result is float, expected int`,
+`wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or
+  `a float ...`), `expected a number, found fn()`, `expected int, found float` (the
+  operand of `*`), `cannot mix text and str`, `cannot compare str and int`, `in item 2 of the array`
+  (`expected a number, found str`; `expected str, found text`; `an item cannot be an array`),
+  `in indexing` / `in the index of an array` / `in assignment to an array item`,
+  `in operand of '$' (only an array or a dictionary has a shape)`,
+  `in right operand of '/': expected a str or a text (the separator)` /
+  `in left operand of '-': expected a str or a text`, `in the left operand of '$' (the size)`,
+  `an array of functions cannot be printed`, `an array in [ ] needs at least one item`,
+  `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`,
+  `in 'when' (its value must have the type of the 'case' value, or both be numbers)`,
+  `in the condition of 'when'`,
+  `in 'c ? a ! b' (both branches must have the same type, or both be numbers)`,
+  `in '?!' (both sides must have the same type, or both be numbers)`, `in the condition of '?'`.
+
+### Warnings
+
+- the value of this expression is not used
+- '[m...]' is the same as '[m..]': use the '..' form
+- 'while 1' is an endless loop: write it as 'for:' (leave it with 'break')
+

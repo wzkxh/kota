@@ -2,13 +2,12 @@
 
 Kota is a small imperative language with 64-bit integers and floats, byte strings and unicode
 strings, first-class functions and closures, checked by static types. `kota.py` compiles a `.ko`
-source file into a Windows x64 console `.exe` (the version is the `VERSION` constant at the top of
-`kota.py`). This file defines the language; the reasons behind the decisions are in
-IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
+source file into a Windows x64 console `.exe`. This file defines the language; the reasons
+behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 
 ## 1. Lexical structure
 - Source is UTF-8 text. Line endings `LF` or `CR LF`.
-- `TAB` is like any other control (e.g. BEL, ESC, HT) or unexpected (`` ` ``,`½`,`∞`) character:
+- `TAB` is like any other control (e.g. BEL, ESC, HT) or unexpected (`` ` ``,`¥`) character:
   just text inside strings and comments, *unexpected character* anywhere else. Indentation consists
   of spaces only. And better use 2 spaces.
 - **Comments:**
@@ -21,8 +20,8 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
     comment. An unclosed comment is an error.
   - `--` and `#` inside a string is text.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
-- **Keywords:** `if elif else while until for break continue print exit function return skip
-  assert case when`. `\` (read: λ) is a synonym of `function` where an operand or statement is
+- **Keywords:** `if elif else while until for break continue print function return skip assert
+  case when exit`. `\` (read: `λ`) is a synonym of `function` where an operand or statement is
   expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print!`.
 
 ### Integer literals
@@ -44,9 +43,9 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
   `_`: `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`,
   `6.02e23`, `1E-9`, `5e3` (the float 5000.0). No `.5`, no `1.`. Too large for a double is an error,
-  too small gives 0.0 or a denormal. Named floats (lower case): `#inf`, `#nan`, `#pi`, `#tau` (2
-  pi); they are number literals (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf`
-  ... `_#tau`.
+  too small gives 0.0 or a denormal. Named floats (lower case): `#inf`, `#nan`, `#tau`, `#pi` (1/2
+  tau); they are number literals (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf`
+  ... `_#tau`. Also `∞`, `π`, `τ` can be used.
 
 ### Negative literals
 - **Negative literals**: an underscore directly before a number makes it negative, as one literal:

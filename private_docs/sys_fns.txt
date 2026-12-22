@@ -1,0 +1,33 @@
+Internal (Kota library helpers):
+\1() command line (str),
+\2(p) make single dir (int),
+\3(p) remove single dir (int).
+Math (float):
+\11(x) sin,
+\12(x) cos,
+\13(x) tan,
+\14(y,x) atan2,
+\17(x) exp,
+\18(x) log.
+Strings / repr:
+\30(x) repr (any -> str),
+\31(s, *pairs) replace (str/text).
+Dates & timestamps (new in v101):
+\70() today's UTC date as MJD
+\71(s) parse timestamp (str/text -> int)
+\72(y,m,d[,H,M[,S[,ffffff]]]) make timestamp (int)
+\73(s) parse date (str/text -> int)
+\74(y,m,d) make date (int)
+Files & dirs (str/text):
+\80(f) file exists,
+\81(f) is file,
+\82(f) is dir,
+\83(f) file size,
+\84(f) file mdate,
+\85(f) list dir ([]str),
+\86(f) make dir (recursive),
+\87(f) remove dir (recursive empty tree),
+\88(f) delete file,
+\89(f,f2) rename/move file.
+Program args:
+\90() command-line args ([]str, KOTA_LIB[90]).

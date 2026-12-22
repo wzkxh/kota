@@ -1,0 +1,79 @@
+-- timestamps (FILETIME \ 10: microseconds since 1601.01.01 00:00:00 UTC)
+-- and date/time library \70..\74
+DAY_US = 86_400_000_000
+MJD_OFF = 94_187
+UTC_OFF = 11_644_473_600_000_000
+
+today =      \70
+parse_ts =   \71
+make_ts =    \72
+parse_date = \73
+make_date =  \74
+
+-- anchor MJD <-> ts values
+assert 1858.11.17@00:00:00 == 8_137_756_800_000_000
+assert 1858.11.18@00:00:00 == 8_137_843_200_000_000
+assert 1900.01.01@00:00:00 == 9_435_484_800_000_000
+assert 1968.05.24@00:00:00 == 11_593_756_800_000_000
+assert 1970.01.01@00:00:00 == UTC_OFF
+assert 2026.12.21@00:00:00 == 13_442_284_800_000_000
+assert 2132.08.31@00:00:00 == 16_777_670_400_000_000
+assert 1601.01.01@00:00:00.1 == 100_000
+assert 1601.01.01@00:00:00.100000 == 100_000 -- ts is microsecond-precise
+
+-- conversions between mjd, ts, and unix utc microseconds
+\mjd_to_ts(d): = (d + MJD_OFF) * DAY_US
+\ts_to_mjd(t): = t \ DAY_US - MJD_OFF
+\ts_to_utc(t): = t - UTC_OFF
+\utc_to_ts(u): = u + UTC_OFF
+
+assert mjd_to_ts(2026.12.21) == 2026.12.21@00:00:00
+assert ts_to_mjd(2026.12.21@15:30:45.123456) == 2026.12.21 -- truncate time
+assert ts_to_utc(1970.01.01@00:00:00) == 0
+assert utc_to_ts(0) == 1970.01.01@00:00:00
+
+-- components via @ (mjd < 100_000, ts >= 100_000)
+t = 2026.12.21@15:04:05.123456
+assert t@1 == 2026 && t@2 == 12 && t@3 == 21
+assert t@4 == 15 && t@5 == 4 && t@6 == 5
+assert t@7 == 1 && t@_3 == 355 && t@_6 == 15*3600 + 4*60 + 5
+assert t % 1_000_000 == 123456
+assert t@1 2 3 4 5 6 7 _3 _6 === 2026 12 21 15 4 5 1 355 54245
+
+-- formatting with '@...'$x (both str and text, for both mjd and ts)
+assert '@y4-m2-d2'$2026.12.21 == '2026-12-21'
+assert "@y4/m2/d2"$1858.11.17 == "1858/11/17"
+assert '@y4-m2-d2 H2:M2:S2.F3'$t == '2026-12-21 15:04:05.123'
+assert '@w3 y4-m2-d2'$t == 'Mon 2026-12-21'
+assert "@H2:M2:S2"$2026.12.21 == "00:00:00"
+assert '@'$t == ''
+
+-- library functions \70..\74
+assert make_date(2026,12,21) == 2026.12.21
+assert make_date(1858,11,17) == 0
+assert make_date(1582,10,4) == 1582.10.04
+assert make_date(1582,10,15) == 1582.10.15
+assert make_ts(2026,12,21) == 2026.12.21@00:00:00
+assert make_ts(2026,12,21,15,4) == 2026.12.21@15:04:00
+assert make_ts(2026,12,21,15,4,5) == 2026.12.21@15:04:05
+assert make_ts(2026,12,21,15,4,5,123456) == t
+
+assert parse_date('2026-12-21') == 2026.12.21
+assert parse_date('2026/12/21') == 2026.12.21
+assert parse_date('2026.12.21') == 2026.12.21
+assert parse_date(' 1858-11-17 ') == 0
+assert parse_date("1582-10-15") == 1582.10.15
+assert parse_date("1582-1-1") == 1582.01.01
+
+assert parse_ts('2026-12-21 15:04:05.123456') == t
+assert parse_ts('2026-12-21T15:04:05.123') == 2026.12.21@15:04:05.123000
+assert parse_ts('2026/12/21 15:04') == 2026.12.21@15:04:00
+assert parse_ts('2026.12.21@15:04:05') == 2026.12.21@15:04:05
+assert parse_ts("2026-12-21") == 2026.12.21@00:00:00
+
+-- ?1 and today() are consistent
+now_ts = ?1
+d_now = today()
+assert now_ts >= 2020.01.01@00:00:00
+assert ts_to_mjd(now_ts) == d_now || ts_to_mjd(now_ts) == d_now - 1
+print 'ok'

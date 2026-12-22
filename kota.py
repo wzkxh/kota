@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "95"             # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.21"
+VERSION = "101"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.22"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -75,17 +75,17 @@ BLANK, LINE = "\udc00", "\udc01"      # what is left of a --[[ ]] comment (surro
 
 
 def ymd2dn(year, month, day):
-  """The day number (TJD, 0 is 1968.05.24) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
+  """The day number (MJD, 0 is 1858.11.17) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
   b = 0
   y, m = (year - 1, month + 12) if month < 3 else (year, month)
   if year * 10000 + month * 100 + day > 15821014:
     b = 2 - y // 100 + y // 400
-  return 1461 * y // 4 + 306001 * (m + 1) // 10000 + day + b - 719006
+  return 1461 * y // 4 + 306001 * (m + 1) // 10000 + day + b - 679006
 
 
 def dn2ymd(dn):
-  """(year, month, day) of a day number (the owner's function; rt_date does the same at run time)"""
-  jdi = dn + 2440000
+  """(year, month, day) of a day number (MJD; the owner's function; rt_date does the same at run time)"""
+  jdi = dn + 2400000
   if jdi < 2299160:                                    # 1582.10.15
     b = jdi + 1525
   else:
@@ -166,7 +166,8 @@ TOKEN_RE = re.compile(r"""
   | (?P<hexstr>\#'[^'\n]*')
   | (?P<hextext>\#"[^"\n]*")
   | (?P<hex>\#(?![\[:])\w*)
-  | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number, an int
+  | (?P<ts>\d{4}\.\d\d\.\d\d@\d\d:\d\d:\d\d(?:\.\d{1,6})?(?!\w|\.\d))   # 2026.10.29@12:34:56.123456: FILETIME\10 timestamp
+  | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number (MJD), an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
@@ -394,6 +395,22 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
         if pos < n and src[pos] == "." and src[pos + 1:pos + 2] != ".":     # `1.` is wrong, `1..` and `1...` are the bounds of `for`
           raise CompileError(f"line {line}: bad number '{text}.' (a float needs digits after the dot: {text}.0)")
         toks.append(("num", int(text.replace("_", "")), line))
+      elif kind == "ts":
+        dpart, tpart = text.split("@")
+        ymd = tuple(int(x) for x in dpart.split("."))
+        if "." in tpart:
+          hms_s, frac_s = tpart.split(".")
+          us = int(frac_s.ljust(6, "0"))
+        else:
+          hms_s, us = tpart, 0
+        hh, mm, ss = (int(x) for x in hms_s.split(":"))
+        dn = ymd2dn(*ymd)
+        if neg or ymd[0] < 1601 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd or not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+          raise CompileError(f"line {line}: bad timestamp '{'_' if neg else ''}{text}'")
+        tsv = (dn + 94187) * 86400000000 + ((hh * 60 + mm) * 60 + ss) * 1000000 + us
+        if tsv < 100000:
+          raise CompileError(f"line {line}: timestamp must be 1601.01.01@00:00:00.100000 or later: '{text}'")
+        toks.append(("hex", tsv, line))
       elif kind == "date":
         ymd = tuple(int(x) for x in text.split("."))
         dn = ymd2dn(*ymd)
@@ -2439,6 +2456,7 @@ LIB = {
   81: ("is file", [(("str",), "int", ("fop", "rt_is_file")), (("text",), "int", ("fop", "rt_is_file"))]),
   82: ("is dir", [(("str",), "int", ("fop", "rt_is_dir")), (("text",), "int", ("fop", "rt_is_dir"))]),
   83: ("file size", [(("str",), "int", ("fop", "rt_file_size")), (("text",), "int", ("fop", "rt_file_size"))]),
+  84: ("file mdate", [(("str",), "int", ("fop", "rt_file_mdate")), (("text",), "int", ("fop", "rt_file_mdate"))]),
   85: ("list dir", [(("str",), "arr_str", ("fop", "rt_list_dir")), (("text",), "arr_str", ("fop", "rt_list_dir"))]),
   86: ("make dir", [(("str",), "int", ("kfn", "kota_lib86_s")), (("text",), "int", ("kfn", "kota_lib86_t"))]),
   87: ("remove dir", [(("str",), "int", ("kfn", "kota_lib87_s")), (("text",), "int", ("kfn", "kota_lib87_t"))]),
@@ -2446,6 +2464,11 @@ LIB = {
   89: ("rename file", [(("str", "str"), "int", ("rename",)), (("text", "text"), "int", ("rename",))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
+  70: ("today", [((), "int", ("kfn", "kota_lib70"))]),
+  71: ("parse timestamp", [(("str",), "int", ("kfn", "kota_lib71_s")), (("text",), "int", ("kfn", "kota_lib71_t"))]),
+  72: ("make timestamp", [(("int", "int", "int"), "int", ("kfn", "kota_lib72"), "int")]),
+  73: ("parse date", [(("str",), "int", ("kfn", "kota_lib73_s")), (("text",), "int", ("kfn", "kota_lib73_t"))]),
+  74: ("make date", [(("int", "int", "int"), "int", ("kfn", "kota_lib74"))]),
 }
 LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("array", [STR])}
 
@@ -2504,6 +2527,170 @@ function kota_lib87_t(p):
   r = p
   if |p == 0 || !\\82(p): return 0
   return kota_lib87_s(''$p)
+"""),
+  70: ("kota_lib70", """-- \\70(): today's UTC date as MJD (0 = 1858.11.17).
+function kota_lib70():
+  return ?1 \\ 86_400_000_000 - 94_187
+"""),
+  74: (None, """-- \\74(y,m,d): make MJD date from year, month, day (Julian before 1582.10.15).
+function kota_lib74(y,m,d):
+  b = 0
+  yy = y
+  mm = m
+  if mm < 3:
+    yy -= 1
+    mm += 12
+  if y*10000+m*100+d > 15821014:
+    b = 2 - yy\\100 + yy\\400
+  return 1461*yy\\4 + 306001*(mm+1)\\10000 + d + b - 679006
+"""),
+  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make FILETIME\\10 timestamp (microseconds since 1601.01.01 00:00:00 UTC).
+function kota_lib72(y,m,d,*t):
+  n = $t
+  hh = 0; mm = 0; ss = 0; ff = 0
+  if n > 0: hh = t[0]
+  if n > 1: mm = t[1]
+  if n > 2: ss = t[2]
+  if n > 3: ff = t[3]
+  if n > 4 || y < 1601 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
+    exit 1, 'runtime error: bad timestamp'
+  yy = y; mo = m
+  if mo < 3:
+    yy -= 1
+    mo += 12
+  b = 2 - yy\\100 + yy\\400
+  dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
+  if dn@1 != y || dn@2 != m || dn@3 != d:
+    exit 1, 'runtime error: bad timestamp'
+  ts = (dn + 94_187) * 86_400_000_000 + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
+  if ts < 100_000:
+    exit 1, 'runtime error: bad timestamp'
+  return ts
+"""),
+  73: (None, """-- \\73(s): parse date string ('yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd') into MJD.
+function kota_lib73_s(s):
+  r = ''
+  r = s
+  p = &s
+  n = |p
+  if n < 8:
+    exit 1, 'runtime error: bad date'
+  i = 0
+  while i < n && p@i >= 48 && p@i <= 57: i += 1
+  if i < 1 || i > 4 || i >= n:
+    exit 1, 'runtime error: bad date'
+  sep = p@i
+  if sep != 45 && sep != 47 && sep != 46:
+    exit 1, 'runtime error: bad date'
+  y = +p[..i]
+  j = i + 1
+  while j < n && p@j >= 48 && p@j <= 57: j += 1
+  if j <= i + 1 || j - i - 1 > 2 || j >= n || p@j != sep:
+    exit 1, 'runtime error: bad date'
+  m = +p[i+1..j]
+  k = j + 1
+  while k < n && p@k >= 48 && p@k <= 57: k += 1
+  if k <= j + 1 || k - j - 1 > 2 || k != n:
+    exit 1, 'runtime error: bad date'
+  d = +p[j+1..k]
+  if y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
+    exit 1, 'runtime error: bad date'
+  if y == 1582 && m == 10 && d >= 5 && d <= 14:
+    exit 1, 'runtime error: bad date'
+  b = 0; yy = y; mo = m
+  if mo < 3:
+    yy -= 1
+    mo += 12
+  if y*10000+m*100+d > 15821014:
+    b = 2 - yy\\100 + yy\\400
+  dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
+  if dn@1 != y || dn@2 != m || dn@3 != d:
+    exit 1, 'runtime error: bad date'
+  return dn
+function kota_lib73_t(s):
+  r = ""
+  r = s
+  return kota_lib73_s(''$s)
+"""),
+  71: (None, """-- \\71(s): parse timestamp string ('yyyy-mm-dd HH:MM[:SS[.ffffff]]', sep '-','/','.', gap ' ','T','@') into FILETIME\\10.
+function kota_lib71_s(s):
+  r = ''
+  r = s
+  p = &s
+  n = |p
+  if n < 8:
+    exit 1, 'runtime error: bad timestamp'
+  i = 0
+  while i < n && p@i >= 48 && p@i <= 57: i += 1
+  if i < 1 || i > 4 || i >= n:
+    exit 1, 'runtime error: bad timestamp'
+  sep = p@i
+  if sep != 45 && sep != 47 && sep != 46:
+    exit 1, 'runtime error: bad timestamp'
+  y = +p[..i]
+  j = i + 1
+  while j < n && p@j >= 48 && p@j <= 57: j += 1
+  if j <= i + 1 || j - i - 1 > 2 || j >= n || p@j != sep:
+    exit 1, 'runtime error: bad timestamp'
+  m = +p[i+1..j]
+  k = j + 1
+  while k < n && p@k >= 48 && p@k <= 57: k += 1
+  if k <= j + 1 || k - j - 1 > 2:
+    exit 1, 'runtime error: bad timestamp'
+  d = +p[j+1..k]
+  hh = 0; mm = 0; ss = 0; ff = 0
+  if k < n:
+    c = p@k
+    if c != 32 && c != 84 && c != 64 && c != 116:
+      exit 1, 'runtime error: bad timestamp'
+    pos = k + 1
+    while pos < n && p@pos == 32: pos += 1
+    e = pos
+    while e < n && p@e >= 48 && p@e <= 57: e += 1
+    if e <= pos || e - pos > 2 || e >= n || p@e != 58:
+      exit 1, 'runtime error: bad timestamp'
+    hh = +p[pos..e]
+    pos = e + 1; e = pos
+    while e < n && p@e >= 48 && p@e <= 57: e += 1
+    if e <= pos || e - pos > 2:
+      exit 1, 'runtime error: bad timestamp'
+    mm = +p[pos..e]
+    if e < n:
+      if p@e != 58:
+        exit 1, 'runtime error: bad timestamp'
+      pos = e + 1; e = pos
+      while e < n && p@e >= 48 && p@e <= 57: e += 1
+      if e <= pos || e - pos > 2:
+        exit 1, 'runtime error: bad timestamp'
+      ss = +p[pos..e]
+      if e < n:
+        if p@e != 46:
+          exit 1, 'runtime error: bad timestamp'
+        pos = e + 1; e = pos
+        while e < n && p@e >= 48 && p@e <= 57: e += 1
+        flen = e - pos
+        if flen < 1 || flen > 6 || e != n:
+          exit 1, 'runtime error: bad timestamp'
+        ff = +p[pos..e]
+        for z=flen..6: ff *= 10
+  if y < 1601 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59:
+    exit 1, 'runtime error: bad timestamp'
+  yy = y; mo = m
+  if mo < 3:
+    yy -= 1
+    mo += 12
+  b = 2 - yy\\100 + yy\\400
+  dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
+  if dn@1 != y || dn@2 != m || dn@3 != d:
+    exit 1, 'runtime error: bad timestamp'
+  ts = (dn + 94_187) * 86_400_000_000 + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
+  if ts < 100_000:
+    exit 1, 'runtime error: bad timestamp'
+  return ts
+function kota_lib71_t(s):
+  r = ""
+  r = s
+  return kota_lib71_s(''$s)
 """),
   31: (None, """-- \\31 replace(s,a1,b1,a2,b2,...): in s every a1 is replaced with b1, then (in the result) every a2 with b2 ...: a pair at a time.
 -- An odd array: the last item is replaced with nothing. The two versions (str, text) are made so that their types are fixed.
@@ -2860,6 +3047,8 @@ FORMAT_RE = re.compile(r"(0)?(\d*)([,_])?(?:\.(\d+))?([duxXbfegstc])?")
 
 def format_error(spec, kind):
   """None if `spec` is a good format for a value of this kind ("int", "float", "str" or "text"); else the reason (compile time check of a literal format)"""
+  if spec.startswith("@"):
+    return None if kind == "int" else "the format '@' is for a date or a timestamp (an int)"
   m = FORMAT_RE.fullmatch(spec)
   if not m:
     return "the format is [0][width][,|_][.precision][type] with a type d u x X b f e g s t c"
@@ -3432,7 +3621,7 @@ class Checker(Resolver):
       if v[2][0] == "kfn":              # a function written in Kota with a rest parameter: this call becomes a call of it
         if any(scat[:len(v[0])]):
           self.err(line, f"'*a' cannot be one of the first {len(v[0])} arguments of \\{n} ({LIB[n][0]})")
-        if not any(scat) and (len(pts) - len(v[0])) % 2:
+        if n == 31 and not any(scat) and (len(pts) - len(v[0])) % 2:
           self.err(line, f"wrong number of arguments of \\{n} ({LIB[n][0]}): the string and then pairs (what to find, what to put)")
         for i, t in enumerate(pts[len(v[0]):], len(v[0]) + 1):
           self.unify(t, LIB_TY[v[3]], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
@@ -8241,6 +8430,26 @@ class CodeGen(Resolver):
     a.emit(0xC3)  # ret
     # ---- rt_format_value
     a.label("rt_format_value")
+    L_fv_not_dt = a.new_label("fv_not_dt")
+    L_fv_dt_chk = a.new_label("fv_dt_chk")
+    a.emit(0x48, 0x85, 0xC9)                         # test rcx,rcx
+    a.jcc(4, L_fv_not_dt)                            # jz fv_not_dt
+    a.emit(0x48, 0x83, 0x39, 0x00)                   # cmp qword [rcx],0
+    a.jcc(4, L_fv_not_dt)                            # jz fv_not_dt
+    a.emit(0x45, 0x85, 0xC9)                         # test r9d,r9d
+    a.jcc(5, L_fv_dt_chk)                            # jnz fv_dt_chk (text)
+    a.emit(0x80, 0x79, 0x08, 0x40)                   # cmp byte [rcx+8],'@'
+    a.jcc(5, L_fv_not_dt)                            # jne fv_not_dt
+    a.emit(0x45, 0x85, 0xC0)                         # test r8d,r8d
+    a.jcc(5, "rt_badfmt")                            # jnz rt_badfmt
+    a.jmp("rt_fmt_datetime_str")
+    a.label(L_fv_dt_chk)
+    a.emit(0x83, 0x79, 0x08, 0x40)                   # cmp dword [rcx+8],'@'
+    a.jcc(5, L_fv_not_dt)                            # jne fv_not_dt
+    a.emit(0x45, 0x85, 0xC0)                         # test r8d,r8d
+    a.jcc(5, "rt_badfmt")                            # jnz rt_badfmt
+    a.jmp("rt_fmt_datetime_text")
+    a.label(L_fv_not_dt)
     L_fv_a1 = a.new_label("fv_a1")
     L_fv_a2 = a.new_label("fv_a2")
     L_fv_alloc = a.new_label("fv_alloc")
@@ -8512,7 +8721,7 @@ class CodeGen(Resolver):
     a.jmp("rt_create_end")
     a.label("rt_create_not96")
     a.emit(0x48, 0x83, 0x7D, 0xF0, 0x5F)  # cmp qword ptr [rbp-16], 95   file size
-    a.jcc(5, "rt_create_open")
+    a.jcc(5, "rt_create_not95")
     a.emit(0xBA, 0x00, 0x00, 0x00, 0x80)  # mov edx, 0x80000000 (GENERIC_READ)
     a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3 (FILE_SHARE_READ | FILE_SHARE_WRITE)
     a.emit(0x45, 0x31, 0xC9)  # xor r9d, r9d
@@ -8532,6 +8741,19 @@ class CodeGen(Resolver):
     a.emit(0x83, 0x7D, 0xE8, 0x00)  # cmp dword ptr [rbp-24], 0
     a.jcc(4, "rt_create_bad")  # je .bad
     a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, [rbp-16]  (size in bytes)
+    a.jmp("rt_create_end")
+    a.label("rt_create_not95")
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x5E)  # cmp qword ptr [rbp-16], 94   file mdate (FILETIME\10)
+    a.jcc(5, "rt_create_open")
+    a.emit(0x31, 0xD2)  # xor edx, edx   (GetFileExInfoStandard = 0)
+    a.emit(0x4C, 0x8D, 0x44, 0x24, 0x40)  # lea r8, [rsp+0x40]   (WIN32_FILE_ATTRIBUTE_DATA, 36 bytes)
+    a.rip([0xFF, 0x15], "GetFileAttributesExW")
+    a.emit(0x85, 0xC0)  # test eax, eax
+    a.jcc(4, "rt_create_bad")  # je .bad (returns -1)
+    a.emit(0x48, 0x8B, 0x44, 0x24, 0x54)  # mov rax, [rsp+0x54]  (ftLastWriteTime = offset 20)
+    a.emit(0xB9, 0x0A, 0x00, 0x00, 0x00)  # mov ecx, 10
+    a.emit(0x31, 0xD2)  # xor edx, edx
+    a.emit(0x48, 0xF7, 0xF1)  # div rcx
     a.jmp("rt_create_end")
     a.label("rt_create_open")
     a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, qword ptr [rbp-8]
@@ -8728,6 +8950,12 @@ class CodeGen(Resolver):
     a.label("rt_file_size")
     a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
     a.emit(0x31, 0xD2, 0x41, 0xB8, 0x5F, 0x00, 0x00, 0x00)  # mov r8d, 95
+    a.call("rt_create")
+    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    # rt_file_mdate (\84): rax = text -> modification time as FILETIME\10 (UTC) or -1
+    a.label("rt_file_mdate")
+    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
+    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x5E, 0x00, 0x00, 0x00)  # mov r8d, 94
     a.call("rt_create")
     a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
     # rt_make_single_dir (internal \2): rax = text -> 1 / 0
@@ -9973,14 +10201,12 @@ class CodeGen(Resolver):
     def frame(size):                                       # push rbp; mov rbp,rsp; sub rsp,size; and rsp,-16
       a.emit(0x55,0x48,0x89,0xE5,0x48,0x81,0xEC,struct.pack("<I",size),0x48,0x83,0xE4,0xF0)
 
-    # rt_time_us: -> rax = microseconds since 1970-01-01 UTC. FILETIME counts 100 ns from 1601: (t - 116444736000000000) / 10
+    # rt_time_us: -> rax = microseconds since 1601-01-01 UTC (FILETIME \ 10).
     a.label("rt_time_us")
     frame(0x30)
     a.emit(0x48,0x8D,0x4C,0x24,0x20)                 # lea rcx,[rsp+0x20]
     a.rip([0xFF,0x15],"GetSystemTimePreciseAsFileTime")
     a.emit(0x48,0x8B,0x44,0x24,0x20)                 # mov rax,[rsp+0x20]
-    a.emit(0x48,0xB9,struct.pack("<Q",116444736000000000)) # mov rcx,(1970 - 1601) in 100 ns
-    a.emit(0x48,0x29,0xC8)                           # sub rax,rcx
     a.emit(0xB9,10,0,0,0)                            # mov ecx,10
     a.emit(0x31,0xD2)                                # xor edx,edx
     a.emit(0x48,0xF7,0xF1)                           # div rcx
@@ -10065,6 +10291,202 @@ class CodeGen(Resolver):
     a.label(ts_end)
     a.emit(epilogue)
 
+
+    # rt_date: rax = MJD (< 100_000) or FILETIME\10 timestamp (>= 100_000), rdx = component code -> rax = value
+    # MJD codes: 1 y, 2 m, 3 d, 7 wd (1=Mon..7=Sun), -3 yd.  ts also accepts: 4 H, 5 M, 6 S, -6 daysecs.
+    a.label("rt_date")
+    d_ts, d_daysecs, d_hour, d_min, d_sec = a.new_label("d_ts"), a.new_label("d_daysecs"), a.new_label("d_hour"), a.new_label("d_min"), a.new_label("d_sec")
+    a.emit(0x48,0x3D,struct.pack("<I",100000))        # cmp rax,100000
+    a.jcc(0xD,d_ts)                                  # jge d_ts
+    a.emit(0x48,0x2D,struct.pack("<I",40000))        # sub rax,40000   (MJD -> TJD)
+    a.jmp("rt_date_tjd")
+    a.label(d_ts)
+    a.emit(0x49,0x89,0xD1)                           # mov r9,rdx      (save code)
+    a.emit(0x48,0xB9,struct.pack("<Q",86400000000))  # mov rcx,86400000000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=days since 1601, rdx=us in day)
+    a.emit(0x49,0x89,0xD0)                           # mov r8,rdx      (save us in day)
+    a.emit(0x49,0x83,0xF9,0xFA)                      # cmp r9,-6       (daysecs)
+    a.jcc(4,d_daysecs)
+    a.emit(0x49,0x83,0xF9,0x04)                      # cmp r9,4        (hour)
+    a.jcc(4,d_hour)
+    a.emit(0x49,0x83,0xF9,0x05)                      # cmp r9,5        (minute)
+    a.jcc(4,d_min)
+    a.emit(0x49,0x83,0xF9,0x06)                      # cmp r9,6        (second)
+    a.jcc(4,d_sec)
+    a.emit(0x48,0x2D,struct.pack("<I",134187))       # sub rax,134187  (days since 1601 -> TJD)
+    a.emit(0x4C,0x89,0xCA)                           # mov rdx,r9
+    a.jmp("rt_date_tjd")
+    a.label(d_daysecs)
+    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
+    a.emit(0xB9,struct.pack("<I",1000000))           # mov ecx,1000000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx
+    a.emit(0xC3)                                     # ret
+    a.label(d_hour)
+    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
+    a.emit(0x48,0xB9,struct.pack("<Q",3600000000))   # mov rcx,3600000000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx
+    a.emit(0xC3)                                     # ret
+    a.label(d_min)
+    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
+    a.emit(0xB9,struct.pack("<I",60000000))          # mov ecx,60000000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (minutes of day)
+    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rdx = minute)
+    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx
+    a.emit(0xC3)                                     # ret
+    a.label(d_sec)
+    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
+    a.emit(0xB9,struct.pack("<I",1000000))           # mov ecx,1000000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (seconds of day)
+    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rdx = second)
+    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx
+    a.emit(0xC3)                                     # ret
+
+    # rt_fill_systemtime: rax = MJD (< 100_000) or ts (>= 100_000), rdi = SYSTEMTIME* (16 bytes)
+    a.label("rt_fill_systemtime")
+    fs_ts, fs_ymd, fs_wd = a.new_label("fs_ts"), a.new_label("fs_ymd"), a.new_label("fs_wd")
+    frame(0x40)
+    a.emit(0x48,0x89,0x7D,0xF8)                      # mov [rbp-8],rdi
+    a.emit(0x31,0xC9)                                # xor ecx,ecx
+    a.emit(0x48,0x89,0x0F)                           # mov [rdi],rcx
+    a.emit(0x48,0x89,0x4F,0x08)                      # mov [rdi+8],rcx
+    a.emit(0x48,0x3D,struct.pack("<I",100000))       # cmp rax,100000
+    a.jcc(0xD,fs_ts)                                 # jge fs_ts
+    a.emit(0x48,0x2D,struct.pack("<I",40000))        # sub rax,40000   (MJD -> TJD)
+    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
+    a.jmp(fs_ymd)
+    a.label(fs_ts)
+    a.emit(0x48,0xB9,struct.pack("<Q",86400000000))  # mov rcx,86400000000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx
+    a.emit(0x48,0x2D,struct.pack("<I",134187))       # sub rax,134187  (days -> TJD)
+    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
+    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx     (us in day)
+    a.emit(0xB9,struct.pack("<I",1000))                          # mov ecx,1000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (ms in day)
+    a.emit(0xB9,struct.pack("<I",1000))                          # mov ecx,1000
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=sec of day, rdx=ms)
+    a.emit(0x48,0x8B,0x7D,0xF8)                      # mov rdi,[rbp-8]
+    a.emit(0x66,0x89,0x57,0x0E)                      # mov [rdi+14],dx (wMilliseconds)
+    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=min of day, rdx=sec)
+    a.emit(0x66,0x89,0x57,0x0C)                      # mov [rdi+12],dx (wSecond)
+    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
+    a.emit(0x31,0xD2)                                # xor edx,edx
+    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=hour, rdx=min)
+    a.emit(0x66,0x89,0x57,0x0A)                      # mov [rdi+10],dx (wMinute)
+    a.emit(0x66,0x89,0x47,0x08)                      # mov [rdi+8],ax  (wHour)
+    a.label(fs_ymd)
+    a.emit(0x48,0x8B,0x45,0xF0)                      # mov rax,[rbp-16]
+    a.emit(0xBA,1,0,0,0)                             # mov edx,1       (year)
+    a.call("rt_date_tjd")
+    a.emit(0x48,0x8B,0x7D,0xF8)                      # mov rdi,[rbp-8]
+    a.emit(0x66,0x89,0x07)                           # mov [rdi],ax
+    a.emit(0x48,0x8B,0x45,0xF0)
+    a.emit(0xBA,2,0,0,0)                             # mov edx,2       (month)
+    a.call("rt_date_tjd")
+    a.emit(0x48,0x8B,0x7D,0xF8)
+    a.emit(0x66,0x89,0x47,0x02)                      # mov [rdi+2],ax
+    a.emit(0x48,0x8B,0x45,0xF0)
+    a.emit(0xBA,7,0,0,0)                             # mov edx,7       (weekday 1..7)
+    a.call("rt_date_tjd")
+    a.emit(0x83,0xF8,0x07)                           # cmp eax,7
+    a.jcc(5,fs_wd)                                   # jne fs_wd
+    a.emit(0x31,0xC0)                                # xor eax,eax     (Sunday = 0 in SYSTEMTIME)
+    a.label(fs_wd)
+    a.emit(0x48,0x8B,0x7D,0xF8)
+    a.emit(0x66,0x89,0x47,0x04)                      # mov [rdi+4],ax
+    a.emit(0x48,0x8B,0x45,0xF0)
+    a.emit(0xBA,3,0,0,0)                             # mov edx,3       (day)
+    a.call("rt_date_tjd")
+    a.emit(0x48,0x8B,0x7D,0xF8)
+    a.emit(0x66,0x89,0x47,0x06)                      # mov [rdi+6],ax
+    a.emit(epilogue)
+
+    # rt_fmt_datetime_text: rcx = format (text starting with '@'), rdx = MJD or ts -> rax = text object (0 if empty)
+    a.label("rt_fmt_datetime_text")
+    fdt_empty, fdt_end = a.new_label("fdt_empty"), a.new_label("fdt_end")
+    frame(0x160)
+    a.emit(0x48,0x89,0x4D,0xF8)                      # mov [rbp-8],rcx  (format)
+    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx      (value)
+    a.emit(0x48,0x8D,0x7C,0x24,0x20)                 # lea rdi,[rsp+0x20]
+    a.call("rt_fill_systemtime")
+    a.emit(0x48,0x8B,0x45,0xF8)                      # mov rax,[rbp-8]
+    a.emit(0x48,0x8B,0x08)                           # mov rcx,[rax]
+    a.emit(0x48,0xFF,0xC9)                           # dec rcx          (skip '@')
+    a.jcc(4,fdt_empty)                               # jz fdt_empty
+    a.emit(0x48,0x8D,0x70,0x0C)                      # lea rsi,[rax+12] (skip length + '@')
+    a.emit(0x48,0x8D,0x54,0x24,0x20)                 # lea rdx,[rsp+0x20]
+    a.emit(0x48,0x8D,0x7C,0x24,0x30)                 # lea rdi,[rsp+0x30]
+    a.call("rt_time_format")                         # rax = code points
+    a.emit(0x48,0x85,0xC0)
+    a.jcc(4,fdt_empty)
+    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
+    a.emit(0x48,0x89,0xC1,0x48,0xC1,0xE1,0x02,0x48,0x83,0xC1,0x08)
+    a.call("rt_alloc")
+    a.emit(0x48,0x8B,0x4D,0xF0)
+    a.emit(0x48,0x89,0x08)
+    a.emit(0x48,0x8D,0x74,0x24,0x30)
+    a.emit(0x48,0x8D,0x78,0x08)
+    a.emit(0xF3,0xA5)                                # rep movsd
+    a.jmp(fdt_end)
+    a.label(fdt_empty)
+    a.emit(0x31,0xC0)
+    a.label(fdt_end)
+    a.emit(epilogue)
+
+    # rt_fmt_datetime_str: rcx = format (str starting with '@'), rdx = MJD or ts -> rax = str object (0 if empty)
+    a.label("rt_fmt_datetime_str")
+    fds_empty, fds_end = a.new_label("fds_empty"), a.new_label("fds_end")
+    frame(0x460)
+    a.emit(0x48,0x89,0x4D,0xF8)                      # mov [rbp-8],rcx  (format)
+    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx      (value)
+    a.emit(0x48,0x8D,0x7C,0x24,0x20)                 # lea rdi,[rsp+0x20]
+    a.call("rt_fill_systemtime")
+    a.emit(0x48,0x8B,0x45,0xF8)                      # mov rax,[rbp-8]
+    a.emit(0x48,0x8B,0x08)                           # mov rcx,[rax]
+    a.emit(0x48,0xFF,0xC9)                           # dec rcx          (skip '@')
+    a.jcc(4,fds_empty)                               # jz fds_empty
+    a.emit(0x48,0x8D,0x70,0x09)                      # lea rsi,[rax+9]  (skip length + '@')
+    a.emit(0x48,0x8D,0x7C,0x24,0x30)                 # lea rdi,[rsp+0x30]
+    a.emit(0xBA,128,0,0,0)                           # mov edx,128
+    a.call("rt_utf8_to_text")                        # rax = code points
+    a.emit(0x48,0x89,0xC1)                           # mov rcx,rax
+    a.emit(0x48,0x8D,0x74,0x24,0x30)
+    a.emit(0x48,0x8D,0x54,0x24,0x20)
+    a.emit(0x48,0x8D,0xBC,0x24,struct.pack("<I",0x230))
+    a.call("rt_time_format")                         # rax = code points
+    a.emit(0x48,0x85,0xC0)
+    a.jcc(4,fds_empty)
+    a.emit(0x48,0x89,0xC1)
+    a.emit(0x48,0x8D,0xB4,0x24,struct.pack("<I",0x230))
+    a.emit(0x48,0x8D,0xBC,0x24,struct.pack("<I",0x330))
+    a.call("rt_text_to_utf8")                        # rax = bytes
+    a.emit(0x48,0x89,0x45,0xF0)
+    a.emit(0x48,0x8D,0x48,0x08)
+    a.call("rt_alloc")
+    a.emit(0x48,0x8B,0x4D,0xF0)
+    a.emit(0x48,0x89,0x08)
+    a.emit(0x48,0x8D,0xB4,0x24,struct.pack("<I",0x330))
+    a.emit(0x48,0x8D,0x78,0x08)
+    a.emit(0xF3,0xA4)                                # rep movsb
+    a.jmp(fds_end)
+    a.label(fds_empty)
+    a.emit(0x31,0xC0)
+    a.label(fds_end)
+    a.emit(epilogue)
+
     for name, blob in TIME_RT.items():                   # rt_utf8_to_text, rt_text_to_utf8, rt_time_format: machine code from tools/time_rt.asm
       a.label(name)
       a.emit(blob)
@@ -10100,7 +10522,7 @@ class CodeGen(Resolver):
 
     for name, item in INT_RT.items():                    # rt_isprime, rt_upper_*, rt_is_blank, ...: machine code from tools/int_rt.asm (calls between them: relocs)
       blob, relocs = item if isinstance(item, tuple) else (item, [])
-      a.label(name)
+      a.label("rt_date_tjd" if name == "rt_date" else name)
       base = len(a.code)
       a.emit(blob)
       for off, target in relocs:
@@ -10149,7 +10571,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose"]
 
 
 def align(x, a):

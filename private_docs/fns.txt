@@ -94,6 +94,52 @@ trunc_day(ts) -> d -- to other cats.
   - time, date, etc;
   - json;
 
+                  mjd
+0001.01.01 = -678_577
+1582.10.04 = -100_841
+1582.10.15 = -100_840
+1601-01-01 =  -94_187
+1858-11-17 =        0
+1858-11-18 =        1
+1900.01.01 =   15_020
+1968.05.24 =   40_000
+1970.01.01 =   40_587
+2026-12-21 =   61_395
+2132-08-31 =   99_999
+9999.12.31 = (2_973_483)
+
+yyyy.mm.dd -> mjd              -- literal
+today() -> mjd                 -- today's mjd
+parse_date(s) -> mjd,          -- parsing 'yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd' etc.
+make_date(y,m,d) -> mjd
+mjd@1 2 3 7 _3 -7 -> y m d wd yd wknr -- int components
+'@...'$mjd -> s                -- format like in ?'...' (mjd if < 100000)
+is_leap_year(y), days_in_month(y,m) -- helpers
+mjd -> ts: (mjd + 94_187) * 86_400_000_000
+ts -> mjd: ts \ 86_400_000_000 - 94_187
+
+
+11_644_473_600_000_000 1601-1970
+1601-01-01 =  0
+1858-11-17 =  8_137_756_800_000_000
+1858-11-18 =  8_137_843_200_000_000
+1900.01.01 =  9_435_484_800_000_000
+1968.05.24 =  11_593_756_800_000_000
+1970.01.01 =  11_644_473_600_000_000
+2026-12-21 =  13_442_284_800_000_000
+2132-08-31 =  16_777_670_400_000_000
+9999.12.31 =  265_046_688_000_000_000
+
+yyyy.mm.dd@HH:MM:SS[.ffffff]   -- literal (1601.01.01@00:00:00.100000 or later)
+now() -> ts
+parse_ts(s) -> ts            -- parsing 'yyyy-mm-dd HH:MM[:SS[.ffffff]]' etc
+make_ts(y,m,d[,H,M[,S[,ffffff]]]) -> ts
+ts@1 2 3 4 5 6 7 _3 _6 -> y m d H M S wd yd daysecs
+'@...'$ts                    -- format like in ?'...' (ts if >= 100000)
+ts -> utc:    ts - 11_644_473_600_000_000
+utc -> ts:    unix_us + 11_644_473_600_000_000
+
+
 # array
 
 find(a,e)
@@ -101,7 +147,6 @@ contains(a,e)
 push(a,e), pop(a) -- modify a
 insert(a,i,e), remove(a,i)
 reverse(a)
-sort(a)
 min(a),max(a),sum(a)
 map/filter/reduce
 copy
@@ -126,22 +171,11 @@ clear to-list from-list
 
 # files
 
-read(path)          \77
-write(path,data)    \78
-append(path,data)   \79
-open(path,r/w/a)    \70
-close(h)            \76
 read(h,len)         \71
 write(h,data,len)   \72
 seek(h,pos)         \73
 tell(h)             \74
-exists(path)              \80
-isfile(path)/isdir(path)  \81 \82
-remove(path)        \88
-listdir(path)       \86
-mkdir(path)         \85
-rename(src,dst)
-stat(path)/filesize(path)/ctime(path)/mtime(path) \83
+stat(path)/ctime(path)/mtime(path) \83
 pathjoin(x,y,z)
 dirname(path)/basename(path)/ext(path)
 copyfile(src,dst)

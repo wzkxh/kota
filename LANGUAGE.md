@@ -32,8 +32,13 @@ IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   (base 2 only) may use all 64 bits: `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones
   are -1.
 - **Date literals**: `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
-  of days since 1968.05.24 (TJD; earlier dates are negative). Before 1582.10.15 the calendar is
-  Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that does not exist is an error.
+  of days since 1858.11.17 (MJD; earlier dates are negative, back to `0001.01.01` = `-678_577`).
+  Before 1582.10.15 the calendar is Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that
+  does not exist is an error.
+- **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]` (`1601.01.01@00:00:00.100000` or later).
+  The value is an int: microseconds since `1601.01.01 00:00:00` UTC (`FILETIME \ 10`, always
+  `>= 100_000`, so it never overlaps MJD `< 100_000`). `1970.01.01@00:00:00` is
+  `11_644_473_600_000_000`.
 
 ### Float literals
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
@@ -391,11 +396,13 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the result is an array); it appends to the array of the variable when nobody else holds it (a
   shared array is copied first, as for `a[i] = v`). `++` is one token: `2++3` is an error, write
   `2 + +3`.
-- **Date components**, `d@k` with an int `d` (a day number): `k` is `1` year, `2` month, `3` day of
-  the month, `_3` day of the year, `7` day of the week (1 Monday ... 7 Sunday). An array of ints
-  `k` gives the array of the components: `2026.10.29@1 2 3 _3 7` is `2026 10 29 302 4`. Another
-  `k`, or a day outside 0001.01.01 ... 9999.12.31, is the runtime error `bad date or date
-  component in '@'`. `d` is one int (not an array).
+- **Date and timestamp components**, `d@k` with an int `d`: if `d < 100_000` it is an MJD date and
+  `k` is `1` year, `2` month, `3` day of the month, `_3` day of the year, `7` day of the week
+  (1 Monday ... 7 Sunday). If `d >= 100_000` it is a `FILETIME \ 10` timestamp and `k` may also be
+  `4` hour, `5` minute, `6` second, `_6` seconds of day (`d % 1_000_000` gives microseconds). An
+  array of ints `k` gives the array of the components: `2026.10.29@1 2 3 _3 7` is
+  `2026 10 29 302 4`. Another `k`, or a day outside 0001.01.01 ... 9999.12.31, is the runtime error
+  `bad date or date component in '@'`. `d` is one int (not an array).
 - **Code of a character**, binary `s@i` (the reverse of the format `c`): `s` a `str` or a `text`,
   `i` an int, the position in `s` (bytes in a `str`, code points in a `text`; a negative `i` counts
   from the end, as in `s[i]`); the result is the code, an int: `'a'@0` is `97`, `'é'@0` is `195`
@@ -600,10 +607,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below).
   `?0.0`, a negative float and NaN are runtime errors. `?x` has the type of `x`; the operand may be
   any int, float, str or text expression.
-- **Time**, `?1`: the current UTC time as an int, in microseconds since 1970-01-01 (Windows 8 or
-  newer). `?'format'` and `?"format"`: the current local time as a `str` or as a `text`, made by the
-  format. A format code is a letter and a digit; any other character, also an unknown code such as
-  `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not UTF-8).
+- **Time**, `?1`: the current UTC time as an int, in microseconds since 1601-01-01 (`FILETIME \ 10`,
+  Windows 8 or newer). `?'format'` and `?"format"`: the current local time as a `str` or as a `text`,
+  made by the format. A format code is a letter and a digit; any other character, also an unknown
+  code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not UTF-8).
+  The same codes format an MJD date (`< 100_000`) or timestamp (`>= 100_000`) with `'@...'$x`.
 
   | code | result |
   |---|---|
@@ -946,6 +954,14 @@ arrays item by item.
   `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
   the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
   any function
+- `\70()` (-> int): today's UTC date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota
+- `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
+  separators `-` `/` `.`, gap space / `T` / `@`) to `FILETIME \ 10`; written in Kota
+- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a `FILETIME \ 10` timestamp;
+  written in Kota
+- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`) to
+  MJD; written in Kota
+- `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); written in Kota
 - `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
   else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
   error

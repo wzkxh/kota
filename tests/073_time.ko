@@ -1,6 +1,6 @@
 t1 = ?1
 t2 = ?1
-assert t1 > 1700000000000000 && t1 < 4000000000000000 && t2 >= t1 && t2 - t1 < 10000000
+assert t1 > 13_000_000_000_000_000 && t1 < 20_000_000_000_000_000 && t2 >= t1 && t2 - t1 < 10_000_000
 assert ?'no format codes' == 'no format codes'
 assert ?"no format codes: é€😀" == "no format codes: é€😀"
 assert ?'y3 m3 d0 H5 F4 w4 Y4 h2 s2 f2 ym y' == 'y3 m3 d0 H5 F4 w4 Y4 h2 s2 f2 ym y'

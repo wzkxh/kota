@@ -2,6 +2,28 @@
 
 *Kota is not yet stable.*
 
+## Version 101
+- Dates and timestamps:
+  - Date literals (`yyyy.mm.dd`) and `d@k` now use **MJD** (`0` = `1858.11.17`,
+    `MJD = TJD + 40_000`; `1968.05.24` = `40_000`, `1970.01.01` = `40_587`, `2026.12.21` = `61_395`,
+    `2132.08.31` = `99_999`). Negative MJDs work back to `0001.01.01` (`-678_577`).
+  - Timestamps use **FILETIME \ 10** (microseconds since `1601.01.01 00:00:00` UTC, `>= 100_000`).
+    `?1` now returns `FILETIME \ 10` (`t2 - t1` elapsed time is unchanged).
+  - New timestamp literal `yyyy.mm.dd@HH:MM:SS[.ffffff]` (`1601.01.01@00:00:00.100000` or later).
+  - `ts@k` (`ts >= 100_000`) adds `4` hour, `5` minute, `6` second, and `_6` seconds of day
+    (`ts % 1_000_000` gives microseconds).
+  - New format `'@...'$x` (and `"@..."$x`) formats an MJD (`< 100_000`) or timestamp (`>= 100_000`)
+    using the codes of `?'...'`.
+  - New library functions (written in Kota): `\70()` today (MJD), `\71(s)` parse timestamp,
+    `\72(y,m,d[,H,M[,S[,ffffff]]])` make timestamp, `\73(s)` parse date, `\74(y,m,d)` make date.
+  - Updated `VERSION = "101"` and `VERS_DATE = "2026.12.22"` in `kota.py`.
+  - Cleaned up stale `annotate_tests` references and test counts in `NOTES.md`.
+- Updated tests `161_dates.ko` (MJD) and `073_time.ko` (`?1`); added `217_timestamps.ko`.
+- File modification time: `\84(f)` returns a file or directory's last-write time as `FILETIME\10` (UTC)
+  via `GetFileAttributesExW`, or `-1` on error.
+- Total **824** programs in `tests/`, expected results in `tests/results/` (195 numbered tests use
+  `tests/results/ok.expected`).
+
 ## Version 100
 - File functions (step 2):
   - `\85(f)` list dir: returns `[]str` (UTF-8 names) excluding `.` and `..`, or empty array if
@@ -14,8 +36,6 @@
   - New imports: `FindFirstFileW`, `FindNextFileW`, `FindClose`.
 - Added test `216_list_dir` (covers missing dir, empty dir, nested dirs, trailing slashes, `text`
   path, >16 entries buffer growth, and recursive empty-tree `\87`).
-- Total **823** programs in `tests/`, expected results in `tests/results/` (194 numbered tests use
-  `tests/results/ok.expected`).
 
 ## Version 99
 - File functions (step 1, Windows API via `rt_create` and `MoveFileW`):

@@ -41,12 +41,10 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
 - Side files of the owner, not part of a version: `characters.txt` (characters: syntax, context, types,
   meaning, result) and `ops.xlsx` (draft table of operators, B2:K32); update them when asked.
 - **Style:** 2 spaces per indentation level in `.py` and `.ko` files (also continuation lines).
-  Tests carry `-- =>` comments with the result of a statement
-  (`python tools/annotate_tests.py [names] [--whole-output]` adds them from the real behaviour,
-  `--check` verifies that the existing ones still tell the truth: run it after a change of
-  behaviour; read the result critically) and `-- ERROR: ...` at the failing line of `er*` tests.
+  Numbered tests mostly use `assert` and `print 'ok'` (default `tests/results/ok.expected`);
+  `er*` tests carry `-- ERROR: ...` at the failing line.
 - **Names of the tests (user, 11.16; 92):** `NNN_name` (numbered, the old ones), `erNNN_*` (a
-  compile error, 001..413), `rtNNN_*` (a runtime error, 001..151), `hpNN_*` (heap statistics,
+  compile error, 001..413), `rtNNN_*` (a runtime error, 001..156), `hpNN_*` (heap statistics,
   01..38), `warn_*` (a warning). Each class is numbered by itself, a new test takes the next number
   (version 92 renamed `err_*`, `rt_*`, `heap_N_*`; the old names are in the history; `err_type_*`
   and the like in IMPLEMENTATION.txt are old names too, the new names are in the same alphabetical
@@ -330,18 +328,17 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   a 64-bit x87 precision (real Windows: 53); QEMU's x87 transcendental functions are only ~4e-15
   accurate.
 - When adding a feature add tests for normal use, interaction with blocks/continuation lines, error
-  messages, and a regression for every bug found. Write `-- =>` comments (or run
-  tools/annotate_tests.py).
+  messages, and a regression for every bug found. Use `assert` and `print 'ok'` when practical.
 - Tools (`tools/`): `emu.py` (the emulator;
   `run_pe(path, stdin, max_insns, now=datetime, unix_us=n)` also fixes the clock),
-  `annotate_tests.py`, `build_float_rt.py` (rebuilds the four machine-code blocks),
+  `build_float_rt.py` (rebuilds the four machine-code blocks),
   `fuzz_float.py [count]`, `fuzz_time.py [count] [seed]` (formatting at fixed times against a Python
   reference), `fuzz_prime.py [count] [seed]` (numbers stay below 10^9),
   `fuzz_format.py [count] [seed]` (the format routines against a Python reference), `test_cli.py`
   (`-e -k -c` with the emulator).
 - Tests named `hpNN_*` are compiled with `DEBUG_HEAP` (the program prints
   `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
-  the numbered tests run 001..206 without gaps or duplicates; a new numbered test takes the next
+  the numbered tests run 001..217 without gaps or duplicates; a new numbered test takes the next
   number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
@@ -394,10 +391,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - Prepend (9.8): `x ++ a` with an item on the left is handled in `cat_lift` (`prepend`);
   `0 ++ 1 ++ a` needs parentheses (left-associative); IMPLEMENTATION.txt section 37.
 - 9.9: `1 ++ 2` is a pair; `ROUND_HALF_UP` (a constant, no command-line option; tests with `half_up`
-  in the name are compiled with it, also in tools/annotate_tests.py); the fold node `fold` and the
+  in the name are compiled with it); the fold node `fold` and the
   clauses `if/while/until` in `Parser.comprehension`; IMPLEMENTATION.txt section 38.
-  tools/annotate_tests.py does not check the `-- =>` comments of lines that contain `;`, so check
-  those by hand.
 - 9.9.1: clauses `if/while/until` (at most one of each) on `for` too (`Parser.clauses`,
   `wrap_clauses`, a hidden flag for `until`); the short half up code; IMPLEMENTATION.txt section 39.
 - 9.9.2: two binary levels (`add`: `+ - ~ | ++`, `mul`: `* / \\ %`, the shifts, `&`); keep
@@ -529,3 +524,10 @@ in PLANS.md, not here.
   nodes (`strip_lift`, `remove_lift`, `find_lift`, `count_lift`, `starts_lift`, `ends_lift`,
   `number_concat`, `join_numbers`); constraints `arith` (with the node and the scope now) and
   `sbin` (`/ \ << >>`). IMPLEMENTATION.txt section 48.
+
+- 101: dates are MJD (0 = 1858.11.17; `MJD = TJD + 40_000`); timestamps are `FILETIME \\ 10`
+  (microseconds since 1601.01.01 00:00:00 UTC, >= 100_000); `?1` returns `FILETIME \\ 10`;
+  `yyyy.mm.dd@HH:MM:SS[.ffffff]` literal; `rt_date` wraps `rt_date_tjd` (MJD < 100_000, ts >= 100_000
+  with `4 5 6 _6`); `'@...'$x` dispatches to `rt_fmt_datetime_str`/`rt_fmt_datetime_text`;
+  `KOTA_LIB` adds `\\70` (today), `\\71` (parse_ts), `\\72` (make_ts), `\\73` (parse_date),
+  `\\74` (make_date). `VERSION = "101"`, `VERS_DATE = "2026.12.22"`.

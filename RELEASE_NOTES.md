@@ -3,7 +3,7 @@
 *Kota is not yet stable.*
 
 ## Version 101
-- Dates and timestamps:
+- Dates (days) and timestamps (microseconds):
   - Date literals (`yyyy.mm.dd`) and `d@k` now use **MJD** (`0` = `1858.11.17`,
     `MJD = TJD + 40_000`; `1968.05.24` = `40_000`, `1970.01.01` = `40_587`, `2026.12.21` = `61_395`,
     `2132.08.31` = `99_999`). Negative MJDs work back to `0001.01.01` (`-678_577`).

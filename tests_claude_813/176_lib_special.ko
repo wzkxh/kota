@@ -1,0 +1,9 @@
+-- the edges of the float functions
+sin = \11; cos = \12; tan = \13; exp = \17; log = \18
+assert exp(1000.0) == #inf; assert ''+exp(-1000.0) == '0.0'; assert exp(1e308*10) == #inf
+assert ''+exp(-1e308*10) == '0.0' -- inf|0.0|inf|0.0
+assert ''+sin(1e300) == 'nan'; assert ''+cos(1e308*10) == 'nan'; assert ''+tan(1e19) == 'nan'; assert ''+sin(-0.0) == '-0.0'          -- nan|nan|nan|-0.0
+assert log(1e308*10) == #inf; assert ''+log(0.0+1e-300) == '-690.775527898214'                                 -- inf|-690.775527898214
+nan = sin(1e300)
+assert ''+exp(nan) == 'nan'; assert ''+log(nan) == 'nan'; assert ''+sin(nan) == 'nan'                                -- nan|nan|nan
+print 'ok'

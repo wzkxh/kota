@@ -1,0 +1,14 @@
+-- single and double quoted strings, escapes
+s = 'single'; t = "double"
+assert |s == 6; assert |t == 6
+-- both quotes can be escaped in both kinds
+assert '^''@0 == 39; assert "^'"@0 == 39; assert '^"'@0 == 34; assert "^""@0 == 34
+assert 'tab[^t] caret ^^ dq ^" sq ^''@4 == 9
+assert '^^' == '^5e'; assert |'^^' == 1
+assert "q: ^" and ^' and ^^" == "q: ^22 and ^27 and ^5e"
+assert 'AB^43^44' == 'ABCD'
+assert "caf^e9: ^u00e9 ^U00263a" == "café: é ☺"
+-- ^n new line, ^r carriage return, ^@ the zero byte
+assert 'a^nb'@1 == 10 && 'a^rb'@1 == 13 && 'a^@b'@1 == 0 && |'a^@b' == 3
+assert "a^nb"@1 == 10 && "a^rb"@1 == 13 && "a^@b"@1 == 0 && |"a^@b" == 3
+print 'ok'

@@ -1,0 +1,1 @@
+x = ['a', 'b'] - 1.5  -- ERROR: the strings and a number

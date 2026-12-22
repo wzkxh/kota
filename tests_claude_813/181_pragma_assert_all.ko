@@ -1,0 +1,6 @@
+-- %-a at the top: no assert of the program is compiled
+%-a
+assert 1 == 2
+function f(): assert 0
+f()
+print 'ok'

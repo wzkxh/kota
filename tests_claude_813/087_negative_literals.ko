@@ -1,0 +1,20 @@
+-- version 8.0: `_` directly before a number makes it negative (one literal); `-` is still the operator
+-- literals
+a = _5
+assert a == _5
+assert _5 + 3 == _2; assert 5 -3 == 2; assert 5 - 3 == 2; assert 5-3 == 2
+assert ''+_1.5 == '-1.5'; assert ''+_1.5e2 == '-150.0'; assert ''+_0.0 == '-0.0'
+assert _0xFF == _255; assert _#ff == _255; assert _2#101 == _5; assert _1_000 == _1000
+assert ''+_9223372036854775808 == '-9223372036854775808'
+assert _#8000000000000000 == _9223372036854775808
+assert _#FFFFFFFFFFFFFFFF == 1
+assert -_5 == 5; assert - _5 == 5; assert _5 * _5 == 25
+assert _5^2 == 25; assert -5^2 == 25
+-- variables
+x_1 = 4
+_x = 6
+__5 = 7
+_N = 9
+assert x_1 + _x + __5 + _N == 26
+assert |_3 == 3; assert ~_1 == 0
+print 'ok'

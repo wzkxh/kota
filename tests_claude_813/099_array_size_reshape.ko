@@ -1,0 +1,38 @@
+-- unary $ (the number of items) and binary $ (reshape, like in APL / J) (version 8.6)
+assert $1 1 == 2
+assert $[5,6,7] == 3
+a = 1 2 3
+assert $a == 3; assert $a + 1 == 4
+assert $(0$0) == 0
+-- n$x with one value: repeated n times
+assert 4$2 === 2 2 2 2
+assert 2$2 === 2 2
+assert 1$2 === [2]; assert $(1$2) == 1
+assert 0$2 === 0$0; assert 0$999 === 0$0; assert 0$0 === 0$0; assert $(0$999) == 0
+assert 3$2.5 === 2.5 2.5 2.5
+assert 2$"xx" === ["xx","xx"]; assert 3$'a' === ['a','a','a']
+-- n$array: the beginning, or the items repeated in a cycle
+assert 2$1 2 3 === 1 2
+assert 4$1 2 3 === 1 2 3 1
+assert 5$8 9 === 8 9 8 9 8
+assert 3$[1.5,2.5] === 1.5 2.5 1.5
+assert 3$['a','b'] === ['a','b','a']
+assert $(7$a) == 7; assert (7$a)[6] == 1
+-- the result is a new array
+b = 3$a
+b[0] = 100
+assert a === 1 2 3; assert b === 100 2 3
+-- the empty array has a type: 0$1 is an int array, 0$1.5 float, 0$'s' str
+e = 0$1
+assert !e
+assert $e == 0
+-- precedence: `$` is tighter than `*`, looser than `^`
+assert $(2$1) * 5 == 10; assert $(3$2 ^ 2) == 3
+n = 3
+assert $(n$n) == 3; assert (n$n)[-1] == 3
+assert 2$3$4 === 4 4; assert 3$2^3 === 8 8 8
+assert $a$7 === 7 7 7; assert $a$a === 1 2 3
+-- functions
+f = 2$\x:=x+1
+assert f[0](1) == 2; assert f[1](2) == 3
+print 'ok'

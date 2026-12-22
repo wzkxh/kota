@@ -1,0 +1,23 @@
+^a = 1            -- the same as a = 1 at the top level
+function inc(): ^a = a + 1
+function show(): assert ^a == 3 && a == 3
+inc(); inc()
+show()
+assert a == 3
+function newg(): ^created = 42
+newg()
+assert created == 42
+function mixed(x):
+  r = x * 2
+  ^total = r + 1     -- total is global, r is local
+  return r
+assert mixed(5) == 10; assert total == 11
+function outer():
+  v = 1
+  function inner():
+    ^v = 100       -- the global v, not the v of outer
+    return v       -- after ^v the plain name is the global too
+  r = inner()
+  return r * 1000 + v
+assert outer() == 100001; assert v == 100
+print 'ok'

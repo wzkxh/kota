@@ -1,0 +1,33 @@
+-- a === b: 1 if the two arrays have the same type, length and items (the whole arrays are compared); items: ints, floats as numbers (0.0 and -0.0 are equal, NaN is not), strings by content, functions by identity
+a = [1, 2, 3]
+b = [1, 2, 3]
+assert a === b; assert !(a === [1, 2]); assert !(a === [1, 2, 4]); assert a === a
+assert a === 1 2 3; assert 1 2 3 === a
+f = [1.5, 0.0, 2.5]
+assert f === [1.5, 0.0, 2.5]; assert f === [1.5, -0.0, 2.5]; assert [0.0] === [-0.0]
+assert !(f === [1.5, 0.0, 2.6])
+inf = 1e308 * 10.0
+nan = inf - inf
+assert !([nan] === [nan]); assert [inf] === [inf]
+s = ['a', 'bb']
+assert s === ['a', 'bb']; assert !(s === ['a', 'b']); assert !(s === ['a', 'bb', 'c'])
+assert !(s === ['a', ''])
+t = ["é", "x"]
+assert t === ["é", "x"]; assert !(t === ["é", "y"]); assert !(t === ["é"])
+-- empty arrays
+e = 0$a
+assert e === 0$a; assert !(e === a); assert e === 0$b
+-- the result is an int
+assert (a === b) + 1 == 2; assert (a === [1]) * 5 == 0
+-- a copy is the same, a changed copy is not
+c = a
+c[0] = 9
+assert !(a === c); assert a === b
+-- as a function argument
+function same(x, y): return x === y
+assert same([1, 2], [1, 2]) == 1; assert same([1], [2]) == 0
+-- functions
+g = \x:=x
+h = \x:=x
+assert [g, g] === [g, g]; assert !([g] === [h])
+print 'ok'

@@ -1,0 +1,2 @@
+< mod_shapes
+mod_shapes.SIDES = 5  -- ERROR: line 2: constant 'mod_shapes.SIDES' is already defined

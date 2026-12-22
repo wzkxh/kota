@@ -1,0 +1,5 @@
+-- += and *= are checked too
+x = 9223372036854775807
+print 'a'
+x += 1
+print 'not reached'

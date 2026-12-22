@@ -1,0 +1,2 @@
+function f(): print 1
+print f()  -- ERROR: in 'print' (only numbers, str and text can be printed): expected a number or a string, found void

@@ -1,0 +1,1 @@
+x = "a" "b"  -- ERROR: expected end of statement, found a string

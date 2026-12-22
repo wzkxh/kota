@@ -1,0 +1,38 @@
+-- usual string tasks: palindromes, counting, case conversion, caesar cipher, splitting and joining
+function is_palindrome(s): return s == -s
+function count_vowels(s):
+  n = 0
+  for c::s: if 'aeiou' % c >= 0: n += 1
+  return n
+function caesar(s, k):
+  r = ''
+  for c::s:
+    code = c@0
+    if code >= 97 && code <= 122: code = (code - 97 + k) % 26 + 97
+    r = r + ('c'$code)
+  return r
+assert is_palindrome('racecar'); assert is_palindrome(''); assert is_palindrome('a'); assert !is_palindrome('ab')
+assert count_vowels('education') == 5; assert count_vowels('') == 0; assert count_vowels('rhythm') == 0
+assert caesar('hello, world', 3) == 'khoor, zruog'; assert caesar(caesar('abcxyz', 5), 21) == 'abcxyz'
+assert caesar('', 3) == ''
+-- split / join / find / replace
+parts = 'a,b,,c'/','
+assert parts === ['a', 'b', '', 'c']; assert $parts == 4
+assert parts/'-' == 'a-b--c'
+assert ''/',' === ['']                                    -- splitting an empty string gives one empty item
+assert 'one two  three'/' ' === ['one', 'two', '', 'three']
+assert /'one two  three' === ['one', 'two', 'three']        -- words
+assert 'hello world' % 'o' == 4; assert 'hello world' % 'xyz' == _1; assert 'hello' % '' == 0
+assert 'a-b-c' \ '-' == 2                                    -- count
+assert 'a-b-c' - '-' == 'abc'                                -- remove characters
+assert <'MiXed' == 'mixed'; assert >'MiXed' == 'MIXED'
+assert &'  padded  ' == 'padded'; assert &'' == ''
+-- slices at the borders
+s = 'abcdef'
+assert s[..0] == ''; assert s[6..] == ''; assert s[..6] == 'abcdef'; assert s[2..4] == 'cd'
+assert s[-1] == 'f'; assert s[-3..] == 'def'; assert s[..-1] == 'abcde'
+-- repeat and compare
+assert 3 * 'ab' == 'ababab'; assert 'ab' * 3 == 'ababab'; assert 0 * 'ab' == ''
+assert 'abc' < 'abd'; assert 'abc' < 'abcd'; assert '' < 'a'; assert 'Z' < 'a'
+assert 'abc' == 'ab' + 'c'; assert 'x' + 5 == 'x5'; assert 5 + 'x' == '5x'
+print 'ok'

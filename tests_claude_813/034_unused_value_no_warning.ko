@@ -1,0 +1,4 @@
+function f(n): m = 2 * n; m   -- the value of `m` is not used: no warning (the warning is off by default)
+f(2)                           -- f is void: a call statement
+assert 1          -- (nothing else to check here)
+print 'ok'

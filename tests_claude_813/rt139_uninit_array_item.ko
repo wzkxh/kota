@@ -1,0 +1,5 @@
+function f():
+  if 0: q = 0$1
+  q[0] = 1
+print "x"  -- => x
+f()  -- => runtime error: variable 'q' is not initialized (exit code 1)

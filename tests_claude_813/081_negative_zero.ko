@@ -1,0 +1,12 @@
+-- zero and minus zero
+z = 0.0
+assert ''+z == '0.0'
+z = -z
+assert ''+z == '-0.0'
+assert ''+0.0 == '0.0'; assert ''+(-0.0) == '-0.0'
+assert 0.0 == -0.0; assert ''+(1.0 / 1.0) == '1.0'; assert ''+(-0.0 * 1.0) == '-0.0'
+assert ''+(|-0.0) == '0.0'; assert ''+(+z) == '-0.0'; assert ''+(-z) == '0.0'
+r = 0
+if z: r = 1 else: r = 2
+assert r == 2
+print 'ok'

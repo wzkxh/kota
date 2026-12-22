@@ -27,9 +27,8 @@
 - flexible string representation: 1/2/4 byts per chars as needed; see at bottom;
 - int literal in float op - convert to float at compile time -- now one command - fast;
 - multi-dimension (2D, 3D) arrays, probably not array of array but matrix, tensor;
-- sort -- see examples; but better to have sum, sort as built-ins;
+- sum, min, max;
 - big integers -- see examples;
-- \>1 read one char interactively;
 - stmt blocks inside expr: \: body | \{ body } -- must have return|=
 - string array indexing a[i..j].[k..l] b.[k..l];
 - each substr: a.[k..m], each fn?: a.fn(...);
@@ -40,7 +39,6 @@
 - float literals: ^number @number;
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
-- print/! --> put -- maybe no; get; probably \nn fns;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
 - named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);

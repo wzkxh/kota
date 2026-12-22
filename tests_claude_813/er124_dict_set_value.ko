@@ -1,0 +1,2 @@
+d = #[1:1]
+d[2] = "x"  -- ERROR: line 2: type mismatch in assignment to an item of a dictionary: expected int, found text

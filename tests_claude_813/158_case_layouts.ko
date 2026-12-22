@@ -1,0 +1,17 @@
+-- `case` is a header: its `when`s and `else` are one level in
+a,b,c = 3,2,1
+i,j,k = 1,2,0
+r = s = 0
+case:
+  when a>b: r = 1
+  when a>c: r = 2
+case:
+  when i>j: s = 3
+  when i>k: s = 4
+assert r == 1; assert s == 4
+x = 5; r = 0
+case x {when 2,3: r = 4 when 5: r = 5}
+assert r == 5
+case {when a<0,b<0 {r = -1} else {r = 0}}
+assert r == 0
+print 'ok'

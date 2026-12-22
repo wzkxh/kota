@@ -1,0 +1,1 @@
+print 1.5 * "a"  -- ERROR: line 1: type mismatch in left operand of '*': expected an int (the number of repeats), found float

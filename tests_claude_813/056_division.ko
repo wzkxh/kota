@@ -1,0 +1,17 @@
+assert 7 / 2 == 3.5; assert ''+(6 / 3) == '2.0'; assert 1 / 4 == 0.25; assert -7 / 2 == _3.5  -- (`/` is float division, also for ints)
+assert 7 \ 2 == 3; assert -7 \ 2 == _4; assert 7 \ -2 == _4; assert 100 \ 10 \ 5 == 2  -- (`\` is integer division, it rounds toward minus infinity)
+assert 7.5 \ 2 == 3; assert -7.5 \ 2 == _4; assert 7 \ 2.5 == 2; assert 7.5 \ 2.5 == 3; assert 0.3 \ 0.1 == 2; assert -0.5 \ 2 == _1  -- (an int also for floats)
+assert 1e10 \ 3.0 == 3333333333; assert 9007199254740993 \ 2 == 4503599627370496; assert 2 \ 0.5 == 4  -- 3333333333 4503599627370496 4
+x = 17; x \= 5; assert x == 3                                    -- 3
+g = 7.0; g /= 2; assert g == 3.5                                   -- 3.5
+assert 2 * 3 \ 4 == 1; assert 10 \ 3 * 3 == 9  -- (same level as `*`, left to right)
+assert 7 \ 2 + 0.5 == 3.5
+total = 10
+total \=
+  4
+assert total == 2  -- (a line may end with `\=` or `\`)
+q = 7 \
+  2
+assert q == 3
+assert 1e30 \ 1.0 == _9223372036854775808
+print 'ok'

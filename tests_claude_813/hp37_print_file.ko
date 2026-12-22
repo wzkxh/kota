@@ -1,0 +1,11 @@
+-- the file names and handles of `print+>f` and the strings that are printed are released
+f = 'tmp_test_heap36.txt'
+function name(): return 'tmp_test_heap36.txt'
+for i=..5:
+  s = 'ab'+'c'
+  print*>f,s,[1,2],'x'
+  print+>name() s,"t"
+  h = +>f
+  print>>h,s
+  &h
+print <<f

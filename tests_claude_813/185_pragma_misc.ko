@@ -1,0 +1,10 @@
+-- the other switches are accepted: -i -b +i +b (nothing in this program depends on them before)
+%-i
+%-b
+%+i
+%+b
+%-w
+%+n
+a = [1,2,3]
+assert a[2] == 3 && a[-1] == 3
+print 'ok'

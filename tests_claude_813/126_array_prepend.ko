@@ -1,0 +1,31 @@
+-- x ++ a with an item x on the left puts the item at the front (a new array; `x ++= a` does not exist: the result is an array, x is not)
+a = 1 2 3
+assert 0 ++ a === 0 1 2 3
+assert 0 ++ (5 ++ a) === 0 5 1 2 3
+assert 9 ++ a ++ 8 === 9 1 2 3 8
+assert 1 + 1 ++ a === 2 1 2 3
+assert 1 ++ a * 2 === 1 2 4 6
+assert $(0 ++ a) == 4; assert (0 ++ a)[0] == 0; assert (0 ++ a)[3] == 3
+assert 'x' ++ ['y', 'z'] === ['x','y','z']
+assert "é" ++ ["x"] === ["é","x"]
+assert 1.5 ++ (2.5 3.5) === 1.5 2.5 3.5
+e = 0 $ 1
+assert $(7 ++ e) == 1; assert (7 ++ e)[0] == 7
+b = 0 ++ a
+b[0] = 99
+assert a === 1 2 3; assert b === 99 1 2 3
+-- in functions (the types come from the calls): an item and an array prepend, two arrays join
+function pre(x, y): return x ++ y
+function join(x, y): return x ++ y
+assert pre(0, 1 2) === 0 1 2
+assert join(1 2, 3 4) === 1 2 3 4
+
+-- two items make an array of two, so the chains work in the usual way (++ is left-associative: (0 ++ 1) ++ a)
+assert 1 ++ 2 === 1 2
+assert 0 ++ 1 ++ a === 0 1 1 2 3
+assert 0 ++ 1 ++ a ++ 8 ++ 9 === 0 1 1 2 3 8 9
+assert 'x' ++ 'y' ++ ['z'] === ['x','y','z']
+assert $(1 ++ 2) == 2; assert (1.5 ++ 2.5)[1] == 2.5
+function two(x, y): return x ++ y
+assert two(1, 2) === 1 2
+print 'ok'

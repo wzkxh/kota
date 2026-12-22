@@ -1,0 +1,1 @@
+for i=1.5...3: skip  -- ERROR: line 1: type mismatch in the first bound of 'for': expected int, found float

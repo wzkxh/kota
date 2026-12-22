@@ -1,0 +1,3 @@
+function f(a):
+  if a: return
+  return 5  -- ERROR: 'return' with a value, but the function has a 'return' without a value (line 2)

@@ -1,0 +1,21 @@
+MAX_SPEED = 120
+WIDTH = 80
+HEIGHT = 24
+AREA = WIDTH * HEIGHT
+FLAG_A = 2#0001
+FLAG_B = FLAG_A << 1
+TWICE = \x:=2*x                          -- a constant can be a function
+function limit(v): return v > MAX_SPEED ? MAX_SPEED ! v
+function SQUARE(x): return x * x          -- the name of a function is a constant too (so is every name defined with `function`)
+assert MAX_SPEED == 120; assert AREA == 1920; assert FLAG_B == 2; assert TWICE(21) == 42
+assert limit(500) == 120; assert limit(5) == 5; assert SQUARE(9) == 81
+n = 5
+SUM = n + 10                                -- the value of a constant can be any expression
+ROLL = limit(150)
+assert SUM == 15; assert SQUARE(SUM) == 225; assert ROLL == 120
+mixed_Case = 1; mixed_Case = 2; Mixed = 3; Mixed = 4 -- only names in capitals are constants
+assert mixed_Case == 2; assert Mixed == 4
+X1 = -5
+_Q = 2#11
+assert X1 == _5; assert _Q == 3; assert (MAX_SPEED ? 1 ! 0) == 1
+print 'ok'

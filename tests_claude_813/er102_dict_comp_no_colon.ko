@@ -1,0 +1,1 @@
+d = #[k for k::1 2]  -- ERROR: line 1: expected ':' after the key of a dictionary comprehension, found 'for'

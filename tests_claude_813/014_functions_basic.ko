@@ -1,0 +1,19 @@
+t = ''
+function foo(a, b) { ^t += 'foo ' + a + ' ' + b }
+function bar(a): return 2 * a
+function baz():
+  a = 2
+  b = 3
+  return a + b
+function sq(x): return x * x
+function noret(): x = 1
+function bare(): return
+foo(1, 2); assert t == 'foo 1 2'
+noret(); bare()       -- void: no result, called as statements
+assert bar(21) == 42; assert baz() == 5; assert sq(9) == 81
+assert later(5) == 1005  -- (used before its definition)
+function later(x): return x + 1000
+function sub3(a, b, c): return a - b * c
+assert sub3(100, 6, 7) == 58
+assert 1 + bar(2) * 3 == 13
+print 'ok'

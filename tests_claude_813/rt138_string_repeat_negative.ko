@@ -1,0 +1,3 @@
+n = 0 - 2
+print "x"  -- => x
+print 'ab' * n  -- => runtime error: negative repeat count (exit code 1)

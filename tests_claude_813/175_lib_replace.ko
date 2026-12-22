@@ -1,0 +1,14 @@
+-- \31 replace(s,a,b): in s every a is replaced with b (left to right, no overlap); a str gives a str, a text a text
+replace = \31
+assert replace('banana','an','<AN>') == 'b<AN><AN>a'
+assert replace("banana","an","<AN>") == "b<AN><AN>a"
+assert replace('banana','a','') == 'bnn' && replace('banana','x','y') == 'banana'
+assert replace('aaa','aa','b') == 'ba' && replace('','a','b') == ''
+assert replace("é€é","€","x") == "éxé" && replace("é€é","é","ee") == "ee€ee"
+assert replace('abc','','-') == 'a-b-c'                       -- an empty a: split into characters, joined with b
+assert \31('hello','l','L') == 'heLLo'
+function swap(s,a,b): return replace(s,a,b)                   -- the version comes from the call below
+assert swap('x-y-z','-','+') == 'x+y+z'
+assert replace(replace('a b c',' ','_'),'_','') == 'abc'
+assert replace('abc','b','xyz') == 'axyzc'
+print 'ok'

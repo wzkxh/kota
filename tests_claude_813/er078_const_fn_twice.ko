@@ -1,0 +1,2 @@
+function F(): return 1
+F = 2  -- ERROR: 'F' is a function (defined with 'function') and cannot be assigned

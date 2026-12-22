@@ -1,0 +1,17 @@
+-- a function is a truth value: true, unless it is unset (a function that ended without a result)
+f = \x: x
+assert f
+n = 0
+if f: n = 1
+assert n == 1
+assert !(!f); assert f && 1; assert f || 0; assert (f ? 'yes' ! 'no') == 'yes'
+n = 0
+while f && n < 3: n += 1
+assert n == 3
+function pick(a) { if a: return \(): 1 }
+g = pick(1)
+h = pick(0)
+assert g
+assert !h, "h is unset"
+assert !h; assert (h ? 'set' ! 'unset') == 'unset'
+print 'ok'

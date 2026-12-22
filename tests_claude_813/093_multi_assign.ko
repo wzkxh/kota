@@ -1,0 +1,66 @@
+-- multiple assignment `a, b = e1, e2` (version 8.2): all the values are computed first, left to right, then the variables are assigned from left to right
+a, b = 1, 2
+assert a == 1; assert b == 2
+a, b = b, a
+assert a == 2; assert b == 1
+x, y, z = 1, 'two', 3.5
+assert x == 1; assert y == 'two'; assert z == 3.5
+a, b, c = a + 10, b + 20, a + b
+assert a == 12; assert b == 21; assert c == 3
+-- the Fibonacci numbers
+f1, f2 = 0, 1
+i = 0
+while i < 10:
+  f1, f2 = f2, f1 + f2
+  i += 1
+assert f1 == 55; assert f2 == 89
+-- the order of evaluation
+n = 0
+function tick(): { ^n += 1; = ^n }
+p, q, r = tick(), tick(), tick()
+assert p == 1; assert q == 2; assert r == 3
+-- a variable named twice gets the last value
+m, m = 1, 2
+assert m == 2
+-- constants, ^ and @
+A, B = 10, 20
+assert A + B == 30
+function outer():
+  s = 'x'
+  function inner():
+    t = 1
+    @s, ^glob, t = s + 'y', 5, 6
+    return t
+  w = inner()
+  return s + 'z'
+assert outer() == 'xyz'; assert glob == 5
+function consts():
+  K1, K2 = 3, 4
+  return K1 * K2
+assert consts() == 12
+-- objects: strings, arrays, functions
+s1, s2 = 'left', 'right'
+s1, s2 = s2 + '!', s1 + '?'
+assert s1 == 'right!'; assert s2 == 'left?'
+v1, v2 = 1 2 3, 4 5
+v1, v2 = v2, v1
+assert v1 === 4 5; assert v2 === 1 2 3
+sq, cube = \x:=x*x, \x:=x*x*x
+sq, cube = cube, sq
+assert sq(3) == 27; assert cube(3) == 9
+-- in a function, a loop and a one-line body
+function swap_sum(u, w) { u, w = w, u; = u * 10 + w }
+assert swap_sum(1, 2) == 21
+total = 0
+i = 0
+while i < 3: total, i = total + i, i + 1
+assert total == 3; assert i == 3
+if 1: k1, k2 = 'one', 'two'
+assert k1 == 'one'; assert k2 == 'two'
+-- the most variables
+a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20 = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+assert a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20 == 210
+assert a20 == 20
+-- a plain print with commas is not affected
+assert a == 12; assert b == 21
+print 'ok'

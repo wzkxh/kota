@@ -1,0 +1,25 @@
+-- s * n and n * s: the string repeated n times (str and text)
+assert 'ab' * 3 == 'ababab'
+assert 3 * 'ab' == 'ababab'
+assert 'x' * 1 == 'x'; assert 'x' * 0 == ''; assert 0 * 'x' == ''; assert '' * 5 == ''
+assert "é" * 3 == "ééé"; assert 2 * "αβ" == "αβαβ"
+assert |("é" * 4) == 4; assert |('é' * 4) == 8
+-- n = 0 gives the empty string of the type of s: '' for str, "" for text (so it can be joined with its own kind)
+assert 'a' + 'x' * 0 == 'a'; assert "a" + "é" * 0 == "a"; assert |("é" * 0) == 0
+s = 'ab'
+s *= 2
+assert s == 'abab'; assert |s == 4
+n = 2
+assert 'xy' * n * 2 == 'xyxyxyxy'; assert 'a' * (n + 1) + 'b' == 'aaab'
+assert 'a' + 'b' * n == 'abb'
+assert '-' * 20 == '--------------------'
+line = '=' * 3 + '>' * 2
+assert line == '===>>'; assert '5d'$7 * 2 == '    7    7'
+-- the result is a new string
+t = 'ab'
+u = t * 1
+assert t == u; assert t * 2 == 'abab'
+-- a function with a repeated string
+function indent(k): return ' ' * (2 * k) + 'x'
+assert indent(0) == 'x'; assert indent(3) == '      x'
+print 'ok'

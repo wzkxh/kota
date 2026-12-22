@@ -1,0 +1,2 @@
+case 1:
+  else: skip  -- ERROR: line 2: 'case' needs a 'when'

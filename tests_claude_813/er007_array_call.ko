@@ -1,0 +1,2 @@
+a = 1 2 3
+print a(1)  -- ERROR: line 2: type mismatch in call: an array is not a function

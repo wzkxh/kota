@@ -1,0 +1,2 @@
+A = [1,2]
+A[0] = 1  -- ERROR: line 2: constant 'A' cannot be changed

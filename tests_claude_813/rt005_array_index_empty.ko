@@ -1,0 +1,3 @@
+a = 0$1
+print "x"  -- => x
+print a[0]  -- => runtime error: array index out of range (exit code 1)

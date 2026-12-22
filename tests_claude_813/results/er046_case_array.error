@@ -1,0 +1,1 @@
+line 3: type mismatch in 'when' (its value must have the type of the 'case' value, or both be numbers): arrays cannot be compared yet, found []int

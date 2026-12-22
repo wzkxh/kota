@@ -1,0 +1,40 @@
+assert 7 \ 3 == 2; assert 7 % 3 == 1
+assert -7 \ 3 == _3; assert -7 % 3 == 2
+assert 7 \ -3 == _3; assert 7 % -3 == _2
+assert -7 \ -3 == 2; assert -7 % -3 == _1
+assert 6 \ -3 == _2; assert 6 % -3 == 0; assert -6 \ 3 == _2; assert -6 % 3 == 0
+assert 7.5 \ 2 == 3; assert 7.5 % 2 == 1.5; assert -7.5 \ 2 == _4; assert -7.5 % 2 == 0.5
+assert 7.5 \ -2 == _4; assert 7.5 % -2 == _0.5; assert -7.5 \ -2 == 3; assert -7.5 % -2 == _1.5
+assert ''+(-6.0 % 3) == '0.0'; assert ''+(6.0 % -3) == '0.0'; assert ''+(-0.0 % 5) == '0.0'  -- (a zero remainder is +0.0)
+assert -0.3 \ 0.1 == _3; assert 0.3 \ 0.1 == 2; assert -1e-5 \ 3.0 == _1
+assert 6049232.4789095735 \ 455.61461813570327 == 13277
+
+-- x \ y * y + x % y == x, and x % y has the sign of y with |x % y| < |y|: all the pairs of a small range
+-- (for floats the identity holds only up to rounding; the float values below are exactly representable halves)
+bad = 0
+i = -9
+while i <= 9:
+  j = -5
+  while j <= 5:
+    if j != 0:
+      r = i % j
+      if (i \ j) * j + r != i: bad += 1
+      if r != 0 && (r < 0) != (j < 0): bad += 1
+      if r * r >= j * j: bad += 1
+    j += 1
+  i += 1
+assert bad == 0
+
+fbad = 0
+x = -4.5
+while x <= 4.5:
+  y = -2.5
+  while y <= 2.5:
+    if y != 0.0:
+      rf = x % y
+      if (x \ y) * y + rf != x: fbad += 1
+      if rf != 0.0 && (rf < 0.0) != (y < 0.0): fbad += 1
+    y += 0.5
+  x += 0.5
+assert fbad == 0
+print 'ok'

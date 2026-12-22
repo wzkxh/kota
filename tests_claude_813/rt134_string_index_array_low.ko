@@ -1,0 +1,4 @@
+s = "abc"
+print 'x'  -- => x
+print s[_4 0]  -- => runtime error: string index out of range (exit code 1)
+print 'not reached'

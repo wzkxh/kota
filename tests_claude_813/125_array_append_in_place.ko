@@ -1,0 +1,44 @@
+-- a ++= x (a = a ++ x) appends to the array of the variable; a copy that is shared is not changed
+a = 1 2 3
+b = a
+a ++= 4
+a ++= 5 6
+assert a === 1 2 3 4 5 6; assert b === 1 2 3
+a ++= a
+assert a === 1 2 3 4 5 6 1 2 3 4 5 6
+c = 1 2
+d = c
+c ++= c
+assert c === 1 2 1 2; assert d === 1 2
+e = 0 $ 1
+for i=1...20: e ++= i
+assert $e == 20; assert e[0] == 1; assert e[19] == 20
+w = ['x']
+for i=1...5: w ++= 'k' + ('d' $ i)
+assert w === ['x','k1','k2','k3','k4','k5']
+w ++= ['p', 'q']
+v = w
+w ++= 'r'
+assert $w == 9; assert $v == 8
+f = 1.5 2.5
+f ++= 3.5
+assert f === 1.5 2.5 3.5
+t = ["a", "b"]
+t ++= "c"
+assert t === ["a","b","c"]
+
+-- in functions, and with other operators
+function grow(x):
+  for i=1...10: x ++= i
+  return x
+assert grow(1 2) === 1 2 1 2 3 4 5 6 7 8 9 10
+function add(x, y):
+  x ++= y
+  return x
+assert add(['a'], 'b') === ['a','b']
+g = 1 2
+g ++= 3 + 1
+assert g === 1 2 4
+g ++= g * 2
+assert g === 1 2 4 2 4 8
+print 'ok'

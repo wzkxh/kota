@@ -1,0 +1,2 @@
+< mod_shapes
+print mod_shapes.secret  -- ERROR: line 2: the module 'mod_shapes' does not export 'secret'

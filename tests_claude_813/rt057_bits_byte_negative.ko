@@ -1,0 +1,4 @@
+print 'before'  -- => before
+x = 0 - 1
+print x | 'abc'  -- => runtime error: a byte value must be from 0 to 255 (exit code 1)
+print 'not reached'

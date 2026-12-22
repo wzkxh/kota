@@ -1,0 +1,23 @@
+eq = '' == ''
+ne = '' != ''
+ne_a = '' != 'a'
+assert eq == 1; assert ne == 0; assert ne_a == 1
+
+lt = '' < 'a'
+le_eq = '' <= ''
+le_a = '' <= 'a'
+assert lt == 1; assert le_eq == 1; assert le_a == 1
+
+gt = 'a' > ''
+ge = 'a' >= ''
+gt_z = 'a' > 'z'
+assert gt == 1; assert ge == 1; assert gt_z == 0
+
+empty = ''
+a = 'a'
+b = 'b'
+chain1 = empty < a < b
+chain2 = b > a > empty
+assert chain1 == 1
+assert chain2 == 1
+print 'ok'

@@ -1,0 +1,1 @@
+function f(*a,b): return b  -- ERROR: line 1: the parameter '*a' must be the last one

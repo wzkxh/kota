@@ -1,0 +1,35 @@
+-- unary <<x: floor and >>x: ceiling of a float; the result is a float (<<x and >>x of an int are the previous / next prime, of a str / text lower / upper case)
+assert ''+(<<2.7) == '2.0'; assert ''+(>>2.2) == '3.0'
+assert ''+(<<-2.5) == '-3.0'; assert ''+(>>-2.5) == '-2.0'
+assert ''+(<<3.0) == '3.0'; assert ''+(>>3.0) == '3.0'; assert ''+(<<0.0) == '0.0'
+assert ''+(>>0.0) == '0.0'
+x = 7.5
+assert ''+(<<x) == '7.0'; assert ''+(>>x) == '8.0'; assert ''+(<<x + 1) == '8.0'
+assert ''+(>>x * 2) == '16.0'
+assert <<1e300 == 1e+300; assert >>-1e300 == _1e+300
+assert ''+(<<123456789012.75) == '123456789012.0'; assert ''+(>>0.000001) == '1.0'
+big = 1e308 * 10
+assert <<big == #inf; assert >>-big == _#inf
+nan = big - big
+assert ''+(<<nan) == 'nan'; assert ''+(>>nan) == 'nan'
+-- a unary operator binds tighter than the binary ones
+assert <<2.5 == 2.0; assert <<2.5 < 3.0; assert ''+(>>2.5 ^ 2) == '9.0'
+assert ''+(<<-x) == '-8.0'; assert ''+(-<<x) == '-7.0'; assert ''+(<<(x * 3)) == '22.0'
+assert ''+(>>(0.0 - x)) == '-7.0'
+-- in functions the parameter is a float
+function round_down(v): return <<v
+function round_up(v) { = >>v }
+assert ''+round_down(9.99) == '9.0'; assert ''+round_up(9.01) == '10.0'
+-- the result is a float: it works in conditions and with other floats
+r = 0
+if <<x == 7.0: r = 1
+assert r == 1
+if >>x != 8: r = 2 else: r = 3
+assert r == 3
+y = <<x
+y += 0.5
+assert y == 7.5
+-- at the start of a statement (the value is discarded)
+<<x
+>>x; <<y
+print 'ok'

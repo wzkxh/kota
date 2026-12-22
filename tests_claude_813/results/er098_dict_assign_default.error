@@ -1,0 +1,1 @@
+line 2: an item of a dictionary with a default value cannot be assigned: write d[k] = v

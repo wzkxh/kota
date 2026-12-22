@@ -1,0 +1,3 @@
+function f():
+  x = 1
+  ^x = 2  -- ERROR: 'x' is already local to 'f'

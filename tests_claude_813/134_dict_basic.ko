@@ -1,0 +1,41 @@
+-- dictionaries: #[k:v, ...] (at least one pair, the types come from the pairs),
+-- d[k] reads, d[k] = v adds or changes, d[k;w] reads with a default, $d is the number of entries
+d = #[1:10,2:20,3:30]
+assert d === #[1:10,2:20,3:30]; assert [k for k,_::d] === 1 2 3
+assert d[2] == 20
+assert d[3;0] == 30
+assert d[9;-1] == _1
+assert $d == 3
+d[2] = 99
+assert d === #[1:10,2:99,3:30]; assert [k for k,_::d] === 1 2 3
+d[7] = 70
+assert d === #[1:10,2:99,3:30,7:70]; assert [k for k,_::d] === 1 2 3 7
+assert $d == 4
+-- the entries stay in the order they were added; a changed value does not move
+d[1] = 11
+assert d === #[1:11,2:99,3:30,7:70]; assert [k for k,_::d] === 1 2 3 7
+-- a repeated key in the literal: the later value wins
+e = #[5:1,6:2,5:3]
+assert e === #[5:3,6:2]; assert [k for k,_::e] === 5 6
+assert $e == 2
+-- a dictionary is true when it has entries (an empty one cannot be made yet)
+r = 0
+if d: r += 1
+if !d: r += 10
+assert r == 1
+-- keys and values of any int
+k=2
+f = #[k+1:k*10,-4:0,0:-1]
+assert f === #[3:20,_4:0,0:_1]; assert [k for k,_::f] === 3 _4 0
+assert f[3] == 20
+assert f[_4] == 0
+-- the key is computed once in d[k] op= v
+i=0
+function next():
+  ^i += 1
+  return ^i
+g = #[1:100,2:200]
+g[next()] += 5
+assert g === #[1:105,2:200]; assert [k for k,_::g] === 1 2
+assert i == 1
+print 'ok'

@@ -1,0 +1,1 @@
+x = <#[1:2]  -- ERROR: type mismatch in operand of '<': expected a float, a str or a text, found [int]int

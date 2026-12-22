@@ -1,0 +1,1 @@
+x = [1, 2] < ['a', 'b']  -- ERROR: a number and a str cannot be compared

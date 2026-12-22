@@ -1,0 +1,16 @@
+-- unary +: a number stays as it is (for a str or a text it parses the int in the string, see 95)
+assert +5 == 5; assert +1.5 == 1.5; assert -+3 == _3; assert +-3 == _3; assert 2 + +3 == 5
+assert 2+ +3 == 5
+-- 2++3 (or 2 ++ 3) is append --> 2 3
+x = -2.5
+assert +x == _2.5; assert ''+(+x * 2) == '-5.0'; assert ''+(+0.0) == '0.0'
+-- in functions the type follows the argument
+function up_i(v): return +v
+function up_f(v): return +v
+assert up_i(3) == 3; assert up_f(1.5) == 1.5; assert up_i(5) + 1 == 6
+-- an expression statement and a continued line
++x
+total = 1 +
+  +2
+assert total == 3
+print 'ok'

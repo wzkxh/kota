@@ -1,0 +1,6 @@
+big = 1e308 * 10
+assert big == #inf; assert -1e308 * 10 == _#inf; assert ''+(big - big) == 'nan'
+assert ''+(-0.0) == '-0.0'; assert ''+(0.0 * -1) == '-0.0'; assert ''+0.0 == '0.0'
+assert big == big; assert big > 1e308; assert !(big - big == big - big)
+assert big - big != big - big; assert !(big - big < 1)
+print 'ok'

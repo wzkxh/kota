@@ -1,0 +1,1 @@
+print 2.5::1 2 3  -- ERROR: line 1: type mismatch in '::' (x::a: x must have the type of the items): expected int, found float

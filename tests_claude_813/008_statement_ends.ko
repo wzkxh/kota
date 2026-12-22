@@ -1,0 +1,13 @@
+a = 1; b = 2; assert a + b == 3
+x = 1 +
+  2 +
+  3
+assert x == 6
+y = (1
+  + 2)
+assert y == 3
+assert x == 6
+z = 5 > 3 &&
+  2 > 1
+assert z == 1
+print 'ok'

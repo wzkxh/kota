@@ -1,0 +1,1 @@
+x = #g  -- ERROR: bad hex literal

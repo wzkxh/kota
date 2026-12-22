@@ -1,0 +1,1 @@
+for N=1...3: skip  -- ERROR: line 1: constant 'N' cannot be the variable of 'for'

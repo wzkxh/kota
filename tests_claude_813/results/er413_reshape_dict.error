@@ -1,0 +1,1 @@
+line 2: type mismatch in the right operand of '$': expected an array or one value, found [int]int

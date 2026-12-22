@@ -1,0 +1,7 @@
+function f(x):=x*2
+function g(x) {=x+1}
+function h(x): if x > 0: =1 else: =-1
+function z(): return
+z()                   -- void: no result, called as a statement
+assert f(4) == 8; assert g(4) == 5; assert h(5) == 1; assert h(-5) == _1
+print 'ok'

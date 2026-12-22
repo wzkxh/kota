@@ -1,0 +1,2 @@
+sin = \11
+print sin(1)  -- ERROR: type mismatch in the call of \11 (sin): no version for (int); the versions are (float)float

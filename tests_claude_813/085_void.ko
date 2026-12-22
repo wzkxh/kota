@@ -1,0 +1,78 @@
+-- a function without `return expr` is void: it has no result, it is called as a statement and cannot be used as a value
+t = ''                                -- the calls leave their trace here
+function say(s) { ^t += s + ';' }
+function greet(name):
+  ^t += 'hello, ' + name + ';'
+  return                              -- a naked return: still void
+function count_to(n):
+  i = 1
+  while i <= n:
+    ^t += i + ';'
+    if i == 3: return                 -- leave early
+    i += 1
+say('a')
+greet('b')
+count_to(5)
+count_to(2)
+assert t == 'a;hello, b;1;2;3;1;2;'
+-- recursion
+t = ''
+function countdown(n):
+  if n == 0:
+    ^t += 'liftoff'
+    return
+  ^t += n + ';'
+  countdown(n - 1)
+countdown(2)
+assert t == '2;1;liftoff'
+-- a void call as a conditional statement
+t = ''
+function pick(n):
+  n > 0 ? say('positive') ! say('not positive')
+pick(1)
+pick(-1)
+1 ? say('x') ! say('y')
+assert t == 'positive;not positive;x;'
+-- void functions are values: variables, parameters, literals, closures
+t = ''
+f = say
+f('via variable')
+function apply(g, x):
+  g(x)
+apply(say, 'via parameter')
+apply(f, 'again')
+assert t == 'via variable;via parameter;again;'
+t = ''
+h = \x: ^t += '' + x * 2 + ';'
+h(21)
+(\(): ^t += 'literal called at once;')()
+function repeat(n, act):
+  i = 0
+  while i < n:
+    act(i)
+    i += 1
+repeat( 3, \i: ^t += 'step ' + i + ';' )
+assert t == '42;literal called at once;step 0;step 1;step 2;'
+t = ''
+function make_counter():
+  n = 0
+  return \(): @n += 1; ^t += '' + n
+bump = make_counter()
+bump()
+bump()
+assert t == '12'
+k = \s: ^t += s
+assert say == f; assert !(say == k)
+-- a nested void function inside a function that returns a value, and the other way round
+t = ''
+function twice(x):
+  function show(v): ^t += 'v=' + v + ';'
+  show(x)
+  return x * 2
+assert twice(4) == 8
+function outer():
+  function inner(x): return x + 1
+  assert inner(1) == 2
+outer()
+assert t == 'v=4;'
+print 'ok'

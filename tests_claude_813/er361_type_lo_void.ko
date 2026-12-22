@@ -1,0 +1,2 @@
+function f(): skip
+x = <<f()  -- ERROR: type mismatch in operand of '<<': expected a number or a string, found void

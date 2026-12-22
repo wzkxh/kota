@@ -1,0 +1,19 @@
+-- the type of a format for strings: s is for a str value, t is for a text value; the result has the type of the format (a str format gives a str, a text format a text)
+s = 'héllo'
+t = "héllo"
+assert |('s'$s) == 6; assert |("s"$s) == 5; assert |('t'$t) == 6; assert |("t"$t) == 5
+assert '8s'$s == 'héllo  '; assert '8t'$t == 'héllo  '; assert "8s"$s == "héllo   "
+assert "8t"$t == "héllo   "
+assert ('8'$s) == 'héllo  '; assert ('8'$t) == 'héllo  '; assert ("8"$s) == "héllo   "
+assert ("8"$t) == "héllo   "
+assert '.2s'$'abc' == 'ab'; assert ('.3t'$t) == 'hé'; assert '5.3t'$"abcdef" == 'abc  '
+-- the left operand can be an expression
+f = 'x'
+g = '4'
+assert f$255 == 'ff'; assert (g + 'd')$7 == '   7'; assert ('0' + '3d')$7 == '007'
+function money(fmt, x) { = fmt$x }
+assert money(',.2f', 1234567.891) == '1,234,567.89'; assert money('6.1f', 2.0) == '   2.0'
+-- the right operand: a number, a string
+assert 'd'$3 + 'd'$4 == '34'; assert ('d'$3) + ('d'$4) == '34'
+assert '|' + '3d'$3 * 2 == '|  3  3'
+print 'ok'

@@ -1,0 +1,36 @@
+t = ''
+function a(): ^t += 'a'
+function b(): ^t += 'b'
+function c(): ^t += 'c'
+function d(): ^t += 'd'
+a(); {b(); c()}; d()
+a() {b(); c()} d()
+a(){b()}c(){d()}
+assert t == 'abcdabcdabcd'
+t = ''
+if 0: a(); {b()} elif 1: c(); {d()}
+if 1: skip else: a()
+assert t == 'cd'
+x = 1
+{ x = 2; { x = x + 1 } }                  -- blocks do not create scopes
+assert x == 3
+t = ''
+if 1: {t += 'p'} t += 'q'                 -- the rest of the line belongs to the body
+if 0 {t += 'r'} t += 's'                  -- here it does not
+assert t == 'pqs'
+i = 0; t = ''
+while i < 5: i = i + 1; { if i == 2 {continue}; if i == 4 {break}; t += 'i=' + i + ';' }
+assert t == 'i=1;i=3;'
+{
+  t = 'multi'
+  t += ' line'
+}
+assert t == 'multi line'
+-- while i < 5: i = i + 1; { if i == 2: continue if i == 4: break print "i=", i } -- the same as above
+skip; skip
+;;;
+if x == 3 {                               -- how not to write it: '{' at the end of a line (very discouraged)
+  t = 'end of line brace'
+}
+assert t == 'end of line brace'
+print 'ok'

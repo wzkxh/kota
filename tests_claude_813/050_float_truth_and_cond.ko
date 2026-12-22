@@ -1,0 +1,11 @@
+n = 0
+if 0.5: n += 1
+if 0.0: n += 10
+if -0.0: n += 100
+assert n == 1
+assert !(!0.5); assert !0.0; assert 1.5 && 2; assert !(0.0 || 0); assert 0.0 || 0.25
+assert ''+(1 ? 2 ! 3.5) == '2.0'; assert (0 ? 2 ! 3.5) == 3.5; assert (0.5 ? 1.5 ! 2.5) == 1.5
+i = 3.0; t = ''
+while i: i -= 1; t += '' + i + ' '
+assert t == '2.0 1.0 0.0 '
+print 'ok'

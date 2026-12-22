@@ -1,0 +1,4 @@
+case 1:
+  when 1: skip
+  else: skip
+  when 2: skip  -- ERROR: line 4: 'else' must be the last in 'case'

@@ -1,0 +1,1 @@
+x = 'a,b' % ","  -- ERROR: expected str, found text

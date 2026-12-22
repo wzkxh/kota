@@ -1,0 +1,2 @@
+a = [1,2,3]
+print a[...]  -- ERROR: line 2: '[...]' is not allowed: use '[..]' or '[:]'

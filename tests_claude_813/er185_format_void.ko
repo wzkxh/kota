@@ -1,0 +1,2 @@
+function f(): skip
+print 'd'$(f())  -- ERROR: line 2: type mismatch in the right operand of '$': expected a value, found void

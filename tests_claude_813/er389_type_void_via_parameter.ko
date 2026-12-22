@@ -1,0 +1,5 @@
+function show(a): print a
+function apply(g, x):
+  y = g(x)  -- ERROR: in assignment to 'y': expected a value, found void
+  print y
+apply(show, 1)

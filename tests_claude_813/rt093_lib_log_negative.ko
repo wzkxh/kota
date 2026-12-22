@@ -1,0 +1,6 @@
+-- the logarithm of a negative number is a runtime error
+log = \18
+x = -2.5
+print 'a'
+print log(x)
+print 'not reached'

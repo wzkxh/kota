@@ -1,0 +1,30 @@
+-- unary >>s: upper case, unary <<s: lower case of a str or a text, as a new string (a str changes the ASCII letters, a text also Latin-1, Latin Extended-A, Greek, Cyrillic)
+assert (>'Hello, World 123') == 'HELLO, WORLD 123'
+assert (>"Hello, World 123") == "HELLO, WORLD 123"
+assert (<'Hello, World 123') == 'hello, world 123'
+assert (<"Hello, World 123") == "hello, world 123"
+s = 'hello'
+t = "hello"
+assert (>s) == 'HELLO'; assert s == 'hello'; assert (>t) == "HELLO"; assert t == "hello"
+assert (>(s + ' you')) == 'HELLO YOU'; assert (>'a' + 'b') == 'Ab'
+assert (<'ABC' + 'D') == 'abcD'; assert (<('ABC' + 'D')) == 'abcd'
+assert (>'') == ''; assert (<"") == ""
+assert !(|>''); assert (|>"abc") == 3; assert (|<'x^00Y') == 3
+-- the other bytes and characters are copied
+assert (|<'A^c9Z') == 3; assert (|>'añ') == 3
+assert (>"añé ÿ ž") == "AÑÉ Ÿ Ž"; assert (>"ß") == "ß"
+assert (<"AÑÉ Ÿ Ž Σ Ω ΑΒΓ ДЖЗ") == "añé ÿ ž σ ω αβγ джз"; assert (<"İ") == "İ"
+assert (<"ΣΑΣ ΜΜ") == "σασ μμ"; assert (>"σας µ") == "ΣΑΣ Μ"
+assert <"ҐІЇЄ" ==  "ґіїє"
+assert  "ҐІЇЄ" == >"ґіїє"
+assert (<(>'aBc')) == 'abc'; assert (>(<"AbC")) == "ABC"; assert (< <'XY') == 'xy'
+-- in functions the type follows the argument
+function up_s(v): return >v
+function low_t(v) { = <v }
+assert up_s('abc') == 'ABC'; assert low_t("ABC") == "abc"
+-- an expression statement
+-- >s -- not allowed here -- it's module export
+-- <t -- not allowed here -- it's module import
+-- >>s -- no op for str
+-- <<t -- read file t but no such file
+print 'ok'

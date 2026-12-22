@@ -1,0 +1,53 @@
+-- a dictionary is a value (copy on write): changing a copy does not change the original
+a = #['x':1,'y':2]
+b = a
+b['z'] = 3
+b['x'] = 100
+assert a === #['x':1,'y':2]; assert [k for k,_::a] === ['x','y']
+assert b === #['x':100,'y':2,'z':3]; assert [k for k,_::b] === ['x','y','z']
+-- a function gets a reference and changes its own copy
+function bump(m):
+  m['k'] = 1
+  m['x'] = 7
+  return m
+c = #['x':0]
+e = bump(c)
+assert c === #['x':0]
+assert e === #['x':7,'k':1]; assert [k for k,_::e] === ['x','k']
+-- a closure that changes a captured dictionary changes the captured variable
+d = #[1:1]
+function add(n): d[n] = n*10
+add(2)
+add(3)
+assert d === #[1:1,2:20,3:30]; assert [k for k,_::d] === 1 2 3
+-- the global through ^
+g = #[1:1]
+function setg(): ^g[2] = 2
+setg()
+assert g === #[1:1,2:2]; assert [k for k,_::g] === 1 2
+-- the global without ^ -- not actually needed for arrays and dictionaries
+q = #[1:1]
+function setq(): q[2] = 2
+setq()
+assert q === #[1:1,2:2]; assert [k for k,_::q] === 1 2
+-- where ^ is needed - when a new object, e.g. dictionary is created (or existing assigned as a whole)
+function crtd2(kk,vv):
+  if $kk==$vv && $kk>0:
+    ^d2 = #[kk[0]:vv[0]]
+    for i=1..$kk: d2[kk[i]] = vv[i]
+crtd2( 1 2 3 4 5, 10 20 30 40 50 )
+assert d2 === #[1:10,2:20,3:30,4:40,5:50]; assert [k for k,_::d2] === 1 2 3 4 5
+-- a dictionary in a conditional and as a result
+pa = #[1:'a']
+pb = #[1:'b']
+pc = 1?pa!pb
+pc[2] = 'c'
+assert pa === #[1:'a']
+assert pc === #[1:'a',2:'c']; assert [k for k,_::pc] === 1 2
+-- a loop that changes the dictionary it reads
+h = #[1:1,2:2,3:3]
+for i=1...3:
+  h[i] += 10
+  h[i+3] = i
+assert h === #[1:11,2:12,3:13,4:1,5:2,6:3]; assert [k for k,_::h] === 1 2 3 4 5 6
+print 'ok'

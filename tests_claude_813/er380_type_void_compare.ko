@@ -1,0 +1,2 @@
+function f(): print 1
+print f() == 1  -- ERROR: in '==' (both sides must have the same type, or both be numbers): expected a value, found void

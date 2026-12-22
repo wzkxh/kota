@@ -1,0 +1,10 @@
+t = ''
+function hello(): ^t += 'hello '
+function world(): ^t += 'world '
+say = hello
+say()
+say = world
+say()
+assert t == 'hello world '
+assert say == world; assert say != hello
+print 'ok'

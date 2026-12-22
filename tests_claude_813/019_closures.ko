@@ -1,0 +1,35 @@
+make_counter = function():
+  c = 0
+  return function():
+    @c = c + 1
+    return c
+c1 = make_counter()
+c2 = make_counter()
+c1(); c1()
+assert c1() == 3; assert c2() == 1; assert c1() == 4
+adder = function(n):=function(x):=x+n
+add5 = adder(5)
+add10 = adder(10)
+assert add5(1) == 6; assert add10(1) == 11; assert adder(100)(1) == 101
+sq = function(x):=x*x
+compose = function(f, g):=function(x):=f(g(x))
+inc_then_sq = compose(sq, function(x):=x+1)
+assert inc_then_sq(4) == 25
+fact = function(n):
+  if n <= 1: return 1
+  return n * fact(n - 1)
+assert fact(10) == 3628800
+function wrap(n):
+  local_fact = function(k):
+    if k <= 1: return 1
+    return k * local_fact(k - 1)
+  return local_fact(n)
+assert wrap(6) == 720
+i = 0
+total = 0
+while i < 5:
+  h = adder(i)
+  total = total + h(100)
+  i = i + 1
+assert total == 510
+print 'ok'

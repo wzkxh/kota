@@ -1,0 +1,13 @@
+-- the default: `~~x` of a float rounds a tie to the even number (compare 127_round_half_up)
+assert ~~0.5 1.5 2.5 3.5 4.5 === 0.0 2.0 2.0 4.0 4.0
+assert (~~(_0.5 _1.5 _2.5 _3.5))/' ' == '-0.0 -2.0 -2.0 -4.0'
+assert ~~0.4 0.6 1.4 1.6 === 0.0 1.0 1.0 2.0
+x = 0.49999999999999994
+assert ''+(~~x) == '0.0'
+z = 2.5
+assert ''+(~~z) == '2.0'; assert ''+(~~(z + 1)) == '4.0'; assert ''+(~~(0.0 - z)) == '-2.0'
+n = _0.0
+assert ''+(~~n) == '-0.0'
+big = 1e300 * 1e300
+assert ~~big == #inf; assert ~~(0.0 - big) == _#inf; assert ''+(~~(big - big)) == 'nan'
+print 'ok'

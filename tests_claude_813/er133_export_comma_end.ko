@@ -1,0 +1,1 @@
+> a, b,  -- ERROR: line 1: expected a name after the comma

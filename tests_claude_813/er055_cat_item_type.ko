@@ -1,0 +1,1 @@
+x = 1 2 ++ 'a'  -- ERROR: an item of another type

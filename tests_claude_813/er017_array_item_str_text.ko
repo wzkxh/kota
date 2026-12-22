@@ -1,0 +1,1 @@
+a = ['x',"y"]  -- ERROR: line 1: type mismatch in item 2 of the array: expected str, found text

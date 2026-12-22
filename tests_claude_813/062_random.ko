@@ -1,0 +1,36 @@
+-- The generator is SplitMix64 and starts in the same state every time: the numbers of a program are always the same.
+
+assert (?0) == 1592342178222199016  -- (the first raw 64 bits (as a signed int); every program starts with the same state)
+assert (?0) == _5947552309429306528  -- (the second one)
+assert (?-12345) == 0  -- (a negative argument sets the state to its absolute value and gives 0)
+assert (?0) == 2454886589211414944  -- (the first number after that state)
+?-12345                               -- a statement: no warning; the state is the same as before
+assert (?0) == 2454886589211414944  -- (the same number again)
+?-7
+assert (?10) == 7; assert (?10) == 4; assert (?10) == 6; assert (?10) == 3; assert (?10) == 4; assert (?10) == 5  -- (?n is in 0..n-1)
+assert (?100) == 98; assert (?1000000007) == 319755975; assert (?9223372036854775807) == 2476628477891077985  -- (bigger ranges)
+?(-9223372036854775807 - 1)           -- the smallest int: the state becomes 2^63 (its negation is itself)
+assert (?0) == 5196802822362493915
+?-2024
+assert ''+(?1.0) == '0.62276553664611'; assert (?1.0) == 0.0972319084876927
+assert ''+(?100.0) == '29.8576161113358'
+assert ''+(?5e-324) == '0.0'; assert ''+(?5e-324) == '0.0'  -- (the result is always below x: with the smallest x only 0.0 is possible)
+x = ?10                               -- x is an int
+y = ?2.5                              -- y is a float
+
+?-31337
+x = ?10
+y = ?2.5
+assert x == 3; assert ''+y == '0.408730997955377'  -- (x is an int, y is a float)
+
+-- the same count of ones as the C version gives in 1000 draws
+?-99
+ones = 0; i = 0
+while i < 1000: ones += ?2; i += 1
+assert ones == 493
+
+-- ? binds like the other unary operators and works inside expressions
+?-5
+assert (?5 + ?5) == 7; assert (-?10) == _3  -- (left to right)
+assert (1 ? ?3 ! ?4) == 2  -- (only the chosen branch draws a number)
+print 'ok'

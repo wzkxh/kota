@@ -1,0 +1,1 @@
+x = 1.5 2.5 ++ 3  -- ERROR: an int is not turned into a float

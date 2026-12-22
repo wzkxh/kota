@@ -1,0 +1,2 @@
+case 1:
+  when ...2: skip  -- ERROR: line 2: a range in 'when' needs both bounds: 'm..n' or 'm...n'

@@ -1,0 +1,5 @@
+-- the logarithm of 0.0 is a runtime error
+log = \18
+print 'a'
+print log(0.0)
+print 'not reached'

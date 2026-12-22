@@ -1,0 +1,76 @@
+-- several return values (version 8.3): `return a, b, c` (or `= a, b, c`) and `x, y, z = f(...)`
+function f(a, b): return a + b, a * b, 'x' + 'y'
+x, y, z = f(3, 4)
+assert x == 7; assert y == 12; assert z == 'xy'
+function g():=1,2.5
+p, q = g()
+assert p == 1; assert q == 2.5
+-- the values may be of any types: ints, floats, strings, arrays, functions
+function mixed(n) { return n, n / 2, "txt", 1 2 3, \v:=v+n }
+i1, f1, t1, arr, fn1 = mixed(10)
+assert i1 == 10; assert ''+f1 == '5.0'; assert t1 == "txt"; assert arr === 1 2 3
+assert fn1(5) == 15
+-- the arguments are computed first; the results are not used
+function two(a, b): return b, a
+a, b = two(1, 2)
+assert a == 2; assert b == 1
+x1, x2 = two(a, b)
+a, b = two(x1 + 10, x2 + 10)
+assert a == 12; assert b == 11
+two(5, 6)
+-- recursion: Fibonacci pairs
+function fibpair(n):
+  if n == 0: return 0, 1
+  p, q = fibpair(n - 1)
+  return q, p + q
+fa, fb = fibpair(20)
+assert fa == 6765; assert fb == 10946
+-- a function value, a parameter of function type
+h = two
+c, d = h(7, 8)
+assert c == 8; assert d == 7
+function apply(fn, v):
+  r1, r2 = fn(v, v + 1)
+  return r2, r1
+u, w = apply(two, 1)
+assert u == 1; assert w == 2
+-- returns inside loops and branches
+function find(n):
+  i = 0
+  while i < 100:
+    if i * i >= n: return i, i * i
+    i += 1
+  return -1, -1
+r1, r2 = find(50)
+assert r1 == 8; assert r2 == 64
+-- the short form, a one-line body, a closure that returns several values
+function sq(v) { = v * v, v }
+s1, s2 = sq(9)
+assert s1 == 81; assert s2 == 9
+mk = \v { return v, v + 1 }
+m1, m2 = mk(1)
+assert m1 == 1; assert m2 == 2
+function counter():
+  n = 0
+  return function():
+    @n += 1
+    return n, n * 10
+cn = counter()
+cn()
+k1, k2 = cn()
+assert k1 == 2; assert k2 == 20
+-- constants, ^ and @
+A, B = two(1, 2)
+assert A == 2; assert B == 1
+function setg(): { ^g1, ^g2 = two(3, 4) }
+setg()
+assert g1 == 4; assert g2 == 3
+-- the most values
+function many(): return 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19, b20 = many()
+assert b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + b9 + b10 + b11 + b12 + b13 + b14 + b15 + b16 + b17 + b18 + b19 + b20 == 210
+assert b20 == 20
+-- the same number of values on every return, one value is still an ordinary return
+function one(): return 5
+assert one() == 5
+print 'ok'

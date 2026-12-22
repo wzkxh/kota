@@ -1,0 +1,12 @@
+-- s@i and s@ii, 'c'$ii: no object is left (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  s = 'ab' + 'c'$(97 + n % 20)              -- a str made at run time
+  t = "я" + "c"$(1100 + n)
+  a = s@0 1 2
+  b = t@0 1
+  u = 'c'$(a + 1)
+  v = "c"$b
+  return s@2 + t@0 + $a + $b + |u + |v + $(s@(..0)) + |('c'$(..0))
+r = 0
+for i=1..100: r += work(i)
+print r  -- => 120740

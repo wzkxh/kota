@@ -1,0 +1,1 @@
+function f(): print ^nope  -- ERROR: undefined global variable 'nope'

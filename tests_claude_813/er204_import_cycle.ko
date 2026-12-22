@@ -1,0 +1,1 @@
+< mod_cycle_a  -- ERROR: the modules import each other: mod_cycle_a -> mod_cycle_b -> mod_cycle_a

@@ -1,0 +1,25 @@
+function fact(n):
+  if n <= 1: return 1
+  return n * fact(n - 1)
+function fib(n):
+  if n < 2: return n
+  return fib(n - 1) + fib(n - 2)
+function count(n):
+  if n == 0: return 0
+  return 1 + count(n - 1)
+function inc(x): return x + 1
+function even(n):
+  if n == 0: return 1
+  return odd(n - 1)
+function odd(n):
+  if n == 0: return 0
+  return even(n - 1)
+assert fact(10) == 3628800; assert fib(20) == 6765; assert count(10000) == 10000
+s = 0
+i = 0
+while i < 100000:
+  s = s + inc(i)
+  i = i + 1
+assert s == 5000050000
+assert even(10) == 1; assert odd(7) == 1; assert odd(10) == 0
+print 'ok'

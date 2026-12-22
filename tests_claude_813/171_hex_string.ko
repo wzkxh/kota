@@ -1,0 +1,6 @@
+-- #'01020304 05ff': a str of these bytes (blanks are ignored)
+assert '^01^02^03^04^05^ff' == #'01020304 05ff'
+assert #'' == '' && #'41 42' == 'AB' && |#'00 ff' == 2 && #'FF'@0 == 255 && #'0001'@1 == 1
+x = #'e2 82 ac'
+assert x == '€' && |#' 4 1 4 2 ' == 2
+print 'ok'

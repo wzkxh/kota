@@ -1,0 +1,22 @@
+g = 10
+function readg(): return g * 2
+function setg():
+  ^g = g + 1
+function shadow():
+  g2 = 5
+  return g2
+function newglobal():
+  ^ng = 77
+setg()
+setg()
+newglobal()
+assert g == 12; assert readg() == 24; assert ng == 77; assert shadow() == 5
+function blocks():
+  i = 0
+  while i < 3 { inner = i; i = i + 1 }
+  return inner -- blocks do not create scopes
+assert blocks() == 2
+x = 1
+function f(): x = 2; return x
+assert f() == 2; assert x == 1
+print 'ok'

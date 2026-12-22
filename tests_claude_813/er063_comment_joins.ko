@@ -1,0 +1,2 @@
+x = 1 --[[
+]] y = 2  -- ERROR: line 2: expected end of statement, found 'y'

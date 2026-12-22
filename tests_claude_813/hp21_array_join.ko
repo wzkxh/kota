@@ -1,0 +1,16 @@
+-- the arrays, the strings and the items of `++` and `++=` are released; `a ++= x` does not make a new array for each item (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  w = ['x']
+  for i=1...50: w ++= 'k'
+  v = w ++ w
+  u = (1 2) ++ n
+  t = u ++ u ++ [n]
+  z = 0 $ 1
+  for i=1...50: z ++= i
+  s = ["é"] ++ "z" ++ ["a", "b"]
+  b = w
+  w ++= 'last'
+  return $w + $v + $u + $t + $z + $s + $b
+total = 0
+for i=1...10: total += work(i)
+print total

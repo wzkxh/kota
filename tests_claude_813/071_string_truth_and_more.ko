@@ -1,0 +1,59 @@
+-- strings as truth values: empty is false, anything else is true
+e = ''
+f = 'x'
+r = 0
+if e: r = 1 else: r = 2
+if f: r += 10
+assert r == 12
+te = ""
+tf = "y"
+assert !e; assert !(!f); assert !te; assert !(!tf)
+assert (e || f) == 1; assert (e && f) == 0; assert (tf && tf) == 1
+assert (f ? 'yes' ! 'no') == 'yes'; assert (e ? 'yes' ! 'no') == 'no'
+assert (tf ? "ja" ! "nein") == "ja"; assert (te ? "ja" ! "nein") == "nein"
+i = 0
+s = 'a'
+while s:
+  s = i < 3 ? s + 'a' ! ''
+  i += 1
+assert i == 4
+-- a string made of nothing is empty again
+z = 'ab' + ''
+z2 = '' + ''
+assert z == 'ab'; assert !z2
+-- constants of string type
+GREETING = 'hello'
+NAME = "wörld"
+TITLE = GREETING + ', ' + 'there'
+assert TITLE == 'hello, there'
+assert NAME == "wörld"; assert NAME == "wörld"
+-- parameters, results, closures
+function twice(s): return s + s
+function twice_text(s): return s + s
+assert twice('ab') == 'abab'; assert twice_text(twice_text("é")) == "éééé"
+function pick(c, a, b): return c ? a ! b
+assert pick(1, 'one', 'two') == 'one'; assert pick(0, 'one', 'two') == 'two'
+make = function(prefix):=function(x):=prefix+x
+hi = make('hi ')
+assert hi('there') == 'hi there'; assert hi('you') == 'hi you'
+counter = function():
+  acc = ''
+  return function():
+    @acc = acc + '#'
+    return acc
+c = counter()
+c(); c()
+assert c() == '###'
+-- printing expressions with several parts
+assert 'a' + 'b' == 'ab'; assert "c" + "d" == "cd"
+assert ('x' + 'y') + 'z' == 'xyz'
+-- unicode text: code points, not bytes
+u = "añ€😀"
+assert u == "añ€😀"; assert u == "añ€😀"; assert u < "añ€😁"
+-- text and str keep their bytes
+b = 'a^00b'
+assert b == 'a^00b'; assert b < 'a^00c'; assert b + 'c' == 'a^00bc'
+-- a variable can be assigned a string conditionally and assigned later
+if 1: late = 'set'
+assert late == 'set'
+print 'ok'

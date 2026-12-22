@@ -1,0 +1,12 @@
+k = 3; t = ''
+while k < 6: k = k + 1; t += '' + k
+assert t == '456'
+t = ''
+if 1: t += 'a'; t += 'b'
+assert t == 'ab'
+if 0: t += 'no'; t += 'no2' else: t += 'c'; t += 'd'
+assert t == 'abcd'
+f = 1
+if f: t += 'e'; else: t += 'f'
+assert t == 'abcde'
+print 'ok'

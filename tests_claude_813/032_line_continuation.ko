@@ -1,0 +1,12 @@
+x = 12 &
+  10
+y = 1 ||
+  0
+z = 2 ^
+  3
+w = 5 ~
+  1
+v = 4 |
+  1
+assert x == 8; assert y == 1; assert z == 8; assert w == 4; assert v == 5
+print 'ok'

@@ -1,0 +1,2 @@
+h = 1
+x = &h  -- ERROR: type mismatch in assignment to 'x': expected a value, found void

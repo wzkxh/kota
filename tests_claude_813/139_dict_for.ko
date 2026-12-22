@@ -1,0 +1,61 @@
+-- for k,v::d (key and value), for v::d (value), for k,_::d (key),
+-- for _,v::d (value); `_` is not assigned; the entries come in the order of insertion
+d = #['a':1,'b':2,'c':3]
+t = ''
+for k,v::d: t += k + '=' + 'd'$v + ';'
+assert t == 'a=1;b=2;c=3;'
+t = ''
+for v::d: t += '' + v
+assert t == '123'
+t = ''
+for k,_::d: t += k
+assert t == 'abc'
+t = ''
+for _,v::d: t += '' + v*10 + ';'
+assert t == '10;20;30;'
+t = ''
+for _,_::d: t += 'x'
+assert t == 'xxx'
+-- the loop works on the dictionary as it was at the start: a change inside the loop makes a copy
+e = #[1:'x',2:'yy']
+t = ''
+for n,w::e:
+  t += '' + n + ' ' + w + ';'
+  e[n+10] = 'new'
+assert t == '1 x;2 yy;'
+assert $e == 4
+-- the clauses, a comprehension and a fold
+assert [k for k,_::d] === ['a','b','c']
+assert [v*2 for v::d] === 2 4 6
+assert [k+k for k,v::d until v>1] === ['aa','bb']
+assert (s=0;s+v for v::d) == 6
+assert (s=0;s+v for k,v::d if k!='b') == 4
+-- float values, text keys
+f=#["ä":1.5,"ö":2.5]
+r = ""
+for tk,tv::f: r += tk + " " + tv + ";"
+assert r == "ä 1.5;ö 2.5;"
+-- two loops inside each other
+m = #[1:10,2:20]
+t = ''
+for i,x::m:
+  for j,y::m: t += '' + (i+j) + ' ' + (x+y) + ';'
+assert t == '2 20;3 30;3 30;4 40;'
+-- the same for an array: i,x is the index and the item
+a=5 6 7
+t = ''
+for i,x::a: t += '' + i + ' ' + x + ';'
+assert t == '0 5;1 6;2 7;'
+t = ''
+for i,_::a: t += '' + i
+for _,x::a: t += '' + x
+assert t == '012567'
+-- a function
+function total(t):
+  s=0
+  for _,v::t: s+=v
+  return s
+assert total(#[1:5,2:6,3:7]) == 18
+function keys_of(t): return [k for k,_::t]
+assert keys_of(#['p':0,'q':0]) === ['p','q']
+print 'ok'

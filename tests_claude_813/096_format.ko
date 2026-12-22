@@ -1,0 +1,83 @@
+-- fmt$x: a str or a text as the left operand of `$` formats the value x; the result has the type of the format (version 9.1; 8.5: fmt(x))
+-- format: [0][width][,|_][.precision][type]; types: d x X b (ints), f e g (floats; also for ints), s (a str), t (a text); no type: d / print's style / s
+-- numbers are aligned right (blanks, or zeros after the sign with the 0 flag), strings left
+assert '5d'$42 == '   42'; assert '05d'$42 == '00042'; assert '05d'$-42 == '-0042'
+assert 'd'$-7 == '-7'; assert ''$123 == '123'; assert '2d'$12345 == '12345'
+assert 'x'$255 == 'ff'; assert 'X'$255 == 'FF'; assert '04x'$255 == '00ff'; assert 'b'$5 == '101'
+assert '08b'$5 == '00000101'; assert 'x'$-255 == 'ffffffffffffff01'; assert 'b'$0 == '0'
+assert ',d'$1234567 == '1,234,567'; assert ',d'$999 == '999'; assert ',d'$1000 == '1,000'
+assert ',d'$-1234567 == '-1,234,567'; assert '12,d'$1234567 == '   1,234,567'; assert ',d'$0 == '0'
+-- the separator can also be an underscore (version 8.6)
+assert '_d'$1234567 == '1_234_567'; assert '_d'$999 == '999'; assert '_d'$-1234567 == '-1_234_567'
+assert '12_d'$1234567 == '   1_234_567'; assert '_.2f'$1234567.891 == '1_234_567.89'
+assert '_g'$1234567.0 == '1_234_567'; assert "_d"$1000 == "1_000"
+-- the separator in x X b: groups of 4 digits; in floats: groups of 3 on both sides of the point (version 8.9)
+assert '_x'$1234567890 == '4996_02d2'; assert ',X'$3735928559 == 'DEAD,BEEF'
+assert '_b'$173 == '1010_1101'; assert '_b'$5 == '101'; assert '_x'$65536 == '1_0000'
+assert '_x'$-255 == 'ffff_ffff_ffff_ff01'
+assert '_.5f'$1234.56789 == '1_234.567_89'; assert ',.4f'$0.12345 == '0.123,5'
+assert '_f'$1234567.5 == '1_234_567.500_000'; assert '_g'$0.0123456789 == '0.012_345_678_9'
+assert '_.6e'$1234.5678 == '1.234_568e+03'
+assert 'd'$9223372036854775807 == '9223372036854775807'
+assert 'd'$-9223372036854775808 == '-9223372036854775808'
+assert ',d'$-9223372036854775808 == '-9,223,372,036,854,775,808'
+assert 'b'$-9223372036854775808 == '1000000000000000000000000000000000000000000000000000000000000000'
+-- floats: f e g, precision, default precisions (f e: 6, g and no type: 15 digits like print)
+assert 'f'$3.14159 == '3.141590'; assert '.2f'$3.14159 == '3.14'; assert '.0f'$2.5 == '3'
+assert '.0f'$3.5 == '4'; assert '8.3f'$3.14159 == '   3.142'; assert '08.3f'$-3.14159 == '-003.142'
+assert '.3f'$0.0005 == '0.001'
+assert ',.2f'$1234567.891 == '1,234,567.89'; assert ',.0f'$999999.5 == '1,000,000'
+assert ',f'$-1234.5 == '-1,234.500,000'; assert '.2f'$-0.0 == '-0.00'; assert '.2f'$0.001 == '0.00'
+assert '.1f'$0.05 == '0.1'
+assert 'e'$12345.678 == '1.234568e+04'; assert '.2e'$0.000123456 == '1.23e-04'
+assert '.0e'$5.5 == '6e+00'; assert 'e'$0.0 == '0.000000e+00'; assert '.3e'$-1e100 == '-1.000e+100'
+assert '12.2e'$31415.9 == '    3.14e+04'
+assert 'g'$0.5 == '0.5'; assert 'g'$100000.0 == '100000'; assert 'g'$1e20 == '1e+20'
+assert 'g'$(1e-5) == '1e-05'; assert 'g'$0.0001 == '0.0001'; assert '.3g'$1234.5678 == '1.23e+03'
+assert '.3g'$0.00012345 == '0.000123'; assert '.1g'$0.95 == '1'
+assert ''$2.5 == '2.5'; assert ''$3.0 == '3.0'; assert ''$1e15 == '1e+15'
+assert ''$(1e-5) == '1e-05'; assert '10'$0.1 == '       0.1'; assert '.3'$3.14159 == '3.14'
+assert ''$-0.0 == '-0.0'
+-- rounding: a 5 is always rounded up (2.675 gives 2.68, 1.005 gives 1.01, 0.125 gives 0.13)
+assert '.2f'$2.675 == '2.68'; assert '.2f'$1.005 == '1.01'; assert '.2f'$0.125 == '0.13'
+assert '.1f'$0.25 == '0.3'; assert '.0f'$0.5 == '1'; assert '.0f'$1.5 == '2'
+assert '.2f'$-2.675 == '-2.68'
+-- integers as floats, big and small numbers, inf and nan
+big = 1e308 * 10
+nan = big - big
+assert '.2f'$7 == '7.00'; assert 'e'$1234 == '1.234000e+03'; assert '.3g'$100000 == '1e+05'
+assert '8.1f'$-5 == '    -5.0'; assert 'f'$big == 'inf'; assert '8'$-big == '    -inf'
+assert 'g'$nan == 'nan'; assert '010f'$nan == '       nan'
+assert '.2f'$1e22 == '10000000000000000000000.00'
+assert '.1f'$123456789012345.67 == '123456789012345.7'; assert '.17g'$0.1 == '0.10000000000000001'
+assert '.17e'$0.1 == '1.00000000000000010e-01'; assert '.16g'$(1.0 / 3.0) == '0.3333333333333333'
+-- strings: width, precision (a prefix), left aligned; a str and a text can be mixed: the result has the type of the format; the type letter is the type of the value: s for a str, t for a text
+--   'abc' is a str; "abc" is a text; 's' of a text, and 't' of a str, are errors
+assert '8s'$('abc') == 'abc     '; assert '8'$('abc') == 'abc     '; assert '.2s'$('abc') == 'ab'
+assert '5.3s'$('abcdef') == 'abc  '; assert 's'$('abc') == 'abc'; assert ''$('abc') == 'abc'
+assert '3s'$('abcdef') == 'abcdef'; assert '4s'$('') == '    '
+t = "héllo"
+-- (the width of a str is counted in bytes: 'é' is two bytes in UTF-8, so '8s' of "héllo" adds 2 blanks; the width of a text is counted in characters)
+assert |('t'$t) == 6; assert |("t"$t) == 5; assert |('t'$("é")) == 2; assert |("s"$('é')) == 1
+assert "8s"$('héllo') == "héllo   "; assert '8t'$t == 'héllo' + '  '
+-- the result is a str / text: it can be joined, measured, compared
+n = 42
+line = 'n = ' + '6d'$n + ' |' + '8.2f'$(n / 7) + '|'
+assert line == 'n =     42 |    6.00|'; assert |line == 21
+assert '5d'$n == '   42'; assert "5d"$n == "   42"; assert |('1000d'$1) == 1000
+-- the format and the value can be variables, and a function can use them
+fmt = '06.1f'
+v = 3.14159
+assert fmt$v == '0003.1'; assert fmt$2.0 == '0002.0'
+function money(x) { = ',.2f'$x }
+function label(s) { = '10s'$s }
+assert money(1234.5) == '1,234.50'; assert money(0.999) == '1.00'
+assert label('ab') == 'ab        '
+-- in a loop
+i = 1
+total = ''
+while i <= 5:
+  total = total + '3d'$(i * i)
+  i += 1
+assert total == '  1  4  9 16 25'
+print 'ok'

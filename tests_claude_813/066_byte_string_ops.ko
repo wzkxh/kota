@@ -1,0 +1,48 @@
+a = 'apple'
+b = 'apple'
+c = 'apricot'
+assert (a == b) == 1; assert (a != c) == 1; assert (a < c) == 1; assert (c > a) == 1
+assert (a <= b) == 1; assert (c >= b) == 1
+chain1 = 'a' < 'b' < 'c'
+chain2 = 'a' < 'c' < 'b'
+chain3 = 'a' < 'b' < 'c' < 'd'
+chain4 = 'a' < 'c' < 'b' < 'd'
+assert chain1 == 1; assert chain2 == 0; assert chain3 == 1; assert chain4 == 0
+empty_eq = '' == ''
+empty_lt = '' < 'a'
+a_gt_empty = 'a' > ''
+assert empty_eq == 1; assert empty_lt == 1; assert a_gt_empty == 1
+high_gt = '^ff' > '^7f'
+zero_lt = 'A^00B' < 'A^00C'
+assert high_gt == 1; assert zero_lt == 1
+x = 'Hello'
+y = x + ' '
+y += 'world'
+y += '!'
+assert y == 'Hello world!'
+z = 'foo' + 'bar'
+assert z == 'foobar'
+function join(a, b): return a + b
+assert join('left', 'right') == 'leftright'
+function less(a, b): return a < b
+assert less('abc', 'abd') == 1
+function decorate(s): return s + '!'
+assert decorate('immutable') == 'immutable!'
+empty = '' + ''
+assert empty == ''
+dup = 'ha'
+dup += dup
+assert dup == 'haha'
+
+-- longer strings: a few chars, a dozen, and one hundred bytes
+short_a = 'abc'
+short_b = 'abd'
+assert (short_a < short_b) == 1; assert (short_a + short_b) == 'abcabd'
+mid_a = 'abcdefghijkl'
+mid_b = 'abcdefghijkm'
+assert (mid_a < mid_b) == 1; assert (mid_a + mid_b) == 'abcdefghijklabcdefghijkm'
+long_a = '0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789'
+long_b = '0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456788'
+assert (long_a == long_a) == 1; assert (long_a < long_b) == 0
+assert (long_a + long_b) == '01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456788'
+print 'ok'

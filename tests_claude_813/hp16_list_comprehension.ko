@@ -1,0 +1,12 @@
+-- the objects of list comprehensions are released (the last line is printed by the program: allocs, frees, live)
+function work(n):
+  t = ['aa', 'bb', 'cc', 'dd']
+  u = [s + '!' for s::t if s != 'bb']
+  v = [i for i=:n]
+  w = [x * 2 for x::v if x % 2 == 0]
+  z = [s for s::[s2 for s2::t]]
+  q = $[s + s for s::t]
+  return $u + $v + $w + $z + q
+r = 0
+for i=1...40: r += work(i)
+print r

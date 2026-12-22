@@ -1,0 +1,37 @@
+-- the classic uses of a dictionary: counting, grouping, lookup tables, memoization
+count = ''#:0                                 -- an empty dictionary: str keys, int values
+for w::/'the cat and the dog and the bird': count[w] = count[w;0] + 1
+assert count === #['the':3,'cat':1,'and':2,'dog':1,'bird':1]
+assert [k for k,_::count] === ['the', 'cat', 'and', 'dog', 'bird']    -- the order of the first use
+assert $count == 5; assert count['the'] == 3; assert count['fish';0] == 0
+-- the most frequent word
+best = ''; bn = 0
+for w,n::count: if n > bn: best = w; bn = n
+assert best == 'the'; assert bn == 3
+-- grouping the numbers by their last digit
+groups = 0#:0
+for x::12 25 31 42 55 61: groups[x % 10] = groups[x % 10;0] + x
+assert groups === #[2:54,5:80,1:92]
+-- a table of squares and its use as a lookup
+sq = 0#:0
+for i=1...5: sq[i] = i * i
+assert sq === #[1:1,2:4,3:9,4:16,5:25]; assert (s=0; s+v for _,v::sq) == 55
+-- memoization of a recursive function with a global dictionary
+memo = 0#:0; calls = 0
+function fibm(n):
+  ^calls += 1
+  if n < 2: return n
+  if memo[n;_1] >= 0: return memo[n]
+  r = fibm(n - 1) + fibm(n - 2)
+  ^memo[n] = r
+  return r
+assert fibm(50) == 12586269025
+assert calls == 99                            -- without the dictionary: about 40 billion calls
+assert $memo == 49
+-- a copy is independent of the original
+a = #[1:1]; b = a; b[2] = 2
+assert $a == 1; assert $b == 2
+-- empty dictionary at the border
+e = 0#:0
+assert $e == 0; assert e[5;7] == 7; assert (c=0; c+1 for _,_::e) == 0
+print 'ok'

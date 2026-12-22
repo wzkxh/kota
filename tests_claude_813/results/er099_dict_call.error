@@ -1,0 +1,1 @@
+line 2: type mismatch in call: a dictionary is not a function (d[k] is the value of the key k)

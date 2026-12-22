@@ -1,0 +1,3 @@
+for i=..256: h = <*'tests/189_files.ko'
+print 'before'  -- => before
+h = <*'tests/189_files.ko'  -- => runtime error: too many open files (exit code 1)

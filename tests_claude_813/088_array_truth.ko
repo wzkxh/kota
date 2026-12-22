@@ -1,0 +1,15 @@
+-- a non-empty array is true (an empty array is false: it cannot be written yet)
+a = 1 2
+r = 0
+if a: r += 1
+if !a: r += 10
+assert r == 1
+assert !(!a)
+assert a && 1; assert a || 0; assert 0 || a
+n = 0
+while a:
+  n += 1
+  if n >= 3: break
+assert n == 3
+assert (a ? 'yes' ! 'no') == 'yes'
+print 'ok'

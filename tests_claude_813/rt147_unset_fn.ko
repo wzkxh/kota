@@ -1,0 +1,5 @@
+function setup(): ^cb = \(): print "called"
+function other(): skip
+other()                     -- a call: setup could have run, so cb may be assigned: the read of cb checks a hidden flag
+print "x"                   -- => x
+cb()                        -- => runtime error: variable 'cb' is not initialized (exit code 1)

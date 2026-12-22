@@ -1,0 +1,5 @@
+-- *
+x = 4294967296
+print 'a'
+print x*x
+print 'not reached'

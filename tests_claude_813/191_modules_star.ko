@@ -1,0 +1,12 @@
+-- < *m: the exported names populate the global names; a module is run once
+< *mod_shapes, *mod_base
+< mod_base -- imported too
+assert SIDES==4 && area(5)==25 && title=='shapes'
+assert ZERO==0 && twice(4)==8
+assert mod_base.twice(1)==2
+assert bump()==2 && count==1
+count = 100; assert bump()==202
+secret = 7; assert secret==7           -- not exported: a new name here
+function local(): count = 3; return count
+assert local()==3 && count==101
+print 'ok'                             -- => ok

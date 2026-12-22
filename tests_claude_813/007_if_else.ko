@@ -1,0 +1,23 @@
+function sign(x):
+  if x < 0: return -1
+  elif x == 0: return 0
+  else: return 1
+assert sign(-5) == _1; assert sign(0) == 0; assert sign(9) == 1
+x = 3; t = ''
+if x > 1 { t += 'big ' } else { t += 'small ' }
+if x > 5 { t += 'huge ' }
+elif x > 2 { t += 'medium ' }
+else { t += 'tiny ' }
+if x == 3: t += 'yes '; t += 'yes2 ' else: t += 'no '; t += 'no2 '
+if x == 4: t += 'no '; t += 'no2 '
+else: t += 'else1 '; t += 'else2 '
+if x == 3
+{
+  t += 'allman'
+}
+else
+{
+  t += 'no'
+}
+assert t == 'big medium yes yes2 else1 else2 allman'
+print 'ok'

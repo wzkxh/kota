@@ -1,0 +1,2 @@
+A = B  -- ERROR: variable 'B' used before assignment
+B = 1

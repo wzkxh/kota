@@ -1,0 +1,12 @@
+-- a module: exports by '>', imports by '<'. Run as a program it prints its own line.
+> SIDES,count,area,bump,title
+< mod_base
+SIDES = 4
+count = mod_base.ZERO
+secret = 'not exported'
+title = 'shapes'
+function area(a): return a*a
+function bump():
+  ^count += 1
+  return mod_base.twice(count)
+print 'loading', title                      -- => loading shapes

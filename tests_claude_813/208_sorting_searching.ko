@@ -1,0 +1,50 @@
+-- sorting and searching on arrays: the usual loops with index assignment
+function bubble(a):
+  n = $a
+  for i=:n:
+    for j=:n - 1 - i:
+      if a[j] > a[j + 1]: t = a[j]; a[j] = a[j + 1]; a[j + 1] = t
+  return a
+function insertion(a):
+  for i=1...$a - 1:
+    key = a[i]; j = i - 1
+    while j >= 0 && a[j] > key: a[j + 1] = a[j]; j -= 1
+    a[j + 1] = key
+  return a
+function bsearch(a, x):                   -- the index of x in the sorted array a, or -1
+  lo = 0; hi = $a - 1
+  while lo <= hi:
+    mid = (lo + hi) \ 2
+    if a[mid] == x: return mid
+    if a[mid] < x: lo = mid + 1 else: hi = mid - 1
+  return -1
+function maxof(a):
+  m = a[0]
+  for x::a: if x > m: m = x
+  return m
+function reversed(a):
+  r = 0$0
+  for x::a: r = x ++ r
+  return r
+data = 5 2 9 1 5 6 _3 0
+assert bubble(data) === _3 0 1 2 5 5 6 9
+assert data === 5 2 9 1 5 6 _3 0        -- an array is passed by value: the caller's array is not changed
+assert insertion(data) === _3 0 1 2 5 5 6 9
+sorted = bubble(data)
+assert bsearch(sorted, 9) == 7; assert bsearch(sorted, _3) == 0; assert bsearch(sorted, 4) == _1
+assert bsearch(0$0, 1) == _1; assert bsearch([7], 7) == 0; assert bsearch([7], 8) == _1
+assert maxof(data) == 9; assert maxof(_5 _2 _9) == _2; assert maxof([4]) == 4
+assert reversed(1 2 3) === 3 2 1; assert reversed([1]) === [1]; assert reversed(0$0) === 0$0
+assert bubble(0$0) === 0$0; assert bubble([1]) === [1]; assert insertion(2 1) === 1 2
+-- the same loop on strings (they compare byte by byte) and on floats: a function has one type per parameter, so it is repeated
+function min_s(a):
+  m = a[0]
+  for x::a: if x < m: m = x
+  return m
+function min_f(a):
+  m = a[0]
+  for x::a: if x < m: m = x
+  return m
+assert min_s(['pear', 'apple', 'fig']) == 'apple'; assert min_s(['b', 'a', 'B']) == 'B'
+assert min_f(2.5 _1.5 0.0 3.25) == _1.5
+print 'ok'

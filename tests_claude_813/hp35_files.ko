@@ -1,0 +1,8 @@
+-- the strings of file operations are released
+f = 'tmp_test_heap34.txt'
+for i=..5:
+  'abc'*>f; "def"+>f; "g"+>"tmp_test_heap34.txt"
+  s = <<f
+  h = <*f; t = <<h; u = <<h; &h
+  h = *>"tmp_test_heap34.txt"; s>>h; "x">>h; &h
+print s, t, <<f

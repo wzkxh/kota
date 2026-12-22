@@ -1,0 +1,2 @@
+function id(v): return v
+a, b = id(5)  -- ERROR: line 2: type mismatch in a multiple assignment: expected (?,?), found int

@@ -1,0 +1,49 @@
+-- a = b = c = e: e is computed once, all the variables get the value
+a = b = c = 1
+assert a == 1; assert b == 1; assert c == 1
+x = y = 2.5
+assert x == 2.5; assert y == 2.5
+s = t = 'str'
+u = v = "text"
+assert s == 'str'; assert t == 'str'; assert u == "text"; assert v == "text"
+a = b = c = 7 + 1
+assert a == 8; assert b == 8; assert c == 8
+calls = 0
+function f(p) { ^calls += 1; =p * 2 }
+m = n = f(21)
+assert calls == 1
+assert m == 42; assert n == 42
+-- a chain can contain already used variables; they change one after another, the right one first
+a = 1
+a = b = a + 1
+assert a == 2; assert b == 2
+-- constants (once per name) and variables together
+LIMIT = top = 10
+assert LIMIT == 10; assert top == 10
+FIRST = SECOND = 3
+assert FIRST + SECOND == 6
+-- in functions: locals, globals, enclosing variables
+g1 = g2 = 0
+function setup(n):
+  loc = ^g1 = ^g2 = n
+  assert loc == 5 && g1 == 5 && g2 == 5
+setup(5)
+assert g1 == 5; assert g2 == 5
+function outer():
+  w = 1
+  function inner():
+    @w = z = 9
+    return z
+  inner()
+  assert w == 9
+outer()
+-- in one-line bodies and with other statements on the line
+if 1: p = q = 4; assert p + q == 8
+k = l = 1; assert k + l == 2
+i = j = 0
+while i < 3: i += 1; j = r = i * 2
+assert i == 3; assert j == 6; assert r == 6
+-- the comparison == is not an assignment
+e = d = 1
+assert e == d
+print 'ok'

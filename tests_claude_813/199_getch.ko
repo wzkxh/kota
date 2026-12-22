@@ -1,0 +1,16 @@
+-- <<0 reads a line, <<1 one character (without waiting for the end of the line; no echo on a console); '' at the end
+a = <<1
+b = <<1
+assert a+b=='ab'
+assert <<1=='^r' && <<1=='^n'                 -- the bytes as they are: cr and lf
+assert <<0=='line^n'                          -- cr lf is read as lf by <<0
+c = <<1
+assert c=='x' && <<0=='yz^n'
+print 'enter password: ',...
+p = ''
+until c=='^r':
+  c = <<1
+  if c!='^r': p += c
+print '['+p+']'                               -- => enter password: [secret]
+assert <<1=='Z' && <<1=='' && <<1=='' && <<0==''
+print 'ok'                                    -- => ok

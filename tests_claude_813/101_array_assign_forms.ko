@@ -1,0 +1,60 @@
+-- a[f(x)] += 1: the index is computed once
+n = 0
+function nx():
+  ^n += 1
+  return n - 1
+a = [10,20,30]
+a[nx()] += 5
+assert a === 15 20 30; assert n == 1
+-- multiple assignment with items: the indexes first, then the values, then the stores from left to right
+i = 2
+b = [0,0,0,0]
+i, b[i] = 1, 5
+assert i == 1; assert b === 0 0 5 0
+c = [0,0,0]
+c[0],c[1],c[2] = 7,8,9
+assert c === 7 8 9
+x = 0
+y = [1,2]
+y[0],x = x + 5, y[0]
+assert x == 1; assert y === 5 2
+y[0],y[1] = y[1],y[0]
+assert y === 2 5
+function two(): return 3, 4
+p = [0,0]
+p[0],p[1] = two()
+assert p === 3 4
+-- the index is saved before the values are computed (the call changes j)
+j = 0
+function setj():
+  ^j = 1
+  return 9
+d = [0,0]
+d[j],z = setj(),1
+assert d === 9 0; assert z == 1
+-- chains: the value is computed once; items and variables can be mixed after the first item
+e = [0,0]
+f = [0,0]
+e[0] = f[1] = g = 4
+assert e === 4 0; assert f === 0 4; assert g == 4
+-- a constant array cannot be changed through its name, a variable can
+h = [1,2]
+h[-1] -= 1
+assert h === 1 1
+-- a chain of any targets: variables and items, in any order
+x = a2 = 0
+m = [0,0,0]
+x = m[1] = 5
+assert x == 5; assert m === 0 5 0
+m[0] = x = m[2] = 7
+assert x == 7; assert m === 7 5 7
+k = 1
+q = [0,0]
+r = q[k] = k = 9
+assert r == 9; assert q === 0 9; assert k == 9
+function chainfn(arr):
+  ^m[0] = ^x = 1
+  arr[0] = ^x = 2
+  return arr
+assert chainfn([0,0]) === 2 0; assert x == 2; assert m === 1 5 7
+print 'ok'

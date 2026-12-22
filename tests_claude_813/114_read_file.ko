@@ -1,0 +1,16 @@
+-- <s: the content of the file named s (a str or a text) as a str, byte for byte; a file name is relative to the current directory
+src = <<'tests/114_read_file.ko'
+assert |src > 300; assert src[..2] == '--'; assert src[-1] == '^n'
+other = <<"tests/096_format.ko"
+assert other[..2] == '--'
+-- the same file read twice, from a text name and a str name
+name = 'tests/114_read_file.ko'
+assert (<<name) == src; assert (<<"tests/114_read_file.ko") == src
+-- no decoding, no conversion of CRLF: the file is a str
+lines = /src
+assert $lines > 20; assert lines[0] == '--'; assert lines[1] == '<s:'
+-- the words of a file
+words = /<<'tests/er178_format_int_s.ko'
+assert words[0] == 'print'; assert words[1] == '^'s^'$5'
+-- an empty file name or a file that does not exist: runtime error (see rt_read_file_*)
+print 'ok'

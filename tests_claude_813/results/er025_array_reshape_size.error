@@ -1,0 +1,1 @@
+line 1: type mismatch in the left operand of '$' (the size): expected int, found float

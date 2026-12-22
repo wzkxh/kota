@@ -1,0 +1,1 @@
+x = ::'a'  -- ERROR: type mismatch in operand of '::': expected int, found str

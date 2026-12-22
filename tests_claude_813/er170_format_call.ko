@@ -1,0 +1,1 @@
+print 'd'(5)  -- ERROR: line 1: type mismatch in call: a str is not a function (a format is used as fmt$value)

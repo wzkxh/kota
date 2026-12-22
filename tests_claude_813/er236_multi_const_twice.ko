@@ -1,0 +1,2 @@
+A, B = 1, 2
+A, C = 3, 4  -- ERROR: line 2: constant 'A' is already defined (line 1)

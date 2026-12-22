@@ -1,0 +1,2 @@
+f = [1.5,2.5,3.5]
+f[1..2] = 0  -- ERROR: line 2: type mismatch in assignment to items of an array: expected float, found int

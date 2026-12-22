@@ -1,0 +1,3 @@
+function f(a):
+  if a: return 1
+  return function(): return 2  -- ERROR: all returns of a function must agree

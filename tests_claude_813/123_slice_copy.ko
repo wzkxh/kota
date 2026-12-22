@@ -1,0 +1,22 @@
+-- a[:] and a[..] on the right side give a copy: equal to the array (~~), but a separate array
+a = 1 2 3
+assert a === a[:]; assert a === a[..]; assert a[:] === a[..]
+assert a === a[0..]; assert a === a[0...2]; assert !(a === a[1..])
+b = a[:]
+c = a[..]
+assert b === a; assert c === a; assert b === c
+b[0] = 99
+assert !(a === b); assert a === c
+assert a === 1 2 3; assert b === 99 2 3; assert c === 1 2 3
+a[1] = 7
+assert !(a === c); assert a === 1 7 3; assert c === 1 2 3
+-- the types: floats, strings, text, the empty array
+f = 1.5 2.5
+s = ['a', 'bb']
+t = ["é", "x"]
+e = 0 $ 1
+assert f === f[:]; assert s === s[..]; assert t === t[:]; assert e === e[:]; assert e === e[..]
+g = s[:]
+g[0] = 'z'
+assert s === ['a','bb']; assert g === ['z','bb']
+print 'ok'

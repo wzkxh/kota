@@ -1,0 +1,8 @@
+-- full line comment
+x = 1  -- (trailing comment)
+assert x == 1
+s = "a -- not a comment"
+assert |s == 18; assert s[2..4] == "--"
+x = 5 - -3 -- minus minus
+assert x == 8
+print 'ok'

@@ -1,0 +1,8 @@
+-- Unicode literal escapes and joining with +
+s1 = "caf^e9"
+s2 = "caf^u00e9"
+s3 = "^U01F680"  -- ^U takes exactly six hex digits
+s4 = "^u4F60" + "^u597D"
+assert s1 == "café"; assert s2 == "café"; assert s3 == "🚀"; assert s4 == "你好"
+assert (s1 == s2) == 1; assert (s3 == "🚀") == 1; assert (s4 == "你好") == 1
+print 'ok'

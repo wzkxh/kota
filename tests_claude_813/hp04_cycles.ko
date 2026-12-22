@@ -1,0 +1,18 @@
+-- known limitation: a closure that refers to itself (a function defined inside a function that calls itself) is a cycle
+-- (closure -> box -> closure) and is never freed: here 2 objects (the closure and its box) are lost per call of f
+function f(n):
+  function g(k):
+    if k <= 0: return 0
+    return 1 + g(k - 1)
+  return g(n)
+i = 0
+t = 0
+while i < 10:
+  t += f(3)
+  i += 1
+print t  -- => 30
+-- a recursive global function is a static closure: no objects at all
+function fact(n):
+  if n <= 1: return 1
+  return n * fact(n - 1)
+print fact(10)

@@ -1,0 +1,48 @@
+-- [e for header] and [e for header if c]: a new array with the value of e for every step of the loop (the header is the one of `for`); the loop variables are local to the comprehension
+a = [3, -1, 4, -1, 5, -9, 2, 6]
+assert [-x for x::a] === _3 1 _4 1 _5 9 _2 _6
+assert [x * x for x=1..6] === 1 4 9 16 25
+assert [x * x for x=1...5] === 1 4 9 16 25
+assert [x * x for x=:4] === 0 1 4 9
+assert [i * x for i,x::a] === 0 _1 8 _3 20 _45 12 42
+assert [/x for x=1...4]/' ' == '1.0 1.4142135623731 1.73205080756888 2.0'
+-- if: only the steps for which c is true
+assert [x for x::a if x > 0] === 3 4 5 2 6
+assert [x for x=1...30 if x % 7 == 0] === 7 14 21 28
+assert $[x for x::a if x > 100] == 0
+assert $[x for x=1...1000] == 1000
+-- the loop variables are local: the variables around keep their names and values
+x = 'keep'
+i = 'also'
+assert [x * 2 for x=1...3] === 2 4 6; assert x == 'keep'
+assert [x + i for i,x::[10, 20]] === 10 21; assert i == 'also'
+-- the type of the items: ints, floats, strings, texts
+assert [x + 0.5 for x::[1.5, 2.5]] === 2.0 3.0
+t = ['aa', 'bb', 'cc']
+assert [s + '!' for s::t] === ['aa!','bb!','cc!']
+assert [|s for s::t if s != 'bb'] === 2 2
+u = ["é", "ab"]
+assert |[c for c::u][0] == 1
+-- the empty result is an array of the type of the items
+e = [s for s::t if s == 'zz']
+assert $e == 0; assert $[s + 'x' for s::e] == 0
+-- the array is a value: it can be changed, indexed, sliced, measured
+r = [x for x=1...10]
+r[2..4] = 0
+assert r === 1 2 0 0 5 6 7 8 9 10
+assert [x for x=1...5][-1] == 5; assert [x for x=1...5][1 3] === 2 4
+assert [x for x=1...5][..2] === 1 2
+assert $[x for x=1...3] + 1 == 4
+-- the end and the array of the header are computed once, before the loop
+n = 3
+assert [n + x for x=1...n] === 4 5 6
+-- used in a function, with a variable of the function
+function scaled(k, v): return [k * y for y::v]
+assert scaled(10, [1, 2, 3]) === 10 20 30
+function adder(k): return \z:=[z+k for z=:3]
+add10 = adder(10)
+assert add10(1) === 10 11 12
+-- a comprehension in a comprehension
+assert [$[y for y=1...x] for x=1...4] === 1 2 3 4
+assert [[y for y=1...x][-1] for x=1...4] === 1 2 3 4
+print 'ok'

@@ -1,0 +1,26 @@
+-- /s: the words of a str or a text (an array of the same type); words are separated by blanks and control characters (all below 33)
+a = /'a bb ^n^rccc^t    d'
+assert $a == 4; assert a[0] == 'a'; assert a[1] == 'bb'; assert a[2] == 'ccc'; assert a[3] == 'd'
+assert $/'' == 0; assert $/'    ' == 0; assert $/' x ' == 1; assert $/'x' == 1
+assert $/'^t^n^r' == 0
+w = /"héllo  wörld^t^tça"
+assert $w == 3; assert w[0] == "héllo"; assert w[1] == "wörld"; assert w[2] == "ça"
+assert |w[1] == 5; assert |(/'héllo wörld')[1] == 6
+assert /'  one   two  ' === ['one','two']
+-- the words are new strings; a word can be changed (an array is a value)
+t = /'x y z'
+t[1] = 'Y'
+assert t === ['x','Y','z']
+-- 33 and above are not blanks, bytes above 127 are not blanks
+assert $/'a!b' == 1; assert $/'a~b' == 1; assert $/'a^7fb' == 1; assert $/'aéb c' == 2
+-- the words of a file-like text, counted
+text = 'one two^nthree^r^nfour   five^n'
+n = $/text
+assert n == 5
+r = ''
+for i=:n: r += '' + i + ':' + (/text)[i] + ';'
+assert r == '0:one;1:two;2:three;3:four;4:five;'
+-- a function
+function words(s) { = $/s }
+assert words('a b c') == 3; assert words('') == 0; assert words(' ') == 0
+print 'ok'

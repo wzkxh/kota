@@ -1,0 +1,2 @@
+x = 1
+y = ?!x  -- ERROR: line 2: unexpected '?!' in expression

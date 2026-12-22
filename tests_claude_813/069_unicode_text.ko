@@ -1,0 +1,49 @@
+-- Unicode text values: assignment, copying, parameters, return, comparison and concatenation
+empty = ""
+empty_copy = empty
+hello = "Привіт!"
+copy = hello
+assert empty == ""; assert empty_copy == ""; assert copy == "Привіт!"
+empty_join = "" + ""
+left_empty = "" + "x"
+right_empty = "x" + ""
+assert (empty_join == "") == 1; assert (left_empty == "x") == 1; assert (right_empty == "x") == 1
+copy += " 🌍"
+assert copy == "Привіт! 🌍"
+assert hello == "Привіт!"
+
+byte_hello = 'Привіт!'
+text_hello = "Привіт!"
+assert byte_hello == 'Привіт!'; assert text_hello == "Привіт!"
+
+joined = "你好" + "，世界"
+joined += " 🚀"
+assert joined == "你好，世界 🚀"
+
+function text_join(a, b): return a + b
+function text_same(a, b): return a == b
+assert text_join("добрий ", "день") == "добрий день"; assert text_same("текст", "текст") == 1
+
+lt = "a" < "b"
+eq = "你好" == "你好"
+gt = "🚀" > "z"
+ne = "a" != "b"
+le = "a" <= "a"
+ge = "b" >= "a"
+assert lt == 1; assert eq == 1; assert gt == 1; assert ne == 1; assert le == 1; assert ge == 1
+
+chain1 = "a" < "b" < "c"
+chain2 = "a" < "c" < "b"
+assert chain1 == 1; assert chain2 == 0
+
+empty_eq = "" == ""
+empty_lt = "" < "a"
+a_gt_empty = "a" > ""
+assert empty_eq == 1; assert empty_lt == 1; assert a_gt_empty == 1
+
+function captured_text():
+  value = "captured 🚀"
+  function get(): return value
+  return get()
+assert captured_text() == "captured 🚀"
+print 'ok'

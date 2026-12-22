@@ -1,0 +1,34 @@
+-- & | ~ and unary ~ work for a str, byte by byte (not for a text); the strings have the same length, or one of them has the length 1 (its byte is used for all), or one is an int from 0 to 255 (one byte)
+a = 'abcd'
+assert a & 'ABCD' == 'ABCD'; assert a | 'ABCD' == 'abcd'; assert (a ~ 'ABCD') + '|' == '    |'
+assert (a ~ 'abcd') == '^00^00^00^00'; assert (a ~ a) == '^00^00^00^00'; assert |(a ~ a) == 4
+assert ~'^00' == '^FF'; assert (~'abc') ~ 'abc' == '^FF^FF^FF'; assert ~(~a) == a
+-- a string with a one-byte string, or an int
+assert a & 'a' == 'a`a`'; assert 'aaaa' & 'a' == 'aaaa'; assert 'a' & a == 'a`a`'
+assert 'abc' & 255 == 'abc'; assert 'abc' & 0 == '^00^00^00'
+assert (32 | 'ABC') == 'abc'; assert (32 ~ 'abc') == 'ABC'; assert ('ABC' | 32) == 'abc'
+-- ints are as before
+assert 5 & 3 == 1; assert 5 | 3 == 7; assert 5 ~ 3 == 6; assert ~5 == _6
+-- op=
+s = 'AbC'
+s |= 32
+assert s == 'abc'
+s &= 'a'
+assert s == 'a`a'
+t = 'xy'
+t ~= 'xy'
+assert |t == 2; assert t == '^00^00'
+u = 'hello'
+u ~= 32
+assert u == 'HELLO'
+-- empty strings: nothing to do (an empty string and a one-byte string give an empty one)
+assert |('' & 'x') == 0; assert |('' & '') == 0; assert |('x' & '') == 0; assert |(~'') == 0
+-- words, files: upper case of a str the hard way
+w = 'Hello World'
+assert (w & 'ZZZZZZZZZZZ') == (w & 'Z'); assert (w | ' ') == 'hello world'
+-- in a function
+function mask(x, m): return x & m
+assert mask('abc', 'a') == 'a`a'
+function imask(x, m): return x & m
+assert imask(7, 3) == 3
+print 'ok'

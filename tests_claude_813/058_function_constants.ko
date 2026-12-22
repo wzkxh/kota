@@ -1,0 +1,26 @@
+function area(r):
+  PI = 3.14159                   -- a constant of this function
+  return PI * r * r
+assert area(2.0) == 12.56636
+function f():
+  K = 10
+  M = K * 2 + 1                  -- constants defined above can be used
+  function inner(): return K + M -- visible in nested functions
+  return inner()
+assert f() == 31
+SIZE_G = 5
+assert SIZE_G == 5
+function g():
+  SIZE_G = 7                     -- a constant of g, the global one is not touched
+  return SIZE_G
+assert g() == 7; assert SIZE_G == 5           -- 7 5
+function h(n):
+  DOUBLE = n * 2                 -- the value of a constant can be any expression (here: a parameter)
+  return DOUBLE
+assert h(4) == 8
+function BIG(): return 1000      -- a constant function inside a function
+function k():
+  function SMALL(): return 1
+  return SMALL() + BIG()
+assert k() == 1001
+print 'ok'

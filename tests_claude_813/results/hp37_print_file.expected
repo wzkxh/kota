@@ -1,0 +1,5 @@
+abc 1 2 x
+abc t
+abc
+
+heap: allocs=22 frees=22 live=0

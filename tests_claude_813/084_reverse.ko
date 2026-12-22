@@ -1,0 +1,40 @@
+-- unary -s: a str is reversed by bytes, a text by characters (a new string)
+assert -'abc' == 'cba'
+assert -"abc" == "cba"
+assert |-'' == 0; assert |-"" == 0
+assert -'a' == 'a'; assert -"z" == "z"
+s = 'hello'
+assert -s == 'olleh'; assert s == 'hello'
+assert -(-s) == 'hello'
+assert -'ab' + -'cd' == 'badc'
+assert -('ab' + 'cd') == 'dcba'
+assert (>-'abc') == 'CBA'; assert -(>'abc') == 'CBA'
+-- a text: characters, not bytes
+t = "héllo€😀"
+assert -t == "😀€olléh"
+assert |t == 7; assert |-t == 7
+-- a str: bytes (UTF-8 is not kept)
+u = 'é'
+assert |u == 2; assert |-u == 2; assert -u == '^a9^c3'
+assert -"é€" == "€é"; assert -'a^00b' == 'b^00a'
+-- palindromes
+p = 'level'
+assert -p == p; assert !(-s == s)
+-- a long string
+a = ''
+b = ''
+i = 0
+while i < 300:
+  a += 'ab'
+  b += 'ba'
+  i += 1
+assert |a == 600; assert -a == b; assert -b == a
+-- numbers are negated as before
+n = 5
+f = 2.5
+assert -n == _5; assert -f == _2.5; assert -(-n) == 5; assert -(3) == _3
+-- in functions the type follows the argument
+function rev(x): return -x
+function revt(x) { =-x }
+assert rev('xyz') == 'zyx'; assert revt("xyz") == "zyx"
+print 'ok'

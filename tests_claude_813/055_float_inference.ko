@@ -1,0 +1,14 @@
+function g(a, b): return a * b
+assert ''+g(2, 3.5) == '7.0'  -- (the parameter types come from the call: a is int, b is float)
+function h(x): return x < 2 ? x ! 2.5    -- an int branch becomes float when the other one is float
+assert ''+h(1) == '1.0'; assert h(3) == 2.5
+function twice(x): return x + x
+assert twice(1.25) == 2.5
+function unused(x): return x * 2.5       -- never called: x is int
+function pow2(x, n): return n == 0 ? 1.0 ! x * pow2(x, n - 1)
+assert pow2(1.5, 3) == 3.375
+function make(a): return \b:=a*b
+assert ''+make(1.5)(2) == '3.0'
+function fact(n): return n < 2 ? 1 ! n * fact(n - 1)
+assert fact(10) == 3628800; assert ''+(fact(10) / 4.0) == '907200.0'; assert fact(10) \ 4 == 907200
+print 'ok'

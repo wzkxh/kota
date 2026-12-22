@@ -1,0 +1,1 @@
+x = #_f  -- ERROR: bad hex literal

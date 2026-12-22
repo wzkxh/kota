@@ -1,0 +1,2 @@
+print 'before'  -- => before
+h = <*'no such file.txt'  -- => runtime error: cannot read the file (exit code 1)

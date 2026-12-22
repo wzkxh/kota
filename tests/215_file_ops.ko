@@ -1,5 +1,5 @@
 -- file functions: \80 exists, \81 is file, \82 is dir, \83 size, \84 mdate,
-                   \86 make dir, \87 remove dir, \88 delete file, \89 rename/move
+--                 \86 make dir, \87 remove dir, \88 delete file, \89 rename/move
 
 d = 'tmp_test_215_dir'
 a = 'tmp_test_215_dir/a'

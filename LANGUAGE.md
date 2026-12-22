@@ -956,14 +956,31 @@ arrays item by item.
 - `\70()` (-> int): today's UTC date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota
 - `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
   separators `-` `/` `.`, gap space / `T` / `@`) to `FILETIME \ 10`; written in Kota
-- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a `FILETIME \ 10` timestamp;
+- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,\*int -> int): makes a `FILETIME \ 10` timestamp;
   written in Kota
 - `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`) to
   MJD; written in Kota
 - `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); written in Kota
+- `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
+  else 0
+- `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0
+- `\82(f)` (str -> int; text -> int): 1 if `f` exists and is a directory, else 0
+- `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
+  or an error)
+- `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
+  `FILETIME \ 10` (UTC, microseconds since `1601.01.01 00:00:00`), or -1 on error
+- `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
+  and `..`; empty array if `f` is empty or does not exist
+- `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
+  exist); 1 on success, else 0 (already exists, missing parent, a file exists there, no
+  permission, or an invalid path); never a runtime error
+- `\87(f)` (str -> int; text -> int): removes the single empty directory `f`; 1 on success, else 0
+  (no such directory, not empty, a file, no permission, or an invalid path); never a runtime error
 - `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
   else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
   error
+- `\89(f,f2)` (str, str -> int; text, text -> int): renames or moves `f` to `f2`; 1 on success,
+  else 0
 - `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
   the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
   valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;

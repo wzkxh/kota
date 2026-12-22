@@ -2,6 +2,19 @@
 
 *Kota is not yet stable.*
 
+## Version 102
+- Low-level directory functions:
+  - `\86(f)` make dir now creates only a single directory (the last level; direct `CreateDirectoryW`);
+    returns 1 on success, 0 on failure (including if it already exists or a parent is missing).
+  - `\87(f)` remove dir now removes only a single empty directory (direct `RemoveDirectoryW`);
+    returns 1 on success, 0 on failure (including if missing or not empty).
+  - Removed internal `\2` / `\3` and `KOTA_LIB[86]` / `KOTA_LIB[87]`; recursive mkdir/rmdir can be
+    written in Kota on top of `\85`, `\86`, `\87`.
+  - Updated `VERSION = "102"` in `kota.py`, `tests/215_file_ops.ko`, `tests/216_list_dir.ko`,
+    and `LANGUAGE.md` (all `\80`–`\89` documented).
+- Total **824** programs in `tests/`, expected results in `tests/results/` (195 numbered tests use
+  `tests/results/ok.expected`).
+
 ## Version 101
 - Dates (days) and timestamps (microseconds):
   - Date literals (`yyyy.mm.dd`) and `d@k` now use **MJD** (`0` = `1858.11.17`,
@@ -21,8 +34,6 @@
 - Updated tests `161_dates.ko` (MJD) and `073_time.ko` (`?1`); added `217_timestamps.ko`.
 - File modification time: `\84(f)` returns a file or directory's last-write time as `FILETIME\10` (UTC)
   via `GetFileAttributesExW`, or `-1` on error.
-- Total **824** programs in `tests/`, expected results in `tests/results/` (195 numbered tests use
-  `tests/results/ok.expected`).
 
 ## Version 100
 - File functions (step 2):
@@ -65,6 +76,7 @@
   compound conditions, and asserts with an explicit `, report` keep the previous message.
 - Added tests `rt152_assert_got_right`, `rt153_assert_got_left`, `rt154_assert_got_array`,
   `rt155_assert_got_once`, and `rt156_assert_no_got_exprs`.
+- Versions 96 and 97 were built with Gemini Helium, not Claude Sonnet 5.5.
 
 ## Version 96
 - Tests: converted most numbered tests to use `assert` and print `'ok'`, sharing one
@@ -77,7 +89,6 @@
 - Added 6 tests (`207_sorting_searching`, `208_array_patterns`, `209_string_patterns`,
   `210_dict_patterns`, `211_recursion_closures`, `212_border_cases`) covering sorting, binary search,
   deduplication, array/matrix ops, string patterns, memoization, BFS, closures, and border cases.
-- Versions 96 and later were built with Gemini Helium, not Claude Sonnet 5.5.
 
 ## Version 95
 - Formats: the new type `u` is the unsigned decimal (0 ... 2^64-1); `x`, `X` and `b` show the 64 bits as

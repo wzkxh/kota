@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "101"            # see RELEASE_NOTES.md
+VERSION = "102"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.22"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2450,16 +2450,14 @@ LIB = {
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
-  2: ("make single dir", [(("str",), "int", ("fop", "rt_make_single_dir")), (("text",), "int", ("fop", "rt_make_single_dir"))]),  # internal for \86
-  3: ("remove single dir", [(("str",), "int", ("fop", "rt_remove_dir")), (("text",), "int", ("fop", "rt_remove_dir"))]),  # internal for \87
   80: ("file exists", [(("str",), "int", ("fop", "rt_file_exists")), (("text",), "int", ("fop", "rt_file_exists"))]),
   81: ("is file", [(("str",), "int", ("fop", "rt_is_file")), (("text",), "int", ("fop", "rt_is_file"))]),
   82: ("is dir", [(("str",), "int", ("fop", "rt_is_dir")), (("text",), "int", ("fop", "rt_is_dir"))]),
   83: ("file size", [(("str",), "int", ("fop", "rt_file_size")), (("text",), "int", ("fop", "rt_file_size"))]),
   84: ("file mdate", [(("str",), "int", ("fop", "rt_file_mdate")), (("text",), "int", ("fop", "rt_file_mdate"))]),
   85: ("list dir", [(("str",), "arr_str", ("fop", "rt_list_dir")), (("text",), "arr_str", ("fop", "rt_list_dir"))]),
-  86: ("make dir", [(("str",), "int", ("kfn", "kota_lib86_s")), (("text",), "int", ("kfn", "kota_lib86_t"))]),
-  87: ("remove dir", [(("str",), "int", ("kfn", "kota_lib87_s")), (("text",), "int", ("kfn", "kota_lib87_t"))]),
+  86: ("make dir", [(("str",), "int", ("fop", "rt_make_single_dir")), (("text",), "int", ("fop", "rt_make_single_dir"))]),
+  87: ("remove dir", [(("str",), "int", ("fop", "rt_remove_dir")), (("text",), "int", ("fop", "rt_remove_dir"))]),
   88: ("delete file", [(("str",), "int", ("delfile",)), (("text",), "int", ("delfile",))]),        # 1: the file is deleted, 0: it is not (no such file, a directory, ...)
   89: ("rename file", [(("str", "str"), "int", ("rename",)), (("text", "text"), "int", ("rename",))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
@@ -2474,60 +2472,6 @@ LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("a
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
-  86: (None, """-- \\86(p): create directory p and any missing parent directories; 1 on success, 0 on failure.
-function kota_lib86_s(p):
-  r = ''
-  r = p
-  if |p == 0: return 0
-  if \\82(p): return 1
-  if \\80(p): return 0
-  n = |p
-  for i=1..n:
-    ch = p[i]
-    if ch == '/' || ch == '\\':
-      sub = p[..i]
-      if |sub > 0 && !(|sub == 2 && sub[1] == ':') && !\\82(sub):
-        if !\\2(sub): return 0
-  if \\82(p): return 1
-  return \\2(p)
-function kota_lib86_t(p):
-  r = ""
-  r = p
-  if |p == 0: return 0
-  if \\82(p): return 1
-  if \\80(p): return 0
-  n = |p
-  for i=1..n:
-    ch = p[i]
-    if ch == "/" || ch == "\\":
-      sub = p[..i]
-      if |sub > 0 && !(|sub == 2 && sub[1] == ":") && !\\82(sub):
-        if !\\2(sub): return 0
-  if \\82(p): return 1
-  return \\2(p)
-"""),
-  87: (None, """-- \\87(p): remove directory p and any empty subdirectories (no files inside); 1 on success, 0 on failure.
-function kota_lib87_s(p):
-  r = ''
-  r = p
-  if |p == 0 || !\\82(p): return 0
-  sep = '/'
-  last = p[-1]
-  if last == '/' || last == '\\': sep = ''
-  entries = \\85(p)
-  for e :: entries:
-    sub = p + sep + e
-    if \\82(sub):
-      if !kota_lib87_s(sub): return 0
-    else:
-      return 0
-  return \\3(p)
-function kota_lib87_t(p):
-  r = ""
-  r = p
-  if |p == 0 || !\\82(p): return 0
-  return kota_lib87_s(''$p)
-"""),
   70: ("kota_lib70", """-- \\70(): today's UTC date as MJD (0 = 1858.11.17).
 function kota_lib70():
   return ?1 \\ 86_400_000_000 - 94_187
@@ -6982,7 +6926,7 @@ class CodeGen(Resolver):
           self.release_slot(16)
         a.emit(0x58)                                   # pop rax
         a.emit(0x48, 0x83, 0xC4, 0x10 if converted else 0x08)   # add rsp,..
-      elif v[2][0] == "fop":                           # \\80-\\83, \\87, internal \\2: 1-path file op -> int
+      elif v[2][0] == "fop":                           # \\80-\\84, \\86, \\87: 1-path file op -> int
         self.expr(e[2][0])
         a.emit(0x50)                                   # push rax   (the name, owned)
         converted = self.tk(e[2][0]) == "str"
@@ -8958,7 +8902,7 @@ class CodeGen(Resolver):
     a.emit(0x31, 0xD2, 0x41, 0xB8, 0x5E, 0x00, 0x00, 0x00)  # mov r8d, 94
     a.call("rt_create")
     a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_make_single_dir (internal \2): rax = text -> 1 / 0
+    # rt_make_single_dir (\86): rax = text -> 1 / 0
     a.label("rt_make_single_dir")
     a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
     a.emit(0x31, 0xD2, 0x41, 0xB8, 0x61, 0x00, 0x00, 0x00)  # mov r8d, 97

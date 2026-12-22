@@ -1,8 +1,10 @@
--- \85(f): list dir, and \87(f): recursive empty-tree remove dir
+-- \85(f): list dir, and single-level \86/\87
 root = 'kota_tmp_ld_216'
 if \80(root):
   if \80(root + '/sub/a.txt'): \88(root + '/sub/a.txt')
   if \80(root + '/b.txt'): \88(root + '/b.txt')
+  \87(root + '/sub/deep')
+  \87(root + '/sub')
   \87(root)
 
 -- missing dir returns empty array
@@ -14,8 +16,10 @@ assert \86(root) == 1
 empty = \85(root)
 assert $empty == 0
 
--- create files and nested subdir
+-- create files and nested subdirs one level at a time
 'hello' *> (root + '/b.txt')
+assert \86(root + '/sub/deep') == 0
+assert \86(root + '/sub') == 1
 assert \86(root + '/sub/deep') == 1
 'hi' *> (root + '/sub/a.txt')
 
@@ -34,13 +38,17 @@ sub_names = <= \85(root + '/sub')
 assert sub_names == ['a.txt', 'deep']
 assert $\85(root + '/sub/deep') == 0
 
--- \87 refuses non-empty tree (contains files)
+-- \87 refuses non-empty dir
 assert \87(root) == 0
 assert \82(root) == 1
 
--- delete files and verify \87 removes the whole empty tree
+-- delete files and verify \87 removes only one empty dir at a time
 assert \88(root + '/sub/a.txt') == 1
 assert \88(root + '/b.txt') == 1
+assert \87(root) == 0
+assert \87(root + '/sub') == 0
+assert \87(root + '/sub/deep') == 1
+assert \87(root + '/sub') == 1
 assert \87(root) == 1
 assert \80(root) == 0
 

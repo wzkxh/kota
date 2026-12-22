@@ -65,7 +65,6 @@
   compound conditions, and asserts with an explicit `, report` keep the previous message.
 - Added tests `rt152_assert_got_right`, `rt153_assert_got_left`, `rt154_assert_got_array`,
   `rt155_assert_got_once`, and `rt156_assert_no_got_exprs`.
-- Versions 96 and 97 were built with Gemini Helium, not Claude Sonnet 5.5.
 
 ## Version 96
 - Tests: converted most numbered tests to use `assert` and print `'ok'`, sharing one
@@ -78,6 +77,7 @@
 - Added 6 tests (`207_sorting_searching`, `208_array_patterns`, `209_string_patterns`,
   `210_dict_patterns`, `211_recursion_closures`, `212_border_cases`) covering sorting, binary search,
   deduplication, array/matrix ops, string patterns, memoization, BFS, closures, and border cases.
+- Versions 96 and later were built with Gemini Helium, not Claude Sonnet 5.5.
 
 ## Version 95
 - Formats: the new type `u` is the unsigned decimal (0 ... 2^64-1); `x`, `X` and `b` show the 64 bits as

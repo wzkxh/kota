@@ -1,18 +1,42 @@
 -- pair with conversion: str/text ++ number and number ++ str/text
-assert ('ab' ++ 5) === ['ab', '5']
-assert (5 ++ 'ab') === ['5', 'ab']
-assert ('ab' ++ _3) === ['ab', '-3']
-assert ('ab' ++ 5.5) === ['ab', '5.5']
-assert (5.5 ++ 'ab') === ['5.5', 'ab']
+assert 'ab' ++ 5 === ['ab', '5']
+assert 5 ++ 'ab' === ['5', 'ab']
+assert 'ab' ++ _3 === ['ab', '-3']
+assert 'ab' ++ 5.5 === ['ab', '5.5']
+assert 5.5 ++ 'ab' === ['5.5', 'ab']
 
-assert ("xy" ++ 5) === ["xy", "5"]
-assert (5 ++ "xy") === ["5", "xy"]
-assert ("xy" ++ 5.5) === ["xy", "5.5"]
-assert (5.5 ++ "xy") === ["5.5", "xy"]
+assert "xy" ++ 5 === ["xy", "5"]
+assert 5 ++ "xy" === ["5", "xy"]
+assert "xy" ++ 5.5 === ["xy", "5.5"]
+assert 5.5 ++ "xy" === ["5.5", "xy"]
 
 function p_sn(s, n): return s ++ n
 function p_ns(n, s): return n ++ s
 assert p_sn('k', 42) === ['k', '42']
 assert p_ns(3.5, "m") === ["3.5", "m"]
 assert $('a' ++ 1) == 2 && $(1.0 ++ "b") == 2
+
+-- an array of str/text ++ a number and a number ++ an array of str/text:
+-- the number is converted like `s + n` does
+w = ['a', 'b']
+assert w ++ 5 === ['a', 'b', '5']
+assert 5 ++ w === ['5', 'a', 'b']
+assert w ++ 2.5 === ['a', 'b', '2.5']
+assert _1.5 ++ w === ['-1.5', 'a', 'b']
+
+t = ["x"]
+assert t ++ 7 === ["x", "7"]
+assert 7 ++ t === ["7", "x"]
+assert 0$'' ++ 3 === ['3']   -- the array may be empty
+
+w ++= 5; w ++= 2.5
+assert w === ['a', 'b', '5', '2.5']
+
+t ++= 7; t ++= "y"
+assert t === ["x", "7", "y"]
+
+n = 1 2
+n ++= 3
+assert n === 1 2 3 -- an array of numbers is not converted indeed
+
 print 'ok'

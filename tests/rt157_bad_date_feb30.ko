@@ -1,0 +1,2 @@
+print \74(2024,2,29)
+print \74(2026,2,29)    -- runtime error: 2026 is not a leap year

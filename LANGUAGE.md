@@ -405,7 +405,10 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `a`: `a` and the item at the end (`1 2 ++ 3` is `1 2 3`); `a` an item and `b` an array: the item
   at the front (`0 ++ 1 2` is `0 1 2`). `a` and `b` both items: an array of the two (`1 ++ 2` is
   `1 2`), so `0 ++ 1 ++ a` is `(0 ++ 1) ++ a`; the items have exactly the same type (an int is not
-  turned into a float, a `str` and a `text` do not mix); a new array, `a` and `b` are not changed.
+  turned into a float, a `str` and a `text` do not mix); one exception: a number joined with a `str`
+  or a `text` (a pair of a string and a number, an array of strings and a number) is turned into a
+  string first, as `s + n` does (`['a'] ++ 5` is `['a','5']`, `5 ++ ['a']` is `['5','a']`, `'ab' ++ 5` is
+  `['ab','5']`); a new array, `a` and `b` are not changed.
   `++` is looser than `+` `-`, left to right: `a ++ 1 + 1` is
   `a ++ 2`, `a ++ 2 * 3` is `a ++ 6`, `a + 1 ++ 5` is `(a + 1) ++ 5`. `a ++= x` is `a = a ++ x`
   (`x ++= a` for an item `x` is a type error:
@@ -967,6 +970,7 @@ arrays item by item.
   NaN stays NaN in all of them;
 - `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in
   radians, from -π to π (`\14(1.0,1.0)` is π/4, `\14(0.0,-1.0)` is π, `\14(0.0,0.0)` is 0.0);
+#####
 - `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down;
 - `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0;
 - `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
@@ -981,11 +985,14 @@ arrays item by item.
 - `\70()` (-> int): today's date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota;
 - `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
   separators `-` `/` `.`, gap space / `T` / `@`) to `FILETIME \ 10`; written in Kota;
-- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,\*int -> int): makes a `FILETIME \ 10` timestamp;
-  written in Kota;
+- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a microsecond-precise timestamp (the
+  years 1601 - 9999, the first one is `1601.01.01@00:00:00.1`); a date that does not exist or a part out
+  of range ends the program with `bad timestamp`; `\71` uses it; written in Kota;
 - `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`) to
   MJD; written in Kota;
-- `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); written in Kota;
+- `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); a date that does
+  not exist (month 13, `1900.02.29`, `1582.10.10`) or is after `2132.08.31` (from 100_000 on a number
+  is a timestamp, not MJD) ends the program with `bad date`; written in Kota;
 - `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
   else 0;
 - `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0;

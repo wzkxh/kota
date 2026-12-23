@@ -1,2 +1,8 @@
+-- a ^XX escape is a raw byte in '...' and the character U+00XX in "..."
 !! '^e9^ff^00A', "|", "^00"
-!! 'café', "|", 'caf^e9', "|", "caf^e9", "|", '^u20ac', "|", "^U01F600"
+!! 'café', "|", 'caf^e9', "|", "caf^e9", "|", '^u20ac', "|", "^U01F600" -- ... | € | 😀
+                                   -- all written as UTF-8 except the byte E9
+assert |"ÀÁԱԲ是人사아☀🐈" == 10
+assert |'ÀÁԱԲ是人사아☀🐈' == 27
+assert  'ÀÁԱԲ是人사아☀🐈' == #'c380 c381 d4b1 d4b2 e698af e4baba ec82ac ec9584 e29880 f09f9088'
+

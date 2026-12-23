@@ -1,0 +1,2 @@
+print \74(1582,10,4)
+print \74(1582,10,10)   -- runtime error: the days 5 - 14 do not exist

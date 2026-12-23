@@ -45,6 +45,7 @@
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
 - multi-value with split (a,b,\*c = x,y,p,q,r);
+- named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
 - fn(x) <=> fn x; statement fn x,y,...;
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;

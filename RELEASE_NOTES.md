@@ -2,12 +2,42 @@
 
 *Kota is not yet stable.*
 
+## Version 104
+- **Asserts:** the "got value" of a failed `assert x == const` no longer needs a hidden variable when the
+  expression has no call (it is computed again only when the assert fails), so a later change of an array
+  is not copied because of an assert; `assert f != \0` with a function compiles again.
+- **Sort `<=a`, `>=a`:** the gaps of Knuth (..., 40, 13, 4, 1) instead of halving: faster on long arrays.
+- **`++` with conversion:** an array of `str` / `text` `++` a number, a number `++` such an array, and
+  `a ++= number` turn the number into a string, as `s + n` does (before: only a pair of a string and a
+  number).
+- **File and directory runtime in `tools/file_rt.asm`:** `rt_create`, `rt_to_utf16` and the routines of
+  `\80`-`\89` are readable assembler (built into kota.py by `tools/build_float_rt.py`, which now knows
+  `call qword ptr [rip + Name]` for a Windows function) instead of hand-written bytes; the opcodes of
+  `rt_create` (99 ... 94) and the duplicate `delfile` code generator are gone; `\83` and `\84` use
+  `GetFileAttributesExW` (a file that is locked can have a size now).
+- **`\85` list dir is written in Kota** (`KOTA_LIB`) over two internal functions, `\4(dir)` (open a
+  search) and `\5(search)` (the next name; the search is closed after the last one); only the library
+  can use them (numbers below 10). New `hp39_list_dir` shows that no object is left.
+- **Dates:** `\71` calls `\72`; `\74` checks its date like the others (`bad date`; the last date is
+  `2132.08.31`); `\72` checks the date by making it back from the timestamp, so the years up to 9999
+  work; the constants of the epochs have names (`MJD_OF_1601`, `MJD_MINUS_TJD`, `MJD_CALENDAR`,
+  `US_PER_DAY`) in kota.py.
+- **Tests:** `213`, `214` (a long array), `216` (`===`, names with a space and non-ASCII), the new
+  `220_date_borders` and ten runtime-error tests `rt157` - `rt166` for dates and timestamps.
+- **`tools/emu.py`:** `GetFileAttributesW`, `GetFileAttributesExW`, `CreateDirectoryW`,
+  `RemoveDirectoryW`, `MoveFileW`, `FindFirstFileW`, `FindNextFileW`, `FindClose`: the tests of the file
+  functions run on the Linux emulator too.
+- Total **841** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 103
-- Added two tests demonstrating high-level directory functions written in Kota on top of single-level `\86` and `\87`:
-  - `tests/218_mkdir_p.ko`: `mkdir_p(p)` parses a path and creates each missing component one by one with `\86`.
-  - `tests/219_rmdir_tree.ko`: `rmdir_tree(p)` performs two passes (first checking via `\85`/`\82` that the entire tree has no files, then removing empty subdirectories bottom-up with `\87`).
-- Total **826** programs in `tests/`, expected results in `tests/results/` (197 numbered tests use
-  `tests/results/ok.expected`).
+- Added two tests demonstrating high-level directory functions written in Kota on top of single-level
+  `\86` and `\87`:
+  - `tests/218_mkdir_p.ko`: `mkdir_p(p)` parses a path and creates each missing component one by one
+    with `\86`.
+  - `tests/219_rmdir_tree.ko`: `rmdir_tree(p)` performs two passes (first checking via `\85`/`\82`
+    that the entire tree has no files, then removing empty subdirectories bottom-up with `\87`).
+- Versions 96 to 103 were built with Gemini Helium, not Claude Sonnet 5.5, fixed later by Claude.
 
 ## Version 102
 - Low-level directory functions:
@@ -80,7 +110,7 @@
   compound conditions, and asserts with an explicit `, report` keep the previous message.
 - Added tests `rt152_assert_got_right`, `rt153_assert_got_left`, `rt154_assert_got_array`,
   `rt155_assert_got_once`, and `rt156_assert_no_got_exprs`.
-- Versions 96 and 97 were built with Gemini Helium, not Claude Sonnet 5.5.
+- Versions 96 to 103 were built with Gemini Helium, not Claude Sonnet 5.5.
 
 ## Version 96
 - Tests: converted most numbered tests to use `assert` and print `'ok'`, sharing one

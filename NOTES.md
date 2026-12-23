@@ -477,7 +477,7 @@ in PLANS.md, not here.
   index stays free: the default of a dictionary item is `d[k;w]`). The checker rule "an item cannot
   be an array" and the copy on write through two levels (`m[i][j]=v`, an assignment target that is a
   chain) are the main work; the runtime already releases arrays of arrays through the kind of the
-item.
+  item.
 - The Unicode forms (10.1.1, `∀ … λ ≡ ∈`) are experimental: they may be removed (the constant
   `UNICODE_ALIASES`).
 
@@ -531,6 +531,19 @@ item.
   with `4 5 6 _6`); `'@...'$x` dispatches to `rt_fmt_datetime_str`/`rt_fmt_datetime_text`;
   `KOTA_LIB` adds `\\70` (today), `\\71` (parse_ts), `\\72` (make_ts), `\\73` (parse_date),
   `\\74` (make_date). `VERSION = "101"`, `VERS_DATE = "2026.12.22"`.
+
+- 104 (to do, from the owner's decisions): (1) `\\73` / `\\71` end the program on a bad string;
+  think about
+  a result that the program can test (a timestamp can return -1, a date cannot) - come back to it;
+  (2) `\\70` is the UTC date (check: maybe it's local time already), the other time functions use
+  local time: make them consistent (check `GetLocalTime` users first); (3) `startup.ko`: a text
+  with the human aliases of the `\\NN` functions and
+  functions like `make_dir_path`, `remove_dir_tree`, read from the home directory of the user (needs an
+  `envget` function, e.g. `\\95`, for the variable HOME / USERPROFILE); (4) leave out the runtime
+  routines that a program does not call (every exe has all of them now); (5) the hand-assembled routines
+  of the time functions (`rt_date`, `rt_fill_systemtime`, `rt_fmt_datetime_*`, ...) belong in
+  tools/time_rt.asm; (6) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator:
+  its x87 `pow` is not exact; compare with `''+x` as the old test did, or check on Windows.
 
 - Compile time errors and warnings are in file `compile-errors-warnings.md`, not in `LANGUAGE.md`.
   Update that file when adding/removing/changing compilation error/warning reporting.

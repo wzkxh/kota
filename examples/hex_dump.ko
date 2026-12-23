@@ -1,0 +1,43 @@
+function hex_dump(t):
+  for i=..|t:
+    if i % 16 == 0:
+      addr1,addr2 = '04x'$(i>>16),'04x'$(i&#FFFF)
+      hex_parts = asc_parts = ''
+
+    c = t[i]; b = c@0
+    hex_parts += '02x'$b+' '; asc_parts += 0x20<=b<=0x7E?c!'.'
+
+    if i % 8 == 7:
+      hex_parts += '| '; asc_parts += ' '
+
+    if i % 16 == 15 || i == |t - 1:
+      !! addr1,'_',addr2,'| ',hex_parts/50,'|',asc_parts/17
+
+a=\90()
+if $a:
+  hex_dump(<<a[0])
+else:
+  print "Usage: hex_dump <file>"
+
+--[[
+  -- accumulate in array, then join - not better
+  hex_parts = asc_parts = 0$''
+
+  for i=..|t:
+    if i % 16 == 0:
+      addr = '08x'$i
+      hex_parts = asc_parts = 0$''
+
+    c = t[i]; b = c@0
+    hex_parts ++= '02x'$b
+    asc_parts ++= 0x20<=b<=0x7E?c!'.'
+
+    if i % 8 == 7:
+      hex_parts ++= i%16==7?'|'!' '
+      asc_parts ++= i%16==7?' '!''
+
+    if i % 16 == 15 || i == |t - 1:
+      hex_col = hex_parts/' '/49
+      asc_col = asc_parts/''
+      print addr+'| '+hex_col+' |'+asc_col
+--]]

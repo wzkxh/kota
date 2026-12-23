@@ -1,0 +1,2 @@
+print \72(1601,1,1,0,0,0,100000)
+print \72(1601,1,1,0,0,0,99999)   -- runtime error: a number below 100_000 is a date

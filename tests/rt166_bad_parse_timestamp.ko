@@ -1,0 +1,1 @@
+print \71('2026-01-01 24:00')   -- runtime error: bad timestamp

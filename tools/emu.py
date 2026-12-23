@@ -45,6 +45,29 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
   out, inp, code, problems = bytearray(), bytearray(stdin), [None], []
   files, next_handle = {}, [1000]                # open files: handle -> file object
 
+  finds = {}                                      # open FindFirstFileW searches: handle -> (list of names, index, directory)
+
+  def wstr(uc, addr):                           # a zero-terminated UTF-16 string of the emulated memory -> str of the host (\\ is /)
+    raw = bytearray()
+    while True:
+      w = bytes(uc.mem_read(addr + len(raw), 2))
+      if w == b"\0\0":
+        break
+      raw += w
+    return raw.decode("utf-16-le", "surrogatepass").replace("\\", "/")
+
+  def filetime(sec):                            # seconds of the host -> FILETIME (100 ns since 1601)
+    return int(sec * 10_000_000) + 116444736000000000
+
+  def fill_find(uc, addr, directory, name):     # WIN32_FIND_DATAW (592 bytes): attributes, 3 times, size, reserved, name (260 wchar), short name
+    full = os.path.join(directory, name) if name not in (".", "..") else directory
+    st = os.stat(full)
+    attr = 0x10 if os.path.isdir(full) else 0x80
+    ft = filetime(st.st_mtime)
+    data = struct.pack("<I3QII8x", attr, ft, ft, ft, st.st_size >> 32, st.st_size & 0xFFFFFFFF)
+    data += name.encode("utf-16-le", "surrogatepass")[:518].ljust(520, b"\0") + b"\0" * 28
+    uc.mem_write(addr, data)
+
   def hook(uc, addr, size, _):
     if addr not in apis:
       return
@@ -100,6 +123,49 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
         rax = 1
       except (OSError, ValueError):
         rax = 0
+    elif name == "GetFileAttributesW":             # FILE_ATTRIBUTE_DIRECTORY 0x10, FILE_ATTRIBUTE_NORMAL 0x80, INVALID_FILE_ATTRIBUTES 0xFFFFFFFF
+      p = wstr(uc, rcx)
+      rax = 0x10 if os.path.isdir(p) else 0x80 if os.path.exists(p) else 0xFFFFFFFF
+    elif name == "GetFileAttributesExW":           # WIN32_FILE_ATTRIBUTE_DATA (36 bytes): attributes, 3 times, size high, size low
+      p = wstr(uc, rcx)
+      if os.path.exists(p):
+        st = os.stat(p)
+        ft = filetime(st.st_mtime)
+        uc.mem_write(r8, struct.pack("<I3QII", 0x10 if os.path.isdir(p) else 0x80, ft, ft, ft, st.st_size >> 32, st.st_size & 0xFFFFFFFF))
+      else:
+        rax = 0
+    elif name in ("CreateDirectoryW", "RemoveDirectoryW"):
+      try:
+        (os.mkdir if name == "CreateDirectoryW" else os.rmdir)(wstr(uc, rcx))
+      except (OSError, ValueError):
+        rax = 0
+    elif name == "MoveFileW":                      # fails if the new name exists
+      try:
+        if os.path.exists(wstr(uc, rdx)):
+          raise OSError
+        os.rename(wstr(uc, rcx), wstr(uc, rdx))
+      except (OSError, ValueError):
+        rax = 0
+    elif name == "FindFirstFileW":                 # the pattern is `dir\\*`: "." and ".." and then the names
+      p = wstr(uc, rcx)
+      d = p[:-2] if p.endswith("/*") else p
+      try:
+        names = [".", ".."] + sorted(os.listdir(d or "."))
+        fill_find(uc, rdx, d or ".", names[0])
+        finds[next_handle[0]] = [names, 1, d or "."]
+        rax = next_handle[0]
+        next_handle[0] += 1
+      except (OSError, ValueError):
+        rax = 0xFFFFFFFFFFFFFFFF
+    elif name == "FindNextFileW":
+      st = finds[rcx]
+      if st[1] < len(st[0]):
+        fill_find(uc, rdx, st[2], st[0][st[1]])
+        st[1] += 1
+      else:
+        rax = 0
+    elif name == "FindClose":
+      finds.pop(rcx, None)
     elif name == "GetFileSizeEx":
       f = files[rcx]
       pos = f.tell()

@@ -1,0 +1,496 @@
+;;; File and directory runtime of Kota (version 104). Intel syntax, assembled with Keystone by tools/build_float_rt.py; the bytes are embedded in kota.py.
+;;; Position independent. `call rt_x` is a call of another routine of the runtime, `call qword ptr [rip + Name]` a call of a Windows function (the
+;;; displacement is put in by kota.py). Every routine has its own frame (the Windows x64 convention: 32 bytes of shadow space at rsp, rsp 16-aligned).
+;;; A file name is a text object: [rax] = number of code points, then one u32 per code point.
+;;;
+;;; rt_to_utf16   in: rax = text, rdi = buffer (2004 bytes: 1000 UTF-16 units and the 0)   out: eax = 1 (ok), 0 (empty name, more than 1000 code points)
+;;;   rdi is left at the terminating 0 (rt_dir_open appends `\*` there).
+;;; rt_create     in: rax = text, rdx = access, r8 = disposition   out: rax = Windows handle, -1 (bad name or failure)
+;;; rt_path_attrs in: rax = text   out: rax = the file attributes (GetFileAttributesW), -1 (bad name or no such file)
+;;; rt_file_exists, rt_is_file, rt_is_dir          (\80, \81, \82)  in: rax = text   out: rax = 1 / 0
+;;; rt_file_size  (\83)  in: rax = text   out: rax = size in bytes, -1 (no such file, a directory, a bad name)
+;;; rt_file_mdate (\84)  in: rax = text   out: rax = time of the last write as FILETIME \ 10 (UTC), -1
+;;; rt_make_single_dir, rt_remove_dir, rt_delete_file (\86, \87, \88)  in: rax = text   out: rax = 1 (done) / 0
+;;; rt_rename_file (\89) in: rax = old name, rdx = new name   out: rax = 1 / 0 (MoveFileW: fails if the new name exists)
+;;; rt_dir_open   (\4, only for the library functions)  in: rax = text (a directory)   out: rax = a search (a block of the heap) or 0
+;;; rt_dir_next   (\5, only for the library functions)  in: rax = a search   out: rax = the next name (a new str, UTF-8), without "." and "..";
+;;;   0 after the last name: then the search is closed and its block is freed (an unfinished search is not freed: the caller reads to the end).
+;;; rt_to_utf16
+  test rax, rax
+  jz bad
+  mov rcx, [rax]
+  test rcx, rcx
+  jz bad
+  cmp rcx, 1000
+  ja bad
+  lea rsi, [rax + 8]
+  lea r8, [rdi + 0x7d0]
+next:
+  cmp rdi, r8
+  ja bad
+  mov eax, [rsi]
+  add rsi, 4
+  cmp eax, 0x10000
+  jb one
+  sub eax, 0x10000                ; a code point above FFFF: a surrogate pair
+  mov edx, eax
+  shr eax, 10
+  add eax, 0xd800
+  mov [rdi], ax
+  add rdi, 2
+  and edx, 0x3ff
+  add edx, 0xdc00
+  mov [rdi], dx
+  add rdi, 2
+  jmp step
+one:
+  mov [rdi], ax
+  add rdi, 2
+step:
+  dec rcx
+  jnz next
+  xor eax, eax
+  mov [rdi], ax
+  mov eax, 1
+  ret
+bad:
+  xor eax, eax
+  ret
+;;; rt_create
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  mov [rbp - 8], rdx
+  mov [rbp - 16], r8
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  mov rdx, [rbp - 8]               ; access
+  mov r8d, 3                       ; FILE_SHARE_READ | FILE_SHARE_WRITE
+  xor r9d, r9d
+  mov rax, [rbp - 16]
+  mov [rsp + 0x20], rax            ; disposition
+  mov qword ptr [rsp + 0x28], 0x80 ; FILE_ATTRIBUTE_NORMAL
+  mov qword ptr [rsp + 0x30], 0
+  call qword ptr [rip + CreateFileW]
+  jmp end
+bad:
+  mov rax, -1
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_path_attrs
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  call qword ptr [rip + GetFileAttributesW]
+  cmp eax, -1
+  je bad
+  mov eax, eax                     ; zero-extended: 0xFFFFFFFF cannot be a result
+  jmp end
+bad:
+  mov rax, -1
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_file_exists
+  call rt_path_attrs
+  cmp rax, -1
+  setne al
+  movzx eax, al
+  ret
+;;; rt_is_file
+  call rt_path_attrs
+  cmp rax, -1
+  je no
+  test al, 0x10                    ; FILE_ATTRIBUTE_DIRECTORY
+  sete al
+  movzx eax, al
+  ret
+no:
+  xor eax, eax
+  ret
+;;; rt_is_dir
+  call rt_path_attrs
+  cmp rax, -1
+  je no
+  test al, 0x10
+  setne al
+  movzx eax, al
+  ret
+no:
+  xor eax, eax
+  ret
+;;; rt_file_size
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  xor edx, edx                     ; GetFileExInfoStandard
+  lea r8, [rsp + 0x830]            ; WIN32_FILE_ATTRIBUTE_DATA: attributes, 3 FILETIMEs, size high (28), size low (32)
+  call qword ptr [rip + GetFileAttributesExW]
+  test eax, eax
+  jz bad
+  test dword ptr [rsp + 0x830], 0x10
+  jnz bad                          ; a directory has no size
+  mov eax, [rsp + 0x84c]
+  shl rax, 32
+  mov ecx, [rsp + 0x850]
+  or rax, rcx
+  jmp end
+bad:
+  mov rax, -1
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_file_mdate
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  xor edx, edx
+  lea r8, [rsp + 0x830]
+  call qword ptr [rip + GetFileAttributesExW]
+  test eax, eax
+  jz bad
+  mov rax, [rsp + 0x844]           ; ftLastWriteTime (offset 20), in 100 ns
+  mov ecx, 10
+  xor edx, edx
+  div rcx
+  jmp end
+bad:
+  mov rax, -1
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_make_single_dir
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  xor edx, edx                     ; no security attributes
+  call qword ptr [rip + CreateDirectoryW]
+  test eax, eax
+  setne al
+  movzx eax, al
+  jmp end
+bad:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_remove_dir
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  call qword ptr [rip + RemoveDirectoryW]
+  test eax, eax
+  setne al
+  movzx eax, al
+  jmp end
+bad:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_delete_file
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  call qword ptr [rip + DeleteFileW]
+  test eax, eax
+  setne al
+  movzx eax, al
+  jmp end
+bad:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_rename_file
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x1060
+  and rsp, -16
+  mov [rbp - 8], rdx               ; the new name
+  lea rdi, [rsp + 0x40]            ; buffer of the old name
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  mov rax, [rbp - 8]
+  lea rdi, [rsp + 0x840]           ; buffer of the new name
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x40]
+  lea rdx, [rsp + 0x840]
+  call qword ptr [rip + MoveFileW]
+  test eax, eax
+  setne al
+  movzx eax, al
+  jmp end
+bad:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_dir_open
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz bad
+  movzx eax, word ptr [rdi - 2]    ; the pattern is the name, `\*` (only `*` after a `\` or `/`)
+  cmp eax, 0x5c
+  je star
+  cmp eax, 0x2f
+  je star
+  mov word ptr [rdi], 0x5c
+  add rdi, 2
+star:
+  mov word ptr [rdi], 0x2a
+  mov word ptr [rdi + 2], 0
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  mov edx, 8                       ; HEAP_ZERO_MEMORY
+  mov r8d, 608                     ; [0] handle, [8..600) WIN32_FIND_DATAW (592 bytes), [600] 1 = the first entry is not given yet
+  call qword ptr [rip + HeapAlloc]
+  test rax, rax
+  jz bad
+  mov [rbp - 8], rax
+  lea rcx, [rsp + 0x40]
+  lea rdx, [rax + 8]
+  call qword ptr [rip + FindFirstFileW]
+  mov rdx, [rbp - 8]
+  cmp rax, -1
+  je failed
+  mov [rdx], rax
+  mov qword ptr [rdx + 600], 1
+  mov rax, rdx
+  jmp end
+failed:
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  xor edx, edx
+  mov r8, [rbp - 8]
+  call qword ptr [rip + HeapFree]
+bad:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_dir_next
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x80
+  and rsp, -16
+  mov [rbp - 8], rax               ; the search
+  test rax, rax
+  jz none
+again:
+  mov rax, [rbp - 8]
+  cmp qword ptr [rax + 600], 0
+  jne given
+  mov rcx, [rax]
+  lea rdx, [rax + 8]
+  call qword ptr [rip + FindNextFileW]
+  test eax, eax
+  jz finish
+  jmp check
+given:
+  mov qword ptr [rax + 600], 0
+check:
+  mov rax, [rbp - 8]
+  lea rsi, [rax + 8 + 44]          ; cFileName: UTF-16, 0 at the end
+  movzx eax, word ptr [rsi]
+  cmp eax, 0x2e
+  jne name
+  movzx eax, word ptr [rsi + 2]
+  test eax, eax
+  jz again                         ; "."
+  cmp eax, 0x2e
+  jne name
+  movzx eax, word ptr [rsi + 4]
+  test eax, eax
+  jz again                         ; ".."
+name:
+  mov [rbp - 16], rsi
+  xor r10d, r10d                   ; pass 1: the number of UTF-8 bytes
+  mov rdi, rsi
+count:
+  movzx eax, word ptr [rdi]
+  test eax, eax
+  jz counted
+  add rdi, 2
+  cmp eax, 0x80
+  jb c1
+  cmp eax, 0x800
+  jb c2
+  cmp eax, 0xd800
+  jb c3
+  cmp eax, 0xdc00
+  jae c3                           ; BMP above the surrogates, or a lone low surrogate
+  movzx edx, word ptr [rdi]
+  cmp edx, 0xdc00
+  jb c3                            ; a lone high surrogate
+  cmp edx, 0xe000
+  jae c3
+  add rdi, 2
+  add r10, 4
+  jmp count
+c1:
+  add r10, 1
+  jmp count
+c2:
+  add r10, 2
+  jmp count
+c3:
+  add r10, 3
+  jmp count
+counted:
+  mov [rbp - 24], r10
+  lea rcx, [r10 + 8]
+  call rt_alloc                    ; rax = a new object (zeroed)
+  mov r10, [rbp - 24]
+  mov [rax], r10                   ; the length
+  mov [rbp - 32], rax
+  lea rdi, [rax + 8]
+  mov rsi, [rbp - 16]
+encode:                            ; pass 2
+  movzx eax, word ptr [rsi]
+  test eax, eax
+  jz encoded
+  add rsi, 2
+  cmp eax, 0x80
+  jb e1
+  cmp eax, 0x800
+  jb e2
+  cmp eax, 0xd800
+  jb e3
+  cmp eax, 0xdc00
+  jae e3
+  movzx edx, word ptr [rsi]
+  cmp edx, 0xdc00
+  jb e3
+  cmp edx, 0xe000
+  jae e3
+  add rsi, 2
+  sub eax, 0xd800                  ; a surrogate pair: 10000 + (high - D800) * 400 + (low - DC00)
+  shl eax, 10
+  sub edx, 0xdc00
+  add eax, edx
+  add eax, 0x10000
+  mov edx, eax
+  shr edx, 18
+  or edx, 0xf0
+  mov [rdi], dl
+  mov edx, eax
+  shr edx, 12
+  and edx, 0x3f
+  or edx, 0x80
+  mov [rdi + 1], dl
+  mov edx, eax
+  shr edx, 6
+  and edx, 0x3f
+  or edx, 0x80
+  mov [rdi + 2], dl
+  and eax, 0x3f
+  or eax, 0x80
+  mov [rdi + 3], al
+  add rdi, 4
+  jmp encode
+e1:
+  mov [rdi], al
+  add rdi, 1
+  jmp encode
+e2:
+  mov edx, eax
+  shr edx, 6
+  or edx, 0xc0
+  mov [rdi], dl
+  and eax, 0x3f
+  or eax, 0x80
+  mov [rdi + 1], al
+  add rdi, 2
+  jmp encode
+e3:
+  mov edx, eax
+  shr edx, 12
+  or edx, 0xe0
+  mov [rdi], dl
+  mov edx, eax
+  shr edx, 6
+  and edx, 0x3f
+  or edx, 0x80
+  mov [rdi + 1], dl
+  and eax, 0x3f
+  or eax, 0x80
+  mov [rdi + 2], al
+  add rdi, 3
+  jmp encode
+encoded:
+  mov rax, [rbp - 32]
+  jmp end
+finish:                            ; no more names: close the search, free the block
+  mov rax, [rbp - 8]
+  mov rcx, [rax]
+  call qword ptr [rip + FindClose]
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  xor edx, edx
+  mov r8, [rbp - 8]
+  call qword ptr [rip + HeapFree]
+none:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret

@@ -14,7 +14,7 @@ assert #8000000000000000 == -9223372036854775808
 assert #8000000000000000 == _9223372036854775808
 assert 1 | 1 + 1 == 2  -- '|' and '+' are one level, left to right: (1|1)+1
 assert 6 & 1 + 1 == 1  -- '&' is of the level of '*', tighter than '+': (6&1)+1
-assert 1 | 2 ~ 3 == 0
+assert 1 | 2 ~ 3 == 0  -- '~' (xor) and '|' are one level, left to right: (1|2)~3
 assert 6 ~ 3 & 1 == 7  -- '&' binds tighter than '~': 6~(3&1)
 assert 1 | 2 == 3  -- comparisons are below the bit operators: (1|2)==3
 assert 6 & 3 == 2

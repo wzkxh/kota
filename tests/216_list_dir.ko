@@ -25,17 +25,17 @@ assert \86(root + '/sub/deep') == 1
 
 -- list dir with str path, trailing slash, and text path
 names = <= \85(root)
-assert names == ['b.txt', 'sub']
+assert names === ['b.txt', 'sub']
 names_slash = <= \85(root + '/')
-assert names_slash == ['b.txt', 'sub']
+assert names_slash === ['b.txt', 'sub']
 names_bslash = <= \85(root + '\\')
-assert names_bslash == ['b.txt', 'sub']
+assert names_bslash === ['b.txt', 'sub']
 names_t = <= \85("kota_tmp_ld_216")
-assert names_t == ['b.txt', 'sub']
+assert names_t === ['b.txt', 'sub']
 
 -- nested subdir listing
 sub_names = <= \85(root + '/sub')
-assert sub_names == ['a.txt', 'deep']
+assert sub_names === ['a.txt', 'deep']
 assert $\85(root + '/sub/deep') == 0
 
 -- \87 refuses non-empty dir
@@ -66,5 +66,17 @@ for i=1...20:
   assert \88(many + '/f' + i + '.txt') == 1
 assert \87(many) == 1
 assert \80(many) == 0
+
+-- names with a space and with non-ASCII characters come back as UTF-8
+uni = 'kota_tmp_ld_uni'
+if \80(uni):
+  for f :: \85(uni): \88(uni + '/' + f)
+  \87(uni)
+assert \86(uni) == 1
+'x' *> (uni + '/a b.txt'); 'x' *> (uni + '/é.txt'); 'x' *> (uni + '/日本.txt')
+assert <= \85(uni) === ['a b.txt', 'é.txt', '日本.txt']
+assert \85("kota_tmp_ld_uni") === \85(uni)
+for f :: \85(uni): assert \88(uni + '/' + f) == 1
+assert \87(uni) == 1
 
 print 'ok'

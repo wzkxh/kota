@@ -1,0 +1,22 @@
+-- the names and the arrays of \85 and the objects of the other directory
+-- functions are released (the last line is printed by the program: allocs, frees, live)
+d = 'tmp_test_heap39'
+if \80(d):
+  for f::\85(d): \88(d + '/' + f)
+  \87(d)
+\86(d)
+for i=..3: 'x'*>(d + '/n' + i + '.txt')
+n = 0
+for i=..5:
+  names = \85(d)
+  n += $names
+  t = \85("tmp_test_heap39")
+  n += $t + \83(d + '/n0.txt') + \82(d) + \80(d + '/none')
+  sorted = <=names
+for f::\85(d): \88(d + '/' + f)
+\87(d)
+names = 0$''; t = 0$''; sorted = 0$''; f = '' -- nothing of the loops is alive any more:
+                            -- the number of objects does not depend on the number of rounds
+assert $\85(d) == 0
+
+print n  -- 40

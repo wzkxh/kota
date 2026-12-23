@@ -1,0 +1,2 @@
+print \74(2132,8,31)
+print \74(2132,9,1)     -- runtime error: from 100_000 on a number is a timestamp

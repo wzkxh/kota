@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "103"            # see RELEASE_NOTES.md
+VERSION = "104"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.22"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -74,13 +74,22 @@ COMMENT_OPEN = re.compile(r"--(\[{2,})")
 BLANK, LINE = "\udc00", "\udc01"      # what is left of a --[[ ]] comment (surrogates: no source text has them)
 
 
+# The epochs of dates and timestamps (the Kota functions \\70-\\74, the format '@', the runtime): a date is a day number MJD (0 = 1858.11.17), a timestamp counts
+# the microseconds from 1601.01.01 (FILETIME \\ 10); a number below 100_000 is a date, a number from 100_000 on is a timestamp. The old runtime of dates (tools/int_rt.asm)
+# counts the days from the "truncated" JD: TJD = MJD - 40_000.
+MJD_OF_1601 = 94_187                    # the day number of 1601.01.01
+MJD_MINUS_TJD = 40_000
+MJD_CALENDAR = 679_006                  # the constant of the day number formula below (the calendar of the owner's function: 1461*y/4 + 306001*(m+1)/10000 + d + b - 679006)
+US_PER_DAY = 86_400_000_000
+
+
 def ymd2dn(year, month, day):
   """The day number (MJD, 0 is 1858.11.17) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
   b = 0
   y, m = (year - 1, month + 12) if month < 3 else (year, month)
   if year * 10000 + month * 100 + day > 15821014:
     b = 2 - y // 100 + y // 400
-  return 1461 * y // 4 + 306001 * (m + 1) // 10000 + day + b - 679006
+  return 1461 * y // 4 + 306001 * (m + 1) // 10000 + day + b - MJD_CALENDAR
 
 
 def dn2ymd(dn):
@@ -407,7 +416,7 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
         dn = ymd2dn(*ymd)
         if neg or ymd[0] < 1601 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd or not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
           raise CompileError(f"line {line}: bad timestamp '{'_' if neg else ''}{text}'")
-        tsv = (dn + 94187) * 86400000000 + ((hh * 60 + mm) * 60 + ss) * 1000000 + us
+        tsv = (dn + MJD_OF_1601) * US_PER_DAY + ((hh * 60 + mm) * 60 + ss) * 1000000 + us
         if tsv < 100000:
           raise CompileError(f"line {line}: timestamp must be 1601.01.01@00:00:00.100000 or later: '{text}'")
         toks.append(("hex", tsv, line))
@@ -582,6 +591,32 @@ def is_assert_const(node):
   if k in ("neg", "pos"):
     return is_assert_const(node[1])
   return False
+
+
+PURE_KINDS = {"var", "num", "flt", "bstr", "btext", "arr", "alit", "dlit", "nullfn", "pos", "neg", "not", "bnot", "bin", "and", "cond", "elvis",
+              "aeq", "in", "size", "index", "slice", "reshape", "sqrt", "ifloor", "iceil", "fround", "prime", "amp", "range", "mkdict"}
+
+
+def is_pure(node):
+  """True if evaluating the expression twice is the same as once: only operations of PURE_KINDS (no call, no random number, no input, no lifted loops)"""
+  if isinstance(node, list):
+    return all(is_pure(x) for x in node)
+  if isinstance(node, tuple):
+    if node and isinstance(node[0], str):
+      if node[0] not in PURE_KINDS:
+        return False
+      return all(is_pure(x) for x in node[1:])
+    return all(is_pure(x) for x in node)
+  return True
+
+
+def clone_node(node):
+  """a copy of an expression with new tuples (the checker keeps its facts by the identity of a node, so every use of an expression needs its own)"""
+  if isinstance(node, list):
+    return [clone_node(x) for x in node]
+  if isinstance(node, tuple):
+    return tuple(clone_node(x) for x in node)
+  return node
 
 
 def render_tokens(toks):
@@ -1779,17 +1814,21 @@ class Parser:
         if not item and (cond[0] == "aeq" or (cond[0] == "bin" and cond[1] in ("==", "!=", "<", "<=", ">", ">="))):
           lc = is_assert_const(cond[2] if cond[0] == "bin" else cond[1])
           rc = is_assert_const(cond[3] if cond[0] == "bin" else cond[2])
-          if lc != rc:
+          cnode = cond[2 if lc else 3] if cond[0] == "bin" else cond[1 if lc else 2]       # the constant side
+          if lc != rc and cnode[0] != "nullfn":                  # (a function cannot be printed)
             val_expr = cond[3 if lc else 2] if cond[0] == "bin" else cond[2 if lc else 1]
-            tmp = f"%{self.ntemp}"
-            self.ntemp += 1
-            self.declare(tmp, None, line)
-            vnode = ("var", tmp, line, None)
-            pre.append(("assign", tmp, val_expr, line, None))
-            if cond[0] == "bin":
-              cond = ("bin", cond[1], cond[2] if lc else vnode, vnode if lc else cond[3])
-            else:
-              cond = ("aeq", cond[1] if lc else vnode, vnode if lc else cond[2], cond[3])
+            if is_pure(val_expr):                                # the value is computed again only when the assert fails: no hidden variable,
+              vnode = clone_node(val_expr)                       # nothing keeps the value (an array that is changed later would be copied)
+            else:                                                # a call, a random number ...: it is computed once into a hidden variable
+              tmp = f"%{self.ntemp}"
+              self.ntemp += 1
+              self.declare(tmp, None, line)
+              vnode = ("var", tmp, line, None)
+              pre.append(("assign", tmp, val_expr, line, None))
+              if cond[0] == "bin":
+                cond = ("bin", cond[1], cond[2] if lc else vnode, vnode if lc else cond[3])
+              else:
+                cond = ("aeq", cond[1] if lc else vnode, vnode if lc else cond[2], cond[3])
             self.strings.append(b" (got ")
             items.append(("str", len(self.strings) - 1))
             items.append(("expr", vnode))
@@ -2449,16 +2488,18 @@ LIB = {
   14: ("atan2", [(("float", "float"), "float", ("f2", "rt_fatan2"))]),         # atan2(y,x)
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
+  4: ("dir open", [(("str",), "int", ("fop", "rt_dir_open")), (("text",), "int", ("fop", "rt_dir_open"))]),   # only for the library functions: a search of a directory (0: none)
+  5: ("dir next", [(("int",), "str", ("iop", "rt_dir_next"))]),                                                # only for the library functions: the next name of a search ('' at the end)
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
   80: ("file exists", [(("str",), "int", ("fop", "rt_file_exists")), (("text",), "int", ("fop", "rt_file_exists"))]),
   81: ("is file", [(("str",), "int", ("fop", "rt_is_file")), (("text",), "int", ("fop", "rt_is_file"))]),
   82: ("is dir", [(("str",), "int", ("fop", "rt_is_dir")), (("text",), "int", ("fop", "rt_is_dir"))]),
   83: ("file size", [(("str",), "int", ("fop", "rt_file_size")), (("text",), "int", ("fop", "rt_file_size"))]),
   84: ("file mdate", [(("str",), "int", ("fop", "rt_file_mdate")), (("text",), "int", ("fop", "rt_file_mdate"))]),
-  85: ("list dir", [(("str",), "arr_str", ("fop", "rt_list_dir")), (("text",), "arr_str", ("fop", "rt_list_dir"))]),
+  85: ("list dir", [(("str",), "arr_str", ("kfn", "kota_lib85_s")), (("text",), "arr_str", ("kfn", "kota_lib85_t"))]),   # without "." and ".."; written in Kota (see KOTA_LIB)
   86: ("make dir", [(("str",), "int", ("fop", "rt_make_single_dir")), (("text",), "int", ("fop", "rt_make_single_dir"))]),
   87: ("remove dir", [(("str",), "int", ("fop", "rt_remove_dir")), (("text",), "int", ("fop", "rt_remove_dir"))]),
-  88: ("delete file", [(("str",), "int", ("delfile",)), (("text",), "int", ("delfile",))]),        # 1: the file is deleted, 0: it is not (no such file, a directory, ...)
+  88: ("delete file", [(("str",), "int", ("fop", "rt_delete_file")), (("text",), "int", ("fop", "rt_delete_file"))]),        # 1: the file is deleted, 0: it is not (no such file, a directory, ...)
   89: ("rename file", [(("str", "str"), "int", ("rename",)), (("text", "text"), "int", ("rename",))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
@@ -2474,10 +2515,15 @@ LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("a
 KOTA_LIB = {
   70: ("kota_lib70", """-- \\70(): today's UTC date as MJD (0 = 1858.11.17).
 function kota_lib70():
-  return ?1 \\ 86_400_000_000 - 94_187
+  us_per_day = 86_400_000_000
+  mjd_of_1601 = 94_187                            -- the timestamps (?1) count from 1601.01.01
+  return ?1 \\ us_per_day - mjd_of_1601
 """),
-  74: (None, """-- \\74(y,m,d): make MJD date from year, month, day (Julian before 1582.10.15).
+  74: (None, """-- \\74(y,m,d): make MJD date from year, month, day (Julian before 1582.10.15). A date that does not exist (month 13, 1900.02.29, 1582.10.10, ...) ends the program.
+-- The other functions of dates and timestamps (\\71, \\72, \\73) use this one.
 function kota_lib74(y,m,d):
+  if y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
+    exit 1, 'runtime error: bad date'
   b = 0
   yy = y
   mm = m
@@ -2486,9 +2532,13 @@ function kota_lib74(y,m,d):
     mm += 12
   if y*10000+m*100+d > 15821014:
     b = 2 - yy\\100 + yy\\400
-  return 1461*yy\\4 + 306001*(mm+1)\\10000 + d + b - 679006
+  dn = 1461*yy\\4 + 306001*(mm+1)\\10000 + d + b - 679006
+  if dn@1 != y || dn@2 != m || dn@3 != d:         -- the date is made back from the number: the same date?
+    exit 1, 'runtime error: bad date'
+  return dn
 """),
-  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make FILETIME\\10 timestamp (microseconds since 1601.01.01 00:00:00 UTC).
+  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make FILETIME\\10 timestamp (microseconds since 1601.01.01 00:00:00 UTC; the years 1601 - 9999).
+-- (a date that does not exist, 2026.02.30 too, ends the program; \\71 uses this function)
 function kota_lib72(y,m,d,*t):
   n = $t
   hh = 0; mm = 0; ss = 0; ff = 0
@@ -2496,18 +2546,18 @@ function kota_lib72(y,m,d,*t):
   if n > 1: mm = t[1]
   if n > 2: ss = t[2]
   if n > 3: ff = t[3]
-  if n > 4 || y < 1601 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
+  if n > 4 || y < 1601 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
     exit 1, 'runtime error: bad timestamp'
+  us_per_day = 86_400_000_000
+  mjd_of_1601 = 94_187
   yy = y; mo = m
   if mo < 3:
     yy -= 1
     mo += 12
-  b = 2 - yy\\100 + yy\\400
+  b = 2 - yy\\100 + yy\\400                      -- (the calendar of the timestamps is the Gregorian one)
   dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
-  if dn@1 != y || dn@2 != m || dn@3 != d:
-    exit 1, 'runtime error: bad timestamp'
-  ts = (dn + 94_187) * 86_400_000_000 + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
-  if ts < 100_000:
+  ts = (dn + mjd_of_1601) * us_per_day + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
+  if ts@1 != y || ts@2 != m || ts@3 != d:         -- the date is made back from the timestamp: the same date?
     exit 1, 'runtime error: bad timestamp'
   return ts
 """),
@@ -2537,20 +2587,7 @@ function kota_lib73_s(s):
   if k <= j + 1 || k - j - 1 > 2 || k != n:
     exit 1, 'runtime error: bad date'
   d = +p[j+1..k]
-  if y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
-    exit 1, 'runtime error: bad date'
-  if y == 1582 && m == 10 && d >= 5 && d <= 14:
-    exit 1, 'runtime error: bad date'
-  b = 0; yy = y; mo = m
-  if mo < 3:
-    yy -= 1
-    mo += 12
-  if y*10000+m*100+d > 15821014:
-    b = 2 - yy\\100 + yy\\400
-  dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
-  if dn@1 != y || dn@2 != m || dn@3 != d:
-    exit 1, 'runtime error: bad date'
-  return dn
+  return \\74(y,m,d)
 function kota_lib73_t(s):
   r = ""
   r = s
@@ -2617,24 +2654,24 @@ function kota_lib71_s(s):
           exit 1, 'runtime error: bad timestamp'
         ff = +p[pos..e]
         for z=flen..6: ff *= 10
-  if y < 1601 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59:
-    exit 1, 'runtime error: bad timestamp'
-  yy = y; mo = m
-  if mo < 3:
-    yy -= 1
-    mo += 12
-  b = 2 - yy\\100 + yy\\400
-  dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
-  if dn@1 != y || dn@2 != m || dn@3 != d:
-    exit 1, 'runtime error: bad timestamp'
-  ts = (dn + 94_187) * 86_400_000_000 + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
-  if ts < 100_000:
-    exit 1, 'runtime error: bad timestamp'
-  return ts
+  return \\72(y,m,d,hh,mm,ss,ff)
 function kota_lib71_t(s):
   r = ""
   r = s
   return kota_lib71_s(''$s)
+"""),
+  85: (None, """-- \\85 list dir(p): the names in the directory p (without "." and ".."), in the order of the file system, as an array of str (UTF-8); [] if there is no such directory.
+-- \\4(p) (only a library function can write it) opens a search and gives it as an int (0: none), \\5(search) gives the next name ('' after the last).
+function kota_lib85_s(p):
+  r = 0$''
+  search = \\4(p)
+  n = \\5(search)
+  while |n > 0:
+    r ++= n
+    n = \\5(search)
+  =r
+function kota_lib85_t(p):
+  =kota_lib85_s(''$p)
 """),
   31: (None, """-- \\31 replace(s,a1,b1,a2,b2,...): in s every a1 is replaced with b1, then (in the result) every a2 with b2 ...: a pair at a time.
 -- An odd array: the last item is replaced with nothing. The two versions (str, text) are made so that their types are fixed.
@@ -3243,7 +3280,7 @@ class Checker(Resolver):
       tx = prune(self.types[id(v[3])])
       if v[1] == "++":                                        # a ++= x: append in place
         if ta.kind == "array":
-          self.inplace_cat(st, sc, v, tx.kind == "array")
+          self.inplace_cat(st, sc, v, tx.kind == "array", prune(ta.params[0]).kind if tx.kind in ("int", "float") else None)
         return True
       if ta.kind == "var" or ta.kind == "array" and prune(ta.params[0]).kind == "var":
         return False
@@ -4102,11 +4139,20 @@ class Checker(Resolver):
     pair = prepend and pb.kind != "array"
     conv_pair = pair and ((pa.kind in ("str", "text") and pb.kind in ("int", "float")) or
                           (pb.kind in ("str", "text") and pa.kind in ("int", "float")))
-    if conv_pair:
-      st = pa if pa.kind in ("str", "text") else pb
+    s1, s2 = ("typed", e[2]), ("typed", e[3])
+    conv_item = False                   # an array of str / text ++ a number, a number ++ an array of str / text: the number is converted like `s + n` does
+    if not pair:
+      arr, one = (pa, pb) if not prepend else (pb, pa)
+      conv_item = arr.kind == "array" and prune(arr.params[0]).kind in ("str", "text") and one.kind in ("int", "float")
+    if conv_pair or conv_item:
+      st = (pa if pa.kind in ("str", "text") else pb) if conv_pair else prune(arr.params[0])
       fmt = self.empty_lit(st.kind)
-      s1 = ("typed", e[2]) if pa.kind in ("str", "text") else ("reshape", fmt, ("typed", e[2]), line)
-      s2 = ("typed", e[3]) if pb.kind in ("str", "text") else ("reshape", fmt, ("typed", e[3]), line)
+      if pa.kind in ("int", "float"):
+        s1 = ("reshape", fmt, ("typed", e[2]), line)
+      if pb.kind in ("int", "float"):
+        s2 = ("reshape", fmt, ("typed", e[3]), line)
+    if conv_pair or conv_item:
+      pass
     else:
       item = pa if prepend else prune(pb.params[0]) if pb.kind == "array" else pb
       self.unify(pb if pair else pb.params[0] if prepend else pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
@@ -4115,18 +4161,18 @@ class Checker(Resolver):
       return ("var", name, line, None)
     t1, t2, na, n, c = (self.hidden_var(sc) for _ in range(5))
     if pair:                            # two items: an array of two
-      init = [("assign", t1, s1 if conv_pair else ("typed", e[2]), line, None),
-              ("assign", t2, s2 if conv_pair else ("typed", e[3]), line, None),
+      init = [("assign", t1, s1, line, None),
+              ("assign", t2, s2, line, None),
               ("assign", na, ("num", 1), line, None), ("assign", n, ("num", 2), line, None), ("assign", c, ("num", 0), line, None)]
       val = ("cond", ("bin", "<", hv(c), hv(na)), hv(t1), hv(t2))
     elif prepend:
-      init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+      init = [("assign", t1, s1, line, None), ("assign", t2, s2, line, None),
               ("assign", na, ("num", 1), line, None), ("assign", n, ("bin", "+", ("size", hv(t2), line, ""), hv(na)), line, None),
               ("assign", c, ("num", 0), line, None)]
       val = ("cond", ("bin", "<", hv(c), hv(na)), hv(t1), ("index", hv(t2), ("bin", "-", hv(c), hv(na)), line))
     else:
       more = ("size", hv(t2), line, "") if pb.kind == "array" else ("num", 1)
-      init = [("assign", t1, ("typed", e[2]), line, None), ("assign", t2, ("typed", e[3]), line, None),
+      init = [("assign", t1, s1, line, None), ("assign", t2, s2, line, None),
               ("assign", na, ("size", hv(t1), line, ""), line, None), ("assign", n, ("bin", "+", hv(na), more), line, None),
               ("assign", c, ("num", 0), line, None)]
       second = ("index", hv(t2), ("bin", "-", hv(c), hv(na)), line) if pb.kind == "array" else hv(t2)
@@ -4137,14 +4183,17 @@ class Checker(Resolver):
     self.types[("lifted", id(e))] = comp
     self.result(res, self.expr(comp, sc, line), line, "++")
 
-  def inplace_cat(self, st, sc, v, x_array):
+  def inplace_cat(self, st, sc, v, x_array, conv=None):
     """`a ++= x` (a = a ++ x): the items are appended to the array of the variable (the statement `append`: a shared array is copied first, a full
         one grows); x an array: one append for each of its items"""
     line = st[3]
     def hv(name):
       return ("var", name, line, None)
     if not x_array:
-      stmts = [("append", v[2], ("typed", v[3]), line)]
+      item = ("typed", v[3])
+      if conv in ("str", "text"):         # an array of str / text ++= a number: the number is converted like `s + n` does
+        item = ("reshape", self.empty_lit(conv), item, line)
+      stmts = [("append", v[2], item, line)]
     else:
       t, n, c = self.hidden_var(sc), self.hidden_var(sc), self.hidden_var(sc)
       stmts = [("assign", t, ("typed", v[3]), line, None), ("assign", n, ("size", hv(t), line, ""), line, None), ("assign", c, ("num", 0), line, None),
@@ -4238,7 +4287,7 @@ class Checker(Resolver):
     self.result(res, self.expr(fold, sc, line), line, "&")
 
   def sort_lift(self, e, sc, line, res):
-    """<=a / >=a as a Shell sort (like examples/sort.ko) on a fresh copy of a"""
+    """<=a / >=a as a Shell sort (the gaps of Knuth: 1, 4, 13, 40, ...) on a fresh copy of a"""
     def hv(name):
       return ("var", name, line, None)
     out, n, gap, i, j, tmp = (self.hidden_var(sc) for _ in range(6))
@@ -4255,11 +4304,14 @@ class Checker(Resolver):
            [("assign", j, hv(i), line, None), inner, ("assign", i, ("bin", "+", hv(i), ("num", 1)), line, None)],
            [], line)
     outer = ("loop", [], ("bin", ">", hv(gap), ("num", 0)),
-             [("assign", i, hv(gap), line, None), mid, ("assign", gap, ("bin", "\\", hv(gap), ("num", 2)), line, None)],
+             [("assign", i, hv(gap), line, None), mid,
+              ("assign", gap, ("bin", "\\", ("bin", "-", hv(gap), ("num", 1)), ("num", 3)), line, None)],   # the gaps of Knuth: ..., 40, 13, 4, 1
              [], line)
+    grow = ("loop", [], ("bin", "<", hv(gap), ("bin", "\\", hv(n), ("num", 3))),
+            [("assign", gap, ("bin", "+", ("bin", "*", hv(gap), ("num", 3)), ("num", 1)), line, None)], [], line)
     init = [("assign", out, ("slice", ("typed", e[1]), None, None, line, False), line, None),
             ("assign", n, ("size", hv(out), line, ""), line, None),
-            ("assign", gap, ("bin", "\\", hv(n), ("num", 2)), line, None)]
+            ("assign", gap, ("num", 1), line, None), grow]
     fold = ("fold", init, [outer], hv(out), line)
     self.types[("lifted", id(e))] = fold
     self.result(res, self.expr(fold, sc, line), line, e[2])
@@ -5681,6 +5733,80 @@ DICT_RT = {
   ),
 }
 # ---- END DICT_RT
+# ---- BEGIN FILE_RT (generated by tools/build_float_rt.py from tools/file_rt.asm; do not edit by hand)
+FILE_RT = {
+  "rt_to_utf16": bytes.fromhex(
+    "4885c00f8487000000488b084885c90f847b0000004881f9e80300000f876e000000488d70084c8d87d00700004c39c70f87"
+    "5a0000008b064883c6043d000001000f822e0000002d0000010089c2c1e80a0500d800006689074883c70281e2ff03000081"
+    "c200dc00006689174883c702e9070000006689074883c70248ffc90f85a8ffffff31c0668907b801000000c331c0c3"
+  ),
+  "rt_create": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488955f84c8945f0488d7c2440e80000000085c00f8438000000488d4c2440488b55f8"
+    "41b8030000004531c9488b45f0488944242048c74424288000000048c744243000000000ff1500000000e90700000048c7c0"
+    "ffffffff4889ec5dc3"
+  ), [(29, 'rt_to_utf16'), (88, 'CreateFileW')]),
+  "rt_path_attrs": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f841b000000488d4c2440ff150000000083f8ff0f8407"
+    "00000089c0e90700000048c7c0ffffffff4889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (40, 'GetFileAttributesW')]),
+  "rt_file_exists": (bytes.fromhex(
+    "e8000000004883f8ff0f95c00fb6c0c3"
+  ), [(1, 'rt_path_attrs')]),
+  "rt_is_file": (bytes.fromhex(
+    "e8000000004883f8ff0f8409000000a8100f94c00fb6c0c331c0c3"
+  ), [(1, 'rt_path_attrs')]),
+  "rt_is_dir": (bytes.fromhex(
+    "e8000000004883f8ff0f8409000000a8100f95c00fb6c0c331c0c3"
+  ), [(1, 'rt_path_attrs')]),
+  "rt_file_size": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f8448000000488d4c244031d24c8d842430080000ff15"
+    "0000000085c00f842b000000f7842430080000100000000f851a0000008b84244c08000048c1e0208b8c24500800004809c8"
+    "e90700000048c7c0ffffffff4889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (50, 'GetFileAttributesExW')]),
+  "rt_file_mdate": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f8434000000488d4c244031d24c8d842430080000ff15"
+    "0000000085c00f8417000000488b842444080000b90a00000031d248f7f1e90700000048c7c0ffffffff4889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (50, 'GetFileAttributesExW')]),
+  "rt_make_single_dir": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f841a000000488d4c244031d2ff150000000085c00f95"
+    "c00fb6c0e90200000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (42, 'CreateDirectoryW')]),
+  "rt_remove_dir": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f8418000000488d4c2440ff150000000085c00f95c00f"
+    "b6c0e90200000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (40, 'RemoveDirectoryW')]),
+  "rt_delete_file": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f8418000000488d4c2440ff150000000085c00f95c00f"
+    "b6c0e90200000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (40, 'DeleteFileW')]),
+  "rt_rename_file": (bytes.fromhex(
+    "554889e54881ec601000004883e4f0488955f8488d7c2440e80000000085c00f8439000000488b45f8488dbc2440080000e8"
+    "0000000085c00f8420000000488d4c2440488d942440080000ff150000000085c00f95c00fb6c0e90200000031c04889ec5d"
+    "c3"
+  ), [(25, 'rt_to_utf16'), (50, 'rt_to_utf16'), (77, 'MoveFileW')]),
+  "rt_dir_open": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f84990000000fb747fe83f85c0f841200000083f82f0f"
+    "840900000066c7075c004883c70266c7072a0066c747020000ff15000000004889c1ba0800000041b860020000ff15000000"
+    "004885c00f844c000000488945f8488d4c2440488d5008ff1500000000488b55f84883f8ff0f841600000048890248c78258"
+    "020000010000004889d0e917000000ff15000000004889c131d24c8b45f8ff150000000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (77, 'GetProcessHeap'), (97, 'HeapAlloc'), (125, 'FindFirstFileW'), (167, 'GetProcessHeap'), (182, 'HeapFree')]),
+  "rt_dir_next": (bytes.fromhex(
+    "554889e54881ec800000004883e4f0488945f84885c00f844f020000488b45f84883b858020000000f851a000000488b0848"
+    "8d5008ff150000000085c00f8406020000e90b00000048c7805802000000000000488b45f8488d70340fb70683f82e0f8521"
+    "0000000fb7460285c00f84a9ffffff83f82e0f850c0000000fb7460485c00f8494ffffff488975f04531d24889f70fb70785"
+    "c00f84730000004883c7023d800000000f82490000003d000800000f82470000003d00d800000f82450000003d00dc00000f"
+    "833a0000000fb71781fa00dc00000f822b00000081fa00e000000f831f0000004883c7024983c204e99dffffff4983c201e9"
+    "94ffffff4983c202e98bffffff4983c203e982ffffff4c8955e8498d4a08e8000000004c8b55e84c8910488945e0488d7808"
+    "488b75f00fb70685c00f84050100004883c6023d800000000f82980000003d000800000f82980000003d00d800000f82ae00"
+    "00003d00dc00000f83a30000000fb71681fa00dc00000f829400000081fa00e000000f83880000004883c6022d00d80000c1"
+    "e00a81ea00dc000001d0050000010089c2c1ea1281caf0000000881789c2c1ea0c83e23f81ca8000000088570189c2c1ea06"
+    "83e23f81ca8000000088570283e03f0d800000008847034883c704e94effffff88074883c701e943ffffff89c2c1ea0681ca"
+    "c0000000881783e03f0d800000008847014883c702e922ffffff89c2c1ea0c81cae0000000881789c2c1ea0683e23f81ca80"
+    "00000088570183e03f0d800000008847024883c703e9f0feffff488b45e0e924000000488b45f8488b08ff1500000000ff15"
+    "000000004889c131d24c8b45f8ff150000000031c04889ec5dc3"
+  ), [(55, 'FindNextFileW'), (281, 'rt_alloc'), (594, 'FindClose'), (600, 'GetProcessHeap'), (615, 'HeapFree')]),
+}
+# ---- END FILE_RT
 
 
 class CodeGen(Resolver):
@@ -6912,21 +7038,10 @@ class CodeGen(Resolver):
       v = self.types[("lib", id(e))]
       if v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
-      elif v[2][0] == "delfile":                       # \\88(f): delete the file f (a str or a text) -> 1 / 0
+      elif v[2][0] == "iop":                           # \\5(search): an int -> a new str (rt_dir_next)
         self.expr(e[2][0])
-        a.emit(0x50)                                   # push rax   (the name, owned)
-        converted = self.tk(e[2][0]) == "str"
-        if converted:
-          a.call("rt_str_to_text")
-          a.emit(0x50)                                 # push rax   (the converted name)
-        a.call("rt_delete_file")
-        a.emit(0x50)                                   # push rax   (result)
-        self.release_slot(8)
-        if converted:
-          self.release_slot(16)
-        a.emit(0x58)                                   # pop rax
-        a.emit(0x48, 0x83, 0xC4, 0x10 if converted else 0x08)   # add rsp,..
-      elif v[2][0] == "fop":                           # \\80-\\84, \\86, \\87: 1-path file op -> int
+        a.call(v[2][1])
+      elif v[2][0] == "fop":                           # \\4, \\80-\\84, \\86-\\88: 1-path file op -> int
         self.expr(e[2][0])
         a.emit(0x50)                                   # push rax   (the name, owned)
         converted = self.tk(e[2][0]) == "str"
@@ -8586,135 +8701,6 @@ class CodeGen(Resolver):
     a.emit(0xC3)  # ret
 
     # ---- version 9.1: rt_read_file (files and handles: see version 81) and rt_split (%s)
-    # rt_create: rax = a file name (a text), rdx = access, r8 = disposition -> rax = the Windows handle, -1 for a bad name (empty, over 1000 characters) or a failure.
-    a.label("rt_create")
-    a.emit(0x55)  # push rbp
-    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
-    a.emit(0x48, 0x81, 0xEC, 0x80, 0x09, 0x00, 0x00)  # sub rsp, 0x980
-    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
-    a.emit(0x48, 0x89, 0x55, 0xF8)  # mov qword ptr [rbp-8], rdx
-    a.emit(0x4C, 0x89, 0x45, 0xF0)  # mov qword ptr [rbp-16], r8
-    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
-    a.jcc(4, "rt_create_bad")  # je .bad
-    a.emit(0x48, 0x8B, 0x08)  # mov rcx, qword ptr [rax]
-    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
-    a.jcc(4, "rt_create_bad")  # je .bad
-    a.emit(0x48, 0x81, 0xF9, 0xE8, 0x03, 0x00, 0x00)  # cmp rcx, 1000
-    a.jcc(7, "rt_create_bad")  # ja .bad
-    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
-    a.emit(0x48, 0x8D, 0xBC, 0x24, 0x00, 0x01, 0x00, 0x00)  # lea rdi, [rsp+0x100]
-    a.label("rt_create_conv")
-    a.emit(0x48, 0x8D, 0x84, 0x24, 0xD0, 0x08, 0x00, 0x00)  # lea rax, [rsp+0x8d0]   room for 1000 UTF-16 units
-    a.emit(0x48, 0x39, 0xC7)  # cmp rdi, rax
-    a.jcc(7, "rt_create_bad")  # ja .bad
-    a.emit(0x8B, 0x06)  # mov eax, dword ptr [rsi]
-    a.emit(0x48, 0x83, 0xC6, 0x04)  # add rsi, 4
-    a.emit(0x3D, 0x00, 0x00, 0x01, 0x00)  # cmp eax, 0x10000
-    a.jcc(2, "rt_create_one")  # jb .one
-    a.emit(0x2D, 0x00, 0x00, 0x01, 0x00)  # sub eax, 0x10000
-    a.emit(0x89, 0xC2)  # mov edx, eax
-    a.emit(0xC1, 0xE8, 0x0A)  # shr eax, 10
-    a.emit(0x05, 0x00, 0xD8, 0x00, 0x00)  # add eax, 0xd800
-    a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
-    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.emit(0x81, 0xE2, 0xFF, 0x03, 0x00, 0x00)  # and edx, 0x3ff
-    a.emit(0x81, 0xC2, 0x00, 0xDC, 0x00, 0x00)  # add edx, 0xdc00
-    a.emit(0x66, 0x89, 0x17)  # mov word ptr [rdi], dx
-    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.jmp("rt_create_next")  # jmp .next
-    a.label("rt_create_one")
-    a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
-    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.label("rt_create_next")
-    a.emit(0x48, 0xFF, 0xC9)  # dec rcx
-    a.jcc(5, "rt_create_conv")  # jne .conv
-    a.emit(0x31, 0xC0)  # xor eax, eax
-    a.emit(0x66, 0x89, 0x07)  # mov word ptr [rdi], ax
-    a.emit(0x48, 0x8D, 0x8C, 0x24, 0x00, 0x01, 0x00, 0x00)  # lea rcx, [rsp+0x100]
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x63)  # cmp qword ptr [rbp-16], 99   DeleteFileW
-    a.jcc(5, "rt_create_not99")  # jne .not99
-    a.rip([0xFF, 0x15], "DeleteFileW")  # api DeleteFileW
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.emit(0x0F, 0x95, 0xC0)  # setne al
-    a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
-    a.jmp("rt_create_end")
-    a.label("rt_create_not99")
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x62)  # cmp qword ptr [rbp-16], 98   GetFileAttributesW
-    a.jcc(5, "rt_create_not98")
-    a.rip([0xFF, 0x15], "GetFileAttributesW")
-    a.emit(0x83, 0xF8, 0xFF)  # cmp eax, -1
-    a.jcc(4, "rt_create_bad")  # je .bad (returns -1)
-    a.emit(0x89, 0xC0)  # mov eax, eax (zero-extend to 64-bit rax)
-    a.jmp("rt_create_end")
-    a.label("rt_create_not98")
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x61)  # cmp qword ptr [rbp-16], 97   CreateDirectoryW
-    a.jcc(5, "rt_create_not97")
-    a.emit(0x31, 0xD2)  # xor edx, edx   (lpSecurityAttributes = NULL)
-    a.rip([0xFF, 0x15], "CreateDirectoryW")
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.emit(0x0F, 0x95, 0xC0)  # setne al
-    a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
-    a.jmp("rt_create_end")
-    a.label("rt_create_not97")
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x60)  # cmp qword ptr [rbp-16], 96   RemoveDirectoryW
-    a.jcc(5, "rt_create_not96")
-    a.rip([0xFF, 0x15], "RemoveDirectoryW")
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.emit(0x0F, 0x95, 0xC0)  # setne al
-    a.emit(0x0F, 0xB6, 0xC0)  # movzx eax, al
-    a.jmp("rt_create_end")
-    a.label("rt_create_not96")
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x5F)  # cmp qword ptr [rbp-16], 95   file size
-    a.jcc(5, "rt_create_not95")
-    a.emit(0xBA, 0x00, 0x00, 0x00, 0x80)  # mov edx, 0x80000000 (GENERIC_READ)
-    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3 (FILE_SHARE_READ | FILE_SHARE_WRITE)
-    a.emit(0x45, 0x31, 0xC9)  # xor r9d, r9d
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x03, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 3 (OPEN_EXISTING)
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x28], 0x80
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x30, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x30], 0
-    a.rip([0xFF, 0x15], "CreateFileW")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
-    a.jcc(4, "rt_create_bad")  # je .bad (returns -1)
-    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov [rbp-8], rax   (save handle)
-    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
-    a.emit(0x48, 0x8D, 0x55, 0xF0)  # lea rdx, [rbp-16]  (LARGE_INTEGER out)
-    a.rip([0xFF, 0x15], "GetFileSizeEx")
-    a.emit(0x48, 0x89, 0x45, 0xE8)  # mov [rbp-24], rax  (save ok)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, [rbp-8]
-    a.rip([0xFF, 0x15], "CloseHandle")
-    a.emit(0x83, 0x7D, 0xE8, 0x00)  # cmp dword ptr [rbp-24], 0
-    a.jcc(4, "rt_create_bad")  # je .bad
-    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, [rbp-16]  (size in bytes)
-    a.jmp("rt_create_end")
-    a.label("rt_create_not95")
-    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x5E)  # cmp qword ptr [rbp-16], 94   file mdate (FILETIME\10)
-    a.jcc(5, "rt_create_open")
-    a.emit(0x31, 0xD2)  # xor edx, edx   (GetFileExInfoStandard = 0)
-    a.emit(0x4C, 0x8D, 0x44, 0x24, 0x40)  # lea r8, [rsp+0x40]   (WIN32_FILE_ATTRIBUTE_DATA, 36 bytes)
-    a.rip([0xFF, 0x15], "GetFileAttributesExW")
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.jcc(4, "rt_create_bad")  # je .bad (returns -1)
-    a.emit(0x48, 0x8B, 0x44, 0x24, 0x54)  # mov rax, [rsp+0x54]  (ftLastWriteTime = offset 20)
-    a.emit(0xB9, 0x0A, 0x00, 0x00, 0x00)  # mov ecx, 10
-    a.emit(0x31, 0xD2)  # xor edx, edx
-    a.emit(0x48, 0xF7, 0xF1)  # div rcx
-    a.jmp("rt_create_end")
-    a.label("rt_create_open")
-    a.emit(0x48, 0x8B, 0x55, 0xF8)  # mov rdx, qword ptr [rbp-8]
-    a.emit(0x41, 0xB8, 0x03, 0x00, 0x00, 0x00)  # mov r8d, 3   FILE_SHARE_READ | FILE_SHARE_WRITE
-    a.emit(0x45, 0x31, 0xC9)  # xor r9d, r9d
-    a.emit(0x48, 0x8B, 0x45, 0xF0)  # mov rax, qword ptr [rbp-16]
-    a.emit(0x48, 0x89, 0x44, 0x24, 0x20)  # mov qword ptr [rsp+0x20], rax
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x28], 0x80
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x30, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x30], 0
-    a.rip([0xFF, 0x15], "CreateFileW")  # api CreateFileW
-    a.jmp("rt_create_end")  # jmp .end
-    a.label("rt_create_bad")
-    a.emit(0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF)  # mov rax, -1
-    a.label("rt_create_end")
-    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
-    a.emit(0x5D)  # pop rbp
-    a.emit(0xC3)  # ret
     # rt_read_all: rax = a Windows handle -> rax = a new str with the bytes from the file position to the end (0 if there are none).
     a.label("rt_read_all")
     a.emit(0x55)  # push rbp
@@ -8838,373 +8824,16 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    # rt_delete_file (\\88): rax = the name (a text) -> rax = 1 if the file is deleted, else 0 (a bad name too)
-    a.label("rt_delete_file")
-    a.emit(0x55)  # push rbp
-    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
-    a.emit(0x48, 0x83, 0xEC, 0x20)  # sub rsp, 0x20
-    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
-    a.emit(0x31, 0xD2)  # xor edx, edx
-    a.emit(0x41, 0xB8, 0x63, 0x00, 0x00, 0x00)  # mov r8d, 99   (rt_create: delete)
-    a.call("rt_create")  # call rt_create
-    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
-    a.jcc(5, "rt_delete_file_end")  # jne .end
-    a.emit(0x31, 0xC0)  # xor eax, eax
-    a.label("rt_delete_file_end")
-    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
-    a.emit(0x5D)  # pop rbp
-    a.emit(0xC3)  # ret
-    # rt_file_exists (\80): rax = text -> 1 if exists, else 0
-    a.label("rt_file_exists")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x62, 0x00, 0x00, 0x00)  # mov r8d, 98
-    a.call("rt_create")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
-    a.emit(0x0F, 0x95, 0xC0, 0x0F, 0xB6, 0xC0)  # setne al; movzx eax, al
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_is_file (\81): rax = text -> 1 if exists and not FILE_ATTRIBUTE_DIRECTORY (0x10)
-    a.label("rt_is_file")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x62, 0x00, 0x00, 0x00)  # mov r8d, 98
-    a.call("rt_create")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
-    a.jcc(4, "rt_is_file_no")
-    a.emit(0xA8, 0x10)  # test al, 0x10
-    a.emit(0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0)  # sete al; movzx eax, al
-    a.jmp("rt_is_file_end")
-    a.label("rt_is_file_no")
-    a.emit(0x31, 0xC0)
-    a.label("rt_is_file_end")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_is_dir (\82): rax = text -> 1 if exists and FILE_ATTRIBUTE_DIRECTORY (0x10)
-    a.label("rt_is_dir")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x62, 0x00, 0x00, 0x00)  # mov r8d, 98
-    a.call("rt_create")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
-    a.jcc(4, "rt_is_dir_no")
-    a.emit(0xA8, 0x10)  # test al, 0x10
-    a.emit(0x0F, 0x95, 0xC0, 0x0F, 0xB6, 0xC0)  # setne al; movzx eax, al
-    a.jmp("rt_is_dir_end")
-    a.label("rt_is_dir_no")
-    a.emit(0x31, 0xC0)
-    a.label("rt_is_dir_end")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_file_size (\83): rax = text -> byte size or -1
-    a.label("rt_file_size")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x5F, 0x00, 0x00, 0x00)  # mov r8d, 95
-    a.call("rt_create")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_file_mdate (\84): rax = text -> modification time as FILETIME\10 (UTC) or -1
-    a.label("rt_file_mdate")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x5E, 0x00, 0x00, 0x00)  # mov r8d, 94
-    a.call("rt_create")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_make_single_dir (\86): rax = text -> 1 / 0
-    a.label("rt_make_single_dir")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x61, 0x00, 0x00, 0x00)  # mov r8d, 97
-    a.call("rt_create")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)
-    a.jcc(5, "rt_make_single_dir_end")
-    a.emit(0x31, 0xC0)
-    a.label("rt_make_single_dir_end")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_remove_dir (\87): rax = text -> 1 / 0
-    a.label("rt_remove_dir")
-    a.emit(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0xE4, 0xF0)
-    a.emit(0x31, 0xD2, 0x41, 0xB8, 0x60, 0x00, 0x00, 0x00)  # mov r8d, 96
-    a.call("rt_create")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)
-    a.jcc(5, "rt_remove_dir_end")
-    a.emit(0x31, 0xC0)
-    a.label("rt_remove_dir_end")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_to_utf16: rax = text, rdi = buf (2004+ bytes) -> eax = 1 ok, 0 bad
-    a.label("rt_to_utf16")
-    a.emit(0x48, 0x85, 0xC0)  # test rax, rax
-    a.jcc(4, "rt_to_utf16_bad")
-    a.emit(0x48, 0x8B, 0x08)  # mov rcx, [rax]
-    a.emit(0x48, 0x85, 0xC9)  # test rcx, rcx
-    a.jcc(4, "rt_to_utf16_bad")
-    a.emit(0x48, 0x81, 0xF9, 0xE8, 0x03, 0x00, 0x00)  # cmp rcx, 1000
-    a.jcc(7, "rt_to_utf16_bad")
-    a.emit(0x48, 0x8D, 0x70, 0x08)  # lea rsi, [rax+8]
-    a.emit(0x4C, 0x8D, 0x87, 0xD0, 0x07, 0x00, 0x00)  # lea r8, [rdi+0x7d0]
-    a.label("rt_to_utf16_loop")
-    a.emit(0x4C, 0x39, 0xC7)  # cmp rdi, r8
-    a.jcc(7, "rt_to_utf16_bad")
-    a.emit(0x8B, 0x06)  # mov eax, [rsi]
-    a.emit(0x48, 0x83, 0xC6, 0x04)  # add rsi, 4
-    a.emit(0x3D, 0x00, 0x00, 0x01, 0x00)  # cmp eax, 0x10000
-    a.jcc(2, "rt_to_utf16_one")
-    a.emit(0x2D, 0x00, 0x00, 0x01, 0x00)  # sub eax, 0x10000
-    a.emit(0x89, 0xC2)  # mov edx, eax
-    a.emit(0xC1, 0xE8, 0x0A)  # shr eax, 10
-    a.emit(0x05, 0x00, 0xD8, 0x00, 0x00)  # add eax, 0xd800
-    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
-    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.emit(0x81, 0xE2, 0xFF, 0x03, 0x00, 0x00)  # and edx, 0x3ff
-    a.emit(0x81, 0xC2, 0x00, 0xDC, 0x00, 0x00)  # add edx, 0xdc00
-    a.emit(0x66, 0x89, 0x17)  # mov [rdi], dx
-    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.jmp("rt_to_utf16_next")
-    a.label("rt_to_utf16_one")
-    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
-    a.emit(0x48, 0x83, 0xC7, 0x02)  # add rdi, 2
-    a.label("rt_to_utf16_next")
-    a.emit(0x48, 0xFF, 0xC9)  # dec rcx
-    a.jcc(5, "rt_to_utf16_loop")
-    a.emit(0x31, 0xC0)  # xor eax, eax
-    a.emit(0x66, 0x89, 0x07)  # mov [rdi], ax
-    a.emit(0xB8, 0x01, 0x00, 0x00, 0x00)  # mov eax, 1
-    a.emit(0xC3)
-    a.label("rt_to_utf16_bad")
-    a.emit(0x31, 0xC0, 0xC3)
-    # rt_rename_file (\89): rax = src text, rdx = dst text -> 1 / 0
-    a.label("rt_rename_file")
-    a.emit(0x55, 0x48, 0x89, 0xE5)
-    a.emit(0x48, 0x81, 0xEC, 0x60, 0x10, 0x00, 0x00)  # sub rsp, 0x1060
-    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
-    a.emit(0x48, 0x89, 0x55, 0xF8)  # mov [rbp-8], rdx  (save dst)
-    a.emit(0x48, 0x8D, 0x7C, 0x24, 0x40)  # lea rdi, [rsp+0x40] (src buf)
-    a.call("rt_to_utf16")
-    a.emit(0x85, 0xC0)
-    a.jcc(4, "rt_rename_bad")
-    a.emit(0x48, 0x8B, 0x45, 0xF8)  # mov rax, [rbp-8]  (dst)
-    a.emit(0x48, 0x8D, 0xBC, 0x24, 0x40, 0x08, 0x00, 0x00)  # lea rdi, [rsp+0x840] (dst buf)
-    a.call("rt_to_utf16")
-    a.emit(0x85, 0xC0)
-    a.jcc(4, "rt_rename_bad")
-    a.emit(0x48, 0x8D, 0x4C, 0x24, 0x40)  # lea rcx, [rsp+0x40]
-    a.emit(0x48, 0x8D, 0x94, 0x24, 0x40, 0x08, 0x00, 0x00)  # lea rdx, [rsp+0x840]
-    a.rip([0xFF, 0x15], "MoveFileW")
-    a.emit(0x85, 0xC0, 0x0F, 0x95, 0xC0, 0x0F, 0xB6, 0xC0)  # setne al; movzx eax, al
-    a.jmp("rt_rename_end")
-    a.label("rt_rename_bad")
-    a.emit(0x31, 0xC0)
-    a.label("rt_rename_end")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
-    # rt_list_dir (\85): rax = path (text) -> rax = new []str (excluding "." and "..")
-    # Locals: [rbp-0x08]=hFind, [rbp-0x10]=data_buf, [rbp-0x18]=len, [rbp-0x20]=cap,
-    #         [rbp-0x28]=byte_len, [rbp-0x30]=cur_str, [rbp-0x38]=new_cap
-    # Buffers: [rsp+0x40..0x85F]=pat_buf (UTF-16LE), [rsp+0x860..0xAAF]=find_buf (WIN32_FIND_DATAW, cFileName at +0x2C)
-    a.label("rt_list_dir")
-    a.emit(0x55, 0x48, 0x89, 0xE5)                                # push rbp; mov rbp, rsp
-    a.emit(0x48, 0x81, 0xEC, 0x00, 0x0B, 0x00, 0x00)              # sub rsp, 0xB00
-    a.emit(0x48, 0x83, 0xE4, 0xF0)                                # and rsp, -16
-    a.emit(0x31, 0xC9)                                            # xor ecx, ecx
-    a.emit(0x48, 0x89, 0x4D, 0xF0)                                # mov [rbp-0x10], rcx  (data_buf)
-    a.emit(0x48, 0x89, 0x4D, 0xE8)                                # mov [rbp-0x18], rcx  (len)
-    a.emit(0x48, 0x89, 0x4D, 0xE0)                                # mov [rbp-0x20], rcx  (cap)
-    a.emit(0x48, 0x8D, 0x7C, 0x24, 0x40)                          # lea rdi, [rsp+0x40]  (pat_buf)
-    a.call("rt_to_utf16")
-    a.emit(0x85, 0xC0)                                            # test eax, eax
-    a.jcc(4, "rt_ld_empty")                                       # jz rt_ld_empty
-    # Find NUL terminator of pat_buf
-    a.emit(0x48, 0x8D, 0x7C, 0x24, 0x40)                          # lea rdi, [rsp+0x40]
-    a.label("rt_ld_scan")
-    a.emit(0x66, 0x83, 0x3F, 0x00)                                # cmp word [rdi], 0
-    a.jcc(4, "rt_ld_scanned")                                     # jz rt_ld_scanned
-    a.emit(0x48, 0x83, 0xC7, 0x02)                                # add rdi, 2
-    a.jmp("rt_ld_scan")
-    a.label("rt_ld_scanned")
-    a.emit(0x0F, 0xB7, 0x47, 0xFE)                                # movzx eax, word [rdi-2]
-    a.emit(0x66, 0x3D, 0x2F, 0x00)                                # cmp ax, '/'
-    a.jcc(4, "rt_ld_star")                                        # je rt_ld_star
-    a.emit(0x66, 0x3D, 0x5C, 0x00)                                # cmp ax, '\\'
-    a.jcc(4, "rt_ld_star")                                        # je rt_ld_star
-    a.emit(0x66, 0xC7, 0x07, 0x5C, 0x00)                          # mov word [rdi], '\\'
-    a.emit(0x48, 0x83, 0xC7, 0x02)                                # add rdi, 2
-    a.label("rt_ld_star")
-    a.emit(0x66, 0xC7, 0x07, 0x2A, 0x00)                          # mov word [rdi], '*'
-    a.emit(0x66, 0xC7, 0x47, 0x02, 0x00, 0x00)                    # mov word [rdi+2], 0
-    # FindFirstFileW(pat_buf, find_buf)
-    a.emit(0x48, 0x8D, 0x4C, 0x24, 0x40)                          # lea rcx, [rsp+0x40]
-    a.emit(0x48, 0x8D, 0x94, 0x24, 0x60, 0x08, 0x00, 0x00)        # lea rdx, [rsp+0x860]
-    a.rip([0xFF, 0x15], "FindFirstFileW")
-    a.emit(0x48, 0x83, 0xF8, 0xFF)                                # cmp rax, -1
-    a.jcc(4, "rt_ld_empty")                                       # je rt_ld_empty
-    a.emit(0x48, 0x89, 0x45, 0xF8)                                # mov [rbp-0x08], rax  (hFind)
-    a.label("rt_ld_entry")
-    # Skip "." and ".." at find_buf + 0x2C = rsp + 0x88C
-    a.emit(0x48, 0x8D, 0xB4, 0x24, 0x8C, 0x08, 0x00, 0x00)        # lea rsi, [rsp+0x88C]
-    a.emit(0x0F, 0xB7, 0x06)                                      # movzx eax, word [rsi]
-    a.emit(0x66, 0x3D, 0x2E, 0x00)                                # cmp ax, '.'
-    a.jcc(5, "rt_ld_keep")                                        # jne rt_ld_keep
-    a.emit(0x0F, 0xB7, 0x46, 0x02)                                # movzx eax, word [rsi+2]
-    a.emit(0x85, 0xC0)                                            # test eax, eax
-    a.jcc(4, "rt_ld_next")                                        # jz rt_ld_next  (".")
-    a.emit(0x66, 0x3D, 0x2E, 0x00)                                # cmp ax, '.'
-    a.jcc(5, "rt_ld_keep")                                        # jne rt_ld_keep
-    a.emit(0x0F, 0xB7, 0x46, 0x04)                                # movzx eax, word [rsi+4]
-    a.emit(0x85, 0xC0)                                            # test eax, eax
-    a.jcc(4, "rt_ld_next")                                        # jz rt_ld_next  ("..")
-    a.label("rt_ld_keep")
-    # Pass 1: compute UTF-8 byte_len into rcx
-    a.emit(0x48, 0x8D, 0xB4, 0x24, 0x8C, 0x08, 0x00, 0x00)        # lea rsi, [rsp+0x88C]
-    a.emit(0x31, 0xC9)                                            # xor ecx, ecx
-    a.label("rt_ld_len_loop")
-    a.emit(0x0F, 0xB7, 0x06)                                      # movzx eax, word [rsi]
-    a.emit(0x85, 0xC0)                                            # test eax, eax
-    a.jcc(4, "rt_ld_len_done")                                    # jz rt_ld_len_done
-    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
-    a.emit(0x3D, 0x80, 0x00, 0x00, 0x00)                          # cmp eax, 0x80
-    a.jcc(2, "rt_ld_len_1")                                       # jb rt_ld_len_1
-    a.emit(0x3D, 0x00, 0x08, 0x00, 0x00)                          # cmp eax, 0x800
-    a.jcc(2, "rt_ld_len_2")                                       # jb rt_ld_len_2
-    a.emit(0x3D, 0x00, 0xD8, 0x00, 0x00)                          # cmp eax, 0xD800
-    a.jcc(2, "rt_ld_len_3")                                       # jb rt_ld_len_3
-    a.emit(0x3D, 0x00, 0xDC, 0x00, 0x00)                          # cmp eax, 0xDC00
-    a.jcc(3, "rt_ld_len_3")                                       # jae rt_ld_len_3
-    a.emit(0x0F, 0xB7, 0x16)                                      # movzx edx, word [rsi]
-    a.emit(0x81, 0xFA, 0x00, 0xDC, 0x00, 0x00)                    # cmp edx, 0xDC00
-    a.jcc(2, "rt_ld_len_3")                                       # jb rt_ld_len_3
-    a.emit(0x81, 0xFA, 0x00, 0xE0, 0x00, 0x00)                    # cmp edx, 0xE000
-    a.jcc(3, "rt_ld_len_3")                                       # jae rt_ld_len_3
-    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
-    a.emit(0x48, 0x83, 0xC1, 0x04)                                # add rcx, 4
-    a.jmp("rt_ld_len_loop")
-    a.label("rt_ld_len_3")
-    a.emit(0x48, 0x83, 0xC1, 0x03)                                # add rcx, 3
-    a.jmp("rt_ld_len_loop")
-    a.label("rt_ld_len_2")
-    a.emit(0x48, 0x83, 0xC1, 0x02)                                # add rcx, 2
-    a.jmp("rt_ld_len_loop")
-    a.label("rt_ld_len_1")
-    a.emit(0x48, 0xFF, 0xC1)                                      # inc rcx
-    a.jmp("rt_ld_len_loop")
-    a.label("rt_ld_len_done")
-    # Allocate Kota str object
-    a.emit(0x48, 0x89, 0x4D, 0xD8)                                # mov [rbp-0x28], rcx  (byte_len)
-    a.emit(0x48, 0x83, 0xC1, 0x08)                                # add rcx, 8
-    a.call("rt_alloc")
-    a.emit(0x48, 0x8B, 0x4D, 0xD8)                                # mov rcx, [rbp-0x28]
-    a.emit(0x48, 0x89, 0x08)                                      # mov [rax], rcx
-    a.emit(0x48, 0x89, 0x45, 0xD0)                                # mov [rbp-0x30], rax  (cur_str)
-    # Pass 2: encode UTF-16LE -> UTF-8
-    a.emit(0x48, 0x8D, 0xB4, 0x24, 0x8C, 0x08, 0x00, 0x00)        # lea rsi, [rsp+0x88C]
-    a.emit(0x48, 0x8D, 0x78, 0x08)                                # lea rdi, [rax+8]
-    a.label("rt_ld_enc_loop")
-    a.emit(0x0F, 0xB7, 0x06)                                      # movzx eax, word [rsi]
-    a.emit(0x85, 0xC0)                                            # test eax, eax
-    a.jcc(4, "rt_ld_enc_done")                                    # jz rt_ld_enc_done
-    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
-    a.emit(0x3D, 0x80, 0x00, 0x00, 0x00)                          # cmp eax, 0x80
-    a.jcc(2, "rt_ld_enc_1")                                       # jb rt_ld_enc_1
-    a.emit(0x3D, 0x00, 0x08, 0x00, 0x00)                          # cmp eax, 0x800
-    a.jcc(2, "rt_ld_enc_2")                                       # jb rt_ld_enc_2
-    a.emit(0x3D, 0x00, 0xD8, 0x00, 0x00)                          # cmp eax, 0xD800
-    a.jcc(2, "rt_ld_enc_3")                                       # jb rt_ld_enc_3
-    a.emit(0x3D, 0x00, 0xDC, 0x00, 0x00)                          # cmp eax, 0xDC00
-    a.jcc(3, "rt_ld_enc_3")                                       # jae rt_ld_enc_3
-    a.emit(0x0F, 0xB7, 0x16)                                      # movzx edx, word [rsi]
-    a.emit(0x81, 0xFA, 0x00, 0xDC, 0x00, 0x00)                    # cmp edx, 0xDC00
-    a.jcc(2, "rt_ld_enc_3")                                       # jb rt_ld_enc_3
-    a.emit(0x81, 0xFA, 0x00, 0xE0, 0x00, 0x00)                    # cmp edx, 0xE000
-    a.jcc(3, "rt_ld_enc_3")                                       # jae rt_ld_enc_3
-    # Surrogate pair -> 4 UTF-8 bytes
-    a.emit(0x48, 0x83, 0xC6, 0x02)                                # add rsi, 2
-    a.emit(0x2D, 0x00, 0xD8, 0x00, 0x00)                          # sub eax, 0xD800
-    a.emit(0xC1, 0xE0, 0x0A)                                      # shl eax, 10
-    a.emit(0x81, 0xEA, 0x00, 0xDC, 0x00, 0x00)                    # sub edx, 0xDC00
-    a.emit(0x09, 0xD0)                                            # or eax, edx
-    a.emit(0x05, 0x00, 0x00, 0x01, 0x00)                          # add eax, 0x10000
-    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x12, 0x80, 0xC9, 0xF0, 0x88, 0x0F)            # byte 0
-    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x0C, 0x80, 0xE1, 0x3F, 0x80, 0xC9, 0x80, 0x88, 0x4F, 0x01)  # byte 1
-    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x06, 0x80, 0xE1, 0x3F, 0x80, 0xC9, 0x80, 0x88, 0x4F, 0x02)  # byte 2
-    a.emit(0x24, 0x3F, 0x0C, 0x80, 0x88, 0x47, 0x03)              # byte 3
-    a.emit(0x48, 0x83, 0xC7, 0x04)                                # add rdi, 4
-    a.jmp("rt_ld_enc_loop")
-    a.label("rt_ld_enc_3")
-    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x0C, 0x80, 0xC9, 0xE0, 0x88, 0x0F)            # byte 0
-    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x06, 0x80, 0xE1, 0x3F, 0x80, 0xC9, 0x80, 0x88, 0x4F, 0x01)  # byte 1
-    a.emit(0x24, 0x3F, 0x0C, 0x80, 0x88, 0x47, 0x02)              # byte 2
-    a.emit(0x48, 0x83, 0xC7, 0x03)                                # add rdi, 3
-    a.jmp("rt_ld_enc_loop")
-    a.label("rt_ld_enc_2")
-    a.emit(0x89, 0xC1, 0xC1, 0xE9, 0x06, 0x80, 0xC9, 0xC0, 0x88, 0x0F)            # byte 0
-    a.emit(0x24, 0x3F, 0x0C, 0x80, 0x88, 0x47, 0x01)              # byte 1
-    a.emit(0x48, 0x83, 0xC7, 0x02)                                # add rdi, 2
-    a.jmp("rt_ld_enc_loop")
-    a.label("rt_ld_enc_1")
-    a.emit(0x88, 0x07, 0x48, 0xFF, 0xC7)                          # mov [rdi], al; inc rdi
-    a.jmp("rt_ld_enc_loop")
-    a.label("rt_ld_enc_done")
-    # Append cur_str to (data_buf, len, cap)
-    a.emit(0x48, 0x8B, 0x45, 0xE8)                                # mov rax, [rbp-0x18]  (len)
-    a.emit(0x48, 0x3B, 0x45, 0xE0)                                # cmp rax, [rbp-0x20]  (cap)
-    a.jcc(2, "rt_ld_store")                                       # jb rt_ld_store
-    # Grow data_buf: new_cap = 16 if cap == 0 else cap * 2
-    a.emit(0x48, 0x8B, 0x45, 0xE0)                                # mov rax, [rbp-0x20]
-    a.emit(0x48, 0x85, 0xC0)                                      # test rax, rax
-    a.jcc(5, "rt_ld_dbl")                                         # jnz rt_ld_dbl
-    a.emit(0xB8, 0x10, 0x00, 0x00, 0x00)                          # mov eax, 16
-    a.jmp("rt_ld_galloc")
-    a.label("rt_ld_dbl")
-    a.emit(0x48, 0xD1, 0xE0)                                      # shl rax, 1
-    a.label("rt_ld_galloc")
-    a.emit(0x48, 0x89, 0x45, 0xC8)                                # mov [rbp-0x38], rax  (new_cap)
-    a.emit(0x4C, 0x8D, 0x04, 0xC5, 0x00, 0x00, 0x00, 0x00)        # lea r8, [rax*8]
-    a.rip([0x48, 0x8B, 0x0D], "heap")                             # mov rcx, [heap]
-    a.emit(0x31, 0xD2)                                            # xor edx, edx
-    a.rip([0xFF, 0x15], "HeapAlloc")
-    a.emit(0x48, 0x85, 0xC0)                                      # test rax, rax
-    a.jcc(4, "rt_nomem")                                          # jz rt_nomem
-    a.emit(0x48, 0x8B, 0x75, 0xF0)                                # mov rsi, [rbp-0x10]  (old data_buf)
-    a.emit(0x48, 0x85, 0xF6)                                      # test rsi, rsi
-    a.jcc(4, "rt_ld_setbuf")                                      # jz rt_ld_setbuf
-    a.emit(0x48, 0x89, 0xC7)                                      # mov rdi, rax
-    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]  (len)
-    a.emit(0x48, 0xC1, 0xE1, 0x03)                                # shl rcx, 3
-    a.emit(0xF3, 0xA4)                                            # rep movsb
-    a.emit(0x48, 0x89, 0x45, 0xD8)                                # mov [rbp-0x28], rax  (save new_buf)
-    a.emit(0x4C, 0x8B, 0x45, 0xF0)                                # mov r8, [rbp-0x10]   (old data_buf)
-    a.rip([0x48, 0x8B, 0x0D], "heap")                             # mov rcx, [heap]
-    a.emit(0x31, 0xD2)                                            # xor edx, edx
-    a.rip([0xFF, 0x15], "HeapFree")
-    a.emit(0x48, 0x8B, 0x45, 0xD8)                                # mov rax, [rbp-0x28]  (restore new_buf)
-    a.label("rt_ld_setbuf")
-    a.emit(0x48, 0x89, 0x45, 0xF0)                                # mov [rbp-0x10], rax  (data_buf)
-    a.emit(0x48, 0x8B, 0x4D, 0xC8)                                # mov rcx, [rbp-0x38]  (new_cap)
-    a.emit(0x48, 0x89, 0x4D, 0xE0)                                # mov [rbp-0x20], rcx  (cap)
-    a.label("rt_ld_store")
-    a.emit(0x48, 0x8B, 0x55, 0xF0)                                # mov rdx, [rbp-0x10]
-    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]
-    a.emit(0x48, 0x8B, 0x45, 0xD0)                                # mov rax, [rbp-0x30]
-    a.emit(0x48, 0x89, 0x04, 0xCA)                                # mov [rdx+rcx*8], rax
-    a.emit(0x48, 0xFF, 0x45, 0xE8)                                # inc qword [rbp-0x18]
-    a.label("rt_ld_next")
-    # FindNextFileW(hFind, find_buf)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)                                # mov rcx, [rbp-0x08]
-    a.emit(0x48, 0x8D, 0x94, 0x24, 0x60, 0x08, 0x00, 0x00)        # lea rdx, [rsp+0x860]
-    a.rip([0xFF, 0x15], "FindNextFileW")
-    a.emit(0x85, 0xC0)                                            # test eax, eax
-    a.jcc(5, "rt_ld_entry")                                       # jnz rt_ld_entry
-    # FindClose(hFind)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)                                # mov rcx, [rbp-0x08]
-    a.rip([0xFF, 0x15], "FindClose")
-    # Build result array header
-    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]  (len)
-    a.emit(0x48, 0x85, 0xC9)                                      # test rcx, rcx
-    a.jcc(4, "rt_ld_empty")                                       # jz rt_ld_empty
-    a.emit(0xB9, 0x18, 0x00, 0x00, 0x00)                          # mov ecx, 24
-    a.call("rt_alloc")
-    a.emit(0x48, 0xC7, 0x40, 0xF8, 0x0D, 0x00, 0x00, 0x00)        # mov qword [rax-8], 8 | 5
-    a.emit(0x48, 0x8B, 0x4D, 0xE8)                                # mov rcx, [rbp-0x18]
-    a.emit(0x48, 0x89, 0x08)                                      # mov [rax], rcx
-    a.emit(0x48, 0x8B, 0x4D, 0xE0)                                # mov rcx, [rbp-0x20]
-    a.emit(0x48, 0x89, 0x48, 0x08)                                # mov [rax+8], rcx
-    a.emit(0x48, 0x8B, 0x4D, 0xF0)                                # mov rcx, [rbp-0x10]
-    a.emit(0x48, 0x89, 0x48, 0x10)                                # mov [rax+16], rcx
-    a.jmp("rt_ld_end")
-    a.label("rt_ld_empty")
-    a.emit(0x31, 0xC9)                                            # xor ecx, ecx
-    self.new_array_n(True)
-    a.label("rt_ld_end")
-    a.emit(0x48, 0x89, 0xEC, 0x5D, 0xC3)
+    for name, item in FILE_RT.items():                    # rt_create, rt_to_utf16, the file and directory operations, rt_dir_open / rt_dir_next: machine code from tools/file_rt.asm
+      blob, relocs = item if isinstance(item, tuple) else (item, [])
+      a.label(name)
+      base = len(a.code)
+      a.emit(blob)
+      for off, target in relocs:
+        if target in IMPORTS:                              # a call of a Windows function: rip-relative displacement of its import
+          a.fix.append((base + off, target))
+        else:                                              # a call of another routine of the runtime
+          a.refs.append((base + off, target))
     # rt_write_file (s*>f, s+>f): rax = the name (a text), rcx = the data (a str), rdx = 1 to append -> rax = the number of bytes written.
     a.label("rt_write_file")
     a.emit(0x55)  # push rbp
@@ -10242,11 +9871,11 @@ class CodeGen(Resolver):
     d_ts, d_daysecs, d_hour, d_min, d_sec = a.new_label("d_ts"), a.new_label("d_daysecs"), a.new_label("d_hour"), a.new_label("d_min"), a.new_label("d_sec")
     a.emit(0x48,0x3D,struct.pack("<I",100000))        # cmp rax,100000
     a.jcc(0xD,d_ts)                                  # jge d_ts
-    a.emit(0x48,0x2D,struct.pack("<I",40000))        # sub rax,40000   (MJD -> TJD)
+    a.emit(0x48,0x2D,struct.pack("<I",MJD_MINUS_TJD))  # sub rax,40000   (MJD -> TJD)
     a.jmp("rt_date_tjd")
     a.label(d_ts)
     a.emit(0x49,0x89,0xD1)                           # mov r9,rdx      (save code)
-    a.emit(0x48,0xB9,struct.pack("<Q",86400000000))  # mov rcx,86400000000
+    a.emit(0x48,0xB9,struct.pack("<Q",US_PER_DAY))  # mov rcx,86400000000
     a.emit(0x31,0xD2)                                # xor edx,edx
     a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=days since 1601, rdx=us in day)
     a.emit(0x49,0x89,0xD0)                           # mov r8,rdx      (save us in day)
@@ -10258,7 +9887,7 @@ class CodeGen(Resolver):
     a.jcc(4,d_min)
     a.emit(0x49,0x83,0xF9,0x06)                      # cmp r9,6        (second)
     a.jcc(4,d_sec)
-    a.emit(0x48,0x2D,struct.pack("<I",134187))       # sub rax,134187  (days since 1601 -> TJD)
+    a.emit(0x48,0x2D,struct.pack("<I",MJD_OF_1601 + MJD_MINUS_TJD))  # sub rax,134187  (days since 1601 -> TJD)
     a.emit(0x4C,0x89,0xCA)                           # mov rdx,r9
     a.jmp("rt_date_tjd")
     a.label(d_daysecs)
@@ -10304,14 +9933,14 @@ class CodeGen(Resolver):
     a.emit(0x48,0x89,0x4F,0x08)                      # mov [rdi+8],rcx
     a.emit(0x48,0x3D,struct.pack("<I",100000))       # cmp rax,100000
     a.jcc(0xD,fs_ts)                                 # jge fs_ts
-    a.emit(0x48,0x2D,struct.pack("<I",40000))        # sub rax,40000   (MJD -> TJD)
+    a.emit(0x48,0x2D,struct.pack("<I",MJD_MINUS_TJD))  # sub rax,40000   (MJD -> TJD)
     a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
     a.jmp(fs_ymd)
     a.label(fs_ts)
-    a.emit(0x48,0xB9,struct.pack("<Q",86400000000))  # mov rcx,86400000000
+    a.emit(0x48,0xB9,struct.pack("<Q",US_PER_DAY))  # mov rcx,86400000000
     a.emit(0x31,0xD2)                                # xor edx,edx
     a.emit(0x48,0xF7,0xF1)                           # div rcx
-    a.emit(0x48,0x2D,struct.pack("<I",134187))       # sub rax,134187  (days -> TJD)
+    a.emit(0x48,0x2D,struct.pack("<I",MJD_OF_1601 + MJD_MINUS_TJD))  # sub rax,134187  (days -> TJD)
     a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
     a.emit(0x48,0x89,0xD0)                           # mov rax,rdx     (us in day)
     a.emit(0xB9,struct.pack("<I",1000))                          # mov ecx,1000

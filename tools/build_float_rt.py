@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dev tool: assemble tools/float_rt.asm, tools/time_rt.asm and tools/int_rt.asm and put the machine code into kota.py between the BEGIN/END FLOAT_RT, TIME_RT and INT_RT markers.
+"""Dev tool: assemble tools/float_rt.asm, tools/time_rt.asm, tools/int_rt.asm, tools/dict_rt.asm and tools/file_rt.asm and put the machine code into kota.py between the BEGIN/END FLOAT_RT, TIME_RT and INT_RT markers.
 Needs `pip install keystone-engine`; NOT needed to use the compiler (kota.py already contains the bytes).
 Keystone assembles the single instructions; jumps and labels are handled here (every jump is a rel32)."""
 import os, re, struct, sys
@@ -39,6 +39,8 @@ def assemble(body):
       code = one(f"lea {m.group(1)}, [rip + 0x12345678]")
       assert code[-4:] == bytes.fromhex("78563412"), line
       items.append(("lea", code[:-4], m.group(2))); pos += len(code)
+    elif re.fullmatch(r"call qword ptr \[rip\s*\+\s*([A-Za-z_]\w*)\]", line):   # call qword ptr [rip + Name]: a Windows function (kota.py puts the displacement of its import in)
+      items.append(("jump", b"\xFF\x15", re.fullmatch(r"call qword ptr \[rip\s*\+\s*([A-Za-z_]\w*)\]", line).group(1))); pos += 6
     elif op == "call" and ("[" in rest or rest.strip() in REGS):   # call rax, call qword ptr [rbp - 16]: an indirect call
       b = one(line)
       items.append(("raw", b)); pos += len(b)
@@ -90,7 +92,7 @@ def render(blobs, name, asm_file):
   return "\n".join(lines)
 
 
-FILES = (("FLOAT_RT", "float_rt.asm"), ("TIME_RT", "time_rt.asm"), ("INT_RT", "int_rt.asm"), ("DICT_RT", "dict_rt.asm"))
+FILES = (("FLOAT_RT", "float_rt.asm"), ("TIME_RT", "time_rt.asm"), ("INT_RT", "int_rt.asm"), ("DICT_RT", "dict_rt.asm"), ("FILE_RT", "file_rt.asm"))
 
 if __name__ == "__main__":
   path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kota.py")

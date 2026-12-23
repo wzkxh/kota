@@ -1,6 +1,6 @@
 -- date literals are ints: the day number (MJD, 0 is 1858.11.17); d@k is a component
 -- MJD range for @ and '@...'$ is < 100_000 (up to 2132.08.31);
--- beware! >= 100_000 is treated as FILETIME\10
+-- beware! >= 100_000 is treated as timestamp, not date
 assert 0001.01.01==_678_577
 assert 1582.10.15==_100_840
 assert 1601.01.01==_94_187
@@ -22,8 +22,8 @@ assert 2026.12.21==61_395
 assert 2038.01.18==65_441
 assert 2058.02.08==72_767
 assert 2132.08.31==99_999
-assert 2147.10.28==105_535
-assert 2242.03.08==139_999
+assert 2147.10.28==105_535 -- shouldn't be good date for all fns (b/c >=100_000)
+assert 2242.03.08==139_999 -- shouldn't be good date for all fns (b/c >=100_000)
 assert 1995.10.09@7==1
 assert 2005.12.31@7==6
 assert 40_000@7==5

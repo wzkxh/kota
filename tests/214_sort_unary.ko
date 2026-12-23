@@ -4,7 +4,7 @@ b = <=a
 c = >=a
 assert b === 1 1 2 3 4 5 6 9
 assert c === 9 6 5 4 3 2 1 1
-assert a === 3 1 4 1 5 9 2 6        -- original unchanged
+assert a === 3 1 4 1 5 9 2 6  -- original unchanged
 
 assert (<=3 1 2) === 1 2 3
 assert (>=3 1 2) === 3 2 1
@@ -40,4 +40,25 @@ assert sort_dn(5 2 8 1) === 8 5 2 1
 s = <=a
 s[0] = 99
 assert a[0] == 3 && s[0] == 99
+
+-- a longer array, duplicates, an array that is sorted already or in the other order
+big = [(i*7919+13) % 1009 for i=:1000]
+up = <=big
+down = >=big
+ok = 1
+for i=1..$up: if up[i-1] > up[i] || down[i-1] < down[i]: ok = 0
+
+assert ok
+assert $up == $down == 1000
+assert up[0] == 0 && up[-1] == 1008
+assert down === [up[999-i] for i=:1000]
+assert <=up === up
+assert >=down === down
+assert >=up === down
+
+assert <=(5$7) === 5$7
+assert <=7 7 1 1 === 1 1 7 7
+assert <=5 4 3 2 1 === 1 2 3 4 5
+assert >=1 2 3 4 5 6 7 === 7 6 5 4 3 2 1
+
 print 'ok'

@@ -259,18 +259,19 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
         12</td><td>call <code>f(args)</code>, index/slice <code>a[i]</code> <code>a[i..j]</code>,
                    <code>d[k;w]</code>,<code>k#:v</code> (empty dictionary, not chained;
                    <code>v</code> is a primary); primary: number, variable, <code>(expr)</code>,
-                   <code>[expr,...]</code>, <code>[expr for header]</code>, <code>(v=start; expr
-                   for header)</code>, <code>#[k:v,...]</code>, function literal</td></tr>
+                   <code>[expr,...]</code>, <code>[expr for header]</code>,
+                   <code>(v=start; expr for header)</code>, <code>#[k:v,...]</code>,
+                   function literal</td></tr>
 <tr><td>11</td><td>unary <code>+</code> <code>-</code> <code>~</code> <code>!</code> <code>?</code>
                    <code>|</code> <code>/</code> <code><<</code> <code>>></code> <code>></code>
                    <code><</code> <code><\*</code> <code>\*></code> <code>+></code> <code>&</code>
-                   <code>~\~</code> <code>++</code> <code>::</code> <code>\*</code>
+                   <code>~&#0126;</code> <code>++</code> <code>::</code> <code>&#0042;</code>
                    <code>$</code></td></tr>
 <tr><td>10</td><td><code>^</code> power, <code>$</code> reshape/format, <code>@</code> ord
                    (all right-associative)</td></tr>
-<tr><td> 9</td><td><code>\*</code> <code>/</code> <code>\\</code> <code>%</code> <code><<</code>
-                   <code>>></code> <code>+></code> <code><*</code> <code>*></code>
-                   <code>&</code></td></tr>
+<tr><td> 9</td><td><code>&#0042;</code> <code>/</code> <code>&#0126;</code> <code>%</code>
+                   <code><<</code> <code>>></code> <code>+></code> <code><&#0042;</code>
+                   <code>&#0042;></code> <code>&amp;</code></td></tr>
 <tr><td> 8</td><td><code>+</code> <code>-</code> <code>~</code> <code>|</code></td></tr>
 <tr><td> 7</td><td><code>++</code> append and pair (left to right)</td></tr>
 <tr><td> 6</td><td><code><</code> <code><=</code> <code>></code> <code>>=</code> (chained)</td></tr>

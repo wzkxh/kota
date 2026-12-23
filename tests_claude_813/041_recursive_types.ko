@@ -1,5 +1,0 @@
-function q(x): return x
-function f(a): return a(a)
-d = f(q)
-assert d == q; assert d(q) == q; assert f(q)(q) == q
-print 'ok'

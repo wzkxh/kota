@@ -1,4 +1,4 @@
-# Kota - a small language compiled to Windows .exe
+# [Kota](LANGUAGE.md) - a small language compiled to Windows .exe
 
 <img src="private_docs/cat_head_256x256.png" width="256"/>
 

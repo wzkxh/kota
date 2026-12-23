@@ -263,8 +263,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
                    <code>(v=start; expr for header)</code>, <code>#[k:v,...]</code>,
                    function literal</td></tr>
 <tr><td>11</td><td>unary <code>+</code> <code>-</code> <code>~</code> <code>!</code> <code>?</code>
-                   <code>|</code> <code>/</code> <code><<</code> <code>>></code> <code>></code>
-                   <code><</code> <code><&#0042;</code> <code>&#0042;></code> <code>+></code>
+                   <code>|</code> <code>/</code> <code><</code> <code>></code> <code>>></code>
+                   <code><<</code> <code>&lt;&#0042;</code> <code>&#0042;&gt;</code> <code>+></code>
                    <code>&amp;</code> <code>~&#0126;</code> <code>++</code> <code>::</code>
                    <code>&#0042;</code> <code>$</code></td></tr>
 <tr><td>10</td><td><code>^</code> power, <code>$</code> reshape/format, <code>@</code> ord

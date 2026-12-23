@@ -256,22 +256,32 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 <table>
 <tr><th>level</th><th align=left>operators</th></tr>
 <tr><td valign=top>
-        12</td><td>call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`,`k#:v`
-                   (empty dictionary, not chained; `v` is a primary); primary: number, variable,
-                   `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`,
-                   `#[k:v,...]`, function literal</td></tr>
-<tr><td>11</td><td>unary `+` `-` `~` `!` `?` `|` `/` `<<` `>>` `>` `<` `<*` `*>`
-                   `+>` `&` `~~` `++` `::` `*` `$`</td></tr>
-<tr><td>10</td><td>`^` power, `$` reshape/format, `@` ord (all right-associative)</td></tr>
-<tr><td> 9</td><td>`*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&`</td></tr>
-<tr><td> 8</td><td>`+` `-` `~` `|`</td></tr>
-<tr><td> 7</td><td>`++` append and pair (left to right)</td></tr>
-<tr><td> 6</td><td>`<` `<=` `>` `>=` (chained)</td></tr>
-<tr><td> 5</td><td>`==` `!=` (chained), `===` `::` (not chained)</td></tr>
-<tr><td> 4</td><td>`&&` logical and</td></tr>
-<tr><td> 3</td><td>`||` logical or</td></tr>
-<tr><td> 2</td><td>`c ? a ! b` conditional, `x ?! y` (right-associative)</td></tr>
-<tr><td> 1</td><td>`..n` `...n` `m..n` `m...n` range (arrays of ints)</td></tr>
+        12</td><td>call <code>f(args)</code>, index/slice <code>a[i]</code> <code>a[i..j]</code>,
+                   <code>d[k;w]</code>,<code>k#:v</code> (empty dictionary, not chained;
+                   <code>v</code> is a primary); primary: number, variable, <code>(expr)</code>,
+                   <code>[expr,...]</code>, <code>[expr for header]</code>, <code>(v=start; expr
+                   for header)</code>, <code>#[k:v,...]</code>, function literal</td></tr>
+<tr><td>11</td><td>unary <code>+</code> <code>-</code> <code>~</code> <code>!</code> <code>?</code>
+                   <code>|</code> <code>/</code> <code><<</code> <code>>></code> <code>></code>
+                   <code><</code> <code><\*</code> <code>\*></code> <code>+></code> <code>&</code>
+                   <code>~\~</code> <code>++</code> <code>::</code> <code>\*</code>
+                   <code>$</code></td></tr>
+<tr><td>10</td><td><code>^</code> power, <code>$</code> reshape/format, <code>@</code> ord
+                   (all right-associative)</td></tr>
+<tr><td> 9</td><td><code>\*</code> <code>/</code> <code>\\</code> <code>%</code> <code><<</code>
+                   <code>>></code> <code>+></code> <code><*</code> <code>*></code>
+                   <code>&</code></td></tr>
+<tr><td> 8</td><td><code>+</code> <code>-</code> <code>~</code> <code>|</code></td></tr>
+<tr><td> 7</td><td><code>++</code> append and pair (left to right)</td></tr>
+<tr><td> 6</td><td><code><</code> <code><=</code> <code>></code> <code>>=</code> (chained)</td></tr>
+<tr><td> 5</td><td><code>==</code> <code>!=</code> (chained), <code>===</code> <code>::</code>
+                   (not chained)</td></tr>
+<tr><td> 4</td><td><code>&&</code> logical and</td></tr>
+<tr><td> 3</td><td><code>||</code> logical or</td></tr>
+<tr><td> 2</td><td><code>c ? a ! b</code> conditional, <code>x ?! y</code>
+                   (right-associative)</td></tr>
+<tr><td> 1</td><td><code>..n</code> <code>...n</code> <code>m..n</code> <code>m...n</code>
+                   range (arrays of ints)</td></tr>
 </table>
 
 - `&&` and `||` short-circuit and give 0 or 1.

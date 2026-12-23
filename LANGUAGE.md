@@ -629,8 +629,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   made by the format. A format code is a letter and a digit; any other character, also an unknown
   code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not
   UTF-8).
-  The same codes format an MJD date (`integer < 100_000`) or timestamp (`>= 100_000`) with
-  `'@...'$x`.
+  The same codes format an MJD date and timestamp with `'@...'$x`.
 
   | code | result |
   |---|---|
@@ -698,6 +697,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     files); `runtime error: bad character code` (the format type `c`);
     `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
+  - `@...$t`: formats MDJ date or timestamp t according to format following after `@`. The same
+    format as in `?string` (see above).
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
   (expression continues on the next line).
@@ -960,58 +961,57 @@ passed to a function, stored in an array or returned (a library function is no v
 type). Calls can be nested and are expressions of the type of the version. They do not work on
 arrays item by item.
 
-- `\11(x)` (float -> float): sine (x in radians)
-- `\12(x)` (float -> float): cosine
-- `\13(x)` (float -> float): tangent
-- `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in radians,
-  from -pi to pi (`\14(1.0,1.0)` is pi/4, `\14(0.0,-1.0)` is pi, `\14(0.0,0.0)` is 0.0)
-- `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down
-- `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0
+- `\11(x)` (float -> float): sine (x in radians);
+- `\12(x)` (float -> float): cosine;
+- `\13(x)` (float -> float): tangent; `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`;
+  NaN stays NaN in all of them;
+- `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in
+  radians, from -π to π (`\14(1.0,1.0)` is π/4, `\14(0.0,-1.0)` is π, `\14(0.0,0.0)` is 0.0);
+- `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down;
+- `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0;
+- `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
+  the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
+  valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
+  empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error;
+- `\31(s,a,b,...)` (str,str,str... -> str; text,text,text... -> text): in `s` every `a` is replaced
+  with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between
+  the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
+  (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
+  (a last single item is replaced with nothing); written in Kota;
+- `\70()` (-> int): today's date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota;
+- `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
+  separators `-` `/` `.`, gap space / `T` / `@`) to `FILETIME \ 10`; written in Kota;
+- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,\*int -> int): makes a `FILETIME \ 10` timestamp;
+  written in Kota;
+- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`) to
+  MJD; written in Kota;
+- `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); written in Kota;
+- `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
+  else 0;
+- `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0;
+- `\82(f)` (str -> int; text -> int): 1 if `f` exists and is a directory, else 0;
+- `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
+  or an error);
+- `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
+  `FILETIME \ 10` (UTC, microseconds since `1601.01.01 00:00:00`), or -1 on error;
+- `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
+  and `..`; empty array if `f` is empty or does not exist;
+- `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
+  exist); 1 on success, else 0 (already exists, missing parent, a file exists there, no
+  permission, or an invalid path); never a runtime error;
+- `\87(f)` (str -> int; text -> int): removes the single empty directory `f`; 1 on success, else 0
+  (no such directory, not empty, a file, no permission, or an invalid path); never a runtime error;
+- `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
+  else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
+  error;
+- `\89(f1,f2)` (str, str -> int; text, text -> int): renames or moves `f1` to `f2`; 1 on success,
+  else 0;
 - `\90()` (-> []str): the arguments of the program, UTF-8, without the program name; the split is
   done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks
   (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works,
   `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
   the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
-  any function
-- `\70()` (-> int): today's UTC date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota
-- `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
-  separators `-` `/` `.`, gap space / `T` / `@`) to `FILETIME \ 10`; written in Kota
-- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,\*int -> int): makes a `FILETIME \ 10` timestamp;
-  written in Kota
-- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`) to
-  MJD; written in Kota
-- `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); written in Kota
-- `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
-  else 0
-- `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0
-- `\82(f)` (str -> int; text -> int): 1 if `f` exists and is a directory, else 0
-- `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
-  or an error)
-- `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
-  `FILETIME \ 10` (UTC, microseconds since `1601.01.01 00:00:00`), or -1 on error
-- `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
-  and `..`; empty array if `f` is empty or does not exist
-- `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
-  exist); 1 on success, else 0 (already exists, missing parent, a file exists there, no
-  permission, or an invalid path); never a runtime error
-- `\87(f)` (str -> int; text -> int): removes the single empty directory `f`; 1 on success, else 0
-  (no such directory, not empty, a file, no permission, or an invalid path); never a runtime error
-- `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
-  else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
-  error
-- `\89(f,f2)` (str, str -> int; text, text -> int): renames or moves `f` to `f2`; 1 on success,
-  else 0
-- `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
-  the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
-  valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
-  empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error
-- `\31(s,a,b,...)` (str,str,str... -> str; text,text,text... -> text): in `s` every `a` is replaced
-  with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between
-  the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
-  (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
-  (a last single item is replaced with nothing); written in Kota
-
-`\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`; NaN stays NaN in all of them.
+  any function.
 
 ### The prelude
 

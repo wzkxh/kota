@@ -37,6 +37,8 @@ max(x,y) = x>y?x!y = \22
 - sqrt(x) = /x -- float
 - to_int(x) = <x >x ~x +s -- from float; from string
 - to_float(x) = ++x ++s -- from int; from string
+- clamp(x,lo,hi)
+- bit_count leading_zeros trailing_zeros bit_len
 
 # string
 
@@ -52,21 +54,20 @@ find(s,sub,start)/rfind(s,sub[,start])
 - startswith(s,sub) = s<<sub
 - endswith(s,sub) = s>>sub
 - split(s,sep) = s/sep
+splitlines(s)
 trim(s)/strip(s)/ltstrip(s)/rstrip(s) = &s
 replace(s,old,new[,o2,n2]...)
 - lower(s)/upper(s) = <<s/>>s
 - format(...) = '...'$...
 padleft(s,n,c)/padright(s,n,c)
-isalpha(s),isdigit(s),isalnum(s),isspace(s)
+isalpha(s),isdigit(s),isalnum(s),isspace(s) = \3x
 - count(s,sub) = s\sub
 - reverse(s) = -s
 - repeat(s,n) = s*n
 - char_at(s,i) = s[i]
 - ord(s[,i]) = s@i
 - chr(i) = 'c'$i
-match_re(s,re)
-find_re(s,re)
-replace_re(s,re,...)
+match_re(s,re) find_re(s,re) replace_re(s,re,...) -- regex
 encode(s) = 't'$s
 decode(s) = "s"$s
 repr(x) = \30
@@ -74,8 +75,8 @@ repr(x) = \30
 # date/time
 
 now()/now_utc()
-parse_dt(s,fmt)/from_iso(s)
-format_dt(dt,fmt)/to_iso(dt)
+parse_dt(s,fmt)/from_iso(s) same ts
+format_dt(dt,fmt)/to_iso(dt) same ts
 make_date(y,m,d)
 make_ts(y,m,d,h,m,s,mks)
 get(d,'y'|'m'|'d')
@@ -84,17 +85,12 @@ get(ts,'y'|'m'|'d'|'H'|'M'|'S'|'f'|'w')
 - diff_days(d,d)/diff_seconds(d,d)/diff_ts(d,d,'y'|...)
 weekday(s) -> 1-7
 trunc_day(ts) -> d -- to other cats.
+trunc_date(dt,unit)
 - tz, utc conversion to_tz,to_utc,to_local,epoch_s/epoch_ms
-- day_of_year,week_of_year,is_leap_year
+- day_of_year,week_of_year(+iso,euro,us),is_leap_year
 - days_in_month(y,m)
+- working days...
 
-  - os/file system: open/close, read/write, properties, dir, start, current_time;
-  - strings: replace, regex;
-  - math functions (sqrt, sin, cos, tan, atan (atan2), exp, log);
-  - time, date, etc;
-  - json;
-
-                  mjd
 0001.01.01 = -678_577
 1582.10.04 = -100_841
 1582.10.15 = -100_840
@@ -118,7 +114,6 @@ is_leap_year(y), days_in_month(y,m) -- helpers
 mjd -> ts: (mjd + 94_187) * 86_400_000_000
 ts -> mjd: ts \ 86_400_000_000 - 94_187
 
-
 11_644_473_600_000_000 1601-1970
 1601-01-01 =  0
 1858-11-17 =  8_137_756_800_000_000
@@ -139,62 +134,69 @@ ts@1 2 3 4 5 6 7 _3 _6 -> y m d H M S wd yd daysecs
 ts -> utc:    ts - 11_644_473_600_000_000
 utc -> ts:    unix_us + 11_644_473_600_000_000
 
-
 # array
 
+- len(a) get(a,i) set(a,i)
+slice(a,i,j),take(a,n),drop(a,n)
 find(a,e)
 contains(a,e)
-push(a,e), pop(a) -- modify a
-insert(a,i,e), remove(a,i)
+append(a,e)
+push(a,e),pop(a) -- modify a
+insert(a,i,e),remove(a,i)
+concat(a,b)
 reverse(a)
 min(a),max(a),sum(a)
-map/filter/reduce
-copy
+map(a,f),filter(a,f),reduce(a,i,f)
+copy(a)
+sort(a,key|cmp),sorted(a,key|cmp)
+fill,repeat
+unique(a)
 
 # dict
 
 get(d,k) get(d,k,def) set_defalut(d,def) d[k]=v del d[k]
-contains(d,k) len(d) is-empty(d)
-keys(d) values(d) kv(d)
+contains(d,k) len(d) is_empty(d)
+keys(d) values(d) kv(d)/items(d)
 merge(d,d2) clear(d)
 get_or_insert(d,k,def)
-copy
+count(d,k) = if k::d {d[k]+=1} else {d[k]=1}
+copy(d)
 
 # set
 
-add(s,x) contains(s,x) len(s)
+add(s,x) contains(s,x) len(s) remove(s,x)
 union(s,s2) intersect(s,s2) diff(s,s2) sym_diff(s,s2)
 is-subset(s1 in s2)
-clear to-list from-list
-
-
+clear(s) to-list(s) from-list(l)
 
 # files
 
-read(h,len)         \71
-write(h,data,len)   \72
-seek(h,pos)         \73
-tell(h)             \74
-stat(path)/ctime(path)/mtime(path) \83
-pathjoin(x,y,z)
-dirname(path)/basename(path)/ext(path)
-copyfile(src,dst)
+open(f,rw) close(f)
+read(h/f,len) readline(h/f)
+write(h/f,data) append(f,data)
+seek(h,pos) tell(h)
+exists(f) isfile(f) isdir(f)
+stat(f)/file_size(f)/ctime(f)/mtime(f)/attrs(f)
+pathjoin(x,y,...)
+dirname(f)/basename(f)/ext(f)
+movefile(src,dst) copyfile(src,dst)
+removefile(f)
 tempfile()/tempdir()
+walk(path,fn)
+
+# directory
+
+listdir(d) skip '.' '..'
+mkdir(d) mkdir_p(d)
+rmdir(d) rmdirtree(d,withfiles)
 
 # os/sys
 
-sleep(n)                   \90
-getenv(name[,default])     \91
-exec(pgm,args[,nowait])    \92
-currentdir()               \93
-changedir(path)            \94
+sleep(n)
+currenttime()
+getenv(name[,default])
+exec(pgm,args[,nowait])
+currentdir()
+changedir(path)
 
-start process [wait] path [args...] -> rc
-dir path -> list of strings (skipping . and ..) add \\* dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY
-filestat -> dir/file/other size created modified
-exists path/isfile path/isdir path
-read bytes path -> blob   write p,b
-read strings path -> array of text    write p,at
-read str/text from console -> s/t
-path join, split, base/dir/extname, abspath
-mkdir, rmdir, delete, copy, move, cwd
+# json, csv

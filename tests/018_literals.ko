@@ -3,7 +3,10 @@ bar = function():=10  -- '=' is a short 'return'
 baz = function(a,b): return a+b
 xyz = function(n): m=2*n; return m
 abc = function(n) {m=2*n; =m}
-assert foo() == 10 && bar() == 10 && baz(3,4) == 7 && xyz(5) == 10 && abc(6) == 12
+assert foo() == 10 && bar() == 10
+assert baz(3,4) == 7
+assert xyz(5) == 10
+assert abc(6) == 12
 sq = function(x):
   y = x * x
   return y
@@ -12,7 +15,8 @@ cube = function(x):
   return y
 assert sq(9) == 81 && cube(3) == 27
 apply = function(f, v):=f(v)
-assert apply( function(x):=x+1, 41 ) == 42 && apply(sq,12) == 144
+assert apply( function(x):=x+1, 41 ) == 42
+assert apply(sq,12) == 144
 assert apply( function(x)
 {
   t = x * 10
@@ -20,7 +24,8 @@ assert apply( function(x)
 }, 7 ) == 75
 assert (function(a, b):=a*b)(6,7) == 42
 function twice(f, x):=f(f(x))
-assert twice(sq,3) == 81 && twice( function(x):=x*2, 5 ) == 20
+assert twice(sq,3) == 81
+assert twice( function(x):=x*2, 5 ) == 20
 g = twice
 assert g(abc, 1) == 4
 function sqf(x):=x*x

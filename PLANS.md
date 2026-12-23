@@ -4,19 +4,19 @@
 (like in examples\security.ko)
 - Module paths (\<dir/m, \<../m, a library folder next to kota.py), and move the examples there.
 - A standard library written in Kota (sum, sort, map), now that rest parameters, Kota-written library functions and the prelude exist. Per-type copies would need a template mechanism.
+  - standard library (functions and/or operators); map; preamble;
+  - preamble as text inside kota.py. -p to ignore it. from home? hmmmm;
+  - preamble.ko with base definitions; opt. -p; paths;
 - Then the manual.
 - named and optional fn arguments; \*c in arguments; assert make_date(\*1582 10 15) == 1582.10.15;
 - sorted key of dictionary: <=d and >=d
 - guarded executions: try a|e: when_ok_block and catch a|e: when_bad_block (?..:.. ?!..:..)
 - both above can even have else: do_in_opposite_case
+- delete a[i] for array and dict; delete x for array; see below;
 - maybe even s>>0 writes to console;
 - can there be something like console_output.py? show that file;
 - str match s~\~re; can have some simple re? check js;
 - float approx eq x~\~y; see CT below; probably still not needed;
-- delete a[i] for array and dict; delete x for array; see below;
-- standard library (functions and/or operators); map; preamble;
-- preamble as text inside kota.py. -p to ignore it. from home? hmmmm;
-- preamble.ko with base definitions; opt. -p; paths;
 - built-ins like %DATE, %FILENAME etc -- no; although %MAIN -- yes;
 - lift ops for all suitable unary and binary ops on arrays;
 - revise blocks. one-line :-block is actually more than that;
@@ -32,6 +32,7 @@
 - int literal in float op - convert to float at compile time -- now one command - fast;
 - multi-dimension (2D, 3D) arrays, probably not array of array but matrix, tensor;
 - sum, min, max;
+- with h=+>fn: work_with_file(h) -- close at the end &h
 - big integers -- see examples;
 - stmt blocks inside expr: \: body | \{ body } -- must have return|=
 - string array indexing a[i..j].[k..l] b.[k..l];

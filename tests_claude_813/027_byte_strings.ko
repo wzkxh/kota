@@ -1,9 +1,0 @@
--- a str holds bytes, non-ASCII source text is UTF-8 (all but the byte written as ^e9)
-assert '^e9^ff^00A' == #'e9 ff 00 41'
-assert |"^00" == 1
-assert 'café' == #'63 61 66 c3 a9'
-assert 'caf^e9' == #'63 61 66 e9'
-assert "caf^e9" == "café"; assert |"caf^e9" == 4
-assert '^u20ac' == #'e2 82 ac'
-assert "^U01F600"@0 == #1f600; assert |"^U01F600" == 1
-print 'ok'

@@ -414,7 +414,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `2 + +3`.
 - **Date and timestamp components**, `d@k` with an int `d`: if `d < 100_000` it is an MJD date and
   `k` is `1` year, `2` month, `3` day of the month, `_3` day of the year, `7` day of the week
-  (1 Monday ... 7 Sunday). If `d >= 100_000` it is a `FILETIME \ 10` timestamp and `k` may also be
+  (1 Monday ... 7 Sunday). If `d >= 100_000` it is a timestamp and `k` may also be
   `4` hour, `5` minute, `6` second, `_6` seconds of day (`d % 1_000_000` gives microseconds). An
   array of ints `k` gives the array of the components: `2026.10.29@1 2 3 _3 7` is
   `2026 10 29 302 4`. Another `k`, or a day outside 0001.01.01 ... 9999.12.31, is the runtime error
@@ -589,9 +589,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   comprehension (see above); a key that comes again keeps its place and gets the later value;
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
   literal as `v` needs parentheses: `#[i:(\x:=x*2) for i=1...3]`.
-- **Empty dictionary**, `k#:v` (level 12, the tightest: `a ++ b #: c` is `a ++ (b #: c)`; both operands
-  are calls, indexes or primaries, anything else needs parentheses; `#:` after a `#:` is an error,
-  use parentheses): the operands only
+- **Empty dictionary**, `k#:v` (level 12, the tightest: `a ++ b #: c` is `a ++ (b #: c)`;
+  both operands are primaries, anything else is an error; `#:` after a `#:` is an error):
+  the operands only
   give the types of the keys and of the values, they are not computed, and the result is an EMPTY
   dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`, `""`
   or `\0` (a function: its type comes from what is stored in the dictionary or called):
@@ -604,6 +604,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   (no mixing of ints and floats); there is no lifting over arrays. `∈` is the same operator. In the
   bounds of a `for` (outside of brackets) `::` after the first bound is the end of the range, as in
   `for i=m::`. A negation is written `!(x::c)`.
+- **Sorted array**, unary `<=a` `>=a`: returns sorted array.
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0), for
   a dictionary the number of entries (`$#[1:2, 3:4]` is 2); the name is `shape` because later arrays
   may have more dimensions. It is not defined for scalars (a number, a str, a text and a function
@@ -623,11 +624,13 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below).
   `?0.0`, a negative float and NaN are runtime errors. `?x` has the type of `x`; the operand may be
   any int, float, str or text expression.
-- **Time**, `?1`: the current UTC time as an int, in microseconds since 1601-01-01 (`FILETIME \ 10`,
-  Windows 8 or newer). `?'format'` and `?"format"`: the current local time as a `str` or as a `text`,
+- **Time**, `?1`: the current local time as an int, in microseconds since 1601-01-01 00:00:00.
+  `?'format'` and `?"format"`: the current local time as a `str` or as a `text`,
   made by the format. A format code is a letter and a digit; any other character, also an unknown
-  code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not UTF-8).
-  The same codes format an MJD date (`< 100_000`) or timestamp (`>= 100_000`) with `'@...'$x`.
+  code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not
+  UTF-8).
+  The same codes format an MJD date (`integer < 100_000`) or timestamp (`>= 100_000`) with
+  `'@...'$x`.
 
   | code | result |
   |---|---|
@@ -642,6 +645,59 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 
   `?'Now: y4/m2/d2 H2:M2:S2.F3'` is `Now: 2026/11/26 23:35:58.296`. The result has at most 64
   characters (a code that does not fit ends it); an empty result is the empty string.
+- **Format:** a `str` or a `text` as the left operand of binary `$` formats the value on the right
+  (the type `c` makes a character of an int, see below): `'08.2f'$x`, `"6d"$n`, `',d'$1234567` (the
+  format is applied to ONE value; `$` has the level of `^` and groups to the right, so `'d'$3 + 1`
+  is `('d'$3) + 1`, a type error; the calling form `fmt(x)` of 8.5 to 9.0 does not exist any more: a
+  str or a text is not a function). If the type of the left operand is not known yet (a parameter of
+  a function) it is an int (reshape), unless something shows that it is a str or a text. The result
+  has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty
+  result is the empty string). The format is `[0][width][,|_][.precision][type]`:
+  - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
+  - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left
+    (a `str` counts bytes, a `text` counts characters).
+  - `,` or `_`: that character between groups of digits: for `d` (and floats) groups of three digits
+    of the integer part, counted from the right; for `x`, `X` and `b` groups of four; in the
+    fraction of a float (types `f`, `e`, `g` and no type) groups of three digits counted from the
+    point to the right (`',d'$1234567` is `1,234,567`, `'_d'$1234567` is `1_234_567`,
+    `'_x'$1234567890` is `4996_02d2`, `'_b'$173` is `1010_1101`, `'_.5f'$1234.56789` is
+    `1_234.567_89`, `'_.6e'$1234.5678` is `1.234_568e+03`). Not with the zero flag `0`, not for `s`.
+  - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the
+    significant digits, for `s` the number of characters kept (the first ones). Not for an int with
+    `d u x X b`.
+  - `type`: for an int `d` (signed decimal, the default), `u` (unsigned decimal), `x` (hexadecimal,
+    small letters), `X` (capital letters), `b` (binary); `u x X b` show the 64 bits of the int as an
+    unsigned number, 0 ... 2^64-1, so they have no sign (`'u'$_1` is `18446744073709551615`,
+    `'x'$_1` is `ffffffffffffffff`, `'x'$#9876_5432_10AB_CDEF` is `9876543210abcdef`, `'016x'$255` is
+    `00000000000000ff`); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6),
+    `g` (default 15; `1e+20` or `0.5`, no trailing zeros) or no type (as `print` shows it: 15
+    significant digits, `3.0`); an int may also use `f e g` (it becomes a float), or `c` (the
+    character that has the code: `'c'$97` is `'a'`, `"c"$1103` is `"я"`; for a `str` format the code
+    is 0 to 255 (a byte), for a `text` format any Unicode code point except the surrogates D800 to
+    DFFF, else the runtime error `bad character code`; the width works as for strings, the zero flag
+    and `,` `_` are errors; with an array of ints as the value the format must be exactly `c` and
+    the result is the string of all the characters: `'c'$97 98` is `'ab'`, `"c"$1103 1104` is
+    `"яа"`, the empty array gives the empty string); for a string `s` if the value is a `str`, `t`
+    if the value is a `text` (the letter says the type of the value; with the other type, or with a
+    number, it is an error); no letter: any string. A negative number has `-` in front with `d` and
+    with no type; `u x X b` never (`'x'$-255` is `ffffffffffffff01`, `'d'$-255` is `-255`).
+  - Rounding: a 5 is rounded up (`'.2f'$2.675` is `2.68`, `'.0f'$2.5` is `3`): the number is first
+    rounded to 15 significant digits. At most 17 significant digits are made, the digits after them
+    are zeros (`'.17e'$0.1`); the 16th and the 17th digit may differ by 1 from the exact one. `inf`,
+    `-inf` and `nan` are written as such (blanks, never zeros).
+  - A string value of the other string type is converted to the type of the format with UTF-8:
+    `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a
+    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped); `'s'$s` and
+    `"t"$t` change nothing (but pad or cut, the width and the precision of a `str` count bytes, of a
+    `text` characters, after the conversion). `'s'$t` and `"t"$s` are errors.
+  - There must be exactly one value (not a function, an array, a dictionary or void). A format that
+    is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
+    `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
+    known, else the runtime error `runtime error: bad format`; `runtime error: cannot read the file`
+    (`<<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files` (see
+    files); `runtime error: bad character code` (the format type `c`);
+    `runtime error: a byte value must be from 0 to 255`,
+    `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
   (expression continues on the next line).
@@ -832,59 +888,6 @@ print (\(a,b):=a*b)(6,7)
   returned in a result buffer: nothing else may run between the return and the assignment, so a call
   that returns several values cannot be nested in another expression. In the arguments of a call a
   `,` ends a one-line body, so write `{ return a, b }` there. At most 20 values.
-- **Format:** a `str` or a `text` as the left operand of binary `$` formats the value on the right
-  (the type `c` makes a character of an int, see below): `'08.2f'$x`, `"6d"$n`, `',d'$1234567` (the
-  format is applied to ONE value; `$` has the level of `^` and groups to the right, so `'d'$3 + 1`
-  is `('d'$3) + 1`, a type error; the calling form `fmt(x)` of 8.5 to 9.0 does not exist any more: a
-  str or a text is not a function). If the type of the left operand is not known yet (a parameter of
-  a function) it is an int (reshape), unless something shows that it is a str or a text. The result
-  has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty
-  result is the empty string). The format is `[0][width][,|_][.precision][type]`:
-  - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
-  - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left
-    (a `str` counts bytes, a `text` counts characters).
-  - `,` or `_`: that character between groups of digits: for `d` (and floats) groups of three digits
-    of the integer part, counted from the right; for `x`, `X` and `b` groups of four; in the
-    fraction of a float (types `f`, `e`, `g` and no type) groups of three digits counted from the
-    point to the right (`',d'$1234567` is `1,234,567`, `'_d'$1234567` is `1_234_567`,
-    `'_x'$1234567890` is `4996_02d2`, `'_b'$173` is `1010_1101`, `'_.5f'$1234.56789` is
-    `1_234.567_89`, `'_.6e'$1234.5678` is `1.234_568e+03`). Not with the zero flag `0`, not for `s`.
-  - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the
-    significant digits, for `s` the number of characters kept (the first ones). Not for an int with
-    `d u x X b`.
-  - `type`: for an int `d` (signed decimal, the default), `u` (unsigned decimal), `x` (hexadecimal,
-    small letters), `X` (capital letters), `b` (binary); `u x X b` show the 64 bits of the int as an
-    unsigned number, 0 ... 2^64-1, so they have no sign (`'u'$_1` is `18446744073709551615`,
-    `'x'$_1` is `ffffffffffffffff`, `'x'$#9876_5432_10AB_CDEF` is `9876543210abcdef`, `'016x'$255` is
-    `00000000000000ff`); for a float `f` (default precision 6), `e` (`1.234568e+04`, default 6),
-    `g` (default 15; `1e+20` or `0.5`, no trailing zeros) or no type (as `print` shows it: 15
-    significant digits, `3.0`); an int may also use `f e g` (it becomes a float), or `c` (the
-    character that has the code: `'c'$97` is `'a'`, `"c"$1103` is `"я"`; for a `str` format the code
-    is 0 to 255 (a byte), for a `text` format any Unicode code point except the surrogates D800 to
-    DFFF, else the runtime error `bad character code`; the width works as for strings, the zero flag
-    and `,` `_` are errors; with an array of ints as the value the format must be exactly `c` and
-    the result is the string of all the characters: `'c'$97 98` is `'ab'`, `"c"$1103 1104` is
-    `"яа"`, the empty array gives the empty string); for a string `s` if the value is a `str`, `t`
-    if the value is a `text` (the letter says the type of the value; with the other type, or with a
-    number, it is an error); no letter: any string. A negative number has `-` in front with `d` and
-    with no type; `u x X b` never (`'x'$-255` is `ffffffffffffff01`, `'d'$-255` is `-255`).
-  - Rounding: a 5 is rounded up (`'.2f'$2.675` is `2.68`, `'.0f'$2.5` is `3`): the number is first
-    rounded to 15 significant digits. At most 17 significant digits are made, the digits after them
-    are zeros (`'.17e'$0.1`); the 16th and the 17th digit may differ by 1 from the exact one. `inf`,
-    `-inf` and `nan` are written as such (blanks, never zeros).
-  - A string value of the other string type is converted to the type of the format with UTF-8:
-    `'t'$t` with a `text` `t` encodes it into a `str`, `"s"$s` with a `str` `s` decodes it into a
-    `text` (a byte order mark (BOM), the bytes EF BB BF, at the start is dropped); `'s'$s` and
-    `"t"$t` change nothing (but pad or cut, the width and the precision of a `str` count bytes, of a
-    `text` characters, after the conversion). `'s'$t` and `"t"$s` are errors.
-  - There must be exactly one value (not a function, an array, a dictionary or void). A format that
-    is a bad one, or does not fit the value (`'d'$1.5`, `'s'$5`, `'.2d'$5`, `',x'$5`,
-    `'05s'$('a')`), is a compile error when the format is a literal and the type of the value is
-    known, else the runtime error `runtime error: bad format`; `runtime error: cannot read the file`
-    (`<<s`); `runtime error: cannot write the file`, `bad file handle`, `too many open files` (see
-    files); `runtime error: bad character code` (the format type `c`);
-    `runtime error: a byte value must be from 0 to 255`,
-    `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
 - Any expression can be called: `f(x)`, `f(x)(y)`, `(\a:=a)(1)`. Arguments are evaluated left to
   right, then the callee. At most 20 parameters or arguments.
 - `function name` definitions of a scope are created when the scope is entered (hoisting), so they

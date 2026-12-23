@@ -539,6 +539,7 @@ next_u64, rand_int64, rand_float64), translated to machine code.
   parts that do not depend on the time. tools/fuzz_time.py checks the formatting exactly against a
   Python reference at fixed times (the emulator takes the time as a parameter): random and edge-case
   formats, `str` and `text`, 6 times.
+- timestamps relate to `FILETIME \ 10`, always `>= 100_000`, so it never overlaps MJD `< 100_000`.
 
 
 15. Command line and compile-time options (versions 7.1, 7.2)

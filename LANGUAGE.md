@@ -30,13 +30,12 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011`
   (base 2 only) may use all 64 bits: `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones
   are -1.
-- **Date literals**: `yyyy.mm.dd` (4, 2 and 2 digits): `2026.10.29`. The value is an int, the number
+- **Date literals**: `yyyy.mm.dd` (4, 2 and 2 digits): `2026.11.12`. The value is an int, the number
   of days since 1858.11.17 (MJD; earlier dates are negative, back to `0001.01.01` = `-678_577`).
-  Before 1582.10.15 the calendar is Julian; 1582.10.05 ... 1582.10.14 do not exist. A date that
-  does not exist is an error.
+  Before 1582.10.15 the calendar is Julian; dates 1582.10.05 ... 1582.10.14 do not exist. A date
+  that does not exist is an error.
 - **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]` (`1601.01.01@00:00:00.100000` or later).
-  The value is an int: microseconds since `1601.01.01 00:00:00` UTC (`FILETIME \ 10`, always
-  `>= 100_000`, so it never overlaps MJD `< 100_000`). `1970.01.01@00:00:00` is
+  The value is an int: microseconds since `1601.01.01 00:00:00`. E.g. `1970.01.01@00:00:00` is
   `11_644_473_600_000_000`.
 
 ### Float literals
@@ -98,7 +97,7 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 
 ### Operators and other tokens
 - **Unicode forms:** `∀` is `for`, `ω` is `while`, `∃` is `if`, `∄` is `else`, `↑` is `continue`,
-  `↓` is `break`, `⊢` is `assert`, `∧` is `&&`, `∨` is `||`, `…` is `...`, `λ` is `\\`, `≡` is
+  `↓` is `break`, `⊢` is `assert`, `∧` is `&&`, `∨` is `||`, `…` is `...`, `λ` is ` \ `, `≡` is
   `===`, `∈` is `::`, `≤` is `<=`, `≥` is `>=`, `≠` is `!=`, `‼` is `!!`, `√` is `/` (`√9.0` is
   3.0), and the float literals `∞` is `#inf`, `π` is `#pi`, `τ` is `#tau` (`_∞` is `_#inf`: `x = 1.0
   π τ ∞ _∞`); the lexer makes the same token, so the forms can be mixed (`∀ x∈a: print x`,
@@ -254,20 +253,25 @@ Blocks do not create scopes.
 ## 5. Expressions
 Precedence, highest to lowest; binary operators are left-associative except `^` `$` `@`:
 
-- level 12: call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`, `k#:v` (empty dictionary, not
-  chained; `v` is a primary); primary: number, variable, `(expr)`,
-  `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`, `#[k:v,...]`, function literal
-- level 11: unary `+` `-` `~` `!` `?` `|` `/` `<<` `>>` `>` `<` `<*` `*>` `+>` `&` `~~` `++` `::` `*` `$`
-- level 10: `^` power, `$` reshape/format, `@` ord (all right-associative)
-- level 9: `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&`
-- level 8: `+` `-` `~` `|`
-- level 7: `++` append and pair (left to right)
-- level 6: `<` `<=` `>` `>=` (chained)
-- level 5: `==` `!=` (chained), `===` `::` (not chained)
-- level 4: `&&` logical and
-- level 3: `||` logical or
-- level 2: `c ? a ! b` conditional, `x ?! y` (right-associative)
-- level 1: `..n` `...n` `m..n` `m...n` range (arrays of ints)
+<table>
+<tr><th>level</th><th>operators</th></tr>
+<tr><td>12</td><td>call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`,`k#:v`
+                   (empty dictionary, not chained; `v` is a primary); primary: number, variable,
+                   `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`,
+                   `#[k:v,...]`, function literal</td></tr>
+<tr><td>11</td><td>unary `+` `-` `~` `!` `?` `|` `/` `<<` `>>` `>` `<` `<*` `*>`
+                   `+>` `&` `~~` `++` `::` `*` `$`</td></tr>
+<tr><td>10</td><td>`^` power, `$` reshape/format, `@` ord (all right-associative)</td></tr>
+<tr><td> 9</td><td>`*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&`</td></tr>
+<tr><td> 8</td><td>`+` `-` `~` `|`</td></tr>
+<tr><td> 7</td><td>`++` append and pair (left to right)</td></tr>
+<tr><td> 6</td><td>`<` `<=` `>` `>=` (chained)</td></tr>
+<tr><td> 5</td><td>`==` `!=` (chained), `===` `::` (not chained)</td></tr>
+<tr><td> 4</td><td>`&&` logical and</td></tr>
+<tr><td> 3</td><td>`||` logical or</td></tr>
+<tr><td> 2</td><td>`c ? a ! b` conditional, `x ?! y` (right-associative)</td></tr>
+<tr><td> 1</td><td>`..n` `...n` `m..n` `m...n` range (arrays of ints)</td></tr>
+</table>
 
 - `&&` and `||` short-circuit and give 0 or 1.
 - **Division and modulo are mathematical (floored).** `a / b` is float division, always a float

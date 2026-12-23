@@ -263,8 +263,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
                    <code>(v=start; expr for header)</code>, <code>#[k:v,...]</code>,
                    function literal</td></tr>
 <tr><td>11</td><td>unary <code>+</code> <code>-</code> <code>~</code> <code>!</code> <code>?</code>
-                   <code>|</code> <code>/</code> <code><</code> <code>></code> <code>>></code>
-                   <code><<</code> <code>&lt;&#0042;</code> <code>&#0042;&gt;</code> <code>+></code>
+                   <code>|</code> <code>/</code> <code>&lt;</code> <code>&gt;</code>
+                   <code>&lt;=</code> <code>&gt;=</code> <code><<</code> <code>>></code>
+                   <code>&lt;&#0042;</code> <code>&#0042;&gt;</code> <code>+></code>
                    <code>&amp;</code> <code>~&#0126;</code> <code>++</code> <code>::</code>
                    <code>&#0042;</code> <code>$</code></td></tr>
 <tr><td>10</td><td><code>^</code> power, <code>$</code> reshape/format, <code>@</code> ord
@@ -279,7 +280,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
                    (not chained)</td></tr>
 <tr><td> 4</td><td><code>&&</code> logical and</td></tr>
 <tr><td> 3</td><td><code>||</code> logical or</td></tr>
-<tr><td> 2</td><td><code>c ? a ! b</code> conditional, <code>x ?! y</code>
+<tr><td> 2</td><td><code>c ? a ! b</code> conditional, <code>x ?! y</code> first true
                    (right-associative)</td></tr>
 <tr><td> 1</td><td><code>..n</code> <code>...n</code> <code>m..n</code> <code>m...n</code>
                    range (arrays of ints)</td></tr>

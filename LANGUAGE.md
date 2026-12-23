@@ -254,8 +254,9 @@ Blocks do not create scopes.
 Precedence, highest to lowest; binary operators are left-associative except `^` `$` `@`:
 
 <table>
-<tr><th>level</th><th>operators</th></tr>
-<tr><td>12</td><td>call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`,`k#:v`
+<tr><th>level</th><th align=left>operators</th></tr>
+<tr><td valign=top>
+        12</td><td>call `f(args)`, index/slice `a[i]` `a[i..j]`, `d[k;w]`,`k#:v`
                    (empty dictionary, not chained; `v` is a primary); primary: number, variable,
                    `(expr)`, `[expr,...]`, `[expr for header]`, `(v=start; expr for header)`,
                    `#[k:v,...]`, function literal</td></tr>

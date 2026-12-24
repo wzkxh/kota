@@ -1,6 +1,8 @@
 ;;; Time and text runtime of Kota (version 6.9). Intel syntax, assembled with Keystone by tools/build_float_rt.py; the bytes are embedded in kota.py.
 ;;; Same rules as float_rt.asm: position independent, self-contained (no calls, no imports), every register except rbp and rsp may be changed.
-;;; The Windows calls and the allocation are in kota.py (rt_time_us, rt_time_text, rt_time_str); these routines only compute, on buffers that exist already.
+;;; The first three routines only compute, on buffers that exist already. The routines from rt_time_us on call Windows (`call qword ptr [rip + Name]`) or
+;;; allocate (`call rt_alloc`): rt_time_us, rt_time_text, rt_time_str, rt_date (dates and timestamps: day number and parts; in: rax = MJD < 100_000 or timestamp,
+;;; rdx = component code), rt_fill_systemtime, rt_fmt_datetime_text, rt_fmt_datetime_str ('@...' formats).
 ;;;
 ;;; rt_utf8_to_text   in: rsi = bytes, rcx = number of bytes, rdi = u32 buffer, rdx = room (code points)   out: rax = code points written
 ;;;   Decodes UTF-8. A byte that is not part of a valid sequence (a stray continuation byte, a truncated or overlong sequence, a surrogate, above 10FFFF)
@@ -368,3 +370,297 @@ done:
   ret
 names:
   db 0x4D, 0x6F, 0x6E, 0x54, 0x75, 0x65, 0x57, 0x65, 0x64, 0x54, 0x68, 0x75, 0x46, 0x72, 0x69, 0x53, 0x61, 0x74, 0x53, 0x75, 0x6E
+;;; rt_time_us
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x30
+  and rsp, -16
+  lea rcx, [rsp + 0x20]
+  call qword ptr [rip + GetSystemTimePreciseAsFileTime]
+  mov rax, [rsp + 0x20]            ; FILETIME: 100 ns since 1601.01.01
+  mov ecx, 10
+  xor edx, edx
+  div rcx                          ; microseconds
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_time_text
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x160                   ; SYSTEMTIME at rsp+0x20, 64 code points of result at rsp+0x30
+  and rsp, -16
+  mov [rbp - 8], rax               ; the format
+  lea rcx, [rsp + 0x20]
+  call qword ptr [rip + GetLocalTime]
+  mov rax, [rbp - 8]
+  xor ecx, ecx                     ; no format
+  test rax, rax
+  jz skip
+  mov rcx, [rax]                   ; number of code points
+  lea rsi, [rax + 8]
+skip:
+  lea rdx, [rsp + 0x20]
+  lea rdi, [rsp + 0x30]
+  call rt_time_format              ; rax = number of code points
+  test rax, rax
+  jz empty
+  mov [rbp - 16], rax
+  mov rcx, rax
+  shl rcx, 2
+  add rcx, 8
+  call rt_alloc
+  mov rcx, [rbp - 16]
+  mov [rax], rcx                   ; length
+  lea rsi, [rsp + 0x30]
+  lea rdi, [rax + 8]
+  rep movsd dword ptr [rdi], dword ptr [rsi]
+  jmp end
+empty:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_time_str
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x460                   ; SYSTEMTIME rsp+0x20, format as text rsp+0x30 (512 bytes), result as text rsp+0x230 (256), UTF-8 result rsp+0x330 (256)
+  and rsp, -16
+  mov [rbp - 8], rax               ; the format
+  lea rcx, [rsp + 0x20]
+  call qword ptr [rip + GetLocalTime]
+  mov rax, [rbp - 8]
+  xor ecx, ecx                     ; no format
+  test rax, rax
+  jz skip
+  mov rcx, [rax]                   ; number of bytes
+  lea rsi, [rax + 8]
+  lea rdi, [rsp + 0x30]
+  mov edx, 128                     ; at most 128 code points of the format: enough for 64 result characters
+  call rt_utf8_to_text             ; rax = number of code points
+  mov rcx, rax
+skip:
+  lea rsi, [rsp + 0x30]            ; the format as text
+  lea rdx, [rsp + 0x20]            ; SYSTEMTIME
+  lea rdi, [rsp + 0x230]           ; the result as text
+  call rt_time_format              ; rax = number of code points
+  test rax, rax
+  jz empty
+  mov rcx, rax
+  lea rsi, [rsp + 0x230]
+  lea rdi, [rsp + 0x330]           ; the result as UTF-8
+  call rt_text_to_utf8             ; rax = number of bytes
+  mov [rbp - 16], rax
+  lea rcx, [rax + 8]
+  call rt_alloc
+  mov rcx, [rbp - 16]
+  mov [rax], rcx                   ; length
+  lea rsi, [rsp + 0x330]
+  lea rdi, [rax + 8]
+  rep movsb
+  jmp end
+empty:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_date
+  cmp rax, 100000                  ; a number below 100_000 is an MJD date, from 100_000 on a timestamp
+  jge ts
+  sub rax, 40000                   ; MJD -> TJD (MJD_MINUS_TJD)
+  jmp rt_date_tjd
+ts:
+  mov r9, rdx                      ; the code
+  mov rcx, 86400000000             ; US_PER_DAY
+  xor edx, edx
+  div rcx                          ; rax = days since 1601.01.01, rdx = microseconds of the day
+  mov r8, rdx
+  cmp r9, -6
+  je daysecs
+  cmp r9, 4
+  je hour
+  cmp r9, 5
+  je minute
+  cmp r9, 6
+  je second
+  sub rax, 134187                  ; days since 1601 -> TJD (MJD_OF_1601 + MJD_MINUS_TJD)
+  mov rdx, r9
+  jmp rt_date_tjd
+daysecs:
+  mov rax, r8
+  mov ecx, 1000000
+  xor edx, edx
+  div rcx
+  ret
+hour:
+  mov rax, r8
+  mov rcx, 3600000000
+  xor edx, edx
+  div rcx
+  ret
+minute:
+  mov rax, r8
+  mov ecx, 60000000
+  xor edx, edx
+  div rcx                          ; minutes of the day
+  mov ecx, 60
+  xor edx, edx
+  div rcx
+  mov rax, rdx
+  ret
+second:
+  mov rax, r8
+  mov ecx, 1000000
+  xor edx, edx
+  div rcx                          ; seconds of the day
+  mov ecx, 60
+  xor edx, edx
+  div rcx
+  mov rax, rdx
+  ret
+;;; rt_fill_systemtime
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x40
+  and rsp, -16
+  mov [rbp - 8], rdi
+  xor ecx, ecx
+  mov [rdi], rcx
+  mov [rdi + 8], rcx
+  cmp rax, 100000
+  jge ts
+  sub rax, 40000                   ; MJD -> TJD
+  mov [rbp - 16], rax
+  jmp ymd
+ts:
+  mov rcx, 86400000000
+  xor edx, edx
+  div rcx
+  sub rax, 134187                  ; days -> TJD
+  mov [rbp - 16], rax
+  mov rax, rdx                     ; microseconds of the day
+  mov ecx, 1000
+  xor edx, edx
+  div rcx                          ; milliseconds of the day
+  mov ecx, 1000
+  xor edx, edx
+  div rcx                          ; rax = seconds of the day, rdx = milliseconds
+  mov rdi, [rbp - 8]
+  mov [rdi + 14], dx               ; wMilliseconds
+  mov ecx, 60
+  xor edx, edx
+  div rcx                          ; rax = minutes of the day, rdx = seconds
+  mov [rdi + 12], dx               ; wSecond
+  mov ecx, 60
+  xor edx, edx
+  div rcx                          ; rax = hour, rdx = minute
+  mov [rdi + 10], dx               ; wMinute
+  mov [rdi + 8], ax                ; wHour
+ymd:
+  mov rax, [rbp - 16]
+  mov edx, 1                       ; year
+  call rt_date_tjd
+  mov rdi, [rbp - 8]
+  mov [rdi], ax
+  mov rax, [rbp - 16]
+  mov edx, 2                       ; month
+  call rt_date_tjd
+  mov rdi, [rbp - 8]
+  mov [rdi + 2], ax
+  mov rax, [rbp - 16]
+  mov edx, 7                       ; weekday 1 (Monday) .. 7 (Sunday)
+  call rt_date_tjd
+  cmp eax, 7
+  jne wd
+  xor eax, eax                     ; Sunday is 0 in SYSTEMTIME
+wd:
+  mov rdi, [rbp - 8]
+  mov [rdi + 4], ax
+  mov rax, [rbp - 16]
+  mov edx, 3                       ; day
+  call rt_date_tjd
+  mov rdi, [rbp - 8]
+  mov [rdi + 6], ax
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_fmt_datetime_text
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x160
+  and rsp, -16
+  mov [rbp - 8], rcx               ; the format (a text that starts with '@')
+  mov rax, rdx                     ; the value
+  lea rdi, [rsp + 0x20]
+  call rt_fill_systemtime
+  mov rax, [rbp - 8]
+  mov rcx, [rax]
+  dec rcx                          ; without the '@'
+  jz empty
+  lea rsi, [rax + 12]
+  lea rdx, [rsp + 0x20]
+  lea rdi, [rsp + 0x30]
+  call rt_time_format              ; rax = number of code points
+  test rax, rax
+  jz empty
+  mov [rbp - 16], rax
+  mov rcx, rax
+  shl rcx, 2
+  add rcx, 8
+  call rt_alloc
+  mov rcx, [rbp - 16]
+  mov [rax], rcx
+  lea rsi, [rsp + 0x30]
+  lea rdi, [rax + 8]
+  rep movsd dword ptr [rdi], dword ptr [rsi]
+  jmp end
+empty:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_fmt_datetime_str
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x460
+  and rsp, -16
+  mov [rbp - 8], rcx               ; the format (a str that starts with '@')
+  mov rax, rdx
+  lea rdi, [rsp + 0x20]
+  call rt_fill_systemtime
+  mov rax, [rbp - 8]
+  mov rcx, [rax]
+  dec rcx                          ; without the '@'
+  jz empty
+  lea rsi, [rax + 9]
+  lea rdi, [rsp + 0x30]
+  mov edx, 128
+  call rt_utf8_to_text             ; rax = number of code points
+  mov rcx, rax
+  lea rsi, [rsp + 0x30]
+  lea rdx, [rsp + 0x20]
+  lea rdi, [rsp + 0x230]
+  call rt_time_format
+  test rax, rax
+  jz empty
+  mov rcx, rax
+  lea rsi, [rsp + 0x230]
+  lea rdi, [rsp + 0x330]
+  call rt_text_to_utf8             ; rax = number of bytes
+  mov [rbp - 16], rax
+  lea rcx, [rax + 8]
+  call rt_alloc
+  mov rcx, [rbp - 16]
+  mov [rax], rcx
+  lea rsi, [rsp + 0x330]
+  lea rdi, [rax + 8]
+  rep movsb
+  jmp end
+empty:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret

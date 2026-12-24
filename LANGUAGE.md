@@ -202,8 +202,11 @@ Seven types, and `void` for a function without a result:
 - **Arrays** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the
   same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]`
   `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or
-  float by binary `/` (join), and every scalar operator, item by item (section 5, operators on
-  arrays). Nothing else yet.
+  float by binary `/` (join), by unary `<=` and `>=` and by every scalar operator, item by item
+  (section 5, operators on arrays). Unary `<=a` is a new array: the items of an array `a` of int,
+  float, str or text sorted ascending (`<=3 1 2` is `1 2 3`), `>=a` descending; `a` is not changed;
+  strings are compared as `<` does. `for k::<=names:` is the loop over a sorted array. Nothing else
+  yet.
 - Truth: `0`, `0.0` and `-0.0` are false, any other number (also NaN) is true; the empty string is
   false, any other string is true; an array is true if its length is not 0, a dictionary if it has
   entries; a function is true (only an unset function, see 8, is false: `if f`, `while f`, `!f`,
@@ -1019,6 +1022,11 @@ arrays item by item.
   `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
   the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
   any function.
+- `\1` .. `\9` are for the functions of the library that are written in Kota; a program that uses one
+  of them gets a compile error. They are: `\1()` the command line as one str, `\4(dir)` opens a search
+  of a directory (an int, 0 if there is no such directory), `\5(search)` gives the next name of a search
+  as a str, `''` after the last one (and closes the search); `\85` is made of them
+
 
 ### The prelude
 

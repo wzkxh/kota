@@ -540,7 +540,6 @@ next_u64, rand_int64, rand_float64), translated to machine code.
   parts that do not depend on the time. tools/fuzz_time.py checks the formatting exactly against a
   Python reference at fixed times (the emulator takes the time as a parameter): random and edge-case
   formats, `str` and `text`, 6 times.
-- timestamps relate to `FILETIME \ 10`, always `>= 100_000`, so it never overlaps MJD `< 100_000`. [TODO]
 
 
 15. Command line and compile-time options (versions 7.1, 7.2)
@@ -2268,3 +2267,63 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Dates:** `\74` is the one place of the calendar formula with Julian days before 1582.10.15 and the
   date check (`dn@k` makes the date back); `\73` calls it; `\72` has the Gregorian formula and checks
   with `ts@k` (a timestamp is valid up to 9999, a date only up to 2132.08.31); `\71` calls `\72`.
+
+80. Version 105: the time routines in assembler, pruning of the runtime
+-----------------------------------------------------------------------
+- **Time routines:** `rt_time_us`, `rt_time_text`, `rt_time_str`, `rt_date`, `rt_fill_systemtime`,
+  `rt_fmt_datetime_text`, `rt_fmt_datetime_str` are in tools/time_rt.asm now (they were about 300
+  lines of
+  `a.emit(0x48, ...)` in kota.py). The reason is the one of file_rt.asm (79): readable source with
+  comments, one build tool, no second place where the bytes can differ from the idea. The constants
+  have the same names in the Python side (`MJD_OF_1601`, `MJD_MINUS_TJD`, `US_PER_DAY`) and in the .asm
+  as numbers with a comment (the assembler has no access to Python). The old `rt_date` of int_rt.asm
+  (days from 1968.05.24) is `rt_date_tjd` in its source now; before, the emit loop of kota.py renamed it.
+- **Pruning:** every .exe had the whole runtime (about 24 KB of routines that a program does not call).
+  `Asm.prune(rt_begin)` runs after `runtime()` and before the labels are resolved. A routine starts at a
+  label `rt_...` or at a label that the program code refers to. Routine A needs routine B when a
+  reference (`call`, `jmp`, `jcc`, a `lea` of a label: all of them are in `Asm.refs`) in A, or in
+  the program,
+  points to a label of B; and A needs the routine after it when A does not end with `ret` or a `jmp`
+  (a data table after the `ret`, or an error routine that ends with a call that never returns, are
+  taken as a fall-through: a little too much stays, never too little). The bytes of the others are cut
+  out, and the labels, references and fixes inside are removed and the later ones moved. Why at the byte
+  level and not in the generator: the runtime is written in three ways (Python `a.emit`, the blobs of
+  tools/*.asm, the generator) and the references are the one thing that all of them have in common.
+  Hello world: 30720 -> 6144 bytes, the tests of the suite: 41 % of the size on average. The result is
+  checked by running the whole suite with and without pruning (`KOTA_NO_PRUNE=1`).
+
+81. Versions 101: dates and timestamps
+--------------------------------------
+- **One int for both:** a day number MJD (0 = 1858.11.17) is below 100_000 (the last date is
+  2132.08.31); a timestamp (microseconds since 1601.01.01 UTC, `FILETIME \\ 10`) is 100_000 or more
+  (so the first 0.1 s of 1601 cannot be written). `d@k`, `'@...'$x` and the literals decide by the size.
+  Reasons: no new type for the checker; `?1` is the Windows clock divided by 10, no conversion, the same
+  epoch as the times of the files (`\\84`), a difference of two timestamps is the time in microseconds.
+  MJD instead of the earlier TJD (the number of the old date runtime, 1968.05.24 = 0) because MJD is
+  the number that other programs know; the old routines still work with TJD (`rt_date_tjd`) and
+  `rt_date` subtracts 40_000.
+- **Literals:** `yyyy.mm.dd` and `yyyy.mm.dd@HH:MM:SS[.ffffff]` are made by the lexer (the date
+  is checked with `ymd2dn` and `dn2ymd`: 2026.02.30 is a compile error); before 1582.10.15 the calendar
+  is Julian (the days 1582.10.05 - 14 do not exist).
+- **Functions in Kota:** `\\70` .. `\\74` are `KOTA_LIB` entries: they are made of integer arithmetic
+  and need no routine. `\\74` (a date) checks the date by making it back with `dn@k`; `\\72` (a
+  timestamp, from 1601 on: the Gregorian formula) checks with `ts@k`; `\\71` and `\\73` parse the
+  string and call them. A bad value ends the program (`bad date`, `bad timestamp`): a number that means
+  "failed" does not exist for a date.
+- **Formats:** `'@fmt'$x` is `?'fmt'` for any day or time: the codes are those of `rt_time_format`
+  (y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3). The compiler checks that the format
+  starts with `@`; `rt_fill_systemtime` makes the SYSTEMTIME of the value.
+
+82. Versions 99 - 103: the functions of files and directories
+-------------------------------------------------------------
+- The results are `1` / `0` (or -1 for a size and a time): a program asks `if \\80(f)` and does not
+  handle an error code. A name of more than 1000 code points, or an empty one, is "bad": 0.
+- `\\86` and `\\87` make and remove ONE directory (102). Version 99 - 100 had a recursive make and a
+  recursive remove in the runtime; the remove could delete a part of a tree and then say 0. The
+  recursive functions can be written in Kota on top of these (tests 218, 219) and will be in the
+  `startup.ko` of the owner.
+- `\\89` is `MoveFileW`: it fails if the new name exists (nothing is overwritten by accident).
+- `\\85` gives the names in the order of the file system (NTFS: nearly alphabetical, not promised): sort
+  with `<=`. A directory that does not exist and an empty one give the same empty array: ask `\\82`.
+- `\\83` of a directory is -1; `\\84` of a directory is its time.
+

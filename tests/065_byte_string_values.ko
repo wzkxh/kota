@@ -1,21 +1,32 @@
 s = 'hello'
 t = s
 s = 'changed'
-!! t, '|', s                 -- => hello|changed
+assert t == 'hello'
+assert s == 'changed'
+
 empty = ''
-!! '[', empty, ']'            -- => []
+assert empty == '' && |empty == 0 && !empty
+
 binary = 'A^00B^ff'
-print binary                    -- raw bytes: 41 00 42 ff
+assert binary == 'A^00B^ff'  -- raw bytes: 41 00 42 ff
+assert binary == #'41 00 42 ff' == #'4100 42ff'
+
 joined = 'joined ' + 'literals'
-print joined                    -- => joined literals
-function show(x): print x
-show(t)                         -- => hello
+assert joined == 'joined literals'
+
+function show(x): assert x == 'hello'
+show(t)
+
 function identity(x): return x
 copy = identity('passed')
-print copy                      -- => passed
+assert copy == 'passed'
+
 selected = 1 ? 'yes' ! 'no'
-print selected                  -- => yes
+assert selected == 'yes'
+
 function outer(x):
-  function inner(): print x
+  function inner(): assert x == 'captured'
   inner()
-outer('captured')                -- => captured
+outer('captured')
+
+print 'ok'

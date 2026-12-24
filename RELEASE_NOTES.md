@@ -2,6 +2,22 @@
 
 *Kota is not yet stable.*
 
+## Version 105
+- **Runtime pruning:** the routines of the runtime that a program cannot reach are not in the `.exe`
+  (`Asm.prune`: a hello world is 6 KB instead of 30 KB, the programs of the tests 41 % of their size on
+  average). `KOTA_NO_PRUNE=1` (environment) keeps the whole runtime.
+- **Time routines in assembler:** `rt_time_us`, `rt_time_text`, `rt_time_str`, `rt_date`,
+  `rt_fill_systemtime`, `rt_fmt_datetime_text`, `rt_fmt_datetime_str` are in `tools/time_rt.asm` (with
+  `call qword ptr [rip + GetLocalTime]` and `call rt_alloc`) instead of hand-written bytes in kota.py;
+  the old `rt_date` of `tools/int_rt.asm` is `rt_date_tjd` there; the emit loop does not rename it.
+- Documentation checked against the release notes of 97 - 104: LANGUAGE.md (unary `<=` `>=`, the value
+  of a failed `assert`, the internal `\1` .. `\9`), characters.txt and ops_table.txt (`++` with a number,
+  `@` of timestamps, timestamp literals, the `'@...'$x` format, `?1`), NOTES.md, IMPLEMENTATION.txt
+  (sections 80 - 82: pruning, the time routines, dates and timestamps, the file functions),
+  LIBRARY.txt (time and file routines in C), README.md (file_rt.asm).
+- Total **841** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 104
 - **Asserts:** the "got value" of a failed `assert x == const` no longer needs a hidden variable when the
   expression has no call (it is computed again only when the assert fails), so a later change of an array
@@ -27,8 +43,6 @@
 - **`tools/emu.py`:** `GetFileAttributesW`, `GetFileAttributesExW`, `CreateDirectoryW`,
   `RemoveDirectoryW`, `MoveFileW`, `FindFirstFileW`, `FindNextFileW`, `FindClose`: the tests of the file
   functions run on the Linux emulator too.
-- Total **841** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 103
 - Added two tests demonstrating high-level directory functions written in Kota on top of single-level

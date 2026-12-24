@@ -15,11 +15,11 @@ The language is described in LANGUAGE.md. Pipeline:
     -> type check (static inference) -> x86-64 code -> PE image
 """
 
-import argparse, math, os, re, struct, subprocess, sys, tempfile, time
+import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "104"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.22"
+VERSION = "105"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.23"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -519,6 +519,7 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
 INT_MAX = 2 ** 63 - 1
 INT_MIN = -(2 ** 63)
 MAX_PARAMS = 20
+PRUNE_RUNTIME = not os.environ.get("KOTA_NO_PRUNE")   # leave out the runtime routines that the program cannot reach (Asm.prune); set KOTA_NO_PRUNE=1: every .exe has all of them
 MAX_RET = 20                            # values of a `return a, b, c` (the first in rax, the others in the result buffer: MAX_RET - 1 cells)
 MAX_MULTI = 20                          # variables in a multiple assignment `a, b = e1, e2`
 
@@ -4988,6 +4989,66 @@ class Asm:
     self.fix.append((len(self.code), sym))
     self.code += b"\0\0\0\0"
 
+  def prune(self, rt_begin):
+    """leave out the routines of the runtime (the code from rt_begin on) that nothing calls: a routine is the code from a label `rt_...` (or a label
+    that the program code refers to) up to the next one; it is needed when the program or a needed routine refers to one of its labels (call, jmp,
+    jcc) or when the routine before it, that needed, does not end with `ret` or `jmp` (it runs on into this one). Removes the bytes, the labels,
+    the references and the fixes inside, and moves the positions of what follows."""
+    code, labels = self.code, self.labels
+    rt_end = len(code)
+    outside = {lab for pos, lab in self.refs if pos < rt_begin}
+    starts = sorted({pos for name, pos in labels.items() if rt_begin <= pos < rt_end and (name.startswith("rt_") or name in outside)})
+    if not starts:
+      return
+    bounds = starts + [rt_end]
+    def chunk_of(pos):                                           # index of the routine that holds the position (-1: before the first one)
+      return bisect.bisect_right(starts, pos) - 1
+    ends_ref = {pos for pos, lab in self.refs}
+    edges = [set() for _ in starts]
+    roots = set()
+    for pos, lab in self.refs:
+      tpos = labels[lab]
+      if not rt_begin <= tpos < rt_end:
+        continue
+      src = chunk_of(pos) if pos >= rt_begin else -1
+      (roots.add if src < 0 else edges[src].add)(chunk_of(tpos))
+    for i, st in enumerate(starts):
+      end = bounds[i + 1]
+      last = code[end - 1]
+      terminal = (last == 0xC3 and (end - 4) not in ends_ref and (end - 3) not in ends_ref) or (end >= 5 and code[end - 5] == 0xE9 and (end - 4) in ends_ref) or last == 0xCC
+      if not terminal and i + 1 < len(starts):
+        edges[i].add(i + 1)
+    need, todo = set(), list(roots)
+    while todo:
+      i = todo.pop()
+      if i in need:
+        continue
+      need.add(i)
+      todo.extend(edges[i])
+    gone = [(starts[i], bounds[i + 1]) for i in range(len(starts)) if i not in need]
+    if not gone:
+      return
+    def moved(pos):                                              # the new position, or None if the byte is removed
+      shift = 0
+      for lo, hi in gone:
+        if pos >= hi:
+          shift += hi - lo
+        elif pos >= lo:
+          return None
+      return pos - shift
+    new = bytearray()
+    prev = 0
+    for lo, hi in gone:
+      new += code[prev:lo]
+      prev = hi
+    new += code[prev:]
+    self.code = new
+    self.labels = {name: moved(pos) for name, pos in labels.items() if moved(pos) is not None}
+    self.refs = [(moved(pos), lab) for pos, lab in self.refs if moved(pos) is not None]
+    self.fix = [(moved(pos), sym) for pos, sym in self.fix if moved(pos) is not None]
+    for pos, lab in self.refs:
+      assert lab in self.labels, f"the routine {lab} is needed but was left out"
+
   def resolve_labels(self):
     for pos, label in self.refs:
       rel = self.labels[label] - (pos + 4)
@@ -5401,6 +5462,44 @@ TIME_RT = {
     "fb41ba0a0000004589e931d241f7f283c2304389548bfc41ffc90f85eaffffff4d01e84883c6084883e902e97efdffff4c89"
     "c0c34d6f6e54756557656454687546726953617453756e"
   ),
+  "rt_time_us": (bytes.fromhex(
+    "554889e54883ec304883e4f0488d4c2420ff1500000000488b442420b90a00000031d248f7f14889ec5dc3"
+  ), [(19, 'GetSystemTimePreciseAsFileTime')]),
+  "rt_time_text": (bytes.fromhex(
+    "554889e54881ec600100004883e4f0488945f8488d4c2420ff1500000000488b45f831c94885c00f8407000000488b08488d"
+    "7008488d542420488d7c2430e8000000004885c00f842b000000488945f04889c148c1e1024883c108e800000000488b4df0"
+    "488908488d742430488d7808f3a5e90200000031c04889ec5dc3"
+  ), [(26, 'GetLocalTime'), (63, 'rt_time_format'), (92, 'rt_alloc')]),
+  "rt_time_str": (bytes.fromhex(
+    "554889e54881ec600400004883e4f0488945f8488d4c2420ff1500000000488b45f831c94885c00f8419000000488b08488d"
+    "7008488d7c2430ba80000000e8000000004889c1488d742430488d542420488dbc2430020000e8000000004885c00f843f00"
+    "00004889c1488db42430020000488dbc2430030000e800000000488945f0488d4808e800000000488b4df0488908488db424"
+    "30030000488d7808f3a4e90200000031c04889ec5dc3"
+  ), [(26, 'GetLocalTime'), (63, 'rt_utf8_to_text'), (89, 'rt_time_format'), (122, 'rt_text_to_utf8'), (135, 'rt_alloc')]),
+  "rt_date": (bytes.fromhex(
+    "483da08601000f8d0b000000482d409c0000e9000000004989d148b90060d71d1400000031d248f7f14989d04983f9fa0f84"
+    "2c0000004983f9040f84300000004983f9050f84390000004983f9060f844a000000482d2b0c02004c89cae9000000004c89"
+    "c0b940420f0031d248f7f1c34c89c048b900a493d60000000031d248f7f1c34c89c0b90087930331d248f7f1b93c00000031"
+    "d248f7f14889d0c34c89c0b940420f0031d248f7f1b93c00000031d248f7f14889d0c3"
+  ), [(19, 'rt_date_tjd'), (94, 'rt_date_tjd')]),
+  "rt_fill_systemtime": (bytes.fromhex(
+    "554889e54883ec404883e4f048897df831c948890f48894f08483da08601000f8d0f000000482d409c0000488945f0e95800"
+    "000048b90060d71d1400000031d248f7f1482d2b0c0200488945f04889d0b9e803000031d248f7f1b9e803000031d248f7f1"
+    "488b7df86689570eb93c00000031d248f7f16689570cb93c00000031d248f7f16689570a66894708488b45f0ba01000000e8"
+    "00000000488b7df8668907488b45f0ba02000000e800000000488b7df866894702488b45f0ba07000000e80000000083f807"
+    "0f850200000031c0488b7df866894704488b45f0ba03000000e800000000488b7df8668947064889ec5dc3"
+  ), [(150, 'rt_date_tjd'), (171, 'rt_date_tjd'), (193, 'rt_date_tjd'), (226, 'rt_date_tjd')]),
+  "rt_fmt_datetime_text": (bytes.fromhex(
+    "554889e54881ec600100004883e4f048894df84889d0488d7c2420e800000000488b45f8488b0848ffc90f8447000000488d"
+    "700c488d542420488d7c2430e8000000004885c00f842b000000488945f04889c148c1e1024883c108e800000000488b4df0"
+    "488908488d742430488d7808f3a5e90200000031c04889ec5dc3"
+  ), [(28, 'rt_fill_systemtime'), (63, 'rt_time_format'), (92, 'rt_alloc')]),
+  "rt_fmt_datetime_str": (bytes.fromhex(
+    "554889e54881ec600400004883e4f048894df84889d0488d7c2420e800000000488b45f8488b0848ffc90f8475000000488d"
+    "7009488d7c2430ba80000000e8000000004889c1488d742430488d542420488dbc2430020000e8000000004885c00f843f00"
+    "00004889c1488db42430020000488dbc2430030000e800000000488945f0488d4808e800000000488b4df0488908488db424"
+    "30030000488d7808f3a4e90200000031c04889ec5dc3"
+  ), [(28, 'rt_fill_systemtime'), (63, 'rt_utf8_to_text'), (89, 'rt_time_format'), (122, 'rt_text_to_utf8'), (135, 'rt_alloc')]),
 }
 # ---- END TIME_RT
 
@@ -5639,7 +5738,7 @@ INT_RT = {
     "0000003d292000000f84250000003d2f2000000f841a0000003d5f2000000f840f0000003d003000000f84040000004585c0"
     "c339c0c3"
   ),
-  "rt_date": (bytes.fromhex(
+  "rt_date_tjd": (bytes.fromhex(
     "483d0f09f5ff0f8c3e000000483debc22c000f8f320000004883fa070f842d0000004883fa010f84380000004883fa020f84"
     "2e0000004883fa030f84240000004883fafd0f841a000000e8000000004805413b250031d2b90700000048f7f1488d4201c3"
     "4989d04989c14805403b2500483d181523000f8d0b0000004805f5050000e9270000004989c2488d0485c3088eff31d2b9b1"
@@ -7915,7 +8014,10 @@ class CodeGen(Resolver):
     while self.queue:                                    # user functions (may queue nested ones)
       self.gen_function(self.queue.pop(0))
     self.emit_uninit_stubs()
+    rt_begin = len(a.code)
     self.runtime()
+    if PRUNE_RUNTIME:
+      a.prune(rt_begin)                                  # the routines of the runtime that no call reaches are not in the .exe
     a.resolve_labels()
     return a
 
@@ -9770,299 +9872,13 @@ class CodeGen(Resolver):
       a.emit(0x5D)  # pop rbp
       a.emit(0xC3)  # ret
 
-    # ---- time (version 6.9). The computing routines are TIME_RT (tools/time_rt.asm); these three call Windows and allocate.
-    def frame(size):                                       # push rbp; mov rbp,rsp; sub rsp,size; and rsp,-16
-      a.emit(0x55,0x48,0x89,0xE5,0x48,0x81,0xEC,struct.pack("<I",size),0x48,0x83,0xE4,0xF0)
-
-    # rt_time_us: -> rax = microseconds since 1601-01-01 UTC (FILETIME \ 10).
-    a.label("rt_time_us")
-    frame(0x30)
-    a.emit(0x48,0x8D,0x4C,0x24,0x20)                 # lea rcx,[rsp+0x20]
-    a.rip([0xFF,0x15],"GetSystemTimePreciseAsFileTime")
-    a.emit(0x48,0x8B,0x44,0x24,0x20)                 # mov rax,[rsp+0x20]
-    a.emit(0xB9,10,0,0,0)                            # mov ecx,10
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx
-    a.emit(epilogue)
-
-    # rt_time_text: rax = format (a text object or 0) -> rax = the local time as a new text object (0 if empty)
-    # Frame: SYSTEMTIME at rsp+0x20, 64 code points of result at rsp+0x30.
-    a.label("rt_time_text")
-    tt_skip, tt_empty, tt_end = a.new_label("tt_skip"), a.new_label("tt_empty"), a.new_label("tt_end")
-    frame(0x160)
-    a.emit(0x48,0x89,0x45,0xF8)                      # mov [rbp-8],rax      format
-    a.emit(0x48,0x8D,0x4C,0x24,0x20)                 # lea rcx,[rsp+0x20]
-    a.rip([0xFF,0x15],"GetLocalTime")
-    a.emit(0x48,0x8B,0x45,0xF8)                      # mov rax,[rbp-8]
-    a.emit(0x31,0xC9)                                # xor ecx,ecx          no format
-    a.emit(0x48,0x85,0xC0)                           # test rax,rax
-    a.jcc(4,tt_skip)
-    a.emit(0x48,0x8B,0x08)                           # mov rcx,[rax]        number of code points
-    a.emit(0x48,0x8D,0x70,0x08)                      # lea rsi,[rax+8]
-    a.label(tt_skip)
-    a.emit(0x48,0x8D,0x54,0x24,0x20)                 # lea rdx,[rsp+0x20]   SYSTEMTIME
-    a.emit(0x48,0x8D,0x7C,0x24,0x30)                 # lea rdi,[rsp+0x30]   result
-    a.call("rt_time_format")                         # rax = number of code points
-    a.emit(0x48,0x85,0xC0)                           # test rax,rax
-    a.jcc(4,tt_empty)
-    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
-    a.emit(0x48,0x89,0xC1,0x48,0xC1,0xE1,0x02,0x48,0x83,0xC1,0x08)# rcx = 8 + 4 * count
-    a.call("rt_alloc")
-    a.emit(0x48,0x8B,0x4D,0xF0)                      # mov rcx,[rbp-16]
-    a.emit(0x48,0x89,0x08)                           # mov [rax],rcx        length
-    a.emit(0x48,0x8D,0x74,0x24,0x30)                 # lea rsi,[rsp+0x30]
-    a.emit(0x48,0x8D,0x78,0x08)                      # lea rdi,[rax+8]
-    a.emit(0xF3,0xA5)                                # rep movsd
-    a.jmp(tt_end)
-    a.label(tt_empty)
-    a.emit(0x31,0xC0)                                # xor eax,eax
-    a.label(tt_end)
-    a.emit(epilogue)
-
-    # rt_time_str: rax = format (a str object or 0) -> rax = the local time as a new str object (0 if empty).
-    # The format is converted to text (at most 128 code points: enough for 64 result characters), the time is made as text, and
-    # the result is converted back to UTF-8. Frame: SYSTEMTIME rsp+0x20, format text rsp+0x30 (512 bytes), result text rsp+0x230 (256),
-    # UTF-8 result rsp+0x330 (256).
-    a.label("rt_time_str")
-    ts_skip, ts_empty, ts_end = a.new_label("ts_skip"), a.new_label("ts_empty"), a.new_label("ts_end")
-    frame(0x460)
-    a.emit(0x48,0x89,0x45,0xF8)                      # mov [rbp-8],rax      format
-    a.emit(0x48,0x8D,0x4C,0x24,0x20)                 # lea rcx,[rsp+0x20]
-    a.rip([0xFF,0x15],"GetLocalTime")
-    a.emit(0x48,0x8B,0x45,0xF8)                      # mov rax,[rbp-8]
-    a.emit(0x31,0xC9)                                # xor ecx,ecx          no format
-    a.emit(0x48,0x85,0xC0)                           # test rax,rax
-    a.jcc(4,ts_skip)
-    a.emit(0x48,0x8B,0x08)                           # mov rcx,[rax]        number of bytes
-    a.emit(0x48,0x8D,0x70,0x08)                      # lea rsi,[rax+8]
-    a.emit(0x48,0x8D,0x7C,0x24,0x30)                 # lea rdi,[rsp+0x30]
-    a.emit(0xBA,128,0,0,0)                           # mov edx,128
-    a.call("rt_utf8_to_text")                        # rax = number of code points
-    a.emit(0x48,0x89,0xC1)                           # mov rcx,rax
-    a.label(ts_skip)
-    a.emit(0x48,0x8D,0x74,0x24,0x30)                 # lea rsi,[rsp+0x30]   format as text
-    a.emit(0x48,0x8D,0x54,0x24,0x20)                 # lea rdx,[rsp+0x20]   SYSTEMTIME
-    a.emit(0x48,0x8D,0xBC,0x24,struct.pack("<I",0x230))# lea rdi,[rsp+0x230]  result as text
-    a.call("rt_time_format")                         # rax = number of code points
-    a.emit(0x48,0x85,0xC0)                           # test rax,rax
-    a.jcc(4,ts_empty)
-    a.emit(0x48,0x89,0xC1)                           # mov rcx,rax
-    a.emit(0x48,0x8D,0xB4,0x24,struct.pack("<I",0x230))# lea rsi,[rsp+0x230]
-    a.emit(0x48,0x8D,0xBC,0x24,struct.pack("<I",0x330))# lea rdi,[rsp+0x330]  result as UTF-8
-    a.call("rt_text_to_utf8")                        # rax = number of bytes
-    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
-    a.emit(0x48,0x8D,0x48,0x08)                      # lea rcx,[rax+8]
-    a.call("rt_alloc")
-    a.emit(0x48,0x8B,0x4D,0xF0)                      # mov rcx,[rbp-16]
-    a.emit(0x48,0x89,0x08)                           # mov [rax],rcx        length
-    a.emit(0x48,0x8D,0xB4,0x24,struct.pack("<I",0x330))# lea rsi,[rsp+0x330]
-    a.emit(0x48,0x8D,0x78,0x08)                      # lea rdi,[rax+8]
-    a.emit(0xF3,0xA4)                                # rep movsb
-    a.jmp(ts_end)
-    a.label(ts_empty)
-    a.emit(0x31,0xC0)                                # xor eax,eax
-    a.label(ts_end)
-    a.emit(epilogue)
-
-
-    # rt_date: rax = MJD (< 100_000) or FILETIME\10 timestamp (>= 100_000), rdx = component code -> rax = value
-    # MJD codes: 1 y, 2 m, 3 d, 7 wd (1=Mon..7=Sun), -3 yd.  ts also accepts: 4 H, 5 M, 6 S, -6 daysecs.
-    a.label("rt_date")
-    d_ts, d_daysecs, d_hour, d_min, d_sec = a.new_label("d_ts"), a.new_label("d_daysecs"), a.new_label("d_hour"), a.new_label("d_min"), a.new_label("d_sec")
-    a.emit(0x48,0x3D,struct.pack("<I",100000))        # cmp rax,100000
-    a.jcc(0xD,d_ts)                                  # jge d_ts
-    a.emit(0x48,0x2D,struct.pack("<I",MJD_MINUS_TJD))  # sub rax,40000   (MJD -> TJD)
-    a.jmp("rt_date_tjd")
-    a.label(d_ts)
-    a.emit(0x49,0x89,0xD1)                           # mov r9,rdx      (save code)
-    a.emit(0x48,0xB9,struct.pack("<Q",US_PER_DAY))  # mov rcx,86400000000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=days since 1601, rdx=us in day)
-    a.emit(0x49,0x89,0xD0)                           # mov r8,rdx      (save us in day)
-    a.emit(0x49,0x83,0xF9,0xFA)                      # cmp r9,-6       (daysecs)
-    a.jcc(4,d_daysecs)
-    a.emit(0x49,0x83,0xF9,0x04)                      # cmp r9,4        (hour)
-    a.jcc(4,d_hour)
-    a.emit(0x49,0x83,0xF9,0x05)                      # cmp r9,5        (minute)
-    a.jcc(4,d_min)
-    a.emit(0x49,0x83,0xF9,0x06)                      # cmp r9,6        (second)
-    a.jcc(4,d_sec)
-    a.emit(0x48,0x2D,struct.pack("<I",MJD_OF_1601 + MJD_MINUS_TJD))  # sub rax,134187  (days since 1601 -> TJD)
-    a.emit(0x4C,0x89,0xCA)                           # mov rdx,r9
-    a.jmp("rt_date_tjd")
-    a.label(d_daysecs)
-    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
-    a.emit(0xB9,struct.pack("<I",1000000))           # mov ecx,1000000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx
-    a.emit(0xC3)                                     # ret
-    a.label(d_hour)
-    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
-    a.emit(0x48,0xB9,struct.pack("<Q",3600000000))   # mov rcx,3600000000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx
-    a.emit(0xC3)                                     # ret
-    a.label(d_min)
-    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
-    a.emit(0xB9,struct.pack("<I",60000000))          # mov ecx,60000000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (minutes of day)
-    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rdx = minute)
-    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx
-    a.emit(0xC3)                                     # ret
-    a.label(d_sec)
-    a.emit(0x4C,0x89,0xC0)                           # mov rax,r8
-    a.emit(0xB9,struct.pack("<I",1000000))           # mov ecx,1000000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (seconds of day)
-    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rdx = second)
-    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx
-    a.emit(0xC3)                                     # ret
-
-    # rt_fill_systemtime: rax = MJD (< 100_000) or ts (>= 100_000), rdi = SYSTEMTIME* (16 bytes)
-    a.label("rt_fill_systemtime")
-    fs_ts, fs_ymd, fs_wd = a.new_label("fs_ts"), a.new_label("fs_ymd"), a.new_label("fs_wd")
-    frame(0x40)
-    a.emit(0x48,0x89,0x7D,0xF8)                      # mov [rbp-8],rdi
-    a.emit(0x31,0xC9)                                # xor ecx,ecx
-    a.emit(0x48,0x89,0x0F)                           # mov [rdi],rcx
-    a.emit(0x48,0x89,0x4F,0x08)                      # mov [rdi+8],rcx
-    a.emit(0x48,0x3D,struct.pack("<I",100000))       # cmp rax,100000
-    a.jcc(0xD,fs_ts)                                 # jge fs_ts
-    a.emit(0x48,0x2D,struct.pack("<I",MJD_MINUS_TJD))  # sub rax,40000   (MJD -> TJD)
-    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
-    a.jmp(fs_ymd)
-    a.label(fs_ts)
-    a.emit(0x48,0xB9,struct.pack("<Q",US_PER_DAY))  # mov rcx,86400000000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx
-    a.emit(0x48,0x2D,struct.pack("<I",MJD_OF_1601 + MJD_MINUS_TJD))  # sub rax,134187  (days -> TJD)
-    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
-    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx     (us in day)
-    a.emit(0xB9,struct.pack("<I",1000))                          # mov ecx,1000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (ms in day)
-    a.emit(0xB9,struct.pack("<I",1000))                          # mov ecx,1000
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=sec of day, rdx=ms)
-    a.emit(0x48,0x8B,0x7D,0xF8)                      # mov rdi,[rbp-8]
-    a.emit(0x66,0x89,0x57,0x0E)                      # mov [rdi+14],dx (wMilliseconds)
-    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=min of day, rdx=sec)
-    a.emit(0x66,0x89,0x57,0x0C)                      # mov [rdi+12],dx (wSecond)
-    a.emit(0xB9,60,0,0,0)                            # mov ecx,60
-    a.emit(0x31,0xD2)                                # xor edx,edx
-    a.emit(0x48,0xF7,0xF1)                           # div rcx         (rax=hour, rdx=min)
-    a.emit(0x66,0x89,0x57,0x0A)                      # mov [rdi+10],dx (wMinute)
-    a.emit(0x66,0x89,0x47,0x08)                      # mov [rdi+8],ax  (wHour)
-    a.label(fs_ymd)
-    a.emit(0x48,0x8B,0x45,0xF0)                      # mov rax,[rbp-16]
-    a.emit(0xBA,1,0,0,0)                             # mov edx,1       (year)
-    a.call("rt_date_tjd")
-    a.emit(0x48,0x8B,0x7D,0xF8)                      # mov rdi,[rbp-8]
-    a.emit(0x66,0x89,0x07)                           # mov [rdi],ax
-    a.emit(0x48,0x8B,0x45,0xF0)
-    a.emit(0xBA,2,0,0,0)                             # mov edx,2       (month)
-    a.call("rt_date_tjd")
-    a.emit(0x48,0x8B,0x7D,0xF8)
-    a.emit(0x66,0x89,0x47,0x02)                      # mov [rdi+2],ax
-    a.emit(0x48,0x8B,0x45,0xF0)
-    a.emit(0xBA,7,0,0,0)                             # mov edx,7       (weekday 1..7)
-    a.call("rt_date_tjd")
-    a.emit(0x83,0xF8,0x07)                           # cmp eax,7
-    a.jcc(5,fs_wd)                                   # jne fs_wd
-    a.emit(0x31,0xC0)                                # xor eax,eax     (Sunday = 0 in SYSTEMTIME)
-    a.label(fs_wd)
-    a.emit(0x48,0x8B,0x7D,0xF8)
-    a.emit(0x66,0x89,0x47,0x04)                      # mov [rdi+4],ax
-    a.emit(0x48,0x8B,0x45,0xF0)
-    a.emit(0xBA,3,0,0,0)                             # mov edx,3       (day)
-    a.call("rt_date_tjd")
-    a.emit(0x48,0x8B,0x7D,0xF8)
-    a.emit(0x66,0x89,0x47,0x06)                      # mov [rdi+6],ax
-    a.emit(epilogue)
-
-    # rt_fmt_datetime_text: rcx = format (text starting with '@'), rdx = MJD or ts -> rax = text object (0 if empty)
-    a.label("rt_fmt_datetime_text")
-    fdt_empty, fdt_end = a.new_label("fdt_empty"), a.new_label("fdt_end")
-    frame(0x160)
-    a.emit(0x48,0x89,0x4D,0xF8)                      # mov [rbp-8],rcx  (format)
-    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx      (value)
-    a.emit(0x48,0x8D,0x7C,0x24,0x20)                 # lea rdi,[rsp+0x20]
-    a.call("rt_fill_systemtime")
-    a.emit(0x48,0x8B,0x45,0xF8)                      # mov rax,[rbp-8]
-    a.emit(0x48,0x8B,0x08)                           # mov rcx,[rax]
-    a.emit(0x48,0xFF,0xC9)                           # dec rcx          (skip '@')
-    a.jcc(4,fdt_empty)                               # jz fdt_empty
-    a.emit(0x48,0x8D,0x70,0x0C)                      # lea rsi,[rax+12] (skip length + '@')
-    a.emit(0x48,0x8D,0x54,0x24,0x20)                 # lea rdx,[rsp+0x20]
-    a.emit(0x48,0x8D,0x7C,0x24,0x30)                 # lea rdi,[rsp+0x30]
-    a.call("rt_time_format")                         # rax = code points
-    a.emit(0x48,0x85,0xC0)
-    a.jcc(4,fdt_empty)
-    a.emit(0x48,0x89,0x45,0xF0)                      # mov [rbp-16],rax
-    a.emit(0x48,0x89,0xC1,0x48,0xC1,0xE1,0x02,0x48,0x83,0xC1,0x08)
-    a.call("rt_alloc")
-    a.emit(0x48,0x8B,0x4D,0xF0)
-    a.emit(0x48,0x89,0x08)
-    a.emit(0x48,0x8D,0x74,0x24,0x30)
-    a.emit(0x48,0x8D,0x78,0x08)
-    a.emit(0xF3,0xA5)                                # rep movsd
-    a.jmp(fdt_end)
-    a.label(fdt_empty)
-    a.emit(0x31,0xC0)
-    a.label(fdt_end)
-    a.emit(epilogue)
-
-    # rt_fmt_datetime_str: rcx = format (str starting with '@'), rdx = MJD or ts -> rax = str object (0 if empty)
-    a.label("rt_fmt_datetime_str")
-    fds_empty, fds_end = a.new_label("fds_empty"), a.new_label("fds_end")
-    frame(0x460)
-    a.emit(0x48,0x89,0x4D,0xF8)                      # mov [rbp-8],rcx  (format)
-    a.emit(0x48,0x89,0xD0)                           # mov rax,rdx      (value)
-    a.emit(0x48,0x8D,0x7C,0x24,0x20)                 # lea rdi,[rsp+0x20]
-    a.call("rt_fill_systemtime")
-    a.emit(0x48,0x8B,0x45,0xF8)                      # mov rax,[rbp-8]
-    a.emit(0x48,0x8B,0x08)                           # mov rcx,[rax]
-    a.emit(0x48,0xFF,0xC9)                           # dec rcx          (skip '@')
-    a.jcc(4,fds_empty)                               # jz fds_empty
-    a.emit(0x48,0x8D,0x70,0x09)                      # lea rsi,[rax+9]  (skip length + '@')
-    a.emit(0x48,0x8D,0x7C,0x24,0x30)                 # lea rdi,[rsp+0x30]
-    a.emit(0xBA,128,0,0,0)                           # mov edx,128
-    a.call("rt_utf8_to_text")                        # rax = code points
-    a.emit(0x48,0x89,0xC1)                           # mov rcx,rax
-    a.emit(0x48,0x8D,0x74,0x24,0x30)
-    a.emit(0x48,0x8D,0x54,0x24,0x20)
-    a.emit(0x48,0x8D,0xBC,0x24,struct.pack("<I",0x230))
-    a.call("rt_time_format")                         # rax = code points
-    a.emit(0x48,0x85,0xC0)
-    a.jcc(4,fds_empty)
-    a.emit(0x48,0x89,0xC1)
-    a.emit(0x48,0x8D,0xB4,0x24,struct.pack("<I",0x230))
-    a.emit(0x48,0x8D,0xBC,0x24,struct.pack("<I",0x330))
-    a.call("rt_text_to_utf8")                        # rax = bytes
-    a.emit(0x48,0x89,0x45,0xF0)
-    a.emit(0x48,0x8D,0x48,0x08)
-    a.call("rt_alloc")
-    a.emit(0x48,0x8B,0x4D,0xF0)
-    a.emit(0x48,0x89,0x08)
-    a.emit(0x48,0x8D,0xB4,0x24,struct.pack("<I",0x330))
-    a.emit(0x48,0x8D,0x78,0x08)
-    a.emit(0xF3,0xA4)                                # rep movsb
-    a.jmp(fds_end)
-    a.label(fds_empty)
-    a.emit(0x31,0xC0)
-    a.label(fds_end)
-    a.emit(epilogue)
-
-    for name, blob in TIME_RT.items():                   # rt_utf8_to_text, rt_text_to_utf8, rt_time_format: machine code from tools/time_rt.asm
+    for name, item in TIME_RT.items():                   # rt_utf8_to_text, rt_text_to_utf8, rt_time_format, rt_time_us, rt_date, rt_fmt_datetime_*: machine code from tools/time_rt.asm
+      blob, relocs = item if isinstance(item, tuple) else (item, [])
       a.label(name)
+      base = len(a.code)
       a.emit(blob)
+      for off, target in relocs:
+        (a.fix if target in IMPORTS else a.refs).append((base + off, target))
 
     # rt_strupper / rt_textupper / rt_strrev / rt_textrev: rax = str / text object (0 = empty) -> rax = a new object in upper case / reversed (0 for 0).
     # The conversion itself is machine code from tools/int_rt.asm (rt_upper_str, rt_upper_text, rt_reverse_str, rt_reverse_text:
@@ -10095,7 +9911,7 @@ class CodeGen(Resolver):
 
     for name, item in INT_RT.items():                    # rt_isprime, rt_upper_*, rt_is_blank, ...: machine code from tools/int_rt.asm (calls between them: relocs)
       blob, relocs = item if isinstance(item, tuple) else (item, [])
-      a.label("rt_date_tjd" if name == "rt_date" else name)
+      a.label(name)
       base = len(a.code)
       a.emit(blob)
       for off, target in relocs:

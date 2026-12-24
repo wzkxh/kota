@@ -1,8 +1,9 @@
 LIBRARY - the runtime of the Kota compiler as readable C code
 ============================================================
 The machine code of these routines is written by hand in kota.py (function runtime() and the code
-generator) or generated from tools/float_rt.asm, tools/time_rt.asm, tools/int_rt.asm and
-tools/dict_rt.asm. This file says what every routine does, in C, for people. It is not compiled.
+generator) or generated from tools/float_rt.asm, tools/time_rt.asm, tools/int_rt.asm,
+tools/dict_rt.asm and tools/file_rt.asm. This file says what every routine does, in C, for people.
+It is not compiled.
 When a routine changes, change it here too.
 
 Conventions
@@ -70,10 +71,12 @@ rt_print_str("\n", 1).
 str *rt_readline(void);                              // ReadFile, one byte per call; the buffer
                                                      // doubles when full
 
-// 10.8, rt_date (tools/int_rt.asm; d@k): k = 1 year, 2 month, 3 day, -3 day of year, 7 day of week
-// (1 Monday); d = days since 1968.05.24
-int64_t rt_date(int64_t d, int64_t k);               // rax = d, rdx = k; bad k or d outside years
+// 10.8, rt_date_tjd (tools/int_rt.asm; d@k): k = 1 year, 2 month, 3 day, -3 day of year, 7 day of week
+// (1 Monday); d = days since 1968.05.24 (TJD)
+int64_t rt_date_tjd(int64_t d, int64_t k);           // rax = d, rdx = k; bad k or d outside years
                                                      // 1..9999: rt_baddate
+// 101, rt_date (tools/time_rt.asm): d@k of the language, for a day number MJD (below 100_000) or a
+timestamp
 
 3. Memory
 ---------
@@ -316,13 +319,13 @@ double rt_rand_float(double x)                       // rax = bits of x, result 
 }
 
 
-8. Time (rt_time_us, rt_time_text, rt_time_str in kota.py; the three others in tools/time_rt.asm)
+8. Time (tools/time_rt.asm; the routines that call Windows or allocate are in the same file)
 -------------------------------------------------------------------------------------------------
 int64_t rt_time_us(void)                             // ?1
 {
   uint64_t ft;                                       // 100 ns since 1601-01-01
   GetSystemTimePreciseAsFileTime(&ft);
-  return (ft - 116444736000000000ULL) / 10;          // microseconds since 1970-01-01 UTC
+  return ft / 10;                                    // microseconds since 1601-01-01 UTC
 }
 
 // ?"fmt": rax = text object or 0; ?'fmt': rax = str object or 0. Result: a new object, or 0 for an
@@ -388,6 +391,40 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)
   }
   return k;
 }
+
+
+// 101: dates and timestamps. A day number is MJD (0 = 1858.11.17), below 100_000; a timestamp
+counts microseconds from
+// 1601.01.01 and is 100_000 or more. TJD = MJD - 40_000 is the number that rt_date_tjd
+(tools/int_rt.asm) knows.
+int64_t rt_date(int64_t v, int64_t k)                // d@k, rax = v, rdx = k
+{
+  // 1 year, 2 month, 3 day, -3 day of year, 7 weekday
+  if (v < 100000) return rt_date_tjd(v - 40000, k);
+  // days since 1601.01.01, microseconds of the day
+  int64_t days = v / 86400000000LL, us = v % 86400000000LL;
+  if (k == -6) return us / 1000000;                                  // seconds of the day
+  if (k == 4)  return us / 3600000000LL;                             // hour
+  if (k == 5)  return us / 60000000 % 60;                            // minute
+  if (k == 6)  return us / 1000000 % 60;                             // second
+  return rt_date_tjd(days - 134187, k);                              // 134187 = 94187 + 40000
+}
+
+void rt_fill_systemtime(int64_t v, SYSTEMTIME *st)   // rax = v (a day number or a timestamp), rdi = st
+{
+  memset(st, 0, 16);
+  if (v < 100000) days = v - 40000;
+  else { days = v / 86400000000LL - 134187;  us = v % 86400000000LL;  fill wHour, wMinute, wSecond,
+  wMilliseconds from us; }
+  wYear = rt_date_tjd(days, 1);  wMonth = rt_date_tjd(days, 2);  wDay = rt_date_tjd(days, 3);
+  wDayOfWeek = rt_date_tjd(days, 7) % 7;                             // Sunday is 0 here
+}
+
+// '@...'$v: rcx = the format (str or text that starts with '@'), rdx = v. The format without the
+'@' goes to rt_time_format.
+text *rt_fmt_datetime_text(text *fmt, int64_t v);    // 0 for an empty result
+// UTF-8 -> text (at most 128 code points) -> rt_time_format -> UTF-8
+str  *rt_fmt_datetime_str(str *fmt, int64_t v);
 
 
 9. Integers (rt_isprime, tools/int_rt.asm; the unary operator %n)
@@ -906,4 +943,48 @@ string *rt_join(array *a, string *sep, int size)       // a % sep: the items wit
     if (i + 1 < n && seplen) { memcpy(d, sep->chars, seplen * size); d += seplen * size; }
   }
   return r;
+}
+
+11. Files and directories (tools/file_rt.asm)
+---------------------------------------------
+A file name is a text object. rt_to_utf16 turns it into UTF-16 on the stack of the caller (1000 code
+points at most,
+2004 bytes); an empty name or a longer one is "bad": the routines answer 0 (or -1).
+
+// rax = name, rdi = buf; 1 = done, 0 = bad; rdi ends at the 0
+int rt_to_utf16(text *name, uint16_t *buf)
+HANDLE rt_create(text *name, DWORD access, DWORD disposition)
+// <<name, name*>x, handles: rax = name, rdx = access, r8 = disposition
+{
+  uint16_t w[1001];
+  if (!rt_to_utf16(name, w)) return -1;
+  return CreateFileW(w, access, 3 /* read | write sharing */, NULL, disposition,
+  FILE_ATTRIBUTE_NORMAL, NULL);
+}
+// GetFileAttributesW; -1 if the name is bad or there is no such file
+int64_t rt_path_attrs(text *name)
+int rt_file_exists(text *name)                       // \80: rt_path_attrs(name) != -1
+// \81: it exists and is not FILE_ATTRIBUTE_DIRECTORY
+int rt_is_file(text *name)
+int rt_is_dir(text *name)                            // \82
+int64_t rt_file_size(text *name)                     // \83: GetFileAttributesExW; -1 for a directory too
+// \84: the last write, FILETIME \ 10 (UTC), also of a directory; -1
+int64_t rt_file_mdate(text *name)
+// \86: CreateDirectoryW, 1 / 0 (0 also if it exists or the parent does not)
+int rt_make_single_dir(text *name)
+// \87: RemoveDirectoryW, 1 / 0 (0 also if it is not empty)
+int rt_remove_dir(text *name)
+int rt_delete_file(text *name)                       // \88: DeleteFileW
+int rt_rename_file(text *old, text *new)             // \89: MoveFileW: it fails if `new` exists
+
+// \85 is written in Kota over these two (\4 and \5 are for the library only):
+// \4: a block of the heap {HANDLE h; WIN32_FIND_DATAW d; first_not_given} or 0;
+void *rt_dir_open(text *dir)
+//     FindFirstFileW("dir\*") (only "*" if dir ends with \ or /)
+{
+}
+// \5: the next name as a new str (UTF-8, surrogate pairs too) without "." and
+str *rt_dir_next(void *search)
+//     ".."; 0 after the last one: FindClose and HeapFree of the block
+{
 }

@@ -83,7 +83,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   e?!e    expr: e1 if true, else e2
   ?e      expr: f random 0.0 to f -> f
   ?e      expr: i random (..i, 0 raw, <0 set seed) -> i
-  ?e      expr: 1 utc time in µs -> i
+  ?e      expr: 1 utc time in µs since 1601.01.01 -> i
   ?e      expr: s current local time formatted -> s
 ! ![…]    stmt: print line/exprs with blanks
   !!…     stmt: print w/o blanks (also `‼` `print!`)
@@ -107,7 +107,9 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   ++e     expr: s parse float -> f
   e++e    expr: []T,[]T []T,T T,[]T T,T extend,append/pair -> []T
   e++e    expr: s,n n,s convert n to s and pair -> []s
+  e++e    expr: []s,n n,[]s convert n to s and append/prepend -> []s
   v++=e   stmt: []T,[]T []T,T extend/append
+  v++=e   stmt: []s,n convert n to s and append
   +>      see `>`
 - -e      expr: n negate -> n
   -e      expr: s reverse -> s
@@ -137,11 +139,12 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
 $ $e      expr: a d shape -- number of items / entries -> i
   e$e     expr: i,e reshape -- array of i items of x -> a
   e$e     expr: s,e format (incl. t s c) e -> s
+  e$e     expr: s,i '@...'$day or timestamp: a date or time formatted with the codes of ?'...' -> s
   e$e     expr: s,[]i 'c'/"c"$ints string of the chars with the codes a -> s
 @ @name   expr/lval: variable of the enclosing function
   e@e     expr: s,i code of the char at position i -> i
   e@e     expr: s,[]i codes of the chars at positions a -> []i
-  e@e     expr: i,i i,[]i date part of the day -> i/[]i
+  e@e     expr: i,i i,[]i part of a day number (< 100_000, MJD) or of a timestamp (>= 100_000) -> i/[]i
 # #hhh    term: hexadecimal int literal -> i (also 0xhhh)
   2#bbb   term: binary int literal -> i
   #+space syntax: comment
@@ -169,7 +172,8 @@ _  _ddd   term: negative sign
   e[..e]       idx: i 0..i
   e[e..]       idx: i i..∞
   e[e..e]      idx: i,i i1..i2
-  yyyy.mm.dd   term: date, day number -> i
+  yyyy.mm.dd   term: date, day number MJD (0 = 1858.11.17) -> i
+  yyyy.mm.dd@HH:MM:SS[.ffffff]   term: timestamp, microseconds since 1601.01.01 -> i
   ..e          expr: i range 0..i -> []i
   ...e         expr: i range 1...i -> []i
   e..e         expr: i,i range i1..i2 -> []i

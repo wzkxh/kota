@@ -278,13 +278,28 @@ then globals.
   `?1` jumps to `rt_time_us`; a str/text operand calls `rt_time_str`/`rt_time_text`); written in
   `runtime()` with the compact bracket style.
 - Program start: GetStdHandle(stdout), `SetConsoleOutputCP(65001)`, GetProcessHeap.
-- **Machine-code blocks** (`FLOAT_RT`, `TIME_RT`, `INT_RT`, `DICT_RT` between their BEGIN/END
-  markers in kota.py): generated from `tools/float_rt.asm`, `tools/time_rt.asm`, `tools/int_rt.asm`,
-  `tools/dict_rt.asm` by `tools/build_float_rt.py` (Keystone assembles single instructions; the
-  script does labels, rel32 jumps and calls of `jo`.. `jb`, `db` bytes and `lea rax,[rip+label]`).
+- **Machine-code blocks** (`FLOAT_RT`, `TIME_RT`, `INT_RT`, `DICT_RT`, `FILE_RT` between their
+  BEGIN/END markers in kota.py): generated from `tools/float_rt.asm`, `tools/time_rt.asm`,
+  `tools/int_rt.asm`, `tools/dict_rt.asm`, `tools/file_rt.asm` by `tools/build_float_rt.py` (Keystone
+  assembles single instructions; the script does labels, rel32 jumps and calls of `jo`.. `jb`, `db`
+  bytes, `lea rax,[rip+label]` and, since 104, `call qword ptr [rip + Name]` for a Windows function).
   Edit an .asm, run `python tools/build_float_rt.py` (rewrites kota.py between the markers), then
-  the fuzz tool of the block. The blocks are position independent and self-contained; the routines
-  that call Windows or allocate are written in `runtime()`.
+  the fuzz tool of the block. The blocks are position independent. A routine may call another one
+  (`call rt_alloc`) and Windows (`call qword ptr [rip + GetLocalTime]`): the relocations go to
+  `a.refs` (routines) or `a.fix` (imports). `rt_time_us`, `rt_time_text`, `rt_time_str`, `rt_date`,
+  `rt_fmt_datetime_*` (time_rt.asm) and `rt_create` and the file routines (file_rt.asm) are such
+  routines; the other runtime routines are still written by hand in `runtime()`. `rt_date_tjd` is
+  the old `rt_date` of int_rt.asm (days from 1968.05.24); `rt_date` (time_rt.asm) takes an MJD or a
+  timestamp.
+- **Pruning** (105): `Asm.prune` runs after `runtime()` and before `resolve_labels`. A routine is the
+  code from a label `rt_...` (or a label that the program refers to) to the next one; it stays if the
+  program or a kept routine refers to one of its labels, or if the routine before it, that stays, does
+  not end with `ret` or `jmp` (a fall-through). A hello-world .exe is 6 KB instead of 30 KB.
+  `KOTA_NO_PRUNE=1`
+  (environment) or `PRUNE_RUNTIME = False` keeps everything: use it to find out whether a crash is the
+  fault of the pruning (`assert lab in self.labels` says "the routine ... is needed but was left out").
+  A new runtime routine must be reached by `a.call` / `a.jmp` / `a.jcc` / `a.refs`: an address that is
+  built in another way (a table of addresses, a computed jump) is not seen.
   - Float: `rt_fmt_float` (rax = bits, rdx = buffer -> rax = length), `rt_fpow` (xmm0, xmm1 -> xmm0,
     edx = error code), `rt_fmod` (exact integer algorithm); they set the x87 control word
     themselves. `rt_print_float` (in `runtime()`) calls `rt_fmt_float` and `rt_print_str`.
@@ -532,21 +547,26 @@ in PLANS.md, not here.
   `KOTA_LIB` adds `\\70` (today), `\\71` (parse_ts), `\\72` (make_ts), `\\73` (parse_date),
   `\\74` (make_date). `VERSION = "101"`, `VERS_DATE = "2026.12.22"`.
 
-- 104 (to do, from the owner's decisions): (1) `\\73` / `\\71` end the program on a bad string;
-  think about
-  a result that the program can test (a timestamp can return -1, a date cannot) - come back to it;
-  (2) `\\70` is the UTC date (check: maybe it's local time already), the other time functions use
-  local time: make them consistent (check `GetLocalTime` users first); (3) `startup.ko`: a text
-  with the human aliases of the `\\NN` functions and
-  functions like `make_dir_path`, `remove_dir_tree`, read from the home directory of the user (needs an
-  `envget` function, e.g. `\\95`, for the variable HOME / USERPROFILE); (4) leave out the runtime
-  routines that a program does not call (every exe has all of them now); (5) the hand-assembled routines
-  of the time functions (`rt_date`, `rt_fill_systemtime`, `rt_fmt_datetime_*`, ...) belong in
-  tools/time_rt.asm; (6) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator:
-  its x87 `pow` is not exact; compare with `''+x` as the old test did, or check on Windows.
+- 102 - 105 (files):
+  `\\80`-`\\84` ask (exists, is file, is dir, size, mdate), `\\85` lists a directory (Kota,
+  over `\\4`/`\\5`),
+  `\\86`/`\\87` make/remove ONE directory (the recursive ones are for the owner's `startup.ko`),
+  `\\88` deletes a file, `\\89` renames (fails if the new name exists);
+  code in tools/file_rt.asm.
+  The emulator (tools/emu.py) knows these Windows functions, so the tests run on Linux.
+- To do (from the owner's decisions):
+  (1) `\\73` / `\\71` end the program on a bad string;
+  think about a result that the program can test (a timestamp can return -1, a date cannot) - come back to it;
+  (2) `\\70` is the UTC date, the other time functions use local time: make them consistent (check
+  `GetLocalTime` users first);
+  (3) `startup.ko`: a text with the human aliases of the `\\NN` functions
+  and functions like `make_dir_path`, `remove_dir_tree`, read from the home directory of the user
+  (needs an `envget` function, e.g. `\\95`, for the variable HOME / USERPROFILE);
+  (4) a date made by `\\74` is valid up to 2132.08.31 only, a timestamp up to 9999: say so wherever it matters;
+  (5) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator: its x87 `pow` is not
+  exact; it passed on real Windows (the owner's run).
 
 - Compile time errors and warnings are in file `compile-errors-warnings.md`, not in `LANGUAGE.md`.
   Update that file when adding/removing/changing compilation error/warning reporting.
 - Runtime errors and critical conditions are in file `runtime-errors.md`, not in `LANGUAGE.md`.
   Update that file when adding/removing/changing runtime errors.
-

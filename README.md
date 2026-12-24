@@ -52,7 +52,8 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
   `kota.reg` (it changes only the current user's keys, `HKEY_CURRENT_USER\Software\Classes`).
 - `tools/emu.py`: Unicorn-based `.exe` emulator used for checking without Windows
 - `tools/float_rt.asm`, `tools/time_rt.asm`, `tools/int_rt.asm`, `tools/dict_rt.asm`,
-  `tools/build_float_rt.py`: source of the float, time, integer and dictionary runtime machine code
+  `tools/file_rt.asm`,
+  `tools/build_float_rt.py`: source of the float, time, integer, dictionary and file runtime machine code
   embedded in `kota.py`; the script rebuilds it (dev only, needs `keystone-engine`)
 - `tools/test_cli.py`: test of the command line options `-e -k -c`, the switches and `-d` with the
   emulator in place of Windows (dev only)

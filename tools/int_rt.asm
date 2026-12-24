@@ -2166,7 +2166,7 @@ ib_no:
 ib_yes:
   cmp eax, eax                   ; ZF = 1
   ret
-;;; rt_date
+;;; rt_date_tjd
 ;;; (version 10.8) d@k: a component of a date. in: rax = day number (TJD: 0 is 1968.05.24), rdx = k: 1 year, 2 month, 3 day of month, -3 day of year,
 ;;;   7 day of week (1 Monday ... 7 Sunday)   out: rax. The owner's dn2ymd (years 1 to 9999; before 1582.10.15 the calendar is Julian).
 ;;;   Another k or a day number out of range: runtime error. Changes rax rcx rdx r8-r11.

@@ -1,12 +1,13 @@
 a = 1
 if a: v = 1
-assert v == 1
+assert v == 1  -- the compiler cannot prove that v is assigned:
+               -- the read checks a hidden flag, which is set
 function f(c):
   if c: x = 5
   return x
 assert f(1) == 5
 function h(c):
   if c: z = 9
-  return \():=z            -- a captured variable is checked as well
+  return \():=z  -- a captured variable is checked as well
 assert h(1)() == 9
 print 'ok'

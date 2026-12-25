@@ -13,14 +13,17 @@ x >>= 1; assert x == 42
 x +>= 1; assert x == 21
 x <*= 1; assert x == 42
 x *>= 1; assert x == 21
-x = 2; x *= 3 + 4; assert x == 14
+x = 2; x *= 3 + 4; assert x == 14          -- the whole right side is used: x = x * (3 + 4)
 a = 1; a &&= 0; assert a == 0
 a ||= 5; assert a == 1
-booms = 0
-function boom(): ^booms += 1; return 7
-a = 0; a &&= boom(); assert a == 0 && booms == 0
-a = 1; a ||= boom(); assert a == 1 && booms == 0
-a = 0; a ||= boom(); assert a == 1 && booms == 1
+calls = 0
+function boom(): ^calls += 1; return 7
+a = 0; a &&= boom(); assert a == 0        -- short-circuit: boom is not called
+assert calls == 0
+a = 1; a ||= boom(); assert a == 1
+assert calls == 0
+a = 0; a ||= boom(); assert a == 1        -- called
+assert calls == 1
 g = 10
 function bump(): ^g += 5
 bump(); bump(); assert g == 20

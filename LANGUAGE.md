@@ -30,12 +30,17 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   `#FF_FF` or `0xff`, `0XFF_FF` (digits `0-9 a-f A-F`, `_` between digits) and binary `2#0001_1011`
   (base 2 only) may use all 64 bits: `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones
   are -1.
-- **Date literals**: `yyyy.mm.dd` (4, 2 and 2 digits): `2026.11.12`. The value is an int, the number
+- **Date literals**: `yyyy.mm.dd` (4 digits for year, 1 or 2 digits for month and day):
+  `2026.11.12`, `2026.1.5`. The value is an int, the number
   of days since 1858.11.17 (MJD; earlier dates are negative, back to `0001.01.01` = `-678_577`).
   Before 1582.10.15 the calendar is Julian; dates 1582.10.05 ... 1582.10.14 do not exist. A date
   that does not exist is an error.
-- **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]` (`1601.01.01@00:00:00.100000` or later).
-  The value is an int: microseconds since `1601.01.01 00:00:00`. E.g. `1970.01.01@00:00:00` is
+- **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]` (`1601.01.01@00:00:00.100000` or later);
+  the month, day, hour, minute and second may have one digit: `2026.1.5@7:5:3`. All three parts of the
+  time are needed (`2026.1.5@3:7` is the day of the month 3 of the date, `:` and 7).
+  The value is an int: microseconds since `1601.01.01 00:00:00` UTC (should be local actually,
+  always
+  `>= 100_000`, so it never overlaps MJD `< 100_000`). `1970.01.01@00:00:00` is
   `11_644_473_600_000_000`.
 
 ### Float literals
@@ -630,7 +635,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below).
   `?0.0`, a negative float and NaN are runtime errors. `?x` has the type of `x`; the operand may be
   any int, float, str or text expression.
-- **Time**, `?1`: the current local time as an int, in microseconds since 1601-01-01 00:00:00.
+- **Time**, `?1`: the current UTC time as an int, in microseconds since 1601-01-01 00:00:00.
   `?'format'` and `?"format"`: the current local time as a `str` or as a `text`,
   made by the format. A format code is a letter and a digit; any other character, also an unknown
   code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not

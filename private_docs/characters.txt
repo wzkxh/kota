@@ -172,8 +172,8 @@ _  _ddd   term: negative sign
   e[..e]       idx: i 0..i
   e[e..]       idx: i i..∞
   e[e..e]      idx: i,i i1..i2
-  yyyy.mm.dd   term: date, day number MJD (0 = 1858.11.17) -> i
-  yyyy.mm.dd@HH:MM:SS[.ffffff]   term: timestamp, microseconds since 1601.01.01 -> i
+  yyyy.m.d     term: date, day number MJD (0 = 1858.11.17) -> i
+  yyyy.m.d@H:M:S[.ffffff]   term: timestamp, microseconds since 1601 -> i
   ..e          expr: i range 0..i -> []i
   ...e         expr: i range 1...i -> []i
   e..e         expr: i,i range i1..i2 -> []i

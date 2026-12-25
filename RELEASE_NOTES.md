@@ -2,6 +2,15 @@
 
 *Kota is not yet stable.*
 
+## Version 106
+- **Short date literals:** the month, the day, the hour, the minute and the second of a date or timestamp
+  literal may have one digit: `1900.1.1`, `2026.1.5@7:5:3` (the lexer: `\d{1,2}`). A timestamp still
+  needs all three parts of the time, so `d@3:7` (the component 3 of `d`, `:`, 7) is not a timestamp.
+  New tests `221_date_literals_short`, `er414`, `er415`, `er416`.
+- A leftover `if conv_pair or conv_item: pass` of `cat_lift` is gone.
+- Total **845** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 105
 - **Runtime pruning:** the routines of the runtime that a program cannot reach are not in the `.exe`
   (`Asm.prune`: a hello world is 6 KB instead of 30 KB, the programs of the tests 41 % of their size on
@@ -15,8 +24,6 @@
   `@` of timestamps, timestamp literals, the `'@...'$x` format, `?1`), NOTES.md, IMPLEMENTATION.txt
   (sections 80 - 82: pruning, the time routines, dates and timestamps, the file functions),
   LIBRARY.txt (time and file routines in C), README.md (file_rt.asm).
-- Total **841** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 104
 - **Asserts:** the "got value" of a failed `assert x == const` no longer needs a hidden variable when the

@@ -1,7 +1,102 @@
-assert 1 < 2 && !(2 < 1) && 1 <= 1 && !(2 >= 3) && 3 == 3 && !(3 != 3)
-assert (1 && 2) == 1 && (0 && 1) == 0 && (0 || 5) == 1 && (0 || 0) == 0
-assert !0 == 1 && !7 == 0 && !1 == 0
-assert 5 > 3 && 2 > 1
-assert (1 || 0) == 1 && (0 && 1) == 0
-assert 1 + 1 == 2 && (1 < 2) == 1
+assert 0==0
+assert 1==1
+assert 9==9
+assert 0!=1
+assert 1!=9
+assert _123==_123
+assert _123!=123
+
+assert 1<2
+assert !(2<1)
+
+assert (1<2)==1
+assert (1>2)==0
+
+assert 1<=1
+assert !(2>=3)
+assert 3==3
+assert !(3!=3)
+
+assert 1 && 2
+assert !(0 && 1)
+assert 0 || 5
+assert !(0 || 0)
+assert !0
+assert !(!7)
+
+assert !(!1)
+assert 5>3 && 2 > 1
+assert 1 || 0
+assert !(0 && 1)
+assert 1 + 1==2
+assert 1<2==1
+
+assert 1<2
+assert !(2<2)
+assert !(3<2)
+
+assert 1<=2
+assert 2<=2
+assert !(3<=2)
+
+assert !(1>2)
+assert !(2>2)
+assert 3>2
+
+assert !(1>=2)
+assert 2>=2
+assert 3>=2
+
+assert !(1==2)
+assert 2==2
+assert !(3==2)
+
+assert 1!=2
+assert !(2!=2)
+assert 3!=2
+
+assert 1 && 1
+assert !(1 && 0)
+assert !(0 && 1)
+assert !(0 && 0)
+
+assert (1<2) && (3>2)
+assert !((1<2) && (3 < 2))
+assert !((1>2) && (3 > 2))
+assert !((1>2) && (3<2))
+
+assert 1 && (2==2)
+assert !(1 && (2!=2))
+assert !(0 && (2==2))
+assert !(0 && (2!=2))
+
+assert 1 || 1
+assert 1 || 0
+assert 0 || 1
+assert !(0 || 0)
+
+assert (1<2) || (3>2)
+assert (1<2) || (3 < 2)
+assert (1>2) || (3 > 2)
+assert !((1>2) || (3<2))
+
+assert 1 || (2==2)
+assert 1 || (2!=2)
+assert 0 || (2==2)
+assert !(0 || (2!=2))
+
+-- no zero-div due to short-circuit evaluation
+
+x = 0
+y = 1
+z = 0
+assert !(x && (1/z))
+assert y || (1/z)
+
+assert !((y > 2) && (1/z))
+assert (y < 2) || (1/z)
+
+assert !(x && (1/z == 0))
+assert y || (1/z == 0)
+
 print 'ok'

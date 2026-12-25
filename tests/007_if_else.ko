@@ -31,4 +31,190 @@ else
   o = 'no'
 }
 assert o == 'allman'
+
+x=y=z=a=b=c=d=e=0
+
+# --- Basic if / elif / else (single statement, blank after :, spaces around &&) ---
+if 1: x=1
+assert x==1 && y==0 && z==0
+
+if x==0: x=9
+assert x==1 && y==0
+
+if x==1: x=2 else: y=9
+assert x==2 && y==0
+
+if x==9: x=9 else: y=1
+assert x==2 && y==1
+
+if x==2: x=3 elif y==1: y=2 else: z=9
+assert x==3 && y==1 && z==0
+
+if x==9: x=9 elif y==1: y=2 else: z=9
+assert x==3 && y==2 && z==0
+
+if x==9: x=9 elif y==9: y=9 else: z=1
+assert x==3 && y==2 && z==1
+
+if x==9: a=1 elif y==9: b=1 elif z==1: c=1 else: d=1
+assert a==0 && b==0 && c==1 && d==0 && e==0
+
+if a==9: a=1 elif b==9: b=1 elif c==9: c=1 elif d==1: d=2 else: e=1
+assert a==0 && b==0 && c==1 && d==0 && e==1
+
+if a==9: a=1 elif b==9: b=1 elif c==9: c=1 elif d==9: d=9 else: e=1
+assert a==0 && b==0 && c==1 && d==0 && e==1
+
+# --- Multi-statement : spans (greedy up to end of line / block) ---
+if e==1: x=10; y=20; z=30
+assert x==10 && y==20 && z==30
+
+if x==0: x=1; y=1 else: x=11; y=22
+assert x==11 && y==22 && z==30
+
+if x==11 && y==22: a=1; b=2 else: a=9; b=9
+assert a==1 && b==2 && x==11 && y==22
+
+if x==0: x=1; y=1 elif z==30: a=3; b=4 else: a=8; b=8
+assert a==3 && b==4 && x==11 && y==22 && z==30
+
+# --- Indented : blocks ---
+if x==11:
+  x=12
+  y=23
+assert x==12 && y==23
+
+if x==0:
+  x=9
+elif y==23:
+  y=24
+  z=31
+else:
+  x=99
+assert x==12 && y==24 && z==31
+
+if x==0: x=9
+elif z==0: z=9
+else:
+  x=13
+  y=25
+assert x==13 && y==25 && z==31
+
+if x==99:
+  a=7
+elif y==99:
+  b=7
+elif z==99:
+  c=7
+elif x==13:
+  d=4
+  e=5
+else:
+  a=8
+assert d==4 && e==5 && x==13 && y==25
+
+# --- Braced {} blocks ---
+if x==13 { x=14; y=26; z=32 }
+assert x==14 && y==26 && z==32
+
+if x==0 { x=1; y=1 } else { x=15; y=27 }
+assert x==15 && y==27 && z==32
+
+if x==0 { a=9 } elif y==27 { a=6; b=7 } else { a=8 }
+assert a==6 && b==7 && x==15 && y==27
+
+if x==0 { a=1 } elif y==0 { b=1 } else { c=4
+  d=5 }
+assert c==4 && d==5 && x==15 && y==27
+
+# --- Mixed : and {} blocks + greedy : span awareness ---
+if x==15: x=16
+if y==27:
+  y=28
+  if z==0:
+    z=99
+  else: z=33
+assert x==16 && y==28 && z==33
+
+if x==16: if y==0: y=9 else: y=29; z=34
+assert x==16 && y==29 && z==34
+
+if x==16 { x=17; if y==0: y=9 else { if z==34: z=35 }; x=18 }
+assert x==18 && y==29 && z==35
+
+if x==0 { x=9 } else: if z==35: y=30 else { z=99 }
+assert x==18 && y==30 && z==35
+
+if c==4
+{
+  if e==5: a=3 else: a=4
+  if d==5 { b=5 } else { b=6 }
+} else: a=9
+assert a==3 && b==5 && c==4 && d==5 && e==5
+
+if c==4 { if d==5 { b=8 } else { b=9 }; if e==5: a=7 else: a=8 } else: a=9
+assert a==7 && b==8 && c==4
+
+# --- Logical & comparison operators inside conditions ---
+if x>10 && y>20: a=10
+assert a==10 && x==18 && y==30
+
+if x<0||z==35: b=11 elif a==10: b=12 else: b=13
+assert b==11 && a==10
+
+if a==99 && z==0: c=9 elif b==99 || e==0: c=9 elif c==4 && e==5: c=12 else: c=13
+assert c==12 && e==5
+
+if !(x==0) && z==35: d=14 else: d=0
+assert d==14 && x==18 && z==35
+
+if x==18 && y==30 && z==35: e=15 else: e=0
+assert e==15 && x==18 && y==30 && z==35
+
+# --- Short-circuit /0 safety in conditions ---
+if 0 && (1/0): x=99 else: x=19
+assert x==19
+
+if 1 || (1/0): y=31 else: y=0
+assert y==31
+
+# --- Deep nesting & chained elifs ---
+if a==10: if b==11: if c==12: e=16 else: e=17 else: e=18 else: e=19
+assert e==16 && a==10 && b==11 && c==12
+
+if a==10: if b==11: if c==13: e=16 else: e=17 else: e=18 else: e=19
+assert e==17 && a==10 && b==11 && c==12
+
+if a==10: if b==12: if c==13: e=16 else: e=17 else: e=18 else: e=19
+assert e==18 && a==10 && b==11 && c==12
+
+if a==11: if b==12: if c==13: e=16 else: e=17 else: e=18 else: e=19
+assert e==19 && a==10 && b==11 && c==12
+
+if a==0:
+  a=1
+elif b==0:
+  b=1
+elif c==12:
+  if d==14 { d=15; e=17 }
+  else: d=16
+else:
+    a=9
+assert d==15 && e==17 && a==10
+
+if d==15 { if e==17: if a==10: d=18 else { d=19 } } else: d=20
+assert d==18 && e==17 && a==10
+
+if d==18:
+  if e==17 { x=21; y=32 }
+  else: x=22
+else { x=23; y=33 }
+assert x==21 && y==32 && d==18
+
+if x==21 && y==32 && z==35: z=36 else: z=0
+assert z==36 && x==21 && y==32
+
+# --- Final state sanity check ---
+assert x==21 && y==32 && z==36 && a==10 && b==11 && c==12 && d==18 && e==17
+
 print 'ok'

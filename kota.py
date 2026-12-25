@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "105"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.23"
+VERSION = "106"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.24"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -175,8 +175,8 @@ TOKEN_RE = re.compile(r"""
   | (?P<hexstr>\#'[^'\n]*')
   | (?P<hextext>\#"[^"\n]*")
   | (?P<hex>\#(?![\[:])\w*)
-  | (?P<ts>\d{4}\.\d\d\.\d\d@\d\d:\d\d:\d\d(?:\.\d{1,6})?(?!\w|\.\d))   # 2026.10.29@12:34:56.123456: FILETIME\10 timestamp
-  | (?P<date>\d{4}\.\d\d\.\d\d(?!\w|\.\d))   # 2026.10.29: the day number (MJD), an int
+  | (?P<ts>\d{4}\.\d{1,2}\.\d{1,2}@\d{1,2}:\d{1,2}:\d{1,2}(?:\.\d{1,6})?(?!\w|\.\d))   # 2026.10.29@12:34:56.123456, 2026.1.5@7:5:3: FILETIME\10 timestamp
+  | (?P<date>\d{4}\.\d{1,2}\.\d{1,2}(?!\w|\.\d))   # 2026.10.29, 2026.1.5: the day number (MJD), an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
@@ -4152,9 +4152,7 @@ class Checker(Resolver):
         s1 = ("reshape", fmt, ("typed", e[2]), line)
       if pb.kind in ("int", "float"):
         s2 = ("reshape", fmt, ("typed", e[3]), line)
-    if conv_pair or conv_item:
-      pass
-    else:
+    if not (conv_pair or conv_item):
       item = pa if prepend else prune(pb.params[0]) if pb.kind == "array" else pb
       self.unify(pb if pair else pb.params[0] if prepend else pa.params[0], item, line, "in right operand of '++' (the items of both sides must have the same type)")
       self.need_value(item, line, "in an operand of '++'")

@@ -2302,7 +2302,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   MJD instead of the earlier TJD (the number of the old date runtime, 1968.05.24 = 0) because MJD is
   the number that other programs know; the old routines still work with TJD (`rt_date_tjd`) and
   `rt_date` subtracts 40_000.
-- **Literals:** `yyyy.mm.dd` and `yyyy.mm.dd@HH:MM:SS[.ffffff]` are made by the lexer (the date
+- **Literals:** `yyyy.mm.dd` and `yyyy.mm.dd@HH:MM:SS[.ffffff]` (version 106: the month, day, hour,
+  minute and second have 1 or 2 digits; a timestamp needs all of `H:M:S`, so `d@3:7` stays a component
+  and a `:`) are made by the lexer (the date
   is checked with `ymd2dn` and `dn2ymd`: 2026.02.30 is a compile error); before 1582.10.15 the calendar
   is Julian (the days 1582.10.05 - 14 do not exist).
 - **Functions in Kota:** `\\70` .. `\\74` are `KOTA_LIB` entries: they are made of integer arithmetic

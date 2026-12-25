@@ -1,0 +1,47 @@
+-- the zero flag together with a separator: the zeros are digits of the groups,
+-- the width counts the separators too (so the result may be one character longer
+-- than the width: it never starts with a separator)
+assert '08_x'$255 == '000_00ff'
+assert '09_x'$255 == '0000_00ff'
+assert '010_x'$255 == '0_0000_00ff'
+assert '08_X'$#ABCDEF == '0AB_CDEF'
+assert '016_x'$_1 == 'ffff_ffff_ffff_ffff'
+assert '020_x'$255 == '0_0000_0000_0000_00ff'
+
+assert '08_b'$173 == '1010_1101'
+assert '010_b'$173 == '0_1010_1101'
+assert '011_b'$5 == '0_0000_0101'
+
+assert '010_d'$255 == '00_000_255'
+assert '011_d'$255 == '000_000_255'
+assert '08_d'$255 == '0_000_255'
+assert '09_d'$255 == '0_000_255'
+assert '05,d'$255 == '0,255'
+assert '012,d'$1234567 == '0,001,234,567'
+assert '03_d'$5 == '005'
+assert '01_d'$5 == '5'
+assert '010_d'$_255 == '-0_000_255'
+assert '06_d'$_5 == '-0_005'
+
+assert '012_u'$_1 == '18_446_744_073_709_551_615'
+assert '027_u'$_1 == '018_446_744_073_709_551_615'
+
+-- text formats do the same
+assert "08_x"$255 == "000_00ff"
+assert "010,d"$255 == "00,000,255"
+
+-- floats: the integer part gets the zeros, the fraction its groups of three
+assert '012_.2f'$1234.5 == '0_001_234.50'
+assert '010_.3f'$_1.5 == '-0_001.500'
+assert '016_.5f'$1234.56789 == '0_001_234.567_89'
+assert '08,.1f'$0.25 == '00,000.3'        -- a 5 is rounded up
+assert '014_e'$1234.5 == '01.234_500e+03'
+
+-- no zeros without the flag, nothing to add when the number is wide enough, and inf and nan stay blanks
+assert '8_x'$255 == '      ff'
+assert '2_d'$1234567 == '1_234_567'
+assert '04_d'$1234 == '1_234'
+assert '08_f'$#inf == '     inf'
+assert '08_f'$#nan == '     nan'
+
+print 'ok'

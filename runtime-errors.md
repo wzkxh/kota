@@ -14,8 +14,8 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `/x` (unary square root with `x < 0`; `-0.0` and `NaN` do not error) | `square root of a negative number` |
 | `\18(x)` (`log(x)` with `x <= 0`) | `logarithm of a number that is not above zero` |
 | `?x` (random float `x <= 0.0` or `NaN`; also `?0.0`) | `bad argument of '?'` |
-| int `+`, `-`, `*`, `^`, unary `-`, unary `\|` (`abs`), `\` (smallest int `-2^63` / `-1`) *(switch `-n` / `%-n`)* | `integer overflow` |
-| `++n` (int-to-float conversion when `n` is not exact as a 64-bit float) *(switch CHECK_OVERFLOW `-n` / `%-n`)* | `the int is not exact as a float` |
+| int `+`, `-`, `*`, `^`, unary `-`, unary `\|` (`abs`), `\` (smallest int `-2^63` / `-1`) \*(switch `-n` / `%-n`)* | `integer overflow` |
+| `++n` (int-to-float conversion when `n` is not exact as a 64-bit float) \*(switch CHECK_OVERFLOW `-n` / `%-n`)* | `the int is not exact as a float` |
 | `~x`, `<x`, `>x` (float-to-int conversion on `NaN`, `Inf`, or outside `-2^63 .. 2^63-1`) | `the float does not fit into an int` |
 | `+s`, `++s` (parse int or float from `str`/`text`, including overflow like `++'1e999'`) | `bad number in a string` |
 | `fmt$x` (invalid format specifier or format does not fit the value type) | `bad format` |
@@ -52,6 +52,13 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `<<0` (`rt_readline`), `<<1` (`rt_getch`) | `Ctrl+C` (`^C`) — `ENABLE_PROCESSED_INPUT` (`0x1`) stays enabled in console mode (`SetConsoleMode` in `rt_getch` clears only `ENABLE_LINE_INPUT` and `ENABLE_ECHO_INPUT` with `0xfffffff9`), so Windows terminates the process (`STATUS_CONTROL_C_EXIT`, `0xC000013A`) |
 | deep recursion | stack overflow of the 1 MB Windows thread stack (OS crash / `STATUS_STACK_OVERFLOW`) |
 | `exit code[, msg]` | explicit user-triggered process termination with the given exit code |
+
+A failed `assert` prints `assertion failed (line N): ...` (not a runtime
+error, same exit code 1). When the condition of the `assert` is one comparison (`== != < <= > >=
+===`) of an expression with a constant (a literal, an array or dictionary literal), the message also
+shows the value of the expression: `assertion failed (line 7): a[0] + 1 == 11 (got 10)`; with a call
+in the expression the call is made once; a comparison with the function literal `\0` shows no value
+(a function cannot be printed). Very deep recursion overflows the 1 MB stack and crashes.
 
 ## Notes for `try` / `catch`
 

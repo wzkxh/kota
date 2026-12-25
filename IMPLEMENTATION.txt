@@ -2345,3 +2345,21 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   for both; it is the usual use (`\95('HOME','')`).
 - The type of the parameter of both versions is fixed with `n = ''; n = name` (as in `\31`): a program
   that uses only one of them compiles the other too.
+
+84. Version 108: the format with zero and separators, `#:`, the time zone
+-------------------------------------------------------------------------
+- **Zero fill with a separator** (`rt_fmt_num`, tools/int_rt.asm, label `fn_lzs`): the body (digits and
+  separators) is made as before; when zeros are needed and there is a separator, the number D' of
+  digits of the integer part is the least one with `D' + (D' - 1) / g + (the rest after the integer
+  part) + (the sign) >= width` (g = 3, for x X b 4), and the missing zeros are written as digits of the
+  groups, a separator after the zero whose index from the right is a multiple of g. The reason for
+  counting the width in characters (as Python does) and not in digits: the width stays "the least
+  number of characters" for every flag. A result never starts with a separator, so with `'08_d'` it has
+  9 characters. `inf` and `nan` still ignore the zero flag (blanks). The error "the zero flag and the
+  separator cannot be used together" (compile time and run time) is gone.
+- **`#:`:** the operands are literals; the parser checks the node (`ZERO_LITERALS`) and a `(` or `)`
+  next to `#:`, the checker still checks that the value is a zero. The reason: an empty dictionary is
+  made from two examples of types and nothing may be computed; a literal makes that visible.
+- **`\79`:** the difference of `FileTimeToLocalFileTime` and the UTC time of now, in minutes. It is the
+  zone and daylight saving time of now (also the rule of the Windows function), which is the right
+  one for `now`; for a time in the past (a file) a per-date conversion would be needed.

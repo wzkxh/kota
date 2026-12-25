@@ -2,6 +2,21 @@
 
 *Kota is not yet stable.*
 
+## Version 108
+- **Format:** the zero flag and a separator can be used together; the zeros are digits of the groups and
+  the width counts the separators: `'08_x'$255` is `000_00ff`, `'09_x'$255` is `0000_00ff`,
+  `'010_d'$255` is `00_000_255`, `'012_.2f'$1234.5` is `0_001_234.50` (also text formats, `,`). The
+  tests `er173`, `rt022`, `rt028` (they expected the error) are gone; new `223_format_zero_separator`.
+- **`#:`:** the operands are literals (`0`, `0.0`, `''`, `""`, `\0`): a call, an index or a
+  parenthesized operand is a compile error too (`er417`, `er418`, `er419`; `er116` uses literals);
+  new `227_dict_make_literals`.
+- **`\79()`:** the offset of the local time from UTC in minutes (+120, -300, +330). `rt_tz_minutes` in
+  `tools/time_rt.asm`; new import `FileTimeToLocalFileTime`; test `228_time_zone`.
+- The documentation does not mention the Windows name of the timestamp any more (only
+  IMPLEMENTATION.txt and NOTES.md do).
+- Total **851** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 107
 - **`\95(name[,default])`:** the value of an environment variable (`\95('USERPROFILE')`, not
   case-sensitive on Windows); a str name gives a str, a text name a text; a missing (or empty)
@@ -9,8 +24,6 @@
   `rt_getenv` / `rt_utf16_to_str` in `tools/file_rt.asm` (the conversion of `rt_dir_next` is the same
   routine now); new import `GetEnvironmentVariableW`; the emulator knows it.
 - New tests `225_getenv`, `rt167_getenv_three_args`, `hp40_getenv`.
-- Total **848** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 106
 - **Short date literals:** the month, the day, the hour, the minute and the second of a date or timestamp

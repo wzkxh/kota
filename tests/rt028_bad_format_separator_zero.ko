@@ -1,3 +1,0 @@
-f = "0_d"
-print "before"
-print f$255

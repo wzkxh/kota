@@ -1,0 +1,12 @@
+-- \79(): the offset of the local time from UTC in minutes now
+-- (+120 in the summer of Berlin, winter in Kyiv, -300 in New York in the winter)
+
+z = \79()
+assert z >= _720 && z <= 840                 -- from -12:00 to +14:00
+assert z % 15 == 0                           -- all the zones are a multiple of 15 minutes
+assert \79() == z                            -- (the same a moment later)
+
+h = z\60; m = z%60
+assert h*60+m == z && 0 <= m < 60
+
+print 'ok'

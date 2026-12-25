@@ -9,7 +9,7 @@
 ;;; rt_path_attrs in: rax = text   out: rax = the file attributes (GetFileAttributesW), -1 (bad name or no such file)
 ;;; rt_file_exists, rt_is_file, rt_is_dir          (\80, \81, \82)  in: rax = text   out: rax = 1 / 0
 ;;; rt_file_size  (\83)  in: rax = text   out: rax = size in bytes, -1 (no such file, a directory, a bad name)
-;;; rt_file_mdate (\84)  in: rax = text   out: rax = time of the last write as FILETIME \ 10 (UTC), -1
+;;; rt_file_mdate (\84)  in: rax = text   out: rax = time of the last write in microseconds since 1601 (UTC), -1
 ;;; rt_make_single_dir, rt_remove_dir, rt_delete_file (\86, \87, \88)  in: rax = text   out: rax = 1 (done) / 0
 ;;; rt_rename_file (\89) in: rax = old name, rdx = new name   out: rax = 1 / 0 (MoveFileW: fails if the new name exists)
 ;;; rt_utf16_to_str  in: rsi = zero-terminated UTF-16   out: rax = a new str (UTF-8; surrogate pairs too), 0 if it is empty

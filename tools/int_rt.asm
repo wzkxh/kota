@@ -923,7 +923,7 @@ fm_bad:
   ret
 ;;; rt_fmt_num
 ;;; (version 8.5) a number formatted by a record of rt_fmt_spec. in: rsi = the record, r9d = 0 int / 1 float, rax = the int or the bits of the float, rdi = output buffer (>= 1200 bytes); uses 1408 bytes of stack (digits at +64 and +96, the body of the number at +192)
-;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int, a zero flag together with a separator)
+;;;   out: rax = number of bytes (ASCII), rdx = 0 ok / 1 bad (the type does not fit the value, a precision for an int)
 ;;;   int: d (signed), u x X b (the 64 bits as an unsigned number, version 95) (or f e g: converted to a float); float: f e g, or no type (like print). Digits of a float: 15 significant digits (printing's rt_fmt_float method),
 ;;;   rounded half up to the digits needed; 16 and 17 digits are made directly; more digits are zeros. Alignment: right (blanks, or zeros after the sign with the zero flag).
   sub rsp, 1408
@@ -963,10 +963,6 @@ fn_b2:
   mov r8d, 2
 fn_bd:
 fn_nc:
-  cmp qword ptr [rsi + 16], 0
-  setne al
-  and al, byte ptr [rsi]
-  jnz fn_bad
   mov rax, rbx
   test rcx, rcx
   jz fn_sg
@@ -1038,10 +1034,6 @@ fn_float:
   je fn_ft
   jmp fn_bad
 fn_ft:
-  cmp qword ptr [rsi + 16], 0
-  setne al
-  and al, byte ptr [rsi]
-  jnz fn_bad
 fn_ft2:
   mov rax, rbx
   shr rax, 63
@@ -1387,11 +1379,83 @@ fn_lz:
 fn_lzp:
   test r11, r11
   jz fn_lb
+  cmp qword ptr [rsi + 16], 0
+  jne fn_lzs                       ; zero fill and separators together (version 108)
 fn_lzl:
   mov byte ptr [rdi], 48
   inc rdi
   dec r11
   jnz fn_lzl
+  jmp fn_lb
+fn_lzs:                            ; the zeros are digits of the groups: 0000_00ff, 0_001_234.50 (the width counts the separators)
+  mov r8d, 3                       ; r8 = the size of a group
+  mov rax, qword ptr [r15 + 40]
+  cmp rax, 120
+  je fn_lz4
+  cmp rax, 88
+  je fn_lz4
+  cmp rax, 98
+  jne fn_lzg
+fn_lz4:
+  mov r8d, 4
+fn_lzg:
+  xor r9d, r9d                     ; r9 = D: the digits of the integer part of the body
+  xor ecx, ecx
+  mov rdx, qword ptr [rsi + 16]    ; the separator
+fn_lzc:
+  cmp rcx, r10
+  jge fn_lzd
+  movzx eax, byte ptr [r15 + rcx + 192]
+  cmp eax, 46
+  je fn_lzd                        ; the point
+  cmp eax, 101
+  jne fn_lzc2
+  cmp qword ptr [r15 + 40], 120
+  jne fn_lzd                       ; the exponent (but e is a digit of x)
+fn_lzc2:
+  inc rcx
+  cmp rax, rdx
+  je fn_lzc                        ; a separator is not a digit
+  inc r9
+  jmp fn_lzc
+fn_lzd:
+  mov r13, r10
+  sub r13, rcx                     ; r13 = the characters after the integer part
+  test r9, r9
+  jz fn_lb
+  mov rcx, r9                      ; rcx = D': the least number of digits that makes the width
+fn_lzf:
+  mov rax, rcx
+  dec rax
+  xor edx, edx
+  div r8
+  add rax, rcx
+  add rax, r13
+  add rax, qword ptr [r15 + 32]    ; the sign
+  cmp rax, qword ptr [rsi + 8]
+  jge fn_lze
+  inc rcx
+  jmp fn_lzf
+fn_lze:
+  mov rax, rcx
+  dec rax                          ; the index (from the right) of the first zero digit
+fn_lzw:
+  cmp rax, r9
+  jl fn_lb
+  mov byte ptr [rdi], 48
+  inc rdi
+  mov r12, rax
+  xor edx, edx
+  div r8
+  mov rax, r12
+  test rdx, rdx
+  jnz fn_lzn
+  mov rdx, qword ptr [rsi + 16]
+  mov byte ptr [rdi], dl
+  inc rdi
+fn_lzn:
+  dec rax
+  jmp fn_lzw
 fn_lb:
   lea rsi, [r15 + 192]
   mov rcx, r10

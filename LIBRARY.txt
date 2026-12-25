@@ -968,7 +968,7 @@ int rt_file_exists(text *name)                       // \80: rt_path_attrs(name)
 int rt_is_file(text *name)
 int rt_is_dir(text *name)                            // \82
 int64_t rt_file_size(text *name)                     // \83: GetFileAttributesExW; -1 for a directory too
-// \84: the last write, FILETIME \ 10 (UTC), also of a directory; -1
+// \84: the last write, microseconds since 1601 (UTC), also of a directory; -1
 int64_t rt_file_mdate(text *name)
 // \86: CreateDirectoryW, 1 / 0 (0 also if it exists or the parent does not)
 int rt_make_single_dir(text *name)
@@ -996,3 +996,12 @@ str *rt_getenv(text *name);
 // rsi = a zero-terminated UTF-16 string -> a new str (UTF-8, surrogate pairs too: 4 bytes), 0 if it
 // is empty; two passes (the length, then the bytes)
 str *rt_utf16_to_str(uint16_t *w);
+
+// 108: \79 (tools/time_rt.asm): the offset of the local time from UTC in minutes, now
+int64_t rt_tz_minutes(void)
+{
+  FILETIME utc, local;
+  GetSystemTimePreciseAsFileTime(&utc);
+  FileTimeToLocalFileTime(&utc, &local);             // the zone and daylight saving time of now
+  return (int64_t)(local - utc) / 600000000;         // 100 ns in a minute; signed: +120, -300, +330
+}

@@ -615,7 +615,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   (no mixing of ints and floats); there is no lifting over arrays. `∈` is the same operator. In the
   bounds of a `for` (outside of brackets) `::` after the first bound is the end of the range, as in
   `for i=m::`. A negation is written `!(x::c)`.
-- **Sorted array**, unary `<=a` `>=a`: returns sorted array.
+- **Sorted array**, unary `<=a` `>=a`: returns sorted array, also applied to dictionaries and returns
+  sorted keys (in loop `for k,v::<=d it returns pairs key-value with sorted keys).
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0), for
   a dictionary the number of entries (`$#[1:2, 3:4]` is 2); the name is `shape` because later arrays
   may have more dimensions. It is not defined for scalars (a number, a str, a text and a function
@@ -663,7 +664,10 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   a function) it is an int (reshape), unless something shows that it is a str or a text. The result
   has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty
   result is the empty string). The format is `[0][width][,|_][.precision][type]`:
-  - `0`: fill with zeros after the sign instead of blanks (numbers only, not with `,`).
+  - `0`: fill with zeros after the sign instead of blanks (numbers only). With a separator (below) the
+    zeros are digits of the groups: `'08_x'$255` is `000_00ff`, `'09_x'$255` is `0000_00ff`,
+    `'010_d'$255` is `00_000_255`, `'012_.2f'$1234.5` is `0_001_234.50`; the width counts the separators
+    too, and the result never starts with a separator (so it can be one character longer than the width).
   - `width` (at most 2000): the least number of characters; numbers are aligned right, strings left
     (a `str` counts bytes, a `text` counts characters).
   - `,` or `_`: that character between groups of digits: for `d` (and floats) groups of three digits
@@ -671,7 +675,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     fraction of a float (types `f`, `e`, `g` and no type) groups of three digits counted from the
     point to the right (`',d'$1234567` is `1,234,567`, `'_d'$1234567` is `1_234_567`,
     `'_x'$1234567890` is `4996_02d2`, `'_b'$173` is `1010_1101`, `'_.5f'$1234.56789` is
-    `1_234.567_89`, `'_.6e'$1234.5678` is `1.234_568e+03`). Not with the zero flag `0`, not for `s`.
+    `1_234.567_89`, `'_.6e'$1234.5678` is `1.234_568e+03`). Not for `s`.
   - `.precision` (at most 99): for `f` and `e` the digits after the point, for `g` and no type the
     significant digits, for `s` the number of characters kept (the first ones). Not for an int with
     `d u x X b`.
@@ -978,7 +982,6 @@ arrays item by item.
   NaN stays NaN in all of them;
 - `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in
   radians, from -π to π (`\14(1.0,1.0)` is π/4, `\14(0.0,-1.0)` is π, `\14(0.0,0.0)` is 0.0);
-#####
 - `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down;
 - `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0;
 - `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
@@ -992,7 +995,7 @@ arrays item by item.
   (a last single item is replaced with nothing); written in Kota;
 - `\70()` (-> int): today's date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota;
 - `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
-  separators `-` `/` `.`, gap space / `T` / `@`) to `FILETIME \ 10`; written in Kota;
+  separators `-` `/` `.`, gap space / `T` / `@`) to a timestamp; written in Kota;
 - `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a microsecond-precise timestamp (the
   years 1601 - 9999, the first one is `1601.01.01@00:00:00.1`); a date that does not exist or a part out
   of range ends the program with `bad timestamp`; `\71` uses it; written in Kota;
@@ -1001,6 +1004,8 @@ arrays item by item.
 - `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); a date that does
   not exist (month 13, `1900.02.29`, `1582.10.10`) or is after `2132.08.31` (from 100_000 on a number
   is a timestamp, not MJD) ends the program with `bad date`; written in Kota;
+- `\79()` (-> int): the offset of the local time from UTC now, in minutes: `+120`, `-300`, `+330`
+  (the time zone and the daylight saving time that are valid now)
 - `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
   else 0;
 - `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0;
@@ -1008,7 +1013,7 @@ arrays item by item.
 - `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
   or an error);
 - `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
-  `FILETIME \ 10` (UTC, microseconds since `1601.01.01 00:00:00`), or -1 on error;
+  a timestamp (UTC, microseconds since `1601.01.01 00:00:00`), or -1 on error;
 - `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
   and `..`; empty array if `f` is empty or does not exist;
 - `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
@@ -1054,7 +1059,7 @@ the file (the program, a module) uses it and does not define it itself at the to
 assignment, `function` or a constant; so no name is reserved and the program's own is always
 used. A parameter or a local variable of the same name is only a new name. The command line
 option `-pFILE` (or `-p FILE`) takes the lines of a file instead of the built-in ones, `-pOFF` takes
-no prelude. TODO this may be startup.ko.
+no prelude (the prelude may be replaces by external startup.ko).
 
 ### Modules
 

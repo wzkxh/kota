@@ -664,3 +664,21 @@ end:
   mov rsp, rbp
   pop rbp
   ret
+;;; rt_tz_minutes
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x40
+  and rsp, -16
+  lea rcx, [rsp + 0x20]
+  call qword ptr [rip + GetSystemTimePreciseAsFileTime]
+  lea rcx, [rsp + 0x20]            ; the time in UTC
+  lea rdx, [rsp + 0x28]            ; the same time as local time
+  call qword ptr [rip + FileTimeToLocalFileTime]
+  mov rax, [rsp + 0x28]
+  sub rax, [rsp + 0x20]            ; the difference in 100 ns, signed
+  cqo
+  mov rcx, 600000000               ; 60 * 10_000_000: 100 ns in a minute
+  idiv rcx                         ; signed minutes: +120, +180, -300 ...
+  mov rsp, rbp
+  pop rbp
+  ret

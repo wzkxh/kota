@@ -1,10 +1,8 @@
 # NOTES for Claude/Gemini (working notes on the Kota compiler)
 
 Read this first in every new session, then LANGUAGE.md (the language), then skim `kota.py`. Reasons
-behind decisions: IMPLEMENTATION.txt. History: RELEASE_NOTES.md. Plans of the owner:
-PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" with extension
-`.tiny` until version 2, when it became Ka / `.ka` (compiler `ka.py`); in version 7.0 it became Kota
-/ `.ko` (compiler `kota.py`).)
+behind decisions: IMPLEMENTATION.txt. History: RELEASE_NOTES.md. More documents - in docs/.
+The next tasks are given in the chat.
 
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude
@@ -64,6 +62,8 @@ PLANS.md; the next tasks are given in the chat. (The language was called "Tiny" 
   checker, codegen, docs, tests). Keep answers short: what changed, notable behaviour/limits, open
   questions, how it was verified.
 - End of a session: update docs and tests, bump version, zip, present it.
+- **History:**  The language was called "Tiny" with extension `.tiny` until version 2, when it
+  became Ka/`.ka` (compiler `ka.py`); in version 7.0 it became Kota/`.ko` (compiler `kota.py`).)
 
 ## 1. Pipeline (kota.py)
 `strip_comments` -> `tokenize` -> `Parser` (AST of tuples + `Scope` objects) -> `Checker` (static

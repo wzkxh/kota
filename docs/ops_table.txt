@@ -1,0 +1,49 @@
+Operators of Kota version 107: the table of ops.png in text form (checked with the compiler).
+Columns: op | stmt (a statement that starts with it) | unary: int, float, str || op= (compound) | binary: array/dict, int, float, str, s/i (str op int), i/s (int op str).
+-  = not allowed (a compile error).   * = planned, not implemented yet (italic in the png).   [?] = see the notes below.
+
+| op    | stmt    | unary int       | unary float     | unary str       | op= | array/dict    | int                 | float        | str           | s/i                   | i/s         |
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| \     | fn def  | function (λ)    = function (λ)    = function (λ)    | \=  | -             | int.divide          | int.divide   | count         | -                     | -           |
+| /     | delete* | sqrt            | sqrt            | words           | /=  | join          | float.divide        | float.divide | split         | take/pad              | -           |
+| %     | pragma  | preproc.var     | preproc.var     | preproc.var     | %=  | -             | modulo              | modulo       | find          | center                | -           |
+| |     |         | abs             | abs             | len             | |=  | -             | bitwise or          | -            | bitwise or    | bitwise or            | bitwise or  |
+| &     |         | close-h         | -               | strip           | &=  | -             | bitwise and         | -            | bitwise and   | bitwise and           | bitwise and |
+| ~     |         | bitwise not     | i-round         | bitwise not     | ~=  | -             | bitwise xor         | -            | bitwise xor   | bitwise xor           | bitwise xor |
+| *     |         | scatter         | scatter         | scatter         | *=  | -             | multiply            | multiply     | -             | repeat                | repeat      |
+| +     |         | identity        | identity        | parse-int       | +=  | -             | add                 | add          | concat        | conv&concat           | conv&concat |
+| -     |         | negate          | negate          | reverse         | -=  | -             | subtract            | subtract     | remove        | drop                  | -           |
+| ++    |         | to-float        | identity        | parse-float     | ++= | append        | pair                | pair         | pair          | pair                  | pair        |
+| <     | import  | -               | i-floor         | lower-case      |     | -             | less than           | less than    | less than     | -                     | -           |
+| >     | export  | -               | i-ceiling       | upper-case      |     | -             | greater than        | greater than | greater than  | -                     | -           |
+| <=,>= |         | sorted up/down  | (arrays)        | (arrays)        |     | -             | less/greater or eq  | same         | same          | -                     | -           |
+| ==,!= |         | -               | -               | -               |     | -             | eq, not eq          | eq, not eq   | eq, not eq    | -                     | -           |
+| <<    |         | read-h/0/1      | floor           | read-file s     | <<= | -             | shift left          | -            | starts        | -                     | -           |
+| >>    |         | -               | ceiling         | -               | >>= | -             | shift right         | -            | ends          | write-h               | -           |
+| <*    |         | -               | -               | open-read s     | <*= | -             | roll left           | -            | -             | -                     | -           |
+| *>    |         | -               | -               | open-write s    | *>= | -             | roll right          | -            | write-file s  | -                     | -           |
+| +>    |         | -               | -               | open-append s   | +>= | -             | arith shift right   | -            | append-file s | -                     | -           |
+| ||    |         | -               | -               | -               | ||= | logical or    | logical or          = logical or   = logical or    | logical or            | logical or  |
+| &&    |         | -               | -               | -               | &&= | logical and   | logical and         = logical and  = logical and   | logical and           | logical and |
+| ::    |         | prime-test      | -               | -               |     | contains      | -                   | -            | contains      | -                     | -           |
+| ===   |         | -               | -               | -               |     | equal (whole) | -                   | -            | -             | -                     | -           |
+| ~~    |         | tell-pos*       | round           | -               |     | -             | -                   | -            | match*        | seek-pos* 's'/'e'/'r' | -           |
+| ^     |         | global var      = global var      = global var      | ^=  | -             | power               | power        | -             | -                     | -           |
+| !     | print   | not             = not             = not             | ?!= |               | x?!y (elvis)        = x?!y         = x?!y          | -                     | -           |
+| ?     |         | random,utc      | random          | curr_time       |     |               | c?a!b (conditional) = c?a!b        = c?a!b         | -                     | -           |
+| @     |         | upper-level var = upper-level var = upper-level var |     | -             | date/ts-part        | -            | -             | ord                   | -           |
+| =     | return  | -               | -               | -               | =   |               | assignment          | assignment   | assignment    | assignment            | assignment  |
+| $     |         | size/shape      = size/shape      = size/shape      |     | i/A reshape   | i/A reshape         | -            | s/S format    | reshape               | reshape     |
+
+Differences to ops.png (checked by compiling every operator with every pair of types):
+ 1. Whole comparison of arrays and dictionaries is `===` (the png has it in the row `~~`). Binary `~~` does not exist; unary `~~` is round (float).
+    The italic `match` of strings and `seek-pos` of s/i were in that row: they are planned for `===` and `~~`, as you decide.
+ 2. `++` in the s/i and i/s columns: `'ab' ++ 5` is `['ab','5']`, `5.5 ++ "xy"` is `["5.5","xy"]` (new in 98); in the array column an array of
+    strings and a number: `['a'] ++ 5`, `5 ++ ['a']`, `a ++= 5` convert the number to a string (new in 104).
+ 3. Unary `<=a` / `>=a` returns a new sorted ascending / descending copy of array `a` (new in 98).
+ 4. `&5` (close-h) is a statement: `x = &5` is an error because it gives no value. Everything else of the unary part (all three type columns) agrees with the compiler.
+ 5. `<<` `>>` on ints: unary `>>5` is an error (only `<<` reads a handle, `0`, `1`); binary `<<` `>>` and `<*` `*>` `+>` on floats are errors (as in the png).
+ 6. `@` with a day number below 100_000 (MJD) or a timestamp from 100_000 on (microseconds since 1601.01.01): `ts@4` hour, `ts@5` minute, `ts@6` second
+    (a timestamp is an int, so the float column has none); `'@...'$x` formats a day number or a timestamp.
+ 7. New in 94: library function \88(f) (delete file) is not an operator; the list of the \NN functions is in LANGUAGE.md.
+Not in the table: `..` `...` (ranges), `#[` `#:` (dictionaries), `<` `>` between two names at the top of a file are import/export statements, `!!` and `‼`, `,` `;` `:`, and the Unicode forms.

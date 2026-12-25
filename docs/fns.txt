@@ -1,0 +1,202 @@
+# float math
+
+- abs(x) = |x -- x<0?-x!x
+min(x,y) = x<y?x!y = \21
+max(x,y) = x>y?x!y = \22
+- sqrt(x) = /x -- cpu has it
+- floor(x) = <x <<x -- toward -∞
+- ceil(x) = >x >>x -- toward +∞
+- round(x) = ~x ~~x -- round-half-to-even
+- trunc(x) toward 0 -- x>=0 ? floor(x) ! -floor(-x)
+- pow(x,y) = x^y
+- mod/rem/fmod(x,y) = x%y
+sin(x) = \11
+cos(s) = \12
+- tan(x) = \13 -- sin(x)/cos(x)
+atan2(y,x) = \14 =- arctg(y/x) but better
+exp(x) = \15
+log(x) = \16
+- log10(x) = log(x) * INV_LN10 ≈0.4342944819032518
+- log2(x) = log(x) * INV_LN2 ≈1.4426950408889634
+- hypot(x,y) = sqrt(x*x+y*y)
+isnan(x) = \17
+isinf(x) = \18
+isfinite(x) = \10
+- built in combo: exp,ln,log10,pow,asin,acos,sinh,cosh,tanh,asinh,acosh,atanh,cbrt,hypot
+
+# int math
+
+- abs(x) = |x = x<0?-x!x
+min(x,y) = x<y?x!y = \21
+max(x,y) = x>y?x!y = \22
+- div,mod - op -7 rem 3 = -1, -7 mod 3 = 2, 7 rem -3 = 1, 7 mod -3 = -2
+- sign(x) = x<0?-1!x==0?0!1
+- pow(x,y) op
+- lcm(x,y),gcd(x,y) - in tests
+- fact(x),perm(x,y),comb(x,y) - in tests
+- sqrt(x) = /x -- float
+- to_int(x) = <x >x ~x +s -- from float; from string
+- to_float(x) = ++x ++s -- from int; from string
+- clamp(x,lo,hi)
+- bit_count leading_zeros trailing_zeros bit_len
+
+# string
+
+- len(x) = |x
+- slice(s,i,j) = s[i:j]
+substr(s,i,n) = s[i:i+n]
+- left(s,i),mid(s,i,n),right(s,n),take(s,n),drop(s,n)
+- concat(s1,s2,...) = s1+s2+...
+- join(a,sep) = a/sep
+- find(s,sub) = s%sub -1 if not found
+find(s,sub,start)/rfind(s,sub[,start])
+- contains(s,sub) = sub::s
+- startswith(s,sub) = s<<sub
+- endswith(s,sub) = s>>sub
+- split(s,sep) = s/sep
+splitlines(s)
+trim(s)/strip(s)/ltstrip(s)/rstrip(s) = &s
+replace(s,old,new[,o2,n2]...)
+- lower(s)/upper(s) = <<s/>>s
+- format(...) = '...'$...
+padleft(s,n,c)/padright(s,n,c)
+isalpha(s),isdigit(s),isalnum(s),isspace(s) = \3x
+- count(s,sub) = s\sub
+- reverse(s) = -s
+- repeat(s,n) = s*n
+- char_at(s,i) = s[i]
+- ord(s[,i]) = s@i
+- chr(i) = 'c'$i
+match_re(s,re) find_re(s,re) replace_re(s,re,...) -- regex
+encode(s) = 't'$s
+decode(s) = "s"$s
+repr(x) = \30
+
+# date/time
+
+now()/now_utc()
+parse_dt(s,fmt)/from_iso(s) same ts
+format_dt(dt,fmt)/to_iso(dt) same ts
+make_date(y,m,d)
+make_ts(y,m,d,h,m,s,mks)
+get(d,'y'|'m'|'d')
+get(ts,'y'|'m'|'d'|'H'|'M'|'S'|'f'|'w')
+- add_days(d,n)/add_ts(ts,n/...)
+- diff_days(d,d)/diff_seconds(d,d)/diff_ts(d,d,'y'|...)
+weekday(s) -> 1-7
+trunc_day(ts) -> d -- to other cats.
+trunc_date(dt,unit)
+- tz, utc conversion to_tz,to_utc,to_local,epoch_s/epoch_ms
+- day_of_year,week_of_year(+iso,euro,us),is_leap_year
+- days_in_month(y,m)
+- working days...
+
+0001.01.01 = -678_577
+1582.10.04 = -100_841
+1582.10.15 = -100_840
+1601-01-01 =  -94_187
+1858-11-17 =        0
+1858-11-18 =        1
+1900.01.01 =   15_020
+1968.05.24 =   40_000
+1970.01.01 =   40_587
+2026-12-21 =   61_395
+2132-08-31 =   99_999
+9999.12.31 = (2_973_483)
+
+yyyy.mm.dd -> mjd              -- literal
+today() -> mjd                 -- today's mjd
+parse_date(s) -> mjd,          -- parsing 'yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd' etc.
+make_date(y,m,d) -> mjd
+mjd@1 2 3 7 _3 -7 -> y m d wd yd wknr -- int components
+'@...'$mjd -> s                -- format like in ?'...' (mjd if < 100000)
+is_leap_year(y), days_in_month(y,m) -- helpers
+mjd -> ts: (mjd + 94_187) * 86_400_000_000
+ts -> mjd: ts \ 86_400_000_000 - 94_187
+
+11_644_473_600_000_000 1601-1970
+1601-01-01 =  0
+1858-11-17 =  8_137_756_800_000_000
+1858-11-18 =  8_137_843_200_000_000
+1900.01.01 =  9_435_484_800_000_000
+1968.05.24 =  11_593_756_800_000_000
+1970.01.01 =  11_644_473_600_000_000
+2026-12-21 =  13_442_284_800_000_000
+2132-08-31 =  16_777_670_400_000_000
+9999.12.31 =  265_046_688_000_000_000
+
+yyyy.mm.dd@HH:MM:SS[.ffffff]   -- literal (1601.01.01@00:00:00.100000 or later)
+now() -> ts
+parse_ts(s) -> ts            -- parsing 'yyyy-mm-dd HH:MM[:SS[.ffffff]]' etc
+make_ts(y,m,d[,H,M[,S[,ffffff]]]) -> ts
+ts@1 2 3 4 5 6 7 _3 _6 -> y m d H M S wd yd daysecs
+'@...'$ts                    -- format like in ?'...' (ts if >= 100000)
+ts -> utc:    ts - 11_644_473_600_000_000
+utc -> ts:    unix_us + 11_644_473_600_000_000
+
+# array
+
+- len(a) get(a,i) set(a,i)
+slice(a,i,j),take(a,n),drop(a,n)
+find(a,e)
+contains(a,e)
+append(a,e)
+push(a,e),pop(a) -- modify a
+insert(a,i,e),remove(a,i)
+concat(a,b)
+reverse(a)
+min(a),max(a),sum(a)
+map(a,f),filter(a,f),reduce(a,i,f)
+copy(a)
+sort(a,key|cmp),sorted(a,key|cmp)
+fill,repeat
+unique(a)
+
+# dict
+
+get(d,k) get(d,k,def) set_defalut(d,def) d[k]=v del d[k]
+contains(d,k) len(d) is_empty(d)
+keys(d) values(d) kv(d)/items(d)
+merge(d,d2) clear(d)
+get_or_insert(d,k,def)
+count(d,k) = if k::d {d[k]+=1} else {d[k]=1}
+copy(d)
+
+# set
+
+add(s,x) contains(s,x) len(s) remove(s,x)
+union(s,s2) intersect(s,s2) diff(s,s2) sym_diff(s,s2)
+is-subset(s1 in s2)
+clear(s) to-list(s) from-list(l)
+
+# files
+
+open(f,rw) close(f)
+read(h/f,len) readline(h/f)
+write(h/f,data) append(f,data)
+seek(h,pos) tell(h)
+exists(f) isfile(f) isdir(f)
+stat(f)/file_size(f)/ctime(f)/mtime(f)/attrs(f)
+pathjoin(x,y,...)
+dirname(f)/basename(f)/ext(f)
+movefile(src,dst) copyfile(src,dst)
+removefile(f)
+tempfile()/tempdir()
+walk(path,fn)
+
+# directory
+
+listdir(d) skip '.' '..'
+mkdir(d) mkdir_p(d)
+rmdir(d) rmdirtree(d,withfiles)
+
+# os/sys
+
+sleep(n)
+currenttime()
+getenv(name[,default])
+exec(pgm,args[,nowait])
+currentdir()
+changedir(path)
+
+# json, csv

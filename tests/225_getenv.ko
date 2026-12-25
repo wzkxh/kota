@@ -1,0 +1,33 @@
+-- \95(name[,default]): the value of an environment variable;
+-- a str name gives a str, a text name a text
+p = \95('PATH')
+assert |p > 0  -- every program has a PATH
+
+assert \95('path') == p
+assert \95('Path') == p
+assert \95('pAtH') == p      -- the name is case-insensitive on Windows
+assert \95("PATH") == ""$p   -- a text name: a text
+
+assert \95('PATH','none') == p
+assert \95("PATH","none") == ""$p
+-- a variable that does not exist
+assert \95('KOTA_NO_SUCH_VARIABLE_1') == ''
+assert \95("KOTA_NO_SUCH_VARIABLE_1") == ""
+-- default value
+assert \95('KOTA_NO_SUCH_VARIABLE_1','default') == 'default'
+assert \95("KOTA_NO_SUCH_VARIABLE_1","дефолт") == "дефолт"
+
+assert \95('','x') == 'x'
+assert \95("","x") == "x" -- an empty name: no variable
+
+assert \95(p,'x') == 'x'  -- a name that is not one
+
+-- the types of the results
+s = ''; s = \95('PATH')
+t = ""; t = \95("PATH")
+assert |s == |t || |t < |s  -- a text counts code points, a str bytes
+
+d = \95( 'KOTA_NO_SUCH_VARIABLE_2', \95('KOTA_NO_SUCH_VARIABLE_3', 'inner') )
+assert d == 'inner'
+
+print 'ok'

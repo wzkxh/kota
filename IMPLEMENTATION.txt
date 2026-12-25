@@ -2329,3 +2329,19 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   with `<=`. A directory that does not exist and an empty one give the same empty array: ask `\\82`.
 - `\\83` of a directory is -1; `\\84` of a directory is its time.
 
+83. Version 107: `\95`, the environment
+---------------------------------------
+- `\95(name[,default])` is the first function with an optional argument: the table of the library
+  functions has "the rest" (`*str` / `*text`), so the function is `kota_lib95_s(name,*d)` and checks
+  `$d > 1` itself (a runtime error; a check of the number of arguments at compile time will come
+  with the general rule for the arguments of functions). The reason for `*d` and not two versions
+  of the table entry: there is no entry with two lengths of the argument list yet.
+- A str name gives a str, a text name a text: the same rule as `\31`, so a program with
+  non-ASCII values has the choice. Windows keeps the values in UTF-16: `rt_getenv` (tools/file_rt.asm)
+  asks for the size, allocates a block of the heap, asks for the value and converts it with
+  `rt_utf16_to_str` (the same routine as the names of `\85`).
+- A variable that does not exist and one that is empty give the same: a str has no
+  "not there" and an empty variable is rare on Windows (`set A=` deletes it). So the default is used
+  for both; it is the usual use (`\95('HOME','')`).
+- The type of the parameter of both versions is fixed with `n = ''; n = name` (as in `\31`): a program
+  that uses only one of them compiles the other too.

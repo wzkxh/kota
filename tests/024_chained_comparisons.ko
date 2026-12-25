@@ -6,6 +6,8 @@ assert 1 < 2 > 1
 assert 1 == 1 == 1
 assert !(1 == 1 == 2)
 assert 1 != 2 != 1
+assert (1 == 1 == 1) == 1
+assert (1 == 1 == 2) == 0
 
 n = 0
 function next(): ^n = n + 1; return n

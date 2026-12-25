@@ -123,6 +123,19 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
         rax = 1
       except (OSError, ValueError):
         rax = 0
+    elif name == "GetEnvironmentVariableW":         # the names are case-insensitive, as on Windows; rax = the size with the 0 if the buffer is too small
+      key = wstr(uc, rcx)
+      val = next((v for k, v in os.environ.items() if k.upper() == key.upper()), None)
+      if val is None:
+        rax = 0
+      else:
+        raw = val.encode("utf-16-le", "surrogatepass")
+        units = len(raw) // 2
+        if r8 < units + 1 or rdx == 0:
+          rax = units + 1
+        else:
+          uc.mem_write(rdx, raw + b"\0\0")
+          rax = units
     elif name == "GetFileAttributesW":             # FILE_ATTRIBUTE_DIRECTORY 0x10, FILE_ATTRIBUTE_NORMAL 0x80, INVALID_FILE_ATTRIBUTES 0xFFFFFFFF
       p = wstr(uc, rcx)
       rax = 0x10 if os.path.isdir(p) else 0x80 if os.path.exists(p) else 0xFFFFFFFF

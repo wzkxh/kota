@@ -12,6 +12,9 @@
 ;;; rt_file_mdate (\84)  in: rax = text   out: rax = time of the last write as FILETIME \ 10 (UTC), -1
 ;;; rt_make_single_dir, rt_remove_dir, rt_delete_file (\86, \87, \88)  in: rax = text   out: rax = 1 (done) / 0
 ;;; rt_rename_file (\89) in: rax = old name, rdx = new name   out: rax = 1 / 0 (MoveFileW: fails if the new name exists)
+;;; rt_utf16_to_str  in: rsi = zero-terminated UTF-16   out: rax = a new str (UTF-8; surrogate pairs too), 0 if it is empty
+;;; rt_getenv     (\6, only for the library functions)  in: rax = text (the name)   out: rax = the value as a new str, 0 (no such variable, or empty)
+;;;   (GetEnvironmentVariableW: the name is case-insensitive on Windows)
 ;;; rt_dir_open   (\4, only for the library functions)  in: rax = text (a directory)   out: rax = a search (a block of the heap) or 0
 ;;; rt_dir_next   (\5, only for the library functions)  in: rax = a search   out: rax = the next name (a new str, UTF-8), without "." and "..";
 ;;;   0 after the last name: then the search is closed and its block is freed (an unfinished search is not freed: the caller reads to the end).
@@ -327,41 +330,11 @@ end:
   mov rsp, rbp
   pop rbp
   ret
-;;; rt_dir_next
+;;; rt_utf16_to_str
   push rbp
   mov rbp, rsp
-  sub rsp, 0x80
+  sub rsp, 0x40
   and rsp, -16
-  mov [rbp - 8], rax               ; the search
-  test rax, rax
-  jz none
-again:
-  mov rax, [rbp - 8]
-  cmp qword ptr [rax + 600], 0
-  jne given
-  mov rcx, [rax]
-  lea rdx, [rax + 8]
-  call qword ptr [rip + FindNextFileW]
-  test eax, eax
-  jz finish
-  jmp check
-given:
-  mov qword ptr [rax + 600], 0
-check:
-  mov rax, [rbp - 8]
-  lea rsi, [rax + 8 + 44]          ; cFileName: UTF-16, 0 at the end
-  movzx eax, word ptr [rsi]
-  cmp eax, 0x2e
-  jne name
-  movzx eax, word ptr [rsi + 2]
-  test eax, eax
-  jz again                         ; "."
-  cmp eax, 0x2e
-  jne name
-  movzx eax, word ptr [rsi + 4]
-  test eax, eax
-  jz again                         ; ".."
-name:
   mov [rbp - 16], rsi
   xor r10d, r10d                   ; pass 1: the number of UTF-8 bytes
   mov rdi, rsi
@@ -396,6 +369,8 @@ c3:
   add r10, 3
   jmp count
 counted:
+  test r10, r10
+  jz empty
   mov [rbp - 24], r10
   lea rcx, [r10 + 8]
   call rt_alloc                    ; rax = a new object (zeroed)
@@ -478,6 +453,95 @@ e3:
   jmp encode
 encoded:
   mov rax, [rbp - 32]
+  jmp end
+empty:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_getenv
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz none
+  lea rcx, [rsp + 0x40]
+  xor edx, edx
+  xor r8d, r8d
+  call qword ptr [rip + GetEnvironmentVariableW]   ; no buffer: the size with the 0 at the end, 0 if there is no such variable
+  test eax, eax
+  jz none
+  mov eax, eax
+  mov [rbp - 8], rax
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  mov edx, 8                       ; HEAP_ZERO_MEMORY
+  mov r8, [rbp - 8]
+  shl r8, 1                        ; 2 bytes per UTF-16 unit
+  call qword ptr [rip + HeapAlloc]
+  test rax, rax
+  jz none
+  mov [rbp - 16], rax
+  lea rcx, [rsp + 0x40]
+  mov rdx, [rbp - 16]
+  mov r8, [rbp - 8]
+  call qword ptr [rip + GetEnvironmentVariableW]
+  mov rsi, [rbp - 16]
+  call rt_utf16_to_str             ; rax = a new str, 0 if the value is empty
+  mov [rbp - 24], rax
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  xor edx, edx
+  mov r8, [rbp - 16]
+  call qword ptr [rip + HeapFree]
+  mov rax, [rbp - 24]
+  jmp end
+none:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_dir_next
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x80
+  and rsp, -16
+  mov [rbp - 8], rax               ; the search
+  test rax, rax
+  jz none
+again:
+  mov rax, [rbp - 8]
+  cmp qword ptr [rax + 600], 0
+  jne given
+  mov rcx, [rax]
+  lea rdx, [rax + 8]
+  call qword ptr [rip + FindNextFileW]
+  test eax, eax
+  jz finish
+  jmp check
+given:
+  mov qword ptr [rax + 600], 0
+check:
+  mov rax, [rbp - 8]
+  lea rsi, [rax + 8 + 44]          ; cFileName: UTF-16, 0 at the end
+  movzx eax, word ptr [rsi]
+  cmp eax, 0x2e
+  jne name
+  movzx eax, word ptr [rsi + 2]
+  test eax, eax
+  jz again                         ; "."
+  cmp eax, 0x2e
+  jne name
+  movzx eax, word ptr [rsi + 4]
+  test eax, eax
+  jz again                         ; ".."
+name:
+  call rt_utf16_to_str            ; rsi = the name
   jmp end
 finish:                            ; no more names: close the search, free the block
   mov rax, [rbp - 8]

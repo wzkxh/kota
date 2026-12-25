@@ -988,3 +988,11 @@ str *rt_dir_next(void *search)
 //     ".."; 0 after the last one: FindClose and HeapFree of the block
 {
 }
+
+// \95 (getenv) is written in Kota over \6; \6 and the conversion of \5 share rt_utf16_to_str.
+// \6: rax = name; GetEnvironmentVariableW twice (the size of the value, then the value in a block of the
+// heap that is freed); 0 if there is no such variable or the value is empty
+str *rt_getenv(text *name);
+// rsi = a zero-terminated UTF-16 string -> a new str (UTF-8, surrogate pairs too: 4 bytes), 0 if it
+// is empty; two passes (the length, then the bytes)
+str *rt_utf16_to_str(uint16_t *w);

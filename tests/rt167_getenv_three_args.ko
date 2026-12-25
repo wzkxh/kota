@@ -1,0 +1,2 @@
+print \95('PATH', 'a')[..0]
+print \95('PATH', 'a', 'b')   -- runtime error: \95 has one or two arguments

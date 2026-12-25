@@ -1,4 +1,4 @@
-Operators of Kota version 105: the table of ops.png in text form (checked with the compiler).
+Operators of Kota version 107: the table of ops.png in text form (checked with the compiler).
 Columns: op | stmt (a statement that starts with it) | unary: int, float, str || op= (compound) | binary: array/dict, int, float, str, s/i (str op int), i/s (int op str).
 -  = not allowed (a compile error).   * = planned, not implemented yet (italic in the png).   [?] = see the notes below.
 
@@ -44,7 +44,6 @@ Differences to ops.png (checked by compiling every operator with every pair of t
  4. `&5` (close-h) is a statement: `x = &5` is an error because it gives no value. Everything else of the unary part (all three type columns) agrees with the compiler.
  5. `<<` `>>` on ints: unary `>>5` is an error (only `<<` reads a handle, `0`, `1`); binary `<<` `>>` and `<*` `*>` `+>` on floats are errors (as in the png).
  6. `@` with a day number below 100_000 (MJD) or a timestamp from 100_000 on (microseconds since 1601.01.01): `ts@4` hour, `ts@5` minute, `ts@6` second
-    (a timestamp is an int, so the float column has none); `'@...'$x` formats a day number or a timestamp. Dates `2026.12.21` and timestamps
-    `2026.12.21@12:30:15.25` are literals (new in 101).
+    (a timestamp is an int, so the float column has none); `'@...'$x` formats a day number or a timestamp.
  7. New in 94: library function \88(f) (delete file) is not an operator; the list of the \NN functions is in LANGUAGE.md.
 Not in the table: `..` `...` (ranges), `#[` `#:` (dictionaries), `<` `>` between two names at the top of a file are import/export statements, `!!` and `‼`, `,` `;` `:`, and the Unicode forms.

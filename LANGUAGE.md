@@ -1027,10 +1027,16 @@ arrays item by item.
   `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
   the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
   any function.
+- `\95(name[,default])` (str[,str] -> str; text[,text] -> text): the value of the environment variable
+  `name`: `\95('USERPROFILE')`; on Windows the name is not case-sensitive (`\95('userprofile')` is the
+  same); a str name gives a str (UTF-8), a text name a text (`\95("HOME")`), the default has the same
+  type. A variable that does not exist, or is empty, gives the default, `''` (`""`) without one; more
+  than one default ends the program; written in Kota
 - `\1` .. `\9` are for the functions of the library that are written in Kota; a program that uses one
   of them gets a compile error. They are: `\1()` the command line as one str, `\4(dir)` opens a search
   of a directory (an int, 0 if there is no such directory), `\5(search)` gives the next name of a search
-  as a str, `''` after the last one (and closes the search); `\85` is made of them
+  as a str, `''` after the last one (and closes the search), `\6(name)` the value of an environment
+  variable as a str (`''` if there is none); `\85` and `\95` are made of them.
 
 
 ### The prelude
@@ -1048,7 +1054,7 @@ the file (the program, a module) uses it and does not define it itself at the to
 assignment, `function` or a constant; so no name is reserved and the program's own is always
 used. A parameter or a local variable of the same name is only a new name. The command line
 option `-pFILE` (or `-p FILE`) takes the lines of a file instead of the built-in ones, `-pOFF` takes
-no prelude.
+no prelude. TODO this may be startup.ko.
 
 ### Modules
 

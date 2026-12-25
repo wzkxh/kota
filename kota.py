@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "106"            # see RELEASE_NOTES.md
+VERSION = "107"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.24"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2490,13 +2490,15 @@ LIB = {
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   4: ("dir open", [(("str",), "int", ("fop", "rt_dir_open")), (("text",), "int", ("fop", "rt_dir_open"))]),   # only for the library functions: a search of a directory (0: none)
-  5: ("dir next", [(("int",), "str", ("iop", "rt_dir_next"))]),                                                # only for the library functions: the next name of a search ('' at the end)
+  5: ("dir next", [(("int",), "str", ("iop", "rt_dir_next"))]),
+  6: ("get env", [(("str",), "str", ("fop", "rt_getenv")), (("text",), "str", ("fop", "rt_getenv"))]),   # only for the library functions: the value of an environment variable, '' if there is none                                                # only for the library functions: the next name of a search ('' at the end)
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
   80: ("file exists", [(("str",), "int", ("fop", "rt_file_exists")), (("text",), "int", ("fop", "rt_file_exists"))]),
   81: ("is file", [(("str",), "int", ("fop", "rt_is_file")), (("text",), "int", ("fop", "rt_is_file"))]),
   82: ("is dir", [(("str",), "int", ("fop", "rt_is_dir")), (("text",), "int", ("fop", "rt_is_dir"))]),
   83: ("file size", [(("str",), "int", ("fop", "rt_file_size")), (("text",), "int", ("fop", "rt_file_size"))]),
   84: ("file mdate", [(("str",), "int", ("fop", "rt_file_mdate")), (("text",), "int", ("fop", "rt_file_mdate"))]),
+  95: ("get env", [(("str",), "str", ("kfn", "kota_lib95_s"), "str"), (("text",), "text", ("kfn", "kota_lib95_t"), "text")]),
   85: ("list dir", [(("str",), "arr_str", ("kfn", "kota_lib85_s")), (("text",), "arr_str", ("kfn", "kota_lib85_t"))]),   # without "." and ".."; written in Kota (see KOTA_LIB)
   86: ("make dir", [(("str",), "int", ("fop", "rt_make_single_dir")), (("text",), "int", ("fop", "rt_make_single_dir"))]),
   87: ("remove dir", [(("str",), "int", ("fop", "rt_remove_dir")), (("text",), "int", ("fop", "rt_remove_dir"))]),
@@ -2660,6 +2662,27 @@ function kota_lib71_t(s):
   r = ""
   r = s
   return kota_lib71_s(''$s)
+"""),
+  95: (None, """-- \\95(name[,default]): the value of the environment variable `name` (on Windows the name is case-insensitive: \\95('Path') is \\95('PATH')).
+-- A str name gives a str, a text name a text (the default has the same type). A variable that does not exist or is empty gives the default, '' without one.
+function kota_lib95_s(name,*d):
+  n = ''                                          -- (the types of the two versions are fixed)
+  n = name
+  if $d > 1:
+    exit 1, 'runtime error: \\95 has one or two arguments'
+  v = \\6(n)
+  if |v == 0 && $d == 1:
+    return d[0]
+  return v
+function kota_lib95_t(name,*d):
+  n = ""
+  n = name
+  if $d > 1:
+    exit 1, 'runtime error: \\95 has one or two arguments'
+  v = \\6(n)
+  if |v == 0 && $d == 1:
+    return d[0]
+  return ""$v
 """),
   85: (None, """-- \\85 list dir(p): the names in the directory p (without "." and ".."), in the order of the file system, as an array of str (UTF-8); [] if there is no such directory.
 -- \\4(p) (only a library function can write it) opens a search and gives it as an int (0: none), \\5(search) gives the next name ('' after the last).
@@ -5887,21 +5910,30 @@ FILE_RT = {
     "004885c00f844c000000488945f8488d4c2440488d5008ff1500000000488b55f84883f8ff0f841600000048890248c78258"
     "020000010000004889d0e917000000ff15000000004889c131d24c8b45f8ff150000000031c04889ec5dc3"
   ), [(21, 'rt_to_utf16'), (77, 'GetProcessHeap'), (97, 'HeapAlloc'), (125, 'FindFirstFileW'), (167, 'GetProcessHeap'), (182, 'HeapFree')]),
+  "rt_utf16_to_str": (bytes.fromhex(
+    "554889e54883ec404883e4f0488975f04531d24889f70fb70785c00f84730000004883c7023d800000000f82490000003d00"
+    "0800000f82470000003d00d800000f82450000003d00dc00000f833a0000000fb71781fa00dc00000f822b00000081fa00e0"
+    "00000f831f0000004883c7024983c204e99dffffff4983c201e994ffffff4983c202e98bffffff4983c203e982ffffff4d85"
+    "d20f84390100004c8955e8498d4a08e8000000004c8b55e84c8910488945e0488d7808488b75f00fb70685c00f8405010000"
+    "4883c6023d800000000f82980000003d000800000f82980000003d00d800000f82ae0000003d00dc00000f83a30000000fb7"
+    "1681fa00dc00000f829400000081fa00e000000f83880000004883c6022d00d80000c1e00a81ea00dc000001d00500000100"
+    "89c2c1ea1281caf0000000881789c2c1ea0c83e23f81ca8000000088570189c2c1ea0683e23f81ca8000000088570283e03f"
+    "0d800000008847034883c704e94effffff88074883c701e943ffffff89c2c1ea0681cac0000000881783e03f0d8000000088"
+    "47014883c702e922ffffff89c2c1ea0c81cae0000000881789c2c1ea0683e23f81ca8000000088570183e03f0d8000000088"
+    "47024883c703e9f0feffff488b45e0e90200000031c04889ec5dc3"
+  ), [(166, 'rt_alloc')]),
+  "rt_getenv": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f8484000000488d4c244031d24531c0ff150000000085"
+    "c00f846c00000089c0488945f8ff15000000004889c1ba080000004c8b45f849d1e0ff15000000004885c00f844200000048"
+    "8945f0488d4c2440488b55f04c8b45f8ff1500000000488b75f0e800000000488945e8ff15000000004889c131d24c8b45f0"
+    "ff1500000000488b45e8e90200000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (45, 'GetEnvironmentVariableW'), (65, 'GetProcessHeap'), (86, 'HeapAlloc'), (118, 'GetEnvironmentVariableW'), (127, 'rt_utf16_to_str'), (137, 'GetProcessHeap'), (152, 'HeapFree')]),
   "rt_dir_next": (bytes.fromhex(
-    "554889e54881ec800000004883e4f0488945f84885c00f844f020000488b45f84883b858020000000f851a000000488b0848"
-    "8d5008ff150000000085c00f8406020000e90b00000048c7805802000000000000488b45f8488d70340fb70683f82e0f8521"
-    "0000000fb7460285c00f84a9ffffff83f82e0f850c0000000fb7460485c00f8494ffffff488975f04531d24889f70fb70785"
-    "c00f84730000004883c7023d800000000f82490000003d000800000f82470000003d00d800000f82450000003d00dc00000f"
-    "833a0000000fb71781fa00dc00000f822b00000081fa00e000000f831f0000004883c7024983c204e99dffffff4983c201e9"
-    "94ffffff4983c202e98bffffff4983c203e982ffffff4c8955e8498d4a08e8000000004c8b55e84c8910488945e0488d7808"
-    "488b75f00fb70685c00f84050100004883c6023d800000000f82980000003d000800000f82980000003d00d800000f82ae00"
-    "00003d00dc00000f83a30000000fb71681fa00dc00000f829400000081fa00e000000f83880000004883c6022d00d80000c1"
-    "e00a81ea00dc000001d0050000010089c2c1ea1281caf0000000881789c2c1ea0c83e23f81ca8000000088570189c2c1ea06"
-    "83e23f81ca8000000088570283e03f0d800000008847034883c704e94effffff88074883c701e943ffffff89c2c1ea0681ca"
-    "c0000000881783e03f0d800000008847014883c702e922ffffff89c2c1ea0c81cae0000000881789c2c1ea0683e23f81ca80"
-    "00000088570183e03f0d800000008847024883c703e9f0feffff488b45e0e924000000488b45f8488b08ff1500000000ff15"
-    "000000004889c131d24c8b45f8ff150000000031c04889ec5dc3"
-  ), [(55, 'FindNextFileW'), (281, 'rt_alloc'), (594, 'FindClose'), (600, 'GetProcessHeap'), (615, 'HeapFree')]),
+    "554889e54881ec800000004883e4f0488945f84885c00f8498000000488b45f84883b858020000000f851a000000488b0848"
+    "8d5008ff150000000085c00f844f000000e90b00000048c7805802000000000000488b45f8488d70340fb70683f82e0f8521"
+    "0000000fb7460285c00f84a9ffffff83f82e0f850c0000000fb7460485c00f8494ffffffe800000000e924000000488b45f8"
+    "488b08ff1500000000ff15000000004889c131d24c8b45f8ff150000000031c04889ec5dc3"
+  ), [(55, 'FindNextFileW'), (137, 'rt_utf16_to_str'), (155, 'FindClose'), (161, 'GetProcessHeap'), (176, 'HeapFree')]),
 }
 # ---- END FILE_RT
 
@@ -9958,7 +9990,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW"]
 
 
 def align(x, a):

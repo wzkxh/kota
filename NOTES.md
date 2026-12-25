@@ -561,7 +561,7 @@ in PLANS.md, not here.
   `GetLocalTime` users first);
   (3) `startup.ko`: a text with the human aliases of the `\\NN` functions
   and functions like `make_dir_path`, `remove_dir_tree`, read from the home directory of the user
-  (needs an `envget` function, e.g. `\\95`, for the variable HOME / USERPROFILE);
+  (`\\95(name[,default])` reads USERPROFILE/HOME, version 107);
   (4) a date made by `\\74` is valid up to 2132.08.31 only, a timestamp up to 9999: say so wherever it matters;
   (5) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator: its x87 `pow` is not
   exact; it passed on real Windows (the owner's run).

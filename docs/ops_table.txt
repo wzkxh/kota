@@ -1,4 +1,4 @@
-Operators of Kota version 107: the table of ops.png in text form (checked with the compiler).
+Operators of Kota version 109: the table of ops.png in text form (checked with the compiler).
 Columns: op | stmt (a statement that starts with it) | unary: int, float, str || op= (compound) | binary: array/dict, int, float, str, s/i (str op int), i/s (int op str).
 -  = not allowed (a compile error).   * = planned, not implemented yet (italic in the png).   [?] = see the notes below.
 

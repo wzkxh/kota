@@ -1,0 +1,12 @@
+-- the sorted keys, the dictionary of for k,v::<=d and the strings are released
+-- at the end of a function
+function f():
+  d = #['b'+'x':'2'+'y', 'a'+'x':'1'+'y']
+  for k,v::<=d:
+    d[k+k] = v
+  n = 0
+  for k::>=d: n += |k
+  = n+$<=d
+n = 0
+for i=..5: n += f()
+print n

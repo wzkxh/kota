@@ -1,8 +1,6 @@
-# Kota Runtime Errors (`kota.py` v103)
+# Kota Runtime Errors
 
-Table of all runtime errors and other conditions that can abort execution in Kota v103, compiled from `LANGUAGE.md` and `kota.py` (runtime error stubs, `KOTA_LIB`, `assert`, and OS/console aborts). Note, errors are written to standard output, exit code 1.
-
-## Runtime errors (`...`)
+## Runtime errors
 
 All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) and call `ExitProcess(1)`.
 
@@ -21,8 +19,8 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `fmt$x` (invalid format specifier or format does not fit the value type) | `bad format` |
 | `fmt$x` with format type `c` (code outside `0..255` for `str`, or outside `0..0x10FFFF` / surrogate `0xD800..0xDFFF` for `text`) | `bad character code` |
 | `d@k`, `ts@k` (invalid component `k`, or day outside `0001.01.01 .. 9999.12.31`) | `bad date or date component in '@'` |
-| `\71(s)` (`str` / `text` timestamp parse failure, bad calendar date, or before `1601.01.01@00:00:00.01`) | `bad timestamp` |
-| `\72(y,m,d[,H,M[,S[,ffffff]]])` (out-of-range component, invalid calendar date, `> 4` optional args, or before `1601.01.01@00:00:00.01`) | `bad timestamp` |
+| `\71(s)` (`str` / `text` timestamp parse failure, bad calendar date, or before `1601.01.01@00:00:00.1`) | `bad timestamp` |
+| `\72(y,m,d[,H,M[,S[,ffffff]]])` (out-of-range component, invalid calendar date, `> 4` optional args, or before `1601.01.01@00:00:00.1`) | `bad timestamp` |
 | `\73(s)` (`str` / `text` date parse failure, bad separator/digits, or invalid calendar date including `1582.10.05..14`) | `bad date` |
 | `a[i]`, `a[i] = v`, `a[ii]` (array index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `array index out of range` |
 | `s[i]`, `s[ii]`, `s@i`, `s@ii` (string/text index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `string index out of range` |
@@ -65,5 +63,5 @@ in the expression the call is made once; a comparison with the function literal 
 * **Three mechanisms exist today in `kota.py`:**
   1. **31 shared runtime stubs** (`rt_divzero` .. `rt_manyfiles`, string table indices `1..32`, skipping `7`) — easiest to route through a shared error handler / `guard_err` flag.
   2. **Per-variable `uninit` stubs** (`stub_label`, lines 5830–5844) — emitted separately per variable name.
-  3. **`KOTA_LIB` calls to `exit 1, 'runtime error: ...'`** in `\71`, `\72`, and `\73` — these currently invoke `exit` directly in Kota library code (note: `\74(y,m,d)` does **not** validate calendar dates and will not abort).
+  3. **`KOTA_LIB` calls to `exit 1, 'runtime error: ...'`** in `\71`, `\72`, and `\73` — these currently invoke `exit` directly in Kota library code.
 * **OS-level aborts** (`^C` on `<<0`/`<<1` and 1 MB stack overflow) cannot be caught by a simple `guard_err` flag alone; catching `^C` would require either clearing `ENABLE_PROCESSED_INPUT` in `rt_getch` or registering a Windows `SetConsoleCtrlHandler`.

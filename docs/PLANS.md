@@ -9,7 +9,6 @@
   - preamble.ko with base definitions; opt. -p; paths;
 - Then the manual.
 - named and optional fn arguments; \*c in arguments; assert make_date(\*1582 10 15) == 1582.10.15;
-- sorted key of dictionary: <=d and >=d
 - guarded executions: try a|e: when_ok_block and catch a|e: when_bad_block (?..:.. ?!..:..)
 - both above can even have else: do_in_opposite_case
 - delete a[i] for array and dict; delete x for array; see below;

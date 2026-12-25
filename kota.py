@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "108"            # see RELEASE_NOTES.md
+VERSION = "109"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.25"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -1307,7 +1307,12 @@ class Parser:
       skip1, skip2 = t1[0] == "_", t2 is not None and t2[0] == "_"      # `_` is a placeholder: nothing is assigned
       arr = self.expr()
       ar, n, c = self.hidden(line), self.hidden(line), self.hidden(line)
-      init = [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array, a dictionary or a string after '::')", True)), hset(c, ("num", 0))]
+      src, pairs = (), []                                    # for k,v::<=d: the dictionary itself is kept besides its sorted keys
+      if t2 is not None and arr[0] == "sort":
+        s_ = self.hidden(line)
+        src, pairs = (hv(s_),), [hset(s_, arr[1])]
+        arr = ("sort", hv(s_)) + arr[2:]
+      init = pairs + [hset(ar, arr), hset(n, ("size", hv(ar), line, "in 'for' (the loop needs an array, a dictionary or a string after '::')", True)), hset(c, ("num", 0))]
       cond = ("bin", "<", hv(c), hv(n))
       body = []
       if not comp:
@@ -1329,10 +1334,10 @@ class Parser:
           t2 = (names[t2[0]], None, t2[2])
       pre = []
       if t2 is not None and not skip1:                     # for i,x::array: the index; for k,v::dictionary: the key
-        pre.append(self.assign_node(t1[0], t1[1], t1[2], ("entry", hv(ar), hv(c), "k", line)))
+        pre.append(self.assign_node(t1[0], t1[1], t1[2], ("entry", hv(ar), hv(c), "k", line) + src))
       te, skip = (t2, skip2) if t2 is not None else (t1, skip1)
       if not skip:                                         # the item of the array, the value of the dictionary
-        pre.append(self.assign_node(te[0], te[1], te[2], ("entry", hv(ar), hv(c), "v", line)))
+        pre.append(self.assign_node(te[0], te[1], te[2], ("entry", hv(ar), hv(c), "v", line) + src))
     step = before_step + [hset(c, ("bin", "+", hv(c), ("num", 1)))]
     if comp:
       return init, cond, pre, step, names, count
@@ -3496,15 +3501,15 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind == "array":
+      if t.kind in ("array", "dict"):   # a dictionary: its keys are sorted
         item = prune(t.params[0])
         if item.kind == "var":
           return False
         if item.kind not in ("int", "float", "str", "text"):
           self.err(line, f"type mismatch in operand of '{e[2]}': expected an array of numbers or strings, found {show(t)}")
-        self.sort_lift(e, sc, line, res)
+        self.sort_lift(e, sc, line, res, t.kind == "dict")
       else:
-        self.err(line, f"type mismatch in operand of '{e[2]}': expected an array, found {show(t)}")
+        self.err(line, f"type mismatch in operand of '{e[2]}': expected an array or a dictionary, found {show(t)}")
       return True
     if kind == "sbin":                  # a / b, a \\ b, a << b, a >> b: numbers, or strings (split / join, count, starts with, ends with)
       _, res, a, b, line, op, e, sc = c
@@ -3670,6 +3675,18 @@ class Checker(Resolver):
       t = prune(tb)
       if t.kind == "var":
         return False
+      if len(node) > 5:                 # for k,v::<=x: x a dictionary (the key and its value) or an array (the index and the sorted item)
+        src = prune(self.types[id(node[5])])
+        if src.kind == "var":
+          return False
+        if src.kind == "dict":
+          key = ("index", node[1], node[2], line)          # the key number i of the sorted keys
+          self.types[id(key)] = src.params[0]
+          new = key if node[3] == "k" else ("index", node[5], key, line)
+          self.unify(res, src.params[0] if node[3] == "k" else src.params[1], line, "in 'for'")
+          self.types[id(new)] = res
+          self.types[("lifted", id(node))] = new
+          return True
       if t.kind == "dict":
         self.unify(res, t.params[0] if node[3] == "k" else t.params[1], line, "in 'for'")
         return True
@@ -4314,8 +4331,8 @@ class Checker(Resolver):
     self.types[("lifted", id(e))] = fold
     self.result(res, self.expr(fold, sc, line), line, "&")
 
-  def sort_lift(self, e, sc, line, res):
-    """<=a / >=a as a Shell sort (the gaps of Knuth: 1, 4, 13, 40, ...) on a fresh copy of a"""
+  def sort_lift(self, e, sc, line, res, keys=False):
+    """<=a / >=a as a Shell sort (the gaps of Knuth: 1, 4, 13, 40, ...) on a fresh copy of a; <=d / >=d: on a new array of the keys of d"""
     def hv(name):
       return ("var", name, line, None)
     out, n, gap, i, j, tmp = (self.hidden_var(sc) for _ in range(6))
@@ -4337,7 +4354,16 @@ class Checker(Resolver):
              [], line)
     grow = ("loop", [], ("bin", "<", hv(gap), ("bin", "\\", hv(n), ("num", 3))),
             [("assign", gap, ("bin", "+", ("bin", "*", hv(gap), ("num", 3)), ("num", 1)), line, None)], [], line)
-    init = [("assign", out, ("slice", ("typed", e[1]), None, None, line, False), line, None),
+    if keys:                                                 # [k for k::d]
+      d, m, c, k = (self.hidden_var(sc) for _ in range(4))
+      loop = ("loop", [], ("bin", "<", hv(c), hv(m)),
+              [("assign", k, ("entry", hv(d), hv(c), "k", line), line, None), ("cpush", hv(k), line)],
+              [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+      source = ("comp", [("assign", d, ("typed", e[1]), line, None), ("assign", m, ("size", hv(d), line, ""), line, None),
+                         ("assign", c, ("num", 0), line, None)], hv(m), [loop], line)
+    else:
+      source = ("slice", ("typed", e[1]), None, None, line, False)
+    init = [("assign", out, source, line, None),
             ("assign", n, ("size", hv(out), line, ""), line, None),
             ("assign", gap, ("num", 1), line, None), grow]
     fold = ("fold", init, [outer], hv(out), line)
@@ -4619,6 +4645,8 @@ class Checker(Resolver):
       self.expr(e[1], sc, e[4])
       self.expr(e[2], sc, e[4])
       res = Ty("var")
+      if len(e) > 5:                    # for k,v::<=x
+        self.expr(e[5], sc, e[4])
       self.constrain(("entry", res, self.types[id(e[1])], e, e[4]))
       return res
     if k == "dlit":                     # #[k:v, k:v]

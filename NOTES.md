@@ -1,8 +1,37 @@
 # NOTES for Claude/Gemini (working notes on the Kota compiler)
 
 Read this first in every new session, then LANGUAGE.md (the language), then skim `kota.py`. Reasons
-behind decisions: IMPLEMENTATION.txt. History: RELEASE_NOTES.md. More documents - in docs/.
-The next tasks are given in the chat.
+behind decisions: docs/IMPLEMENTATION.txt. History: RELEASE_NOTES.md. The next tasks are given in the
+chat.
+
+## Where the files are (owner, version 109)
+- **Root:** `kota.py`, `rt.py`, `README.md`, `LANGUAGE.md` (its operator table is HTML, to stay within
+  the width), `NOTES.md`, `RELEASE_NOTES.md`, `kota.vim`, `kota.ico`, `kota.reg`.
+- **docs/:** `IMPLEMENTATION.txt`, `LIBRARY.txt`, `PLANS.md`, `characters.txt`, `ops_table.txt`,
+  `compile-errors-warnings.md`, `runtime-errors.md`. A bare name of one of these (here or in other
+  files) means the file in docs/.
+- **tests/, tests/results/, tools/:** as before.
+- **Not official:** `examples/`, `performance/`, `private_docs/` (the owner adds and removes them): pay
+  no attention to them; this replaces older lines here about keeping them compiling.
+- `ops.xlsx` / `ops.png` are not in the tree now; their relation to `ops_table.txt` is to be settled
+  some day.
+
+## What the documents need not say (owner)
+- `characters.txt` only mentions the characters and `ops_table.txt` the operators: not all their
+  features and options.
+- No notes like "needs Windows 8": running on Windows 10 and 11 is what matters.
+- Nothing obvious.
+
+## Decided, not done yet (2026-12-25)
+- Dates MJD -> CJD, `0 .. 5_373_484` (-4712-01-01 .. 9999-12-31, Julian before 1582.10.15).
+- Timestamps local, in microseconds: `146_097 * US_PER_DAY + cjd * US_PER_DAY + time of day`, from
+  `12_622_780_800_000_000` to `476_891_884_799_999_999`. Anything outside the two ranges is an error.
+- Wanted functions: the current UTC time for elapsed time, the time zone in minutes, the local date
+  (CJD), the local timestamp. File times stay local, as the API gives them (with the DST of their date:
+  `FileTimeToLocalFileTime` uses the offset of now, so it is not enough).
+- `\\70(0)` time zone, `\\70(1)` current CJD, `\\70(2)` current timestamp: maybe, with that change.
+- `\\70` and `\\74` will be re-done, and the texts about MJD replaced (mind the grammar then, e.g.
+  "MDJ" and "replaces by" in LANGUAGE.md).
 
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude
@@ -36,8 +65,7 @@ The next tasks are given in the chat.
 - **Version:** the `VERSION` constant in `kota.py` (no command line option for it, the user asked
   for none). Bump it for every delivery to the user and add an entry on top of RELEASE_NOTES.md.
   Since 76 (user) versions are plain numbers: 76, 77, ... (the zip: `kota76.zip`).
-- Side files of the owner, not part of a version: `characters.txt` (characters: syntax, context, types,
-  meaning, result) and `ops.xlsx` (draft table of operators, B2:K32); update them when asked.
+- Side files of the owner: `docs/characters.txt` and `docs/ops_table.txt`; update them when asked.
 - **Style:** 2 spaces per indentation level in `.py` and `.ko` files (also continuation lines).
   Numbered tests mostly use `assert` and `print 'ok'` (default `tests/results/ok.expected`);
   `er*` tests carry `-- ERROR: ...` at the failing line.
@@ -61,7 +89,11 @@ The next tasks are given in the chat.
   what may be skipped. Ask before big redesigns; do the whole job of a requested feature (parser,
   checker, codegen, docs, tests). Keep answers short: what changed, notable behaviour/limits, open
   questions, how it was verified.
-- End of a session: update docs and tests, bump version, zip, present it.
+- End of a session: update docs and tests, bump version, zip, present it. A new version updates the
+  documents too (also `compile-errors-warnings.md` and `runtime-errors.md`).
+- **Line width:** write at about 100 columns, but do not be pedantic and do not spend time on it:
+  `python tools/check_docs.py` once in a few versions is enough.
+- Tests that no longer make sense are removed together with their files in `tests/results/`.
 - **History:**  The language was called "Tiny" with extension `.tiny` until version 2, when it
   became Ka/`.ka` (compiler `ka.py`); in version 7.0 it became Kota/`.ko` (compiler `kota.py`).)
 
@@ -353,7 +385,7 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   (`-e -k -c` with the emulator).
 - Tests named `hpNN_*` are compiled with `DEBUG_HEAP` (the program prints
   `heap: allocs=... frees=... live=...`; check the numbers by hand when adding one). Test numbers:
-  the numbered tests run 001..217 without gaps or duplicates; a new numbered test takes the next
+  the numbered tests run 001..229 without gaps or duplicates; a new numbered test takes the next
   number. The test directory is the owner's to renumber.
 
 ## 3. Session checklist
@@ -443,12 +475,11 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 83: rest parameters `*c` (section 70), replace as a Kota function, the prelude text `PRELUDE` and
   `-p`. Limits: a call through a variable of a function parameter is not packed.
 - 84: `::n` is the prime test, `*a` the scatter (section 71), `%MAIN`; examples/security.ko,
-  bigint.ko are modules and tests (rt.py EXAMPLES). Before every delivery run
-  `python tools/check_docs.py` (lines of the documents within 105 characters, tables included: a wide
-  table is a list; no blank at the end of a line). The comments at the top of kota.py are aligned by the
-  owner, by hand: do not touch their columns.
+  bigint.ko are modules and tests (rt.py EXAMPLES). `python tools/check_docs.py` is for now and then
+  only (below). The comments at the top of kota.py are aligned by the owner, by hand: do not touch
+  their columns.
 - 85: print separators, `!!`, redirects, `<<0` `<<1`, `∃ ∄ ≤ ≥ ≠ ‼` (section 72). Keep kota.vim up
-  to date with every new operator.
+  to date with every new operator/keyword/syntax change.
 - 86: no include; `===` (not `~~`); `#:` is a postfix at level 12; hex and binary in `+s`; J form in
   repr; `\14`; symbols `√ ∞ π τ` (section 73). examples/ and performance/ are not run by rt.py; keep
   them compiling (loop:
@@ -459,7 +490,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   kota.py are aligned by the owner by hand.
 - 91: `ω ↑ ↓ ⊢ ∧ ∨` are `while continue break assert && ||` (`UNICODE_FORMS`, section 77; kota.vim
   highlights them, `%+x` `%-x` `%MAIN` and the binary `@` too).
-
+- 109: `<=d` / `>=d` are the sorted keys; `for a,b::<=x` is special in `for_stmt` (the `entry` nodes get
+  a 6th item, x); IMPLEMENTATION.txt section 85.
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are
@@ -468,8 +500,7 @@ in PLANS.md, not here.
   as `for v::d`, `for i,_::a` is probably no better or faster than `for i=..$a` (both may stay for
   completeness, and the cases can be optimised). The only place where the owner thinks that
   something like it is needed is the keys of a dictionary: maybe a form of its own, e.g. `for k:::d`
-  (keys). Python's usual `for k in sorted(d.keys())` is the other case: the keys in sorted order
-  (needs a sort and a way to get the keys as an array). Reconsider all of this together.
+  (keys). (The keys in sorted order are done in 109: `<=d`, `for k,v::<=d`.)
 - `_` as a placeholder in other places (today `_` is an ordinary name outside `for`, and `_5` is a
   number, `_x` a name). Three more places, for discussion:
   1. Multiple assignment: `a,_=f()` takes the first result and drops the second (today every result
@@ -562,7 +593,8 @@ in PLANS.md, not here.
   (3) `startup.ko`: a text with the human aliases of the `\\NN` functions
   and functions like `make_dir_path`, `remove_dir_tree`, read from the home directory of the user
   (`\\95(name[,default])` reads USERPROFILE/HOME, version 107);
-  (4) a date made by `\\74` is valid up to 2132.08.31 only, a timestamp up to 9999: say so wherever it matters;
+  (4) a date made by `\\74` is valid up to 2132.08.31 only, a timestamp up to 9999:
+  say so wherever it matters;
   (5) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator: its x87 `pow` is not
   exact; it passed on real Windows (the owner's run).
 

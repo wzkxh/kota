@@ -47,8 +47,8 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
   `_`: `1e_3` is `1e-3`); digits are 0-9 with optional `_` between digits: `1.5`, `1_000.25`,
   `6.02e23`, `1E-9`, `5e3` (the float 5000.0). No `.5`, no `1.`. Too large for a double is an error,
-  too small gives 0.0 or a denormal. Named floats (lower case): `#inf`, `#nan`, `#tau`, `#pi` (1/2
-  tau); they are number literals (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf`
+  too small gives 0.0 or a denormal. Named floats (lower case): `#inf`, `#nan`, `#tau`, `#pi` (½τ);
+  they are number literals (`1.0 2 #inf #tau` is a `[]float`), the negative ones are `_#inf`
   ... `_#tau`. Also `∞`, `π`, `τ` can be used.
 
 ### Negative literals
@@ -601,13 +601,13 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
   literal as `v` needs parentheses: `#[i:(\x:=x*2) for i=1...3]`.
 - **Empty dictionary**, `k#:v` (level 12, the tightest: `a ++ b #: c` is `a ++ (b #: c)`;
-  both operands are primaries, anything else is an error; `#:` after a `#:` is an error):
+  both operands are literals (to be precise, zeros of base types); `#:` after a `#:` is an error):
   the operands only
   give the types of the keys and of the values, they are not computed, and the result is an EMPTY
   dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`, `""`
   or `\0` (a function: its type comes from what is stored in the dictionary or called):
   `0#:0.0` is `[int]float`, `''#:""` is `[str]text`, `0#:\0` has functions as values. Any other
-  operand (`1#:2`, a variable, an array, a function literal) is a compile error.
+  operand (`1#:2`, a variable, an array, a function literal, anything in parentheses) is a compile error.
 - **Membership**, `x::c` (the level of `==`, not chained): 1 if `x` is an item of the array `c`
   (compared as `==` compares: floats as numbers, strs and texts by contents, functions by identity),
   a substring of the str or text `c` (of the same kind; the empty string is in every string), a key
@@ -616,7 +616,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   bounds of a `for` (outside of brackets) `::` after the first bound is the end of the range, as in
   `for i=m::`. A negation is written `!(x::c)`.
 - **Sorted array**, unary `<=a` `>=a`: returns sorted array, also applied to dictionaries and returns
-  sorted keys (in loop `for k,v::<=d it returns pairs key-value with sorted keys).
+  sorted keys (in loop `for k,v::<=d` it returns pairs key-value with sorted keys).
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0), for
   a dictionary the number of entries (`$#[1:2, 3:4]` is 2); the name is `shape` because later arrays
   may have more dimensions. It is not defined for scalars (a number, a str, a text and a function
@@ -805,6 +805,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   placeholder (it may change or go away): nothing is assigned, so `for k,_::d` takes the keys,
   `for _,v::d` the values (and `for i,_::a` the indexes of an array); the two names must be
   different, but `_,_` is allowed. Elsewhere `_` is still an ordinary name
+- `for k::<=d block`, `for k,v::<=d block` (and `>=d`): the dictionary in the order of the sorted
+  keys; with two names `k` is the key and `v` the value (with an array: `for i,v::<=a`, `i` is the
+  index). The loop runs over the dictionary as it was at its start
 - `for block`: the endless loop (leave it with `break`)
 - `for header if c while d until e block`: clauses after the header of any `for` (not of
   `for block`), before the block; at most one of each, any of them: `if c` skips the steps where `c`
@@ -993,7 +996,7 @@ arrays item by item.
   the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
   (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
   (a last single item is replaced with nothing); written in Kota;
-- `\70()` (-> int): today's date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota;
+- `\70()` (-> int): today's UTC date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota;
 - `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
   separators `-` `/` `.`, gap space / `T` / `@`) to a timestamp; written in Kota;
 - `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a microsecond-precise timestamp (the
@@ -1120,5 +1123,4 @@ pragma must come before any code that depends on the switch, else it is an error
 `+ - * ^`, `-x`, `|x`, `++x` and `op=`; `a` an `assert`; `w` an expression statement that is not a
 call; `r` `~x` and `~~x`. A switch that was given on the command line is not changed by a pragma
 (the command line wins; the pragma is not an error then).
-
 

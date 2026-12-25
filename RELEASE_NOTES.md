@@ -2,6 +2,15 @@
 
 *Kota is not yet stable.*
 
+## Version 109
+- Documents changes: `NOTES.md` describes where the files are; `tools/check_docs.py` checks `docs/` too.
+  Removed the expected outputs of the deleted tests `rt022`, `rt028`.
+- **`<=d`, `>=d`:** the keys of a dictionary as a new sorted array (ascending / descending).
+- **`for k::<=d`, `for k,v::<=d`** (and `>=d`): the loop in the order of the keys. New tests
+  `229_sorted_dict_keys`, `hp41_sorted_dict_keys`.
+- Total **853** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 108
 - **Format:** the zero flag and a separator can be used together; the zeros are digits of the groups and
   the width counts the separators: `'08_x'$255` is `000_00ff`, `'09_x'$255` is `0000_00ff`,
@@ -14,8 +23,6 @@
   `tools/time_rt.asm`; new import `FileTimeToLocalFileTime`; test `228_time_zone`.
 - The documentation does not mention the Windows name of the timestamp any more (only
   IMPLEMENTATION.txt and NOTES.md do).
-- Total **851** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 107
 - **`\95(name[,default])`:** the value of an environment variable (`\95('USERPROFILE')`, not

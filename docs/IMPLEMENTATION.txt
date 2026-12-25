@@ -2363,3 +2363,12 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **`\79`:** the difference of `FileTimeToLocalFileTime` and the UTC time of now, in minutes. It is the
   zone and daylight saving time of now (also the rule of the Windows function), which is the right
   one for `now`; for a time in the past (a file) a per-date conversion would be needed.
+
+85. Version 109: sorted keys of a dictionary
+- **`<=d`, `>=d`:** the type checker (`sort_lift` with `keys`) builds `[k for k::d]` and sorts that
+  new array with the Shell sort of arrays. No new runtime routine.
+- **`for k,v::<=d`:** as an expression `<=d` is an array, so two names would mean the index and the
+  key. The parser therefore treats `for a,b::<=x` (and `>=x`) specially: it keeps `x` in a hidden
+  variable besides the sorted array and gives it to the `entry` nodes. The checker decides by the
+  type of `x`: a dictionary gives the key and `x[key]`, an array the index and the sorted item. The
+  values are looked up by key, one lookup per step, in the copy taken at the start of the loop.

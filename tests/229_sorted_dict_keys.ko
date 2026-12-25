@@ -1,0 +1,61 @@
+-- <=d >=d: the sorted keys of a dictionary; for k,v::<=d:
+-- keys and values in the order of the keys
+
+d = #['b':2, 'a':1, 'c':3]
+assert (<=d)===['a','b','c']
+assert (>=d)===['c','b','a']
+assert $d==3 && d['b']==2 -- d is not changed
+
+s = ''
+for k::<=d: s += k+'d'$d[k]
+assert s=='a1b2c3'
+s = ''
+for k,v::<=d: s += k+'d'$v
+assert s=='a1b2c3'
+s = ''
+for k,v::>=d: s += k+'d'$v
+assert s=='c3b2a1'
+
+n = #[30:'c', -1:'a', 7:'b'] -- int keys
+assert (<=n)===[-1,7,30]
+assert [v for k,v::<=n]===['a','b','c']
+assert (t=''; t+v for _,v::>=n)=='cba'
+assert (t=0; t*100+k for k,_::<=n)==-9270
+
+s = ''
+for k,v::<=d:
+  d[k+k] = v -- the loop runs over the dictionary as it was
+  d[k] += 10
+  s += k+'d'$v
+assert s=='a1b2c3'
+assert (<=d)===['a','aa','b','bb','c','cc']
+
+s = ''
+for k,v::<=d if v<10 while k!='cc': s += k
+assert s=='aabb'
+for k,v::<=d:
+  if k=='aa': continue
+  if v==12: break
+  assert k=='a' && v==11
+
+e = #['':0] -- not empty
+e = ''#:0 -- an empty dictionary
+assert $<=e==0
+for k,v::<=e: assert 0
+
+function total(m):
+  r = 0
+  for k,v::<=m: r = r*10+v
+  = r
+assert total(#['y':2, 'x':1])==12
+
+function keys(m): = <=m
+assert keys(#[2:0, 1:0])===1 2
+
+a = 30 10 20 -- an array: the index and the sorted item, as before
+s = ''
+for i,v::<=a: s += 'd'$i+':'+'d'$v+' '
+assert s=='0:10 1:20 2:30 '
+assert (<=#["я":1, "б":2])===["б","я"]           -- text keys
+
+print 'ok'

@@ -1015,3 +1015,6 @@ char *rt_exe_path(void);         // \96: GetModuleFileNameW into a heap buffer o
 // Processes (version 116, tools/file_rt.asm; \99 is in Kota and makes the command line)
 int64_t rt_start(text line);     // \8: CreateProcessW, 1 / 0
 int64_t rt_run(text line);       // \9: the same and wait: the exit code, -1 (not started)
+
+// s / a / b (version 117, tools/int_rt.asm)
+char *rt_replace(char *s, char *a, char *b, int size_of_a_character);   // a new string, 0 = empty

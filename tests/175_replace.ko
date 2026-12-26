@@ -1,0 +1,31 @@
+-- s / a / b: in s every a is replaced with b (left to right, no overlap); a str gives a str,
+-- a text a text. It is done in one pass; `p = s/a; p/b` (a split, a join) must give the same.
+assert 'banana'/'an'/'<AN>' == 'b<AN><AN>a'
+assert "banana"/"an"/"<AN>" == "b<AN><AN>a"
+assert 'banana'/'a'/'' == 'bnn' && 'banana'/'x'/'y' == 'banana'
+assert 'aaa'/'aa'/'b' == 'ba' && ''/'a'/'b' == '' && 'aa'/'a'/'' == ''
+assert "é€é"/"€"/"x" == "éxé" && "é€é"/"é"/"ee" == "ee€ee"
+assert 'abc'/''/'-' == 'a-b-c'                       -- an empty a: split into characters, joined with b
+assert "é€"/""/"-" == "é-€" && ''/''/'-' == ''
+assert 'abc'/'abcd'/'x' == 'abc' && 'abc'/'abc'/'x' == 'x'
+
+pieces = ['','a','b','ab','aa','aba','ba','xyz']
+function check(s,a,b):
+  p = s/a
+  u = p/b
+  return s/a/b == u
+function check_text(s,a,b):
+  p = s/a
+  u = p/b
+  return s/a/b == u
+for x::pieces:
+  for a::pieces:
+    for b::pieces:
+      s = x+a+x+x+a
+      assert check(s,a,b)
+      t = ""$s
+      assert check_text(t,""$a,""$b)
+
+-- arrays are not touched: the first / joins, the second splits
+assert ['a','b']/'-'/'-' === ['a','b']
+print 'ok'

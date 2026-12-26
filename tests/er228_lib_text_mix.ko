@@ -1,2 +1,0 @@
-replace = \31
-print replace('abc',"b",'x')  -- ERROR: no version for (str,text,str)

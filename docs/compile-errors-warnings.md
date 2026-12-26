@@ -44,7 +44,7 @@ files (`.warn` for warnings).
   in the place of the rest parameter '*c'`, `'*a' (the items of an array as arguments) can only
   stand in a call ...`.
 - *library functions:* `there is no library function \47 (...)`, `no version for (int); the versions
-  are (float)float`, `wrong number of arguments of \31 (replace): ...`, `in the call of \30 (repr):
+  are (float)float`, `in the call of \30 (repr):
   a function has no literal form`, `the null function must have a function type, found int`.
 - *switches and preprocessor:* `'%-n' can only be written directly at the top level of the program
   or of a function`, `'%+m' works on the whole program: it cannot be inside a function`, `'%-n' is

@@ -1,16 +1,15 @@
--- replace(s,a1,b1,a2,b2,...): a pair at a time, each one on the result of the one before; replace = \31 is in the prelude
-assert replace('ab','a','b','b','c')=='cc'            -- not all at once: that would be 'bc'
-assert replace('abc','b','x','x','y','y','z')=='azc'
-assert replace('banana','an','<AN>')=='b<AN><AN>a'    -- one pair as before
-assert replace('abc',*['a','x','b','y'])=='xyc'       -- the pairs in an array
-assert replace('abc',*['a'])=='bc'                    -- an odd array: the last one is replaced with nothing
-assert replace("é€é","é","e","€","E")=="eEe"
-assert replace("é€é",*["é","e","€","E"])=="eEe"
-assert replace('','a','b','b','c')=='' && replace('abc','x','y','q','r')=='abc'
-assert replace('abc','','-')=='a-b-c'
-f = replace
-assert f('aXb','X','-','a','A')=='A-b' && \31('ab','a','1','b','2')=='12'
-function swap(s,a,b): return replace(s,a,b,b,a)
-assert swap('abba','a','b')=='aaaa'                   -- a swap needs more than pairs
--- this would work: \swap(s,a,b){=\31(s,a,'`@#:~',b,a,'`@#:~',b)}
+-- a chain s/a/b/c/d: a pair at a time, each one on the result of the one before
+assert 'ab'/'a'/'b'/'b'/'c'=='cc'                    -- not all at once: that would be 'bc'
+assert 'abc'/'b'/'x'/'x'/'y'/'y'/'z'=='azc'
+assert "é€é"/"é"/"e"/"€"/"E"=="eEe"
+
+-- pairs known at run time only
+function pairs(s,p):
+  for i=..($p)>>1: s = s/p[2*i]/p[2*i+1]
+  return s
+assert pairs('abc',['a','x','b','y'])=='xyc'
+assert 'abc'/'b'/'xyz'=='axyzc'
+s = 'x'
+for i::0..1000: s = s/'x'/'x'                         -- many times: nothing is lost
+assert s=='x'
 print 'ok'

@@ -2571,3 +2571,133 @@ done:
   mov rsp, rbp
   pop rbp
   ret
+;;; rt_replace
+;;; s / a / b (rax = s, rdx = a, rcx = b, r8d = size of a character, 1 or 4; each 0 = empty) -> rax = a new string, 0 = empty. Every a in s, from the left
+;;; and without overlap, becomes b. An empty a: split into characters and joined with b (done by the routines of the two operations).
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x80
+  and rsp, -16
+  mov [rbp - 8], rax               ; s
+  mov [rbp - 16], rdx              ; a
+  mov [rbp - 24], rcx              ; b
+  mov [rbp - 32], r8               ; size of a character
+  test rdx, rdx
+  jz empty_a
+  cmp qword ptr [rdx], 0
+  je empty_a
+  mov r9, [rdx]
+  imul r9, r8
+  mov [rbp - 40], r9               ; bytes of a
+  xor r9d, r9d
+  test rax, rax
+  jz have_s
+  mov r9, [rax]
+  imul r9, r8
+have_s:
+  mov [rbp - 48], r9               ; bytes of s
+  xor r9d, r9d
+  test rcx, rcx
+  jz have_b
+  mov r9, [rcx]
+  imul r9, r8
+have_b:
+  mov [rbp - 56], r9               ; bytes of b
+  xor r10d, r10d                   ; position in s (bytes)
+  xor r11d, r11d                   ; matches
+count:
+  mov rax, [rbp - 48]
+  sub rax, r10
+  cmp rax, [rbp - 40]
+  jl counted
+  mov rsi, [rbp - 8]
+  lea rsi, [rsi + r10 + 8]
+  mov rdi, [rbp - 16]
+  add rdi, 8
+  mov rcx, [rbp - 40]
+  repe cmpsb
+  jne count_no
+  inc r11
+  add r10, [rbp - 40]
+  jmp count
+count_no:
+  add r10, [rbp - 32]
+  jmp count
+counted:
+  mov rax, [rbp - 56]
+  sub rax, [rbp - 40]
+  imul rax, r11
+  add rax, [rbp - 48]              ; bytes of the result
+  test rax, rax
+  jz empty
+  mov rcx, 0x1000000000
+  cmp rax, rcx
+  ja rt_nomem
+  mov [rbp - 64], rax
+  lea rcx, [rax + 8]
+  call rt_alloc
+  mov [rbp - 72], rax
+  mov rcx, [rbp - 64]
+  xor edx, edx
+  cmp qword ptr [rbp - 32], 4
+  jne length_done
+  shr rcx, 2
+length_done:
+  mov [rax], rcx
+  lea r8, [rax + 8]                ; where to write
+  xor r10d, r10d
+fill:
+  cmp r10, [rbp - 48]
+  jae filled
+  mov rax, [rbp - 48]
+  sub rax, r10
+  cmp rax, [rbp - 40]
+  jl copy_one
+  mov rsi, [rbp - 8]
+  lea rsi, [rsi + r10 + 8]
+  mov rdi, [rbp - 16]
+  add rdi, 8
+  mov rcx, [rbp - 40]
+  repe cmpsb
+  jne copy_one
+  mov rcx, [rbp - 56]
+  test rcx, rcx
+  jz skip_a
+  mov rsi, [rbp - 24]
+  add rsi, 8
+  mov rdi, r8
+  rep movsb
+  mov r8, rdi
+skip_a:
+  add r10, [rbp - 40]
+  jmp fill
+copy_one:
+  mov rsi, [rbp - 8]
+  lea rsi, [rsi + r10 + 8]
+  mov rdi, r8
+  mov rcx, [rbp - 32]
+  rep movsb
+  mov r8, rdi
+  add r10, [rbp - 32]
+  jmp fill
+filled:
+  mov rax, [rbp - 72]
+  jmp done
+empty:
+  xor eax, eax
+  jmp done
+empty_a:
+  mov r8, [rbp - 32]
+  call rt_split_sep                ; (rax = s, rdx = a)
+  mov [rbp - 72], rax
+  mov rdx, [rbp - 24]
+  mov r8, [rbp - 32]
+  call rt_join
+  mov [rbp - 64], rax
+  mov rax, [rbp - 72]
+  call rt_release
+  mov rax, [rbp - 64]
+done:
+  mov rsp, rbp
+  pop rbp
+  ret

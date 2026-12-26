@@ -1,0 +1,1 @@
+print 'abc'/"b"/'x'  -- ERROR: a str split by a text

@@ -384,6 +384,10 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   anything between the items (`['a','b'] / ''` is `'ab'`) and splits into characters (`'abc' / ''`
   is `['a','b','c']`, the empty string gives an empty array). The join of an empty array is the
   empty string. `/=` cannot be used (the result has another type).
+- **Replace:** `s / a / b` is `s` with every `a` replaced by `b`, from the left, without overlap (an
+  empty `a`: `b` goes between the characters): `'banana'/'an'/'-'` is `'b--a'`. More pairs are a
+  longer chain, one pair at a time: `'ab'/'a'/'b'/'b'/'c'` is `'cc'`. Written as one expression (`s`,
+  `a`, `b` all `str` or all `text`) it is done in one pass, with no array of pieces.
 - **Remove, count, find, starts with, ends with**, binary operators with a `str` or a `text` on both
   sides (the same type; for numbers `- \ % << >>` are as before):
   - `s1 - s2`: `s1` without all the characters that are in `s2` (`'hello world' - 'lo'` is
@@ -993,7 +997,6 @@ Some names of library functions ([section 9](#9-library-functions)) need not be 
 ```
 sin,cos,tan = \11,\12,\13
 exp,log = \17,\18
-replace = \31
 ```
 
 Each line is `names = values`. A name is bound (as if the line stood at the top of the file) only if
@@ -1091,11 +1094,6 @@ arrays item by item.
   the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
   valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
   empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error;
-- `\31(s,a,b,...)` (str,str,str... -> str; text,text,text... -> text): in `s` every `a` is replaced
-  with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between
-  the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
-  (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
-  (a last single item is replaced with nothing); written in Kota;
 - `\70(k)` (int -> int): now; `k` = 0: the offset of the local time from UTC in minutes (`+120`,
   `-300`, `+330`; the time zone and the daylight saving time that are valid now); 1: the local date
   (CJD); 2: the local timestamp. Another `k` is the runtime error `bad argument of \70`; written in

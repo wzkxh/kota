@@ -1,0 +1,1 @@
+print \31('abc','a','b')  -- ERROR: line 1: there is no library function \31

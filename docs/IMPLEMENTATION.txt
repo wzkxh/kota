@@ -2449,3 +2449,12 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   buffer on the heap (32766 units; rt_to_utf16 stops at 1000).
 - The library table may now have array parameters (arr_str, arr_text).
 - The emulator runs the child .exe in an emulator of its own; `cmd` does nothing there.
+
+92. Version 117: s / a / b is a replace
+---------------------------------------
+- The owner's choice: no \31 (and no prelude name `replace`) any more; s / a / b is the way. (The
+  passages about \31 in the sections above are history.)
+- The code generator sees (s / a) / b with s, a, b all str or all text (`is_replace`) and calls
+  `rt_replace` (tools/int_rt.asm): count the matches, allocate once, fill. The result is that of the
+  split and the join; an empty a goes through rt_split_sep and rt_join. With the pieces in a variable
+  nothing changes.

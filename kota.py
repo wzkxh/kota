@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "116"            # see RELEASE_NOTES.md
+VERSION = "117"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.26"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2523,7 +2523,6 @@ LIB = {
   9: ("run", [(("str",), "int", ("fop", "rt_run")), (("text",), "int", ("fop", "rt_run"))]),               # only for \\99: a command line -> the exit code, -1
   99: ("start process", [(("str",), "int", ("kfn", "kota_lib99_s1")), (("str", "arr_str"), "int", ("kfn", "kota_lib99_s2")), (("str", "arr_str", "int"), "int", ("kfn", "kota_lib99_s3")), (("text",), "int", ("kfn", "kota_lib99_t1")), (("text", "arr_text"), "int", ("kfn", "kota_lib99_t2")), (("text", "arr_text", "int"), "int", ("kfn", "kota_lib99_t3"))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
-  31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
   70: ("time now", [(("int",), "int", ("kfn", "kota_lib70"))]),
   71: ("make date", [(("int", "int", "int"), "int", ("kfn", "kota_lib71"))]),
   72: ("make timestamp", [(("int", "int", "int"), "int", ("kfn", "kota_lib72"), "int")]),
@@ -2719,23 +2718,6 @@ function kota_lib85_s(p):
   =r
 function kota_lib85_t(p):
   =kota_lib85_s(''$p)
-"""),
-  31: (None, """-- \\31 replace(s,a1,b1,a2,b2,...): in s every a1 is replaced with b1, then (in the result) every a2 with b2 ...: a pair at a time.
--- An odd array: the last item is replaced with nothing. The two versions (str, text) are made so that their types are fixed.
-function kota_lib31_s(s,*p):
-  r = ''
-  r = s
-  n = ($p)>>1
-  for i=..n: r = r/p[2*i]/p[2*i+1]
-  if ($p)&1: r = r/p[($p)-1]/''
-  =r
-function kota_lib31_t(s,*p):
-  r = ""
-  r = s
-  n = ($p)>>1
-  for i=..n: r = r/p[2*i]/p[2*i+1]
-  if ($p)&1: r = r/p[($p)-1]/""
-  =r
 """),
   92: (None, r"""-- \92(p): the directory part and the name; / counts as \ and is written as \
 function kota_lib92_s(p):
@@ -3094,7 +3076,6 @@ def lib_fits(v, pts):
 # file instead, `-pOFF` takes none.
 PRELUDE = """sin,cos,tan = \\11,\\12,\\13
 exp,log = \\17,\\18
-replace = \\31
 """
 PRELUDE_TEXT = PRELUDE
 
@@ -3766,8 +3747,6 @@ class Checker(Resolver):
       if v[2][0] == "kfn":              # a function written in Kota with a rest parameter: this call becomes a call of it
         if any(scat[:len(v[0])]):
           self.err(line, f"'*a' cannot be one of the first {len(v[0])} arguments of \\{n} ({LIB[n][0]})")
-        if n == 31 and not any(scat) and (len(pts) - len(v[0])) % 2:
-          self.err(line, f"wrong number of arguments of \\{n} ({LIB[n][0]}): the string and then pairs (what to find, what to put)")
         for i, t in enumerate(pts[len(v[0]):], len(v[0]) + 1):
           self.unify(t, LIB_TY[v[3]], line, f"in argument {i} of \\{n} ({LIB[n][0]})")
         new = ("call", ("var", v[2][1], line, None), [("scatter", ("typed", x[1]), line) if sf else ("typed", x) for x, sf in zip(e[2], scat)], line)
@@ -5972,6 +5951,18 @@ INT_RT = {
     "8b4df84c8b4de04585c90f850a0000000fb6740108e9040000008b74810848ffc083fe3c0f84ccffffff83fe3e0f84c3ffff"
     "ff4585c90f850b00000040883748ffc7e9afffffff89374883c704e9a4ffffff488b45b8e800000000488b45a04889ec5dc3"
   ), [(5, 'rt_format_core'), (345, 'rt_format_core'), (397, 'rt_alloc'), (466, 'rt_format_core'), (479, 'rt_release'), (572, 'rt_alloc'), (837, 'rt_release')]),
+  "rt_replace": (bytes.fromhex(
+    "554889e54881ec800000004883e4f0488945f8488955f048894de84c8945e04885d20f847401000048833a000f846a010000"
+    "4c8b0a4d0fafc84c894dd84531c94885c00f84070000004c8b084d0fafc84c894dd04531c94885c90f84070000004c8b094d"
+    "0fafc84c894dc84531d24531db488b45d04c29d0483b45d80f8c32000000488b75f84a8d741608488b7df04883c708488b4d"
+    "d8f3a60f850c00000049ffc34c0355d8e9c6ffffff4c0355e0e9bdffffff488b45c8482b45d8490fafc3480345d04885c00f"
+    "84c800000048b900000000100000004839c80f8700000000488945c0488d4808e800000000488945b8488b4dc031d248837d"
+    "e0040f850400000048c1e9024889084c8d40084531d24c3b55d00f8372000000488b45d04c29d0483b45d80f8c4300000048"
+    "8b75f84a8d741608488b7df04883c708488b4dd8f3a60f8526000000488b4dc84885c90f8410000000488b75e84883c6084c"
+    "89c7f3a44989f84c0355d8e9a2ffffff488b75f84a8d7416084c89c7488b4de0f3a44989f84c0355e0e984ffffff488b45b8"
+    "e93200000031c0e92b0000004c8b45e0e800000000488945b8488b55e84c8b45e0e800000000488945c0488b45b8e8000000"
+    "00488b45c04889ec5dc3"
+  ), [(220, 'rt_nomem'), (233, 'rt_alloc'), (417, 'rt_split_sep'), (434, 'rt_join'), (447, 'rt_release')]),
 }
 # ---- END INT_RT
 
@@ -6780,6 +6771,14 @@ class CodeGen(Resolver):
       a.emit(0x48, 0xC7, 0xC0, struct.pack("<i", n))
     else:
       a.emit(0x48, 0xB8, struct.pack("<q", n))
+
+  def is_replace(self, e):
+    """is e, a "/", of the form (s / a) / b with s, a and b all str or all text? (s an array would be a join, then a split)"""
+    x = e[2]
+    if not (x[0] == "bin" and x[1] == "/"):
+      return False
+    t = self.tk(e[3])
+    return t in ("str", "text") and self.tk(x[2]) == t and self.tk(x[3]) == t
 
   def expr(self, e):
     lifted = self.types.get(("lifted", id(e)))           # an operation on arrays: the checker made a list comprehension of it (version 9.5)
@@ -7848,6 +7847,20 @@ class CodeGen(Resolver):
       self.release_slot(s_off + 8)                     # the string operand
       a.emit(0x58)                                     # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x10)                   # add rsp,16
+    elif k == "bin" and e[1] == "/" and self.is_replace(e):   # s / a / b: one routine instead of a split and a join
+      for x in (e[2][2], e[2][3], e[3]):
+        self.expr(x)
+        a.emit(0x50)                                     # push rax   (s, then a, then b)
+      a.emit(0x48, 0x8B, 0x0C, 0x24)                     # mov rcx,[rsp]      (b)
+      a.emit(0x48, 0x8B, 0x54, 0x24, 0x08)               # mov rdx,[rsp+8]    (a)
+      a.emit(0x48, 0x8B, 0x44, 0x24, 0x10)               # mov rax,[rsp+16]   (s)
+      a.emit(0x41, 0xB8, struct.pack("<I", 4 if self.tk(e[3]) == "text" else 1))   # mov r8d,size of a character
+      a.call("rt_replace")
+      a.emit(0x50)                                       # push rax   (result)
+      for off in (8, 16, 24):
+        self.release_slot(off)
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x18)                     # add rsp,24
     elif k == "bin" and e[1] == "/" and self.tk(e[2]) in ("str", "text", "array"):   # array / sep: join into a string; s / sep: split into an array (both operands are owned temporaries)
       join = self.tk(e[2]) == "array"
       self.expr(e[2])

@@ -1,0 +1,2 @@
+k = 3
+print \70(k)     -- runtime error: \70 takes 0, 1 or 2

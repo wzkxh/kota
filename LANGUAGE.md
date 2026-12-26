@@ -31,17 +31,18 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   (base 2 only) may use all 64 bits: `#ffffffffffffffff`, `0xFFFFFFFFFFFFFFFF` and 64 binary ones
   are -1.
 - **Date literals**: `yyyy.mm.dd` (4 digits for year, 1 or 2 digits for month and day):
-  `2026.11.12`, `2026.1.5`. The value is an int, the number
-  of days since 1858.11.17 (MJD; earlier dates are negative, back to `0001.01.01` = `-678_577`).
-  Before 1582.10.15 the calendar is Julian; dates 1582.10.05 ... 1582.10.14 do not exist. A date
-  that does not exist is an error.
-- **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]` (`1601.01.01@00:00:00.100000` or later);
-  the month, day, hour, minute and second may have one digit: `2026.1.5@7:5:3`. All three parts of the
-  time are needed (`2026.1.5@3:7` is the day of the month 3 of the date, `:` and 7).
-  The value is an int: microseconds since `1601.01.01 00:00:00` UTC (should be local actually,
-  always
-  `>= 100_000`, so it never overlaps MJD `< 100_000`). `1970.01.01@00:00:00` is
-  `11_644_473_600_000_000`.
+  `2026.11.12`, `2026.1.5`. The value is an int, the day number CJD (the julian day number):
+  `0` is `-4712.01.01`, `9999.12.31` is `5_373_484`. Year `0000` is 1 BC; a literal cannot write a
+  year below 0 (see `\71`). Before 1582.10.15 the calendar is Julian; dates 1582.10.05 ...
+  1582.10.14 do not exist. A date that does not exist is an error.
+- **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]`; the month, day, hour, minute and second may
+  have one digit: `2026.1.5@7:5:3`. All three parts of the time are needed (`2026.1.5@3:7` is the day
+  of the month 3 of the date, `:` and 7). The value is an int,
+  `(146_097 + CJD) * 86_400_000_000 + microsecond of the day`, from `12_622_780_800_000_000`
+  (`-4712.01.01`) to `476_891_884_799_999_999` (the end of 9999). A timestamp is a local time unless
+  said otherwise. `1601.01.01@0:0:0` is `211_845_110_400_000_000`, `1970.01.01@0:0:0` is
+  `223_489_584_000_000_000`. Dates and timestamps never overlap; `t % 86_400_000_000` is the time of
+  day and `t \ 86_400_000_000 - 146_097` is the date.
 
 ### Float literals
 - **Float literals** (64-bit): `digits.digits`, `digits[.digits]e|E[sign]digits` (sign: `+`, `-` or
@@ -423,13 +424,12 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the result is an array); it appends to the array of the variable when nobody else holds it (a
   shared array is copied first, as for `a[i] = v`). `++` is one token: `2++3` is an error, write
   `2 + +3`.
-- **Date and timestamp components**, `d@k` with an int `d`: if `d < 100_000` it is an MJD date and
-  `k` is `1` year, `2` month, `3` day of the month, `_3` day of the year, `7` day of the week
-  (1 Monday ... 7 Sunday). If `d >= 100_000` it is a timestamp and `k` may also be
-  `4` hour, `5` minute, `6` second, `_6` seconds of day (`d % 1_000_000` gives microseconds). An
-  array of ints `k` gives the array of the components: `2026.10.29@1 2 3 _3 7` is
-  `2026 10 29 302 4`. Another `k`, or a day outside 0001.01.01 ... 9999.12.31, is the runtime error
-  `bad date or date component in '@'`. `d` is one int (not an array).
+- **Date and timestamp components**, `d@k` with an int `d`: for a date (`0 ... 5_373_484`) `k` is
+  `1` year, `2` month, `3` day of the month, `_3` day of the year, `7` day of the week (1 Monday ...
+  7 Sunday). For a timestamp `k` may also be `4` hour, `5` minute, `6` second, `_6` seconds of day
+  (`d % 1_000_000` gives microseconds). An array of ints `k` gives the array of the components:
+  `2026.10.29@1 2 3 _3 7` is `2026 10 29 302 4`. Another `k`, or a `d` that is neither a date nor a
+  timestamp, is the runtime error `bad date or date component in '@'`. `d` is one int (not an array).
 - **Code of a character**, binary `s@i` (the reverse of the format `c`): `s` a `str` or a `text`,
   `i` an int, the position in `s` (bytes in a `str`, code points in a `text`; a negative `i` counts
   from the end, as in `s[i]`); the result is the code, an int: `'a'@0` is `97`, `'é'@0` is `195`
@@ -636,12 +636,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   gives 0; for a float `x > 0.0`, `?x` is a float in `[0, x)`. `?1` is the current time (below).
   `?0.0`, a negative float and NaN are runtime errors. `?x` has the type of `x`; the operand may be
   any int, float, str or text expression.
-- **Time**, `?1`: the current UTC time as an int, in microseconds since 1601-01-01 00:00:00.
+- **Time**, `?1`: the timestamp of the current UTC time (not local): for elapsed times, which do not
+  jump with the daylight saving time. The local time is `\70(2)`.
   `?'format'` and `?"format"`: the current local time as a `str` or as a `text`,
   made by the format. A format code is a letter and a digit; any other character, also an unknown
   code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not
   UTF-8).
-  The same codes format an MJD date and timestamp with `'@...'$x`.
+  The same codes format a date or a timestamp with `'@...'$x` (`y4` of a year below 0 has a sign:
+  `-4712`; `y2` has none).
 
   | code | result |
   |---|---|
@@ -712,7 +714,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     files); `runtime error: bad character code` (the format type `c`);
     `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
-  - `@...$t`: formats MDJ date or timestamp t according to format following after `@`. The same
+  - `@...$t`: formats the date or timestamp t according to format following after `@`. The same
     format as in `?string` (see above).
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
@@ -996,19 +998,20 @@ arrays item by item.
   the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
   (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
   (a last single item is replaced with nothing); written in Kota;
-- `\70()` (-> int): today's UTC date as MJD (`?1 \ 86_400_000_000 - 94_187`); written in Kota;
-- `\71(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd HH:MM[:SS[.ffffff]]`,
+- `\70(k)` (int -> int): now; `k` = 0: the offset of the local time from UTC in minutes (`+120`,
+  `-300`, `+330`; the time zone and the daylight saving time that are valid now); 1: the local date
+  (CJD); 2: the local timestamp. Another `k` is the runtime error `bad argument of \70`; written in
+  Kota;
+- `\71(y,m,d)` (int,int,int -> int): makes a date (CJD; the years -4712 ... 9999, Julian before
+  `1582.10.15`); a date that does not exist (month 13, `1900.02.29`, `1582.10.10`) ends the program
+  with `bad date`; written in Kota;
+- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a timestamp (the same years and
+  calendar); a part of the time or of the date out of range ends the program with `bad timestamp`, a
+  day that the month does not have with `bad date`; written in Kota;
+- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`; the
+  year has no sign) to CJD; written in Kota;
+- `\74(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd [HH:MM[:SS[.ffffff]]]`,
   separators `-` `/` `.`, gap space / `T` / `@`) to a timestamp; written in Kota;
-- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a microsecond-precise timestamp (the
-  years 1601 - 9999, the first one is `1601.01.01@00:00:00.1`); a date that does not exist or a part out
-  of range ends the program with `bad timestamp`; `\71` uses it; written in Kota;
-- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`) to
-  MJD; written in Kota;
-- `\74(y,m,d)` (int,int,int -> int): makes an MJD date (Julian before `1582.10.15`); a date that does
-  not exist (month 13, `1900.02.29`, `1582.10.10`) or is after `2132.08.31` (from 100_000 on a number
-  is a timestamp, not MJD) ends the program with `bad date`; written in Kota;
-- `\79()` (-> int): the offset of the local time from UTC now, in minutes: `+120`, `-300`, `+330`
-  (the time zone and the daylight saving time that are valid now)
 - `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
   else 0;
 - `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0;
@@ -1016,7 +1019,7 @@ arrays item by item.
 - `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
   or an error);
 - `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
-  a timestamp (UTC, microseconds since `1601.01.01 00:00:00`), or -1 on error;
+  a timestamp (local time, with the daylight saving time of that date), or -1 on error;
 - `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
   and `..`; empty array if `f` is empty or does not exist;
 - `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
@@ -1062,7 +1065,7 @@ the file (the program, a module) uses it and does not define it itself at the to
 assignment, `function` or a constant; so no name is reserved and the program's own is always
 used. A parameter or a local variable of the same name is only a new name. The command line
 option `-pFILE` (or `-p FILE`) takes the lines of a file instead of the built-in ones, `-pOFF` takes
-no prelude (the prelude may be replaces by external startup.ko).
+no prelude (the prelude may be replaced by external startup.ko).
 
 ### Modules
 

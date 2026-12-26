@@ -9,7 +9,7 @@
 ;;; rt_path_attrs in: rax = text   out: rax = the file attributes (GetFileAttributesW), -1 (bad name or no such file)
 ;;; rt_file_exists, rt_is_file, rt_is_dir          (\80, \81, \82)  in: rax = text   out: rax = 1 / 0
 ;;; rt_file_size  (\83)  in: rax = text   out: rax = size in bytes, -1 (no such file, a directory, a bad name)
-;;; rt_file_mdate (\84)  in: rax = text   out: rax = time of the last write in microseconds since 1601 (UTC), -1
+;;; rt_file_mdate (\84)  in: rax = text   out: rax = timestamp of the last write (local time, with the daylight saving of its date), -1
 ;;; rt_make_single_dir, rt_remove_dir, rt_delete_file (\86, \87, \88)  in: rax = text   out: rax = 1 (done) / 0
 ;;; rt_rename_file (\89) in: rax = old name, rdx = new name   out: rax = 1 / 0 (MoveFileW: fails if the new name exists)
 ;;; rt_utf16_to_str  in: rsi = zero-terminated UTF-16   out: rax = a new str (UTF-8; surrogate pairs too), 0 if it is empty
@@ -178,10 +178,35 @@ end:
   call qword ptr [rip + GetFileAttributesExW]
   test eax, eax
   jz bad
-  mov rax, [rsp + 0x844]           ; ftLastWriteTime (offset 20), in 100 ns
+  mov rax, [rsp + 0x844]           ; ftLastWriteTime (offset 20), in 100 ns, UTC
+  mov [rsp + 0x858], rax
+  lea rcx, [rsp + 0x858]
+  lea rdx, [rsp + 0x20]            ; SYSTEMTIME in UTC
+  call qword ptr [rip + FileTimeToSystemTime]
+  test eax, eax
+  jz bad
+  xor ecx, ecx                     ; the current time zone, with the rule of that date
+  lea rdx, [rsp + 0x20]
+  lea r8, [rsp + 0x30]             ; SYSTEMTIME, local
+  call qword ptr [rip + SystemTimeToTzSpecificLocalTime]
+  test eax, eax
+  jz bad
+  lea rcx, [rsp + 0x30]
+  lea rdx, [rsp + 0x860]
+  call qword ptr [rip + SystemTimeToFileTime]
+  test eax, eax
+  jz bad
+  mov rax, [rsp + 0x858]
+  xor edx, edx
+  mov ecx, 10000
+  div rcx                          ; rdx = what SYSTEMTIME (milliseconds) has lost
+  mov rax, [rsp + 0x860]
+  add rax, rdx
   mov ecx, 10
   xor edx, edx
-  div rcx
+  div rcx                          ; microseconds since 1601
+  mov rcx, 211845110400000000      ; TS_1601
+  add rax, rcx
   jmp end
 bad:
   mov rax, -1

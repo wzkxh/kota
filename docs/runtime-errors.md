@@ -18,10 +18,14 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `+s`, `++s` (parse int or float from `str`/`text`, including overflow like `++'1e999'`) | `bad number in a string` |
 | `fmt$x` (invalid format specifier or format does not fit the value type) | `bad format` |
 | `fmt$x` with format type `c` (code outside `0..255` for `str`, or outside `0..0x10FFFF` / surrogate `0xD800..0xDFFF` for `text`) | `bad character code` |
-| `d@k`, `ts@k` (invalid component `k`, or day outside `0001.01.01 .. 9999.12.31`) | `bad date or date component in '@'` |
-| `\71(s)` (`str` / `text` timestamp parse failure, bad calendar date, or before `1601.01.01@00:00:00.1`) | `bad timestamp` |
-| `\72(y,m,d[,H,M[,S[,ffffff]]])` (out-of-range component, invalid calendar date, `> 4` optional args, or before `1601.01.01@00:00:00.1`) | `bad timestamp` |
-| `\73(s)` (`str` / `text` date parse failure, bad separator/digits, or invalid calendar date including `1582.10.05..14`) | `bad date` |
+| `d@k`, `ts@k`, `'@...'$d` (invalid component `k`, or the int is neither a date `0 .. 5_373_484` nor a timestamp `12_622_780_800_000_000 .. 476_891_884_799_999_999`) | `bad date or date component in '@'` |
+| `\70(k)` (`k` is not 0, 1 or 2) | `bad argument of \70` |
+| `\71(y,m,d)` (no such date, `1582.10.05..14` included, or year outside `-4712 .. 9999`) | `bad date` |
+| `\72(y,m,d[,H,M[,S[,ffffff]]])` (a part out of range, `> 4` optional args) | `bad timestamp` |
+| `\72(...)`, `\74(s)` (a day that the month does not have) | `bad date` |
+| `\73(s)` (`str` / `text` date parse failure, bad separator/digits, or no such date) | `bad date` |
+| `\74(s)` (`str` / `text` timestamp parse failure) | `bad timestamp` |
+| `\95(name[,default])` with more than two arguments | `\95 has one or two arguments` |
 | `a[i]`, `a[i] = v`, `a[ii]` (array index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `array index out of range` |
 | `s[i]`, `s[ii]`, `s@i`, `s@ii` (string/text index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `string index out of range` |
 | `a[i..j] = v` (slice outside array bounds) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `slice out of range` |
@@ -63,5 +67,5 @@ in the expression the call is made once; a comparison with the function literal 
 * **Three mechanisms exist today in `kota.py`:**
   1. **31 shared runtime stubs** (`rt_divzero` .. `rt_manyfiles`, string table indices `1..32`, skipping `7`) — easiest to route through a shared error handler / `guard_err` flag.
   2. **Per-variable `uninit` stubs** (`stub_label`, lines 5830–5844) — emitted separately per variable name.
-  3. **`KOTA_LIB` calls to `exit 1, 'runtime error: ...'`** in `\71`, `\72`, and `\73` — these currently invoke `exit` directly in Kota library code.
+  3. **`KOTA_LIB` calls to `exit 1, 'runtime error: ...'`** in `\70` ... `\74` and `\95` — these currently invoke `exit` directly in Kota library code.
 * **OS-level aborts** (`^C` on `<<0`/`<<1` and 1 MB stack overflow) cannot be caught by a simple `guard_err` flag alone; catching `^C` would require either clearing `ENABLE_PROCESSED_INPUT` in `rt_getch` or registering a Windows `SetConsoleCtrlHandler`.

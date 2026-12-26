@@ -1,7 +1,7 @@
 ;;; Time and text runtime of Kota (version 6.9). Intel syntax, assembled with Keystone by tools/build_float_rt.py; the bytes are embedded in kota.py.
 ;;; Same rules as float_rt.asm: position independent, self-contained (no calls, no imports), every register except rbp and rsp may be changed.
 ;;; The first three routines only compute, on buffers that exist already. The routines from rt_time_us on call Windows (`call qword ptr [rip + Name]`) or
-;;; allocate (`call rt_alloc`): rt_time_us, rt_time_text, rt_time_str, rt_date (dates and timestamps: day number and parts; in: rax = MJD < 100_000 or timestamp,
+;;; allocate (`call rt_alloc`): rt_time_us, rt_time_text, rt_time_str, rt_date (dates and timestamps: day number and parts; in: rax = CJD or timestamp,
 ;;; rdx = component code), rt_fill_systemtime, rt_fmt_datetime_text, rt_fmt_datetime_str ('@...' formats).
 ;;;
 ;;; rt_utf8_to_text   in: rsi = bytes, rcx = number of bytes, rdi = u32 buffer, rdx = room (code points)   out: rax = code points written
@@ -239,11 +239,22 @@ code_y:
   je y2
   cmp r9d, 3
   jne literal
-  movzx r10d, word ptr [r12]     ; y4
+  movsx r10d, word ptr [r12]     ; y4 (the year of a date may be negative: -4712 ...)
   mov r11d, 4
+  test r10d, r10d
+  jns number
+  neg r10d
+  cmp r8, 59
+  ja done                        ; sign and four digits do not fit
+  mov dword ptr [rdi + r8 * 4], 0x2D
+  inc r8
   jmp number
 y2:
-  movzx eax, word ptr [r12]
+  movsx eax, word ptr [r12]
+  test eax, eax
+  jns y2_digits
+  neg eax
+y2_digits:
   xor edx, edx
   mov r10d, 100
   div r10d
@@ -380,7 +391,9 @@ names:
   mov rax, [rsp + 0x20]            ; FILETIME: 100 ns since 1601.01.01
   mov ecx, 10
   xor edx, edx
-  div rcx                          ; microseconds
+  div rcx                          ; microseconds since 1601
+  mov rcx, 211845110400000000      ; TS_1601: the timestamp of 1601.01.01
+  add rax, rcx
   mov rsp, rbp
   pop rbp
   ret
@@ -466,15 +479,18 @@ end:
   pop rbp
   ret
 ;;; rt_date
-  cmp rax, 100000                  ; a number below 100_000 is an MJD date, from 100_000 on a timestamp
-  jge ts
-  sub rax, 40000                   ; MJD -> TJD (MJD_MINUS_TJD)
-  jmp rt_date_tjd
+  mov rcx, 12622780800000000       ; TS_MIN: a number in TS_MIN ... TS_MAX is a timestamp,
+  mov r8, rax
+  sub r8, rcx
+  mov rcx, 464269103999999999      ; TS_MAX - TS_MIN
+  cmp r8, rcx
+  jbe ts
+  jmp rt_date_cjd                  ; else it must be a date (0 ... 5_373_484: rt_date_cjd checks)
 ts:
   mov r9, rdx                      ; the code
   mov rcx, 86400000000             ; US_PER_DAY
   xor edx, edx
-  div rcx                          ; rax = days since 1601.01.01, rdx = microseconds of the day
+  div rcx                          ; rax = days since TS 0, rdx = microseconds of the day
   mov r8, rdx
   cmp r9, -6
   je daysecs
@@ -484,9 +500,9 @@ ts:
   je minute
   cmp r9, 6
   je second
-  sub rax, 134187                  ; days since 1601 -> TJD (MJD_OF_1601 + MJD_MINUS_TJD)
+  sub rax, 146097                  ; -> CJD
   mov rdx, r9
-  jmp rt_date_tjd
+  jmp rt_date_cjd
 daysecs:
   mov rax, r8
   mov ecx, 1000000
@@ -528,16 +544,19 @@ second:
   xor ecx, ecx
   mov [rdi], rcx
   mov [rdi + 8], rcx
-  cmp rax, 100000
-  jge ts
-  sub rax, 40000                   ; MJD -> TJD
-  mov [rbp - 16], rax
+  mov rcx, 12622780800000000       ; TS_MIN
+  mov rdx, rax
+  sub rdx, rcx
+  mov rcx, 464269103999999999      ; TS_MAX - TS_MIN
+  cmp rdx, rcx
+  jbe ts
+  mov [rbp - 16], rax              ; a date (CJD)
   jmp ymd
 ts:
   mov rcx, 86400000000
   xor edx, edx
   div rcx
-  sub rax, 134187                  ; days -> TJD
+  sub rax, 146097                  ; -> CJD
   mov [rbp - 16], rax
   mov rax, rdx                     ; microseconds of the day
   mov ecx, 1000
@@ -560,17 +579,17 @@ ts:
 ymd:
   mov rax, [rbp - 16]
   mov edx, 1                       ; year
-  call rt_date_tjd
+  call rt_date_cjd
   mov rdi, [rbp - 8]
   mov [rdi], ax
   mov rax, [rbp - 16]
   mov edx, 2                       ; month
-  call rt_date_tjd
+  call rt_date_cjd
   mov rdi, [rbp - 8]
   mov [rdi + 2], ax
   mov rax, [rbp - 16]
   mov edx, 7                       ; weekday 1 (Monday) .. 7 (Sunday)
-  call rt_date_tjd
+  call rt_date_cjd
   cmp eax, 7
   jne wd
   xor eax, eax                     ; Sunday is 0 in SYSTEMTIME
@@ -579,7 +598,7 @@ wd:
   mov [rdi + 4], ax
   mov rax, [rbp - 16]
   mov edx, 3                       ; day
-  call rt_date_tjd
+  call rt_date_cjd
   mov rdi, [rbp - 8]
   mov [rdi + 6], ax
   mov rsp, rbp

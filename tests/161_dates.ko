@@ -1,32 +1,29 @@
--- date literals are ints: the day number (MJD, 0 is 1858.11.17); d@k is a component
--- MJD range for @ and '@...'$ is < 100_000 (up to 2132.08.31);
--- beware! >= 100_000 is treated as timestamp, not date
-assert 0001.01.01==_678_577
-assert 1582.10.15==_100_840
-assert 1601.01.01==_94_187
-assert 1694.08.09==_59_999
-assert 1858.11.17==0
-assert 1858.11.18==1
-assert 1878.09.05==7_232
-assert 1900.01.01==15_020
-assert 1965.08.05==38_977
-assert 1968.05.24==40_000
-assert 1968.05.25==40_001
-assert 1970.01.01==40_587
-assert 1995.10.09==49_999
-assert 2005.12.31==53_735
-assert 2006.08.18==53_965
-assert 2013.04.01==56_383
-assert 2023.02.24==59_999
-assert 2026.12.21==61_395
-assert 2038.01.18==65_441
-assert 2058.02.08==72_767
-assert 2132.08.31==99_999
-assert 2147.10.28==105_535 -- shouldn't be good date for all fns (b/c >=100_000)
-assert 2242.03.08==139_999 -- shouldn't be good date for all fns (b/c >=100_000)
+-- date literals are ints: the day number CJD (0 is -4712.01.01); d@k is a component
+-- dates are 0 ... 5_373_484, timestamps are far above: no overlap
+assert 0000.01.01==1_721_058      -- Julian; year 0 is 1 BC
+assert 0001.01.01==1_721_424
+assert 1582.10.15==2_299_161
+assert 1601.01.01==2_305_814
+
+assert 1858.11.17==2_400_001
+
+
+assert 1900.01.01==2_415_021
+
+assert 1968.05.24==2_440_001
+
+assert 1970.01.01==2_440_588
+assert 2000.01.01==2_451_545
+assert 2026.12.21==2_461_396
+assert 2132.09.01==2_500_001
+assert 9999.12.31==5_373_484
 assert 1995.10.09@7==1
 assert 2005.12.31@7==6
-assert 40_000@7==5
+assert 2_440_001@7==5
+assert 0@7==1 && 0@1==_4712 && 0@2==1 && 0@3==1 && 0@_3==1
+assert 5_373_484@1 2 3 === 9999 12 31
+assert 1_721_057@1 2 3 === _1 12 31    -- 2 BC
+assert 1_721_058@1 2 3 === 0 1 1       -- 1 BC
 
 d = 2026.10.29
 assert d@1==2026
@@ -57,6 +54,7 @@ assert 1500.02.29@3==29
 assert 1500.03.01-1500.02.28==2
 assert 0001.01.01@_3==1
 assert 2132.08.31@_3==244
+assert 9999.12.31@_3==365
 
 \part(x,k): = x@k
 assert part(d,1)==2026

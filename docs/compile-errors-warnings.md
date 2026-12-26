@@ -22,6 +22,39 @@ files (`.warn` for warnings).
   `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`,
   `float literal too large`, `integer literal too large`.
+- *dates and hex strings:* `there is no date 2026.02.29`, `bad timestamp '2026.1.5@24:0:0'`,
+  `bad hex string #'zz' (...)`, `bad hex string #'0': an odd number of hex digits (...)`,
+  `a hex string is written with single quotes: ...`.
+- *formats:* `bad format '...' for <type>: <reason>` (a literal format: an unknown form or type, a
+  type that does not fit the value, a zero flag or a separator for a str or a character, a
+  precision for an int, a width above 2000).
+- *dictionaries, folds, `for`:* `an item of a dictionary with a default value cannot be assigned:
+  write d[k] = v`, `a comma in an index is not supported (...)`, `a dictionary needs at least one
+  item: ...`, `expected ':' after the key of ...`, `a dictionary comprehension needs an end: ...`,
+  `'#:' is not chained: use parentheses`, `a fold is written with parentheses, ...`, `a fold needs
+  an end: ...`, `a fold needs 'for': ...`, `a fold needs ';' after the start value: ...`, `the
+  variable 'x' of the fold is also a variable of its 'for'`, `constant 'N' cannot be the variable of
+  'for'`, `expected '=' or '::' after the variable of 'for', found ':'`.
+- *several values and rest parameters:* `expected a name after the comma`, `the comma at the end of
+  the line continues the list on the next line`, `2 variables but 3 values in a multiple
+  assignment`, `too many variables in a multiple assignment (at most 20)`, `too many values in a
+  'return' (at most 20)`, `'return' with 1 value, but the function returns 2 values (line N)`,
+  `a function that returns several values can only be used in ...`, `the parameter '*a' must be the
+  last one`, `argument 2 is an array, but the rest parameter takes items: ...`, `'*a' can only stand
+  in the place of the rest parameter '*c'`, `'*a' (the items of an array as arguments) can only
+  stand in a call ...`.
+- *library functions:* `there is no library function \47 (...)`, `no version for (int); the versions
+  are (float)float`, `wrong number of arguments of \31 (replace): ...`, `in the call of \30 (repr):
+  a function has no literal form`, `the null function must have a function type, found int`.
+- *switches and preprocessor:* `'%-n' can only be written directly at the top level of the program
+  or of a function`, `'%+m' works on the whole program: it cannot be inside a function`, `'%-n' is
+  too late: code that depends on this switch was compiled at line N`, `expected a switch (%+x or
+  %-x, ...) after '%'`, `expected the name of a preprocessor variable after '%'`.
+- *modules:* `cannot read the module 'x' (x.ko): <reason>`, `the modules import each other: a -> b
+  -> a`, `an export '>names' is only allowed at the top of a file`, `'x' is exported but not
+  defined`, `'x' is imported from both 'a' and 'b'`, `'m.x': no module 'm' is imported here`, `the
+  module 'm' does not export 'x'`, `inside a function write '^m.x'`, `constant 'm.X' is already
+  defined`.
 - *layout / syntax:* `unexpected indentation`, `inconsistent indentation`,
   `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,

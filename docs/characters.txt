@@ -83,7 +83,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   e?!e    expr: e1 if true, else e2
   ?e      expr: f random 0.0 to f -> f
   ?e      expr: i random (..i, 0 raw, <0 set seed) -> i
-  ?e      expr: 1 utc time in µs since 1601.01.01 -> i
+  ?e      expr: 1 utc timestamp now -> i
   ?e      expr: s current local time formatted -> s
 ! ![…]    stmt: print line/exprs with blanks
   !!…     stmt: print w/o blanks (also `‼` `print!`)
@@ -144,7 +144,7 @@ $ $e      expr: a d shape -- number of items / entries -> i
 @ @name   expr/lval: variable of the enclosing function
   e@e     expr: s,i code of the char at position i -> i
   e@e     expr: s,[]i codes of the chars at positions a -> []i
-  e@e     expr: i,i i,[]i part of a day number (< 100_000, MJD) or of a timestamp (>= 100_000) -> i/[]i
+  e@e     expr: i,i i,[]i part of a date (CJD) or of a timestamp -> i/[]i
 # #hhh    term: hexadecimal int literal -> i (also 0xhhh)
   2#bbb   term: binary int literal -> i
   #+space syntax: comment
@@ -172,8 +172,8 @@ _  _ddd   term: negative sign
   e[..e]       idx: i 0..i
   e[e..]       idx: i i..∞
   e[e..e]      idx: i,i i1..i2
-  yyyy.m.d     term: date, day number MJD (0 = 1858.11.17) -> i
-  yyyy.m.d@H:M:S[.ffffff]   term: timestamp, microseconds since 1601 -> i
+  yyyy.m.d     term: date, day number CJD (0 = -4712.01.01) -> i
+  yyyy.m.d@H:M:S[.ffffff]   term: timestamp (146_097+CJD)*86_400_000_000+µs -> i
   ..e          expr: i range 0..i -> []i
   ...e         expr: i range 1...i -> []i
   e..e         expr: i,i range i1..i2 -> []i

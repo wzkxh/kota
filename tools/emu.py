@@ -139,6 +139,21 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     elif name == "FileTimeToLocalFileTime":        # the offset of the host now (as Windows does: the current time zone and daylight saving)
       ft = struct.unpack("<Q", bytes(uc.mem_read(rcx, 8)))[0]
       uc.mem_write(rdx, struct.pack("<Q", ft + __import__("time").localtime().tm_gmtoff * 10_000_000))
+    elif name == "FileTimeToSystemTime":
+      import datetime
+      ft = struct.unpack("<Q", bytes(uc.mem_read(rcx, 8)))[0]
+      t = datetime.datetime(1601, 1, 1) + datetime.timedelta(microseconds=ft // 10)
+      uc.mem_write(rdx, struct.pack("<8H", t.year, t.month, (t.weekday() + 1) % 7, t.day, t.hour, t.minute, t.second, t.microsecond // 1000))
+    elif name in ("SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime"):
+      import datetime, time
+      src = rdx if name == "SystemTimeToTzSpecificLocalTime" else rcx
+      y, m, _, d, hh, mm, ss, ms = struct.unpack("<8H", bytes(uc.mem_read(src, 16)))
+      t = datetime.datetime(y, m, d, hh, mm, ss, ms * 1000)
+      if name == "SystemTimeToFileTime":
+        uc.mem_write(rdx, struct.pack("<Q", (t - datetime.datetime(1601, 1, 1)) // datetime.timedelta(microseconds=1) * 10))
+      else:                                        # the offset of the host on that date
+        t += datetime.timedelta(seconds=time.localtime(t.replace(tzinfo=datetime.timezone.utc).timestamp()).tm_gmtoff)
+        uc.mem_write(r8, struct.pack("<8H", t.year, t.month, (t.weekday() + 1) % 7, t.day, t.hour, t.minute, t.second, t.microsecond // 1000))
     elif name == "GetFileAttributesW":             # FILE_ATTRIBUTE_DIRECTORY 0x10, FILE_ATTRIBUTE_NORMAL 0x80, INVALID_FILE_ATTRIBUTES 0xFFFFFFFF
       p = wstr(uc, rcx)
       rax = 0x10 if os.path.isdir(p) else 0x80 if os.path.exists(p) else 0xFFFFFFFF

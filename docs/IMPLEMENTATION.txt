@@ -2372,3 +2372,23 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   variable besides the sorted array and gives it to the `entry` nodes. The checker decides by the
   type of `x`: a dictionary gives the key and `x[key]`, an array the index and the sorted item. The
   values are looked up by key, one lookup per step, in the copy taken at the start of the loop.
+
+86. Version 110: CJD dates and the new timestamps
+-------------------------------------------------
+(Replaces the numbers of sections 81 and 84; they are history.)
+- **Ranges** (the owner's): a date is CJD 0 .. 5_373_484, a timestamp (146_097 + CJD) * US_PER_DAY +
+  microsecond of the day, 12_622_780_800_000_000 .. 476_891_884_799_999_999. The value alone tells
+  which it is, so `rt_date` and `rt_fill_systemtime` test the range of timestamps (one unsigned
+  comparison of v - TS_MIN) and give everything else to `rt_date_cjd`, which refuses what is not a
+  date. 146_097 days are 400 Gregorian years and a whole number of weeks, so the time of day is
+  `t % US_PER_DAY` and the weekday is that of the day number.
+- **Calendar:** years below 0 need the floor of 1461*y/4; the run time code uses y + 4716 (not
+  negative), so `CJD = 1461*(y+4716)/4 + 306001*(m+1)/10000 + d + b - 1524` with m = 3..14. The
+  timestamps use the calendar of the dates (Julian before 1582.10.15), so `\72` calls `\71`.
+- **`?1`** is FILETIME / 10 + TS_1601 (211_845_110_400_000_000). The bare FILETIME / 10 would now be
+  read as a wrong date without any error.
+- **`\70(k)`** is in Kota: the zone from the internal `\7()` (`rt_tz_minutes`), the local timestamp is
+  `?1 + zone * 60_000_000`, the date comes from it, so both agree and have microseconds.
+- **`\84`:** `FileTimeToLocalFileTime` uses the daylight saving time of now, so `rt_file_mdate` goes
+  through SYSTEMTIME and `SystemTimeToTzSpecificLocalTime`, which uses the rule for that date. The
+  emulator imitates the three functions with the time zone of the host.

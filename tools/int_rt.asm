@@ -2230,14 +2230,12 @@ ib_no:
 ib_yes:
   cmp eax, eax                   ; ZF = 1
   ret
-;;; rt_date_tjd
-;;; (version 10.8) d@k: a component of a date. in: rax = day number (TJD: 0 is 1968.05.24), rdx = k: 1 year, 2 month, 3 day of month, -3 day of year,
-;;;   7 day of week (1 Monday ... 7 Sunday)   out: rax. The owner's dn2ymd (years 1 to 9999; before 1582.10.15 the calendar is Julian).
+;;; rt_date_cjd
+;;; (version 10.8) d@k: a component of a date. in: rax = day number (CJD: 0 is -4712.01.01, the julian day number), rdx = k: 1 year, 2 month, 3 day of month, -3 day of year,
+;;;   7 day of week (1 Monday ... 7 Sunday)   out: rax. The owner's dn2ymd (years -4712 to 9999; before 1582.10.15 the calendar is Julian).
 ;;;   Another k or a day number out of range: runtime error. Changes rax rcx rdx r8-r11.
-  cmp rax, -718577               ; 0001.01.01
-  jl dt_bad
-  cmp rax, 2933483               ; 9999.12.31
-  jg dt_bad
+  cmp rax, 5373484               ; 9999.12.31 (unsigned: a negative number is above too)
+  ja dt_bad
   cmp rdx, 7
   je dt_wday
   cmp rdx, 1
@@ -2251,7 +2249,6 @@ ib_yes:
 dt_bad:
   call rt_baddate
 dt_wday:
-  add rax, 2440001               ; the julian day number
   xor edx, edx
   mov ecx, 7
   div rcx
@@ -2260,7 +2257,7 @@ dt_wday:
 dt_ymd:
   mov r8, rdx                    ; k
   mov r9, rax                    ; dn
-  add rax, 2440000               ; jdi
+  dec rax                        ; jdi = dn - 1
   cmp rax, 2299160               ; 1582.10.15
   jge dt_greg
   add rax, 1525
@@ -2315,13 +2312,13 @@ dt_y:
   mov rax, r11                   ; year
   cmp r8, 1
   je dt_ret
-  lea r10, [r11-1]               ; day of year: dn - ymd2dn(year, 1, 1) + 1
+  lea r10, [r11+4715]            ; day of year: dn - ymd2dn(year, 1, 1) + 1 (r10 = year - 1 + 4716, not negative)
   imul r8, r10, 1461
   shr r8, 2
-  sub r8, 718577                 ; 719006 - 428 (month 13) - 1 (day 1)
+  sub r8, 1095                   ; 1524 - 428 (month 13) - 1 (day 1)
   cmp r11, 1582
   jle dt_j
-  mov rax, r10
+  lea rax, [r11-1]
   xor edx, edx
   mov ecx, 100
   div rcx

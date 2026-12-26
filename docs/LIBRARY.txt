@@ -71,12 +71,11 @@ rt_print_str("\n", 1).
 str *rt_readline(void);                              // ReadFile, one byte per call; the buffer
                                                      // doubles when full
 
-// 10.8, rt_date_tjd (tools/int_rt.asm; d@k): k = 1 year, 2 month, 3 day, -3 day of year, 7 day of week
-// (1 Monday); d = days since 1968.05.24 (TJD)
-int64_t rt_date_tjd(int64_t d, int64_t k);           // rax = d, rdx = k; bad k or d outside years
-                                                     // 1..9999: rt_baddate
-// 101, rt_date (tools/time_rt.asm): d@k of the language, for a day number MJD (below 100_000) or a
-timestamp
+// 10.8, rt_date_cjd (tools/int_rt.asm; d@k of a date): k = 1 year, 2 month, 3 day, -3 day of year,
+// 7 day of week (1 Monday); d = CJD (0 = -4712.01.01)
+int64_t rt_date_cjd(int64_t d, int64_t k);           // rax = d, rdx = k; bad k or d outside
+                                                     // 0..5_373_484: rt_baddate
+// 101, rt_date (tools/time_rt.asm): d@k of the language, for a date or a timestamp
 
 3. Memory
 ---------
@@ -325,7 +324,7 @@ int64_t rt_time_us(void)                             // ?1
 {
   uint64_t ft;                                       // 100 ns since 1601-01-01
   GetSystemTimePreciseAsFileTime(&ft);
-  return ft / 10;                                    // microseconds since 1601-01-01 UTC
+  return ft / 10 + TS_1601;                          // the timestamp of UTC
 }
 
 // ?"fmt": rax = text object or 0; ?'fmt': rax = str object or 0. Result: a new object, or 0 for an
@@ -393,32 +392,30 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)
 }
 
 
-// 101: dates and timestamps. A day number is MJD (0 = 1858.11.17), below 100_000; a timestamp
-counts microseconds from
-// 1601.01.01 and is 100_000 or more. TJD = MJD - 40_000 is the number that rt_date_tjd
-(tools/int_rt.asm) knows.
+// Dates and timestamps. A date is CJD, 0 .. CJD_MAX = 5_373_484. A timestamp is
+// (146097 + CJD) * US_PER_DAY + microsecond of the day, TS_MIN = 146097 * US_PER_DAY ..
+// TS_MAX = (146097 + CJD_MAX + 1) * US_PER_DAY - 1.
 int64_t rt_date(int64_t v, int64_t k)                // d@k, rax = v, rdx = k
 {
   // 1 year, 2 month, 3 day, -3 day of year, 7 weekday
-  if (v < 100000) return rt_date_tjd(v - 40000, k);
-  // days since 1601.01.01, microseconds of the day
-  int64_t days = v / 86400000000LL, us = v % 86400000000LL;
+  if (v < TS_MIN || v > TS_MAX) return rt_date_cjd(v, k);
+  int64_t days = v / US_PER_DAY, us = v % US_PER_DAY;
   if (k == -6) return us / 1000000;                                  // seconds of the day
   if (k == 4)  return us / 3600000000LL;                             // hour
   if (k == 5)  return us / 60000000 % 60;                            // minute
   if (k == 6)  return us / 1000000 % 60;                             // second
-  return rt_date_tjd(days - 134187, k);                              // 134187 = 94187 + 40000
+  return rt_date_cjd(days - 146097, k);
 }
 
-void rt_fill_systemtime(int64_t v, SYSTEMTIME *st)   // rax = v (a day number or a timestamp), rdi = st
+void rt_fill_systemtime(int64_t v, SYSTEMTIME *st)   // rax = v (a date or a timestamp), rdi = st
 {
   memset(st, 0, 16);
-  if (v < 100000) days = v - 40000;
-  else { days = v / 86400000000LL - 134187;  us = v % 86400000000LL;  fill wHour, wMinute, wSecond,
+  if (v < TS_MIN || v > TS_MAX) days = v;            // (rt_date_cjd checks it)
+  else { days = v / US_PER_DAY - 146097;  us = v % US_PER_DAY;  fill wHour, wMinute, wSecond,
   wMilliseconds from us; }
-  wYear = rt_date_tjd(days, 1);  wMonth = rt_date_tjd(days, 2);  wDay = rt_date_tjd(days, 3);
-  wDayOfWeek = rt_date_tjd(days, 7) % 7;                             // Sunday is 0 here
-}
+  wYear = rt_date_cjd(days, 1);  wMonth = rt_date_cjd(days, 2);  wDay = rt_date_cjd(days, 3);
+  wDayOfWeek = rt_date_cjd(days, 7) % 7;                             // Sunday is 0 here
+}                                                    // (rt_time_format reads wYear as signed)
 
 // '@...'$v: rcx = the format (str or text that starts with '@'), rdx = v. The format without the
 '@' goes to rt_time_format.
@@ -968,7 +965,9 @@ int rt_file_exists(text *name)                       // \80: rt_path_attrs(name)
 int rt_is_file(text *name)
 int rt_is_dir(text *name)                            // \82
 int64_t rt_file_size(text *name)                     // \83: GetFileAttributesExW; -1 for a directory too
-// \84: the last write, microseconds since 1601 (UTC), also of a directory; -1
+// \84: the last write as a local timestamp, also of a directory; -1. FileTimeToSystemTime,
+// SystemTimeToTzSpecificLocalTime (the daylight saving time of that date), SystemTimeToFileTime,
+// the lost fraction of a millisecond is added back, / 10 + TS_1601
 int64_t rt_file_mdate(text *name)
 // \86: CreateDirectoryW, 1 / 0 (0 also if it exists or the parent does not)
 int rt_make_single_dir(text *name)
@@ -997,7 +996,7 @@ str *rt_getenv(text *name);
 // is empty; two passes (the length, then the bytes)
 str *rt_utf16_to_str(uint16_t *w);
 
-// 108: \79 (tools/time_rt.asm): the offset of the local time from UTC in minutes, now
+// \7 (only for \70; tools/time_rt.asm): the offset of the local time from UTC in minutes, now
 int64_t rt_tz_minutes(void)
 {
   FILETIME utc, local;

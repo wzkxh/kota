@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "109"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.25"
+VERSION = "110"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.26"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -74,32 +74,30 @@ COMMENT_OPEN = re.compile(r"--(\[{2,})")
 BLANK, LINE = "\udc00", "\udc01"      # what is left of a --[[ ]] comment (surrogates: no source text has them)
 
 
-# The epochs of dates and timestamps (the Kota functions \\70-\\74, the format '@', the runtime): a date is a day number MJD (0 = 1858.11.17), a timestamp counts
-# the microseconds from 1601.01.01 (FILETIME \\ 10); a number below 100_000 is a date, a number from 100_000 on is a timestamp. The old runtime of dates (tools/int_rt.asm)
-# counts the days from the "truncated" JD: TJD = MJD - 40_000.
-MJD_OF_1601 = 94_187                    # the day number of 1601.01.01
-MJD_MINUS_TJD = 40_000
-MJD_CALENDAR = 679_006                  # the constant of the day number formula below (the calendar of the owner's function: 1461*y/4 + 306001*(m+1)/10000 + d + b - 679006)
+# Dates and timestamps (the Kota functions \\70-\\74, the format '@', the runtime): a date is a day number CJD (0 = -4712.01.01, Julian; the julian day number),
+# 0 ... CJD_MAX (9999.12.31). A timestamp counts microseconds: (TS_BASE_DAYS + CJD) * US_PER_DAY + microsecond of the day, so the two ranges never overlap.
+TS_BASE_DAYS = 146_097                  # days of 400 Gregorian years: the weekday of a timestamp's day number is that of its CJD
+CJD_MAX = 5_373_484                     # 9999.12.31
+CJD_CALENDAR = 1524                     # the constant of the day number formula: 1461*(y+4716)/4 + 306001*(m+1)/10000 + d + b - 1524
 US_PER_DAY = 86_400_000_000
 
 
 def ymd2dn(year, month, day):
-  """The day number (MJD, 0 is 1858.11.17) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
+  """The day number (CJD) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
   b = 0
   y, m = (year - 1, month + 12) if month < 3 else (year, month)
   if year * 10000 + month * 100 + day > 15821014:
     b = 2 - y // 100 + y // 400
-  return 1461 * y // 4 + 306001 * (m + 1) // 10000 + day + b - MJD_CALENDAR
+  return 1461 * (y + 4716) // 4 + 306001 * (m + 1) // 10000 + day + b - CJD_CALENDAR
 
 
 def dn2ymd(dn):
-  """(year, month, day) of a day number (MJD; the owner's function; rt_date does the same at run time)"""
-  jdi = dn + 2400000
-  if jdi < 2299160:                                    # 1582.10.15
-    b = jdi + 1525
+  """(year, month, day) of a day number (CJD; the owner's function; rt_date does the same at run time)"""
+  if dn < 2299161:                                     # 1582.10.15
+    b = dn + 1524
   else:
-    alpha = (4 * jdi - 7468861) // 146097
-    b = jdi + 1526 + alpha - alpha // 4
+    alpha = (4 * (dn - 1) - 7468861) // 146097
+    b = dn + 1525 + alpha - alpha // 4
   c = (20 * b - 2442) // 7305
   d = 1461 * c // 4
   e = 10000 * (b - d) // 306001
@@ -176,7 +174,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<hextext>\#"[^"\n]*")
   | (?P<hex>\#(?![\[:])\w*)
   | (?P<ts>\d{4}\.\d{1,2}\.\d{1,2}@\d{1,2}:\d{1,2}:\d{1,2}(?:\.\d{1,6})?(?!\w|\.\d))   # 2026.10.29@12:34:56.123456, 2026.1.5@7:5:3: a timestamp
-  | (?P<date>\d{4}\.\d{1,2}\.\d{1,2}(?!\w|\.\d))   # 2026.10.29, 2026.1.5: the day number (MJD), an int
+  | (?P<date>\d{4}\.\d{1,2}\.\d{1,2}(?!\w|\.\d))   # 2026.10.29, 2026.1.5: the day number (CJD), an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
@@ -414,16 +412,14 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
           hms_s, us = tpart, 0
         hh, mm, ss = (int(x) for x in hms_s.split(":"))
         dn = ymd2dn(*ymd)
-        if neg or ymd[0] < 1601 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd or not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+        if neg or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd or not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
           raise CompileError(f"line {line}: bad timestamp '{'_' if neg else ''}{text}'")
-        tsv = (dn + MJD_OF_1601) * US_PER_DAY + ((hh * 60 + mm) * 60 + ss) * 1000000 + us
-        if tsv < 100000:
-          raise CompileError(f"line {line}: timestamp must be 1601.01.01@00:00:00.100000 or later: '{text}'")
+        tsv = (TS_BASE_DAYS + dn) * US_PER_DAY + ((hh * 60 + mm) * 60 + ss) * 1000000 + us
         toks.append(("hex", tsv, line))
       elif kind == "date":
         ymd = tuple(int(x) for x in text.split("."))
         dn = ymd2dn(*ymd)
-        if neg or ymd[0] < 1 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd:
+        if neg or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd:
           raise CompileError(f"line {line}: there is no date {'_' if neg else ''}{text}")
         toks.append(("hex", dn, line))                 # (a signed int token, as #hex)
       elif kind == "hex" and text in FLOAT_NAMES:          # #inf #nan #pi #tau: float literals
@@ -2503,7 +2499,7 @@ LIB = {
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   4: ("dir open", [(("str",), "int", ("fop", "rt_dir_open")), (("text",), "int", ("fop", "rt_dir_open"))]),   # only for the library functions: a search of a directory (0: none)
   5: ("dir next", [(("int",), "str", ("iop", "rt_dir_next"))]),
-  79: ("time zone", [((), "int", ("zop", "rt_tz_minutes"))]),                          # the offset of the local time from UTC in minutes (+120, -300 ...), now
+  7: ("time zone", [((), "int", ("zop", "rt_tz_minutes"))]),     # only for \\70: the offset of the local time from UTC in minutes (+120, -300 ...), now
   6: ("get env", [(("str",), "str", ("fop", "rt_getenv")), (("text",), "str", ("fop", "rt_getenv"))]),   # only for the library functions: the value of an environment variable, '' if there is none                                                # only for the library functions: the next name of a search ('' at the end)
   1: ("command line", [((), "str", ("cmdline",))]),               # only for the library functions written in Kota (see Parser.in_library)
   80: ("file exists", [(("str",), "int", ("fop", "rt_file_exists")), (("text",), "int", ("fop", "rt_file_exists"))]),
@@ -2519,26 +2515,32 @@ LIB = {
   89: ("rename file", [(("str", "str"), "int", ("rename",)), (("text", "text"), "int", ("rename",))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
-  70: ("today", [((), "int", ("kfn", "kota_lib70"))]),
-  71: ("parse timestamp", [(("str",), "int", ("kfn", "kota_lib71_s")), (("text",), "int", ("kfn", "kota_lib71_t"))]),
+  70: ("time now", [(("int",), "int", ("kfn", "kota_lib70"))]),
+  71: ("make date", [(("int", "int", "int"), "int", ("kfn", "kota_lib71"))]),
   72: ("make timestamp", [(("int", "int", "int"), "int", ("kfn", "kota_lib72"), "int")]),
   73: ("parse date", [(("str",), "int", ("kfn", "kota_lib73_s")), (("text",), "int", ("kfn", "kota_lib73_t"))]),
-  74: ("make date", [(("int", "int", "int"), "int", ("kfn", "kota_lib74"))]),
+  74: ("parse timestamp", [(("str",), "int", ("kfn", "kota_lib74_s")), (("text",), "int", ("kfn", "kota_lib74_t"))]),
 }
 LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("array", [STR])}
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
-  70: ("kota_lib70", """-- \\70(): today's UTC date as MJD (0 = 1858.11.17).
-function kota_lib70():
-  us_per_day = 86_400_000_000
-  mjd_of_1601 = 94_187                            -- the timestamps (?1) count from 1601.01.01
-  return ?1 \\ us_per_day - mjd_of_1601
+  70: ("kota_lib70", """-- \\70(k): 0: the time zone in minutes, 1: the local date (CJD), 2: the local timestamp; now.
+function kota_lib70(k):
+  if k < 0 || k > 2:
+    exit 1, 'runtime error: bad argument of \\70'
+  z = \\7()
+  if k == 0:
+    return z
+  t = ?1 + z*60_000_000                           -- ?1 is the timestamp of UTC
+  if k == 2:
+    return t
+  return t \\ 86_400_000_000 - 146_097
 """),
-  74: (None, """-- \\74(y,m,d): make MJD date from year, month, day (Julian before 1582.10.15). A date that does not exist (month 13, 1900.02.29, 1582.10.10, ...) ends the program.
--- The other functions of dates and timestamps (\\71, \\72, \\73) use this one.
-function kota_lib74(y,m,d):
-  if y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
+  71: (None, """-- \\71(y,m,d): make a date (CJD) from year, month, day (Julian before 1582.10.15). A date that does not exist (month 13, 1900.02.29, 1582.10.10, ...) ends the program.
+-- The other functions of dates and timestamps (\\72, \\73, \\74) use this one.
+function kota_lib71(y,m,d):
+  if y < _4712 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
     exit 1, 'runtime error: bad date'
   b = 0
   yy = y
@@ -2548,13 +2550,13 @@ function kota_lib74(y,m,d):
     mm += 12
   if y*10000+m*100+d > 15821014:
     b = 2 - yy\\100 + yy\\400
-  dn = 1461*yy\\4 + 306001*(mm+1)\\10000 + d + b - 679006
+  dn = 1461*(yy+4716)\\4 + 306001*(mm+1)\\10000 + d + b - 1524
   if dn@1 != y || dn@2 != m || dn@3 != d:         -- the date is made back from the number: the same date?
     exit 1, 'runtime error: bad date'
   return dn
 """),
-  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make a timestamp (microseconds since 1601.01.01 00:00:00 UTC; the years 1601 - 9999).
--- (a date that does not exist, 2026.02.30 too, ends the program; \\71 uses this function)
+  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make a timestamp (the years -4712 ... 9999).
+-- (a date that does not exist, 2026.02.30 too, ends the program; \\74 uses this function)
 function kota_lib72(y,m,d,*t):
   n = $t
   hh = 0; mm = 0; ss = 0; ff = 0
@@ -2562,22 +2564,13 @@ function kota_lib72(y,m,d,*t):
   if n > 1: mm = t[1]
   if n > 2: ss = t[2]
   if n > 3: ff = t[3]
-  if n > 4 || y < 1601 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
+  if n > 4 || y < _4712 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
     exit 1, 'runtime error: bad timestamp'
   us_per_day = 86_400_000_000
-  mjd_of_1601 = 94_187
-  yy = y; mo = m
-  if mo < 3:
-    yy -= 1
-    mo += 12
-  b = 2 - yy\\100 + yy\\400                      -- (the calendar of the timestamps is the Gregorian one)
-  dn = 1461*yy\\4 + 306001*(mo+1)\\10000 + d + b - 679006
-  ts = (dn + mjd_of_1601) * us_per_day + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
-  if ts@1 != y || ts@2 != m || ts@3 != d:         -- the date is made back from the timestamp: the same date?
-    exit 1, 'runtime error: bad timestamp'
-  return ts
+  dn = \\71(y,m,d)
+  return (146_097 + dn) * us_per_day + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
 """),
-  73: (None, """-- \\73(s): parse date string ('yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd') into MJD.
+  73: (None, """-- \\73(s): parse date string ('yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd') into CJD.
 function kota_lib73_s(s):
   r = ''
   r = s
@@ -2603,14 +2596,14 @@ function kota_lib73_s(s):
   if k <= j + 1 || k - j - 1 > 2 || k != n:
     exit 1, 'runtime error: bad date'
   d = +p[j+1..k]
-  return \\74(y,m,d)
+  return \\71(y,m,d)
 function kota_lib73_t(s):
   r = ""
   r = s
   return kota_lib73_s(''$s)
 """),
-  71: (None, """-- \\71(s): parse timestamp string ('yyyy-mm-dd HH:MM[:SS[.ffffff]]', sep '-','/','.', gap ' ','T','@') into a timestamp.
-function kota_lib71_s(s):
+  74: (None, """-- \\74(s): parse timestamp string ('yyyy-mm-dd HH:MM[:SS[.ffffff]]', sep '-','/','.', gap ' ','T','@') into a timestamp.
+function kota_lib74_s(s):
   r = ''
   r = s
   p = &s
@@ -2671,10 +2664,10 @@ function kota_lib71_s(s):
         ff = +p[pos..e]
         for z=flen..6: ff *= 10
   return \\72(y,m,d,hh,mm,ss,ff)
-function kota_lib71_t(s):
+function kota_lib74_t(s):
   r = ""
   r = s
-  return kota_lib71_s(''$s)
+  return kota_lib74_s(''$s)
 """),
   95: (None, """-- \\95(name[,default]): the value of the environment variable `name` (on Windows the name is case-insensitive: \\95('Path') is \\95('PATH')).
 -- A str name gives a str, a text name a text (the default has the same type). A variable that does not exist or is empty gives the default, '' without one.
@@ -5502,23 +5495,25 @@ TIME_RT = {
     "008847014883c702e9fcfeffff880748ffc7e9f2feffff4889f84c29c0c3"
   ),
   "rt_time_format": bytes.fromhex(
-    "4989d44531c04885c90f84790200004983f8400f836f0200008b064883f9020f825a000000448b4e044183e9314183f9030f"
-    "874800000083f8790f845200000083f86d0f848b00000083f8640f848d00000083f8480f848f00000083f84d0f8491000000"
-    "83f8530f849300000083f8460f84a300000083f8770f84e70000004289048749ffc04883c60448ffc9e974ffffff4183f901"
-    "0f841a0000004183f9030f85d9ffffff450fb7142441bb04000000e933010000410fb7042431d241ba6400000041f7f24189"
-    "d241bb02000000e915010000450fb7542402e927000000450fb7542406e91c000000450fb7542408e911000000450fb75424"
-    "0ae906000000450fb754240c4183f9010f876fffffff458d5901e9d00000004183f9020f875cffffff410fb744240e31d241"
-    "ba640000004183f9000f841c00000041ba0a0000004183f9010f840c0000004189c2458d5901e99200000041f7f24189c245"
-    "8d5901e9830000004183f9020f870fffffff410fb744240485c00f8505000000b8070000004183f9000f850e0000004189c2"
-    "41bb01000000e94e000000ffc88d04404189c24589cd41ffc54489c04401e883f8400f87d0000000488d05cd0000004c01d0"
-    "31d2440fb614104689148749ffc048ffc24439ea0f82e8ffffff4883c6084883e902e91dfeffff4589dd4183fa0a0f821000"
-    "00004183fd020f830600000041bd020000004183fa640f82100000004183fd030f830600000041bd030000004181fae80300"
-    "000f82100000004183fd040f830600000041bd040000004489c04401e883f8400f873c0000004489d04d89c349c1e3024901"
-    "fb41ba0a0000004589e931d241f7f283c2304389548bfc41ffc90f85eaffffff4d01e84883c6084883e902e97efdffff4c89"
-    "c0c34d6f6e54756557656454687546726953617453756e"
+    "4989d44531c04885c90f84a40200004983f8400f839a0200008b064883f9020f825a000000448b4e044183e9314183f9030f"
+    "874800000083f8790f845200000083f86d0f84b600000083f8640f84b800000083f8480f84ba00000083f84d0f84bc000000"
+    "83f8530f84be00000083f8460f84ce00000083f8770f84120100004289048749ffc04883c60448ffc9e974ffffff4183f901"
+    "0f843b0000004183f9030f85d9ffffff450fbf142441bb040000004585d20f895a01000041f7da4983f83b0f87ec01000042"
+    "c704872d00000049ffc0e93d010000410fbf042485c00f8902000000f7d831d241ba6400000041f7f24189d241bb02000000"
+    "e915010000450fb7542402e927000000450fb7542406e91c000000450fb7542408e911000000450fb754240ae90600000045"
+    "0fb754240c4183f9010f8744ffffff458d5901e9d00000004183f9020f8731ffffff410fb744240e31d241ba640000004183"
+    "f9000f841c00000041ba0a0000004183f9010f840c0000004189c2458d5901e99200000041f7f24189c2458d5901e9830000"
+    "004183f9020f87e4feffff410fb744240485c00f8505000000b8070000004183f9000f850e0000004189c241bb01000000e9"
+    "4e000000ffc88d04404189c24589cd41ffc54489c04401e883f8400f87d0000000488d05cd0000004c01d031d2440fb61410"
+    "4689148749ffc048ffc24439ea0f82e8ffffff4883c6084883e902e9f2fdffff4589dd4183fa0a0f82100000004183fd020f"
+    "830600000041bd020000004183fa640f82100000004183fd030f830600000041bd030000004181fae80300000f8210000000"
+    "4183fd040f830600000041bd040000004489c04401e883f8400f873c0000004489d04d89c349c1e3024901fb41ba0a000000"
+    "4589e931d241f7f283c2304389548bfc41ffc90f85eaffffff4d01e84883c6084883e902e953fdffff4c89c0c34d6f6e5475"
+    "6557656454687546726953617453756e"
   ),
   "rt_time_us": (bytes.fromhex(
-    "554889e54883ec304883e4f0488d4c2420ff1500000000488b442420b90a00000031d248f7f14889ec5dc3"
+    "554889e54883ec304883e4f0488d4c2420ff1500000000488b442420b90a00000031d248f7f148b900a0cb6801a0f0024801"
+    "c84889ec5dc3"
   ), [(19, 'GetSystemTimePreciseAsFileTime')]),
   "rt_time_text": (bytes.fromhex(
     "554889e54881ec600100004883e4f0488945f8488d4c2420ff1500000000488b45f831c94885c00f8407000000488b08488d"
@@ -5532,18 +5527,20 @@ TIME_RT = {
     "30030000488d7808f3a4e90200000031c04889ec5dc3"
   ), [(26, 'GetLocalTime'), (63, 'rt_utf8_to_text'), (89, 'rt_time_format'), (122, 'rt_text_to_utf8'), (135, 'rt_alloc')]),
   "rt_date": (bytes.fromhex(
-    "483da08601000f8d0b000000482d409c0000e9000000004989d148b90060d71d1400000031d248f7f14989d04983f9fa0f84"
-    "2c0000004983f9040f84300000004983f9050f84390000004983f9060f844a000000482d2b0c02004c89cae9000000004c89"
-    "c0b940420f0031d248f7f1c34c89c048b900a493d60000000031d248f7f1c34c89c0b90087930331d248f7f1b93c00000031"
-    "d248f7f14889d0c34c89c0b940420f0031d248f7f1b93c00000031d248f7f14889d0c3"
-  ), [(19, 'rt_date_tjd'), (94, 'rt_date_tjd')]),
+    "48b90060a92d5ad82c004989c04929c848b9ffdf1b504a6a71064939c80f8605000000e9000000004989d148b90060d71d14"
+    "00000031d248f7f14989d04983f9fa0f842c0000004983f9040f84300000004983f9050f84390000004983f9060f844a0000"
+    "00482db13a02004c89cae9000000004c89c0b940420f0031d248f7f1c34c89c048b900a493d60000000031d248f7f1c34c89"
+    "c0b90087930331d248f7f1b93c00000031d248f7f14889d0c34c89c0b940420f0031d248f7f1b93c00000031d248f7f14889"
+    "d0c3"
+  ), [(36, 'rt_date_cjd'), (111, 'rt_date_cjd')]),
   "rt_fill_systemtime": (bytes.fromhex(
-    "554889e54883ec404883e4f048897df831c948890f48894f08483da08601000f8d0f000000482d409c0000488945f0e95800"
-    "000048b90060d71d1400000031d248f7f1482d2b0c0200488945f04889d0b9e803000031d248f7f1b9e803000031d248f7f1"
-    "488b7df86689570eb93c00000031d248f7f16689570cb93c00000031d248f7f16689570a66894708488b45f0ba01000000e8"
-    "00000000488b7df8668907488b45f0ba02000000e800000000488b7df866894702488b45f0ba07000000e80000000083f807"
-    "0f850200000031c0488b7df866894704488b45f0ba03000000e800000000488b7df8668947064889ec5dc3"
-  ), [(150, 'rt_date_tjd'), (171, 'rt_date_tjd'), (193, 'rt_date_tjd'), (226, 'rt_date_tjd')]),
+    "554889e54883ec404883e4f048897df831c948890f48894f0848b90060a92d5ad82c004889c24829ca48b9ffdf1b504a6a71"
+    "064839ca0f8609000000488945f0e95800000048b90060d71d1400000031d248f7f1482db13a0200488945f04889d0b9e803"
+    "000031d248f7f1b9e803000031d248f7f1488b7df86689570eb93c00000031d248f7f16689570cb93c00000031d248f7f166"
+    "89570a66894708488b45f0ba01000000e800000000488b7df8668907488b45f0ba02000000e800000000488b7df866894702"
+    "488b45f0ba07000000e80000000083f8070f850200000031c0488b7df866894704488b45f0ba03000000e800000000488b7d"
+    "f8668947064889ec5dc3"
+  ), [(167, 'rt_date_cjd'), (188, 'rt_date_cjd'), (210, 'rt_date_cjd'), (243, 'rt_date_cjd')]),
   "rt_fmt_datetime_text": (bytes.fromhex(
     "554889e54881ec600100004883e4f048894df84889d0488d7c2420e800000000488b45f8488b0848ffc90f8447000000488d"
     "700c488d542420488d7c2430e8000000004885c00f842b000000488945f04889c148c1e1024883c108e800000000488b4df0"
@@ -5801,16 +5798,16 @@ INT_RT = {
     "0000003d292000000f84250000003d2f2000000f841a0000003d5f2000000f840f0000003d003000000f84040000004585c0"
     "c339c0c3"
   ),
-  "rt_date_tjd": (bytes.fromhex(
-    "483d0f09f5ff0f8c3e000000483debc22c000f8f320000004883fa070f842d0000004883fa010f84380000004883fa020f84"
-    "2e0000004883fa030f84240000004883fafd0f841a000000e8000000004805413b250031d2b90700000048f7f1488d4201c3"
-    "4989d04989c14805403b2500483d181523000f8d0b0000004805f5050000e9270000004989c2488d0485c3088eff31d2b9b1"
-    "3a020048f7f14989c348c1e8024929c34b8d841af60500004989c2486bc014482d8a09000031d2b9891c000048f7f14989c3"
-    "4869c0b505000048c1e8024929c24969c21027000031d2b951ab040048f7f14983f8030f85180000004869c051ab040031d2"
-    "b91027000048f7f14929c24c89d0c34883e8014883f80d0f82040000004883e80c4983f8020f846a0000004981eb6c120000"
-    "4883f8020f87040000004983c3014c89d84983f8010f84480000004d8d53ff4d69c2b505000049c1e8024981e8f1f60a0049"
-    "81fb2e0600000f8e1b0000004c89d031d2b96400000048f7f14983c0024929c048c1e8024901c04c89c84c29c04883c001c3"
-  ), [(75, 'rt_baddate')]),
+  "rt_date_cjd": (bytes.fromhex(
+    "483d2cfe51000f87320000004883fa070f842d0000004883fa010f84320000004883fa020f84280000004883fa030f841e00"
+    "00004883fafd0f8414000000e80000000031d2b90700000048f7f1488d4201c34989d04989c148ffc8483d181523000f8d0b"
+    "0000004805f5050000e9270000004989c2488d0485c3088eff31d2b9b13a020048f7f14989c348c1e8024929c34b8d841af6"
+    "0500004989c2486bc014482d8a09000031d2b9891c000048f7f14989c34869c0b505000048c1e8024929c24969c210270000"
+    "31d2b951ab040048f7f14983f8030f85180000004869c051ab040031d2b91027000048f7f14929c24c89d0c34883e8014883"
+    "f80d0f82040000004883e80c4983f8020f846e0000004981eb6c1200004883f8020f87040000004983c3014c89d84983f801"
+    "0f844c0000004d8d936b1200004d69c2b505000049c1e8024981e8470400004981fb2e0600000f8e1c000000498d43ff31d2"
+    "b96400000048f7f14983c0024929c048c1e8024901c04c89c84c29c04883c001c3"
+  ), [(63, 'rt_baddate')]),
 }
 # ---- END INT_RT
 
@@ -5926,9 +5923,12 @@ FILE_RT = {
     "e90700000048c7c0ffffffff4889ec5dc3"
   ), [(21, 'rt_to_utf16'), (50, 'GetFileAttributesExW')]),
   "rt_file_mdate": (bytes.fromhex(
-    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f8434000000488d4c244031d24c8d842430080000ff15"
-    "0000000085c00f8417000000488b842444080000b90a00000031d248f7f1e90700000048c7c0ffffffff4889ec5dc3"
-  ), [(21, 'rt_to_utf16'), (50, 'GetFileAttributesExW')]),
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f84b6000000488d4c244031d24c8d842430080000ff15"
+    "0000000085c00f8499000000488b8424440800004889842458080000488d8c2458080000488d542420ff150000000085c00f"
+    "846e00000031c9488d5424204c8d442430ff150000000085c00f8454000000488d4c2430488d942460080000ff1500000000"
+    "85c00f8439000000488b84245808000031d2b91027000048f7f1488b8424600800004801d0b90a00000031d248f7f148b900"
+    "a0cb6801a0f0024801c8e90700000048c7c0ffffffff4889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (50, 'GetFileAttributesExW'), (93, 'FileTimeToSystemTime'), (119, 'SystemTimeToTzSpecificLocalTime'), (146, 'SystemTimeToFileTime')]),
   "rt_make_single_dir": (bytes.fromhex(
     "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f841a000000488d4c244031d2ff150000000085c00f95"
     "c00fb6c0e90200000031c04889ec5dc3"
@@ -7209,7 +7209,7 @@ class CodeGen(Resolver):
       v = self.types[("lib", id(e))]
       if v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
-      elif v[2][0] == "zop":                           # \\79(): no argument, an int (rt_tz_minutes)
+      elif v[2][0] == "zop":                           # \\7(): no argument, an int (rt_tz_minutes)
         a.call(v[2][1])
       elif v[2][0] == "iop":                           # \\5(search): an int -> a new str (rt_dir_next)
         self.expr(e[2][0])
@@ -10034,7 +10034,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime"]
 
 
 def align(x, a):

@@ -43,7 +43,7 @@ Differences to ops.png (checked by compiling every operator with every pair of t
  3. Unary `<=a` / `>=a` returns a new sorted ascending / descending copy of array `a` (new in 98).
  4. `&5` (close-h) is a statement: `x = &5` is an error because it gives no value. Everything else of the unary part (all three type columns) agrees with the compiler.
  5. `<<` `>>` on ints: unary `>>5` is an error (only `<<` reads a handle, `0`, `1`); binary `<<` `>>` and `<*` `*>` `+>` on floats are errors (as in the png).
- 6. `@` with a day number below 100_000 (MJD) or a timestamp from 100_000 on (microseconds since 1601.01.01): `ts@4` hour, `ts@5` minute, `ts@6` second
+ 6. `@` with a date (CJD) or a timestamp: `ts@4` hour, `ts@5` minute, `ts@6` second
     (a timestamp is an int, so the float column has none); `'@...'$x` formats a day number or a timestamp.
  7. New in 94: library function \88(f) (delete file) is not an operator; the list of the \NN functions is in LANGUAGE.md.
 Not in the table: `..` `...` (ranges), `#[` `#:` (dictionaries), `<` `>` between two names at the top of a file are import/export statements, `!!` and `‼`, `,` `;` `:`, and the Unicode forms.

@@ -22,16 +22,11 @@ chat.
 - No notes like "needs Windows 8": running on Windows 10 and 11 is what matters.
 - Nothing obvious.
 
-## Decided, not done yet (2026-12-25)
-- Dates MJD -> CJD, `0 .. 5_373_484` (-4712-01-01 .. 9999-12-31, Julian before 1582.10.15).
-- Timestamps local, in microseconds: `146_097 * US_PER_DAY + cjd * US_PER_DAY + time of day`, from
-  `12_622_780_800_000_000` to `476_891_884_799_999_999`. Anything outside the two ranges is an error.
-- Wanted functions: the current UTC time for elapsed time, the time zone in minutes, the local date
-  (CJD), the local timestamp. File times stay local, as the API gives them (with the DST of their date:
-  `FileTimeToLocalFileTime` uses the offset of now, so it is not enough).
-- `\\70(0)` time zone, `\\70(1)` current CJD, `\\70(2)` current timestamp: maybe, with that change.
-- `\\70` and `\\74` will be re-done, and the texts about MJD replaced (mind the grammar then, e.g.
-  "MDJ" and "replaces by" in LANGUAGE.md).
+## Dates and times (done in 110; IMPLEMENTATION.txt section 86)
+- Dates CJD, timestamps TS_BASE-based and local, `?1` UTC, `\70(0..2)`, `\71` make date, `\72` make
+  timestamp, `\73` parse date, `\74` parse timestamp; `\79` is gone; `\7` is internal.
+- Open: literals and `\73` / `\74` cannot write a year below 0; `\73` / `\74` end the program on a
+  bad string.
 
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude
@@ -586,16 +581,12 @@ in PLANS.md, not here.
   code in tools/file_rt.asm.
   The emulator (tools/emu.py) knows these Windows functions, so the tests run on Linux.
 - To do (from the owner's decisions):
-  (1) `\\73` / `\\71` end the program on a bad string;
-  think about a result that the program can test (a timestamp can return -1, a date cannot) - come back to it;
-  (2) `\\70` is the UTC date, the other time functions use local time: make them consistent (check
-  `GetLocalTime` users first);
-  (3) `startup.ko`: a text with the human aliases of the `\\NN` functions
+  (1) `\\73` / `\\74` end the program on a bad string;
+  think about a result that the program can test - come back to it;
+  (2) `startup.ko`: a text with the human aliases of the `\\NN` functions
   and functions like `make_dir_path`, `remove_dir_tree`, read from the home directory of the user
   (`\\95(name[,default])` reads USERPROFILE/HOME, version 107);
-  (4) a date made by `\\74` is valid up to 2132.08.31 only, a timestamp up to 9999:
-  say so wherever it matters;
-  (5) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator: its x87 `pow` is not
+  (3) `048_float_arithmetic` (`4.0 ^ 0.5 == 2.0` ...) fails on the Linux emulator: its x87 `pow` is not
   exact; it passed on real Windows (the owner's run).
 
 - Compile time errors and warnings are in file `compile-errors-warnings.md`, not in `LANGUAGE.md`.

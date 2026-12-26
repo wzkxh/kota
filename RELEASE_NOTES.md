@@ -2,15 +2,26 @@
 
 *Kota is not yet stable.*
 
+## Version 110
+- **Dates are CJD** (`0` = -4712.01.01 ... `5_373_484` = 9999.12.31), no more MJD. **Timestamps** are
+  `(146_097 + CJD) * 86_400_000_000 + microsecond of the day` (local time). Year `0000` is allowed in
+  literals; `y4` shows a year below 0 with a sign.
+- `?1` is the timestamp of the current UTC time. `\84` (file time) is a local timestamp with the
+  daylight saving time of its date.
+- **Library:** `\70(0)` time zone in minutes, `\70(1)` local date, `\70(2)` local timestamp;
+  `\71` make date (was `\74`), `\72` make timestamp, `\73` parse date, `\74` parse timestamp (was
+  `\71`); `\79` is gone.
+- Tests of dates and times follow; `rt159`, `rt163`, `rt164` are new cases under new names.
+- Documents: the new dates; the list of compile errors is completed.
+- Total **853** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 109
 - Documents changes: `NOTES.md` describes where the files are; `tools/check_docs.py` checks `docs/` too.
   Removed the expected outputs of the deleted tests `rt022`, `rt028`.
 - **`<=d`, `>=d`:** the keys of a dictionary as a new sorted array (ascending / descending).
 - **`for k::<=d`, `for k,v::<=d`** (and `>=d`): the loop in the order of the keys. New tests
   `229_sorted_dict_keys`, `hp41_sorted_dict_keys`.
-- Total **853** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
-
 ## Version 108
 - **Format:** the zero flag and a separator can be used together; the zeros are digits of the groups and
   the width counts the separators: `'08_x'$255` is `000_00ff`, `'09_x'$255` is `0000_00ff`,

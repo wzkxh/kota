@@ -31,17 +31,17 @@ assert \80(sub) == 1
 assert \81(sub) == 0
 assert \82(sub) == 1
 assert \83(sub) == -1
-assert \84(sub) > 100_000
+assert \84(sub) > 2000.01.01@0:0:0
 assert \86("tmp_test_215_dir/a/b") == 0 -- already exists -> 0
 
 -- create file and check exists / is_file / is_dir / size
-t0 = ?1
+t0 = \70(2)
 assert 'hello'*>f == 5
 mt = \84(f)
 assert mt > 100_000
 assert mt == \84("tmp_test_215_dir/a/b/hello.txt")
 assert mt >= t0 - 5_000_000
-assert mt <= ?1 + 5_000_000
+assert mt <= \70(2) + 5_000_000
 assert \80(f) == 1
 assert \81(f) == 1
 assert \82(f) == 0

@@ -53,7 +53,7 @@ assert '@y4-m2-d2 H2:M2:S2'$make_ts(_4712,1,1,23,59,59) == '_4712-01-01 23:59:59
 assert '@y4-m2-d2 H2:M2:S2.F3'$t == '2026-12-21 15:04:05.123'
 assert '@w3 y4-m2-d2'$t == 'Mon 2026-12-21'
 assert "@H2:M2:S2"$2026.12.21 == "00:00:00"
-assert '@'$t == ''
+assert '@'$t == '2026.12.21 15:04:05'     -- a bare '@': the default form
 
 -- library functions \70..\74
 assert make_date(2026,12,21) == 2026.12.21

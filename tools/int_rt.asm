@@ -2328,3 +2328,146 @@ dt_doy:
   add rax, 1
 dt_ret:
   ret
+;;; rt_format_value
+;;; fmt $ value (rcx = the format object or 0, rdx = the value, r8d = its kind, r9d = 0 str / 1 text -> rax = a new object or 0): blanks at the start and
+;;; at the end of the format are copied to the result, the rest of the format is done by rt_format_core
+  test rcx, rcx
+  jz rt_format_core
+  mov rax, [rcx]                   ; n
+  xor r10d, r10d                   ; blanks in front
+lead:
+  cmp r10, rax
+  jae count_done
+  test r9d, r9d
+  jnz lead_wide
+  cmp byte ptr [rcx + r10 + 8], 32
+  jmp lead_test
+lead_wide:
+  cmp dword ptr [rcx + r10*4 + 8], 32
+lead_test:
+  jne count_done
+  inc r10
+  jmp lead
+count_done:
+  xor r11d, r11d                   ; blanks at the end
+trail:
+  mov rax, [rcx]
+  sub rax, r11
+  cmp rax, r10
+  jbe trail_done
+  test r9d, r9d
+  jnz trail_wide
+  cmp byte ptr [rcx + rax + 7], 32
+  jmp trail_test
+trail_wide:
+  cmp dword ptr [rcx + rax*4 + 4], 32
+trail_test:
+  jne trail_done
+  inc r11
+  jmp trail
+trail_done:
+  mov rax, r10
+  or rax, r11
+  jz rt_format_core                ; no blanks
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x80
+  and rsp, -16
+  mov [rbp - 8], rcx               ; format
+  mov [rbp - 16], rdx              ; value
+  mov [rbp - 24], r8               ; kind
+  mov [rbp - 32], r9               ; 0 str / 1 text
+  mov [rbp - 40], r10              ; blanks in front
+  mov [rbp - 48], r11              ; blanks at the end
+  mov rax, [rcx]
+  sub rax, r10
+  sub rax, r11
+  mov [rbp - 56], rax              ; m: the length of the format without them
+  mov qword ptr [rbp - 64], 0      ; the format without them (0 = empty)
+  test rax, rax
+  jz call_core
+  mov rcx, rax
+  test r9d, r9d
+  jz inner_size
+  shl rcx, 2
+inner_size:
+  add rcx, 8
+  call rt_alloc
+  mov [rbp - 64], rax
+  mov rcx, [rbp - 56]
+  mov [rax], rcx
+  lea rdi, [rax + 8]
+  mov rsi, [rbp - 40]
+  cmp qword ptr [rbp - 32], 0
+  je inner_copy
+  shl rsi, 2
+  shl rcx, 2
+inner_copy:
+  add rsi, [rbp - 8]
+  add rsi, 8
+  rep movsb
+call_core:
+  mov rcx, [rbp - 64]
+  mov rdx, [rbp - 16]
+  mov r8, [rbp - 24]
+  mov r9, [rbp - 32]
+  call rt_format_core
+  mov [rbp - 72], rax              ; the formatted value (0 = empty)
+  mov rax, [rbp - 64]
+  call rt_release
+  xor eax, eax
+  mov rcx, [rbp - 72]
+  test rcx, rcx
+  jz have_length
+  mov rax, [rcx]
+have_length:
+  mov [rbp - 80], rax              ; its length
+  add rax, [rbp - 40]
+  add rax, [rbp - 48]
+  mov [rbp - 88], rax              ; all (not 0: there is a blank)
+  mov rcx, rax
+  cmp qword ptr [rbp - 32], 0
+  je result_size
+  shl rcx, 2
+result_size:
+  add rcx, 8
+  call rt_alloc
+  mov [rbp - 96], rax
+  mov rcx, [rbp - 88]
+  mov [rax], rcx
+  lea rdi, [rax + 8]
+  mov eax, 32
+  mov rcx, [rbp - 40]
+  cmp qword ptr [rbp - 32], 0
+  jne front_wide
+  rep stosb
+  jmp middle
+front_wide:
+  rep stosd
+middle:
+  mov rcx, [rbp - 80]
+  test rcx, rcx
+  jz back
+  cmp qword ptr [rbp - 32], 0
+  je middle_copy
+  shl rcx, 2
+middle_copy:
+  mov rsi, [rbp - 72]
+  add rsi, 8
+  rep movsb
+back:
+  mov eax, 32
+  mov rcx, [rbp - 48]
+  cmp qword ptr [rbp - 32], 0
+  jne back_wide
+  rep stosb
+  jmp done
+back_wide:
+  rep stosd
+done:
+  mov rax, [rbp - 72]
+  call rt_release
+  mov rax, [rbp - 96]
+  mov rsp, rbp
+  pop rbp
+  ret

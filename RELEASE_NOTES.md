@@ -2,17 +2,20 @@
 
 *Kota is not yet stable.*
 
+## Version 113
+- **`'@'` alone:** a date as `y4.m2.d2`, a timestamp as `y4.m2.d2 H2:M2:S2` (before: empty).
+- **Blanks around a format** are copied to the result: `' d  '$10` is `' 10  '`.
+- The empty format as a conversion (`''$x`, `""$x`) is documented and tested.
+- Total **855** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 112
 - `y4` prints a year below 0 with `_` (`_0044`), so `\73` and `\74` read it back.
-- Total **854** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
-
 ## Version 111
 - **Proleptic Gregorian calendar** (no Julian dates before 1582.10.15 any more); `0` is -4713.11.24.
 - **Years below 0:** `_yyyy.mm.dd` and `_yyyy.mm.dd@HH:MM:SS` literals; `\73` and `\74` take `_yyyy`.
 - New test `230_time_conversions` (local, UTC, Unix seconds).
 - `LANGUAGE.md`: the library functions are section 9, at the end, in the order of their numbers.
-
 ## Version 110
 - **Dates are CJD** (`0` = -4712.01.01 ... `5_373_484` = 9999.12.31), no more MJD. **Timestamps** are
   `(146_097 + CJD) * 86_400_000_000 + microsecond of the day` (local time). Year `0000` is allowed in
@@ -24,14 +27,12 @@
   `\71`); `\79` is gone.
 - Tests of dates and times follow; `rt159`, `rt163`, `rt164` are new cases under new names.
 - Documents: the new dates; the list of compile errors is completed.
-
 ## Version 109
 - Documents changes: `NOTES.md` describes where the files are; `tools/check_docs.py` checks `docs/` too.
   Removed the expected outputs of the deleted tests `rt022`, `rt028`.
 - **`<=d`, `>=d`:** the keys of a dictionary as a new sorted array (ascending / descending).
 - **`for k::<=d`, `for k,v::<=d`** (and `>=d`): the loop in the order of the keys. New tests
   `229_sorted_dict_keys`, `hp41_sorted_dict_keys`.
-
 ## Version 108
 - **Format:** the zero flag and a separator can be used together; the zeros are digits of the groups and
   the width counts the separators: `'08_x'$255` is `000_00ff`, `'09_x'$255` is `0000_00ff`,

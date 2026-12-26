@@ -607,17 +607,19 @@ wd:
 ;;; rt_fmt_datetime_text
   push rbp
   mov rbp, rsp
-  sub rsp, 0x160
+  sub rsp, 0x1a0
   and rsp, -16
   mov [rbp - 8], rcx               ; the format (a text that starts with '@')
   mov rax, rdx                     ; the value
+  mov [rbp - 24], rdx
   lea rdi, [rsp + 0x20]
   call rt_fill_systemtime
   mov rax, [rbp - 8]
   mov rcx, [rax]
   dec rcx                          ; without the '@'
-  jz empty
+  jz default
   lea rsi, [rax + 12]
+format:
   lea rdx, [rsp + 0x20]
   lea rdi, [rsp + 0x30]
   call rt_time_format              ; rax = number of code points
@@ -640,6 +642,32 @@ end:
   mov rsp, rbp
   pop rbp
   ret
+default:                           ; a bare '@': y4.m2.d2, for a timestamp y4.m2.d2 H2:M2:S2
+  mov dword ptr [rsp + 0x140], 0x79
+  mov dword ptr [rsp + 0x144], 0x34
+  mov dword ptr [rsp + 0x148], 0x2e
+  mov dword ptr [rsp + 0x14c], 0x6d
+  mov dword ptr [rsp + 0x150], 0x32
+  mov dword ptr [rsp + 0x154], 0x2e
+  mov dword ptr [rsp + 0x158], 0x64
+  mov dword ptr [rsp + 0x15c], 0x32
+  mov dword ptr [rsp + 0x160], 0x20
+  mov dword ptr [rsp + 0x164], 0x48
+  mov dword ptr [rsp + 0x168], 0x32
+  mov dword ptr [rsp + 0x16c], 0x3a
+  mov dword ptr [rsp + 0x170], 0x4d
+  mov dword ptr [rsp + 0x174], 0x32
+  mov dword ptr [rsp + 0x178], 0x3a
+  mov dword ptr [rsp + 0x17c], 0x53
+  mov dword ptr [rsp + 0x180], 0x32
+  lea rsi, [rsp + 0x140]
+  mov ecx, 8                       ; the date only
+  mov rax, 12622780800000000      ; TS_MIN
+  cmp [rbp - 24], rax
+  jb format
+  mov ecx, 17
+  jmp format
+
 ;;; rt_fmt_datetime_str
   push rbp
   mov rbp, rsp
@@ -647,17 +675,19 @@ end:
   and rsp, -16
   mov [rbp - 8], rcx               ; the format (a str that starts with '@')
   mov rax, rdx
+  mov [rbp - 24], rdx              ; the value
   lea rdi, [rsp + 0x20]
   call rt_fill_systemtime
   mov rax, [rbp - 8]
   mov rcx, [rax]
   dec rcx                          ; without the '@'
-  jz empty
+  jz default
   lea rsi, [rax + 9]
   lea rdi, [rsp + 0x30]
   mov edx, 128
   call rt_utf8_to_text             ; rax = number of code points
   mov rcx, rax
+format:
   lea rsi, [rsp + 0x30]
   lea rdx, [rsp + 0x20]
   lea rdi, [rsp + 0x230]
@@ -683,6 +713,31 @@ end:
   mov rsp, rbp
   pop rbp
   ret
+default:                           ; a bare '@': y4.m2.d2, for a timestamp y4.m2.d2 H2:M2:S2
+  mov dword ptr [rsp + 0x30], 0x79
+  mov dword ptr [rsp + 0x34], 0x34
+  mov dword ptr [rsp + 0x38], 0x2e
+  mov dword ptr [rsp + 0x3c], 0x6d
+  mov dword ptr [rsp + 0x40], 0x32
+  mov dword ptr [rsp + 0x44], 0x2e
+  mov dword ptr [rsp + 0x48], 0x64
+  mov dword ptr [rsp + 0x4c], 0x32
+  mov dword ptr [rsp + 0x50], 0x20
+  mov dword ptr [rsp + 0x54], 0x48
+  mov dword ptr [rsp + 0x58], 0x32
+  mov dword ptr [rsp + 0x5c], 0x3a
+  mov dword ptr [rsp + 0x60], 0x4d
+  mov dword ptr [rsp + 0x64], 0x32
+  mov dword ptr [rsp + 0x68], 0x3a
+  mov dword ptr [rsp + 0x6c], 0x53
+  mov dword ptr [rsp + 0x70], 0x32
+  mov ecx, 8                       ; the date only
+  mov rax, 12622780800000000      ; TS_MIN
+  cmp [rbp - 24], rax
+  jb format
+  mov ecx, 17
+  jmp format
+
 ;;; rt_tz_minutes
   push rbp
   mov rbp, rsp

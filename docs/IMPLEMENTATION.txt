@@ -2403,3 +2403,16 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   so its unsigned divisions work, and takes 5200 from the year.
 - **A year below 0** is written with `_` (`_0044.03.15`, also in `\\73` and `\\74`), not with `-`:
   `-2026.01.01` is the negation of the int. So `_` before a date literal does not negate the number.
+
+
+88. Version 113: blanks around formats, the short format '@'
+-------------------------------------------------------------
+- **Blanks** (the owner's wish): `rt_format_value` (tools/int_rt.asm) is now a wrapper: it takes the
+  blanks off both ends of the format, calls `rt_format_core` (the former routine) with a copy of the
+  rest and puts the blanks around the result; both temporary objects are released. A format of blanks
+  only is the empty format with the blanks in front. A format with no blanks goes straight to the
+  core. The compile time check (`format_error`) strips blanks too.
+- **'@'** alone: `rt_fmt_datetime_str` / `_text` use the codes `y4.m2.d2`, and with `H2:M2:S2` when the
+  value is at least TS_MIN. Before 113 the result of '@' was empty.
+- **The empty format** as a conversion (`''$t`, `""$s`, numbers) was there already; 113 documents and
+  tests it (tests/231_format_defaults).

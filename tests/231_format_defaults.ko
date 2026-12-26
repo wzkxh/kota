@@ -1,0 +1,36 @@
+-- the empty format converts; blanks around a format; the short format '@'
+s = 'héllo'
+t = ""$s                              -- str -> text
+assert |s == 6 && |t == 5
+assert ''$t == s && ''$s == s && ""$t == t
+assert ''$42 == '42' && ''$_5 == '-5' && ""$42 == "42"
+assert ''$1.5 == '1.5' && ''$3.0 == '3.0' && ""$_0.25 == "-0.25"
+assert |(''$'') == 0 && |(""$'') == 0
+
+-- blanks
+assert ' d  '$10 == ' 10  '
+assert "  04d "$7 == "  0007 "
+assert ' .2f'$2.5 == ' 2.50' && '5d '$3 == '    3 '
+assert ' '$10 == ' 10' && '  '$s == '  '+s
+assert ' s '$s == ' '+s+' ' && " t "$t == " "+t+" "
+assert ' '$'' == ' ' && ' s '$'' == '  '
+assert " c "$1103 == " я "
+assert ' '$t == ' '+s && " "$s == " "+t      -- converted, then the blank
+
+-- '@': the default form of a date or of a timestamp
+d = 2026.12.26
+ts = 2026.12.26@3:04:05.678
+assert '@'$d == '2026.12.26' && "@"$d == "2026.12.26"
+assert '@'$ts == '2026.12.26 03:04:05' && "@"$ts == "2026.12.26 03:04:05"
+assert '@'$_0044.03.15 == '_0044.03.15'
+assert '@'$0 == '_4713.11.24' && '@'$5_373_484 == '9999.12.31'
+assert \73('@'$d) == d && \74("@"$ts) == ts-678_000
+assert ' @ '$d == ' 2026.12.26 ' && "  @"$d == "  2026.12.26"
+assert ' @y4 '$d == ' 2026 '
+
+-- formats made at run time, many times (nothing is lost)
+for i::0..99:
+  f = ' '$'d '                        -- ' d '
+  assert f == ' d ' && f$i == ' '+(''$i)+' '
+  assert (' @'+'')$d == ' 2026.12.26'
+print 'ok'

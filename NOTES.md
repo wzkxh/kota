@@ -29,6 +29,10 @@ chat.
   (`y4` prints `_` too). `\73` / `\74` end the program on a bad string.
 - Conversion functions for the owner's examples: `tests/230_time_conversions.ko`.
 
+## Ideas (the owner's: not to be done now)
+- Text inside formats, as in C (`%` starts the format, the rest is text). Here the usual format has no
+  `%`, so maybe: a format that contains `%` is a template, any other is as now.
+
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude
   cannot run Windows; Claude checks code with the Unicorn emulator (`tools/emu.py`;

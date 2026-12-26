@@ -667,6 +667,15 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   a function) it is an int (reshape), unless something shows that it is a str or a text. The result
   has the type of the format (a `str` format gives a `str`, a `text` format a `text`; an empty
   result is the empty string). The format is `[0][width][,|_][.precision][type]`:
+  - **The empty format converts:** `''$x` is `x` as a `str`, `""$x` is `x` as a `text`. A number is
+    written as `print` shows it (`''$42` is `'42'`, `''$_5` is `'-5'`, `""$3.0` is `"3.0"`); a `text`
+    becomes its UTF-8 bytes (`''$t`), a `str` is decoded (`""$s`), a string of the format's own type
+    stays as it is. A date or a timestamp is an int here: `''$2026.12.26` is `'2461401'`.
+  - **Blanks** at the start and at the end of a format are copied to the result: `' d  '$10` is
+    `' 10  '`, `' '$s` is `s` with a blank in front. They are outside the width. (The format `c` of
+    an array of codes takes none.)
+  - **`'@'`** (nothing after `@`) is the short form of a date `y4.m2.d2` and of a timestamp
+    `y4.m2.d2 H2:M2:S2`: `'@'$d` is `'2026.12.26'`, `"@"$t` is `"2026.12.26 03:04:05"`.
   - `0`: fill with zeros after the sign instead of blanks (numbers only). With a separator (below) the
     zeros are digits of the groups: `'08_x'$255` is `000_00ff`, `'09_x'$255` is `0000_00ff`,
     `'010_d'$255` is `00_000_255`, `'012_.2f'$1234.5` is `0_001_234.50`; the width counts the separators
@@ -715,8 +724,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     files); `runtime error: bad character code` (the format type `c`);
     `runtime error: a byte value must be from 0 to 255`,
     `runtime error: strings of different lengths in a bit operation` (`& | ~` of strings).
-  - `@...$t`: formats the date or timestamp t according to format following after `@`. The same
-    format as in `?string` (see above).
+  - `'@...'$t`: the date or timestamp `t` by the format that follows `@` (the codes and the texts of
+    `?'format'`, see above); a bare `'@'` is the default form (above).
 - **Conditional** `c ? a ! b`: `c` is evaluated, then only `a` or only `b`. A one-line function body
   in the middle part ends at the `!`: `c ? \x:=x+1 ! \x:=x-1`. A line may end with `?` or `!`
   (expression continues on the next line).

@@ -15,11 +15,12 @@ assert TS_1601 == (146_097 + 1601.01.01) * DAY_US
 assert 1601.01.01@00:00:00 == TS_1601
 assert 1970.01.01@00:00:00 == TS_1970
 assert TS_1970 - TS_1601 == 11_644_473_600_000_000
-assert 0000.01.01@00:00:00 == 161_322_192_000_000_000
+assert 0000.01.01@00:00:00 == 161_322_364_800_000_000
 assert 2000.01.01@00:00:00 == 224_436_268_800_000_000
 assert 2026.12.21@00:00:00 == 225_287_395_200_000_000
 assert 9999.12.31@23:59:59.999999 == 476_891_884_799_999_999
-assert make_ts(_4712,1,1) == 12_622_780_800_000_000
+assert make_ts(_4713,11,24) == 12_622_780_800_000_000
+assert _4713.11.24@00:00:00 == 12_622_780_800_000_000
 assert make_ts(1970,1,1,0,0,0,1) == TS_1970 + 1 -- ts is microsecond-precise
 
 -- conversions between cjd, ts, and unix utc microseconds
@@ -44,10 +45,11 @@ assert t@1 2 3 4 5 6 7 _3 _6 === 2026 12 21 15 4 5 1 355 54245
 -- formatting with '@...'$x (both str and text, for both dates and ts)
 assert '@y4-m2-d2'$2026.12.21 == '2026-12-21'
 assert "@y4/m2/d2"$1858.11.17 == "1858/11/17"
-assert '@y4-m2-d2 w3'$0 == '-4712-01-01 Mon'
-assert "@y4 y2"$make_date(_5,3,1) == "-0005 05"
+assert '@y4-m2-d2 w3'$0 == '_4713-11-24 Mon'
+assert "@y4 y2"$make_date(_5,3,1) == "_0005 05"
+assert parse_date('@y4-m2-d2'$_0044.03.15) == _0044.03.15
 assert '@y4-m2-d2'$make_date(0,2,29) == '0000-02-29'
-assert '@y4-m2-d2 H2:M2:S2'$make_ts(_4712,1,1,23,59,59) == '-4712-01-01 23:59:59'
+assert '@y4-m2-d2 H2:M2:S2'$make_ts(_4712,1,1,23,59,59) == '_4712-01-01 23:59:59'
 assert '@y4-m2-d2 H2:M2:S2.F3'$t == '2026-12-21 15:04:05.123'
 assert '@w3 y4-m2-d2'$t == 'Mon 2026-12-21'
 assert "@H2:M2:S2"$2026.12.21 == "00:00:00"
@@ -56,7 +58,8 @@ assert '@'$t == ''
 -- library functions \70..\74
 assert make_date(2026,12,21) == 2026.12.21
 assert make_date(1858,11,17) == 1858.11.17
-assert make_date(_4712,1,1) == 0
+assert make_date(_4713,11,24) == 0
+assert make_date(_4712,1,1) == _4712.01.01
 assert make_date(1582,10,4) == 1582.10.04
 assert make_date(1582,10,15) == 1582.10.15
 assert make_ts(2026,12,21) == 2026.12.21@00:00:00
@@ -70,6 +73,10 @@ assert parse_date('2026.12.21') == 2026.12.21
 assert parse_date(' 1858-11-17 ') == 2_400_001
 assert parse_date("1582-10-15") == 1582.10.15
 assert parse_date("1582-1-1") == 1582.01.01
+assert parse_date('_4713-11-24') == 0
+assert parse_date(' _0005/3/1 ') == _0005.03.01
+assert parse_ts('_4712-01-01 23:59:59') == _4712.01.01@23:59:59
+assert parse_ts("_0001.12.31") == _0001.12.31@0:0:0
 
 assert parse_ts('2026-12-21 15:04:05.123456') == t
 assert parse_ts('2026-12-21T15:04:05.123') == 2026.12.21@15:04:05.123000

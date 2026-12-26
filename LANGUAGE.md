@@ -3,7 +3,8 @@
 Kota is a small imperative language with 64-bit integers and floats, byte strings and unicode
 strings, first-class functions and closures, checked by static types. `kota.py` compiles a `.ko`
 source file into a Windows x64 console `.exe`. This file defines the language; the reasons
-behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
+behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md. The library
+functions `\NN` are listed at the end, in [section 9](#9-library-functions).
 
 ## 1. Lexical structure
 - Source is UTF-8 text. Line endings `LF` or `CR LF`.
@@ -32,14 +33,14 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   are -1.
 - **Date literals**: `yyyy.mm.dd` (4 digits for year, 1 or 2 digits for month and day):
   `2026.11.12`, `2026.1.5`. The value is an int, the day number CJD (the julian day number):
-  `0` is `-4712.01.01`, `9999.12.31` is `5_373_484`. Year `0000` is 1 BC; a literal cannot write a
-  year below 0 (see `\71`). Before 1582.10.15 the calendar is Julian; dates 1582.10.05 ...
-  1582.10.14 do not exist. A date that does not exist is an error.
+  `0` is `_4713.11.24`, `9999.12.31` is `5_373_484`. The calendar is the proleptic Gregorian one
+  (its rules for all years). Year `0000` is 1 BC; `_` before a literal is the sign of the year:
+  `_0044.03.15`. A date that does not exist or is before `_4713.11.24` is an error.
 - **Timestamp literals**: `yyyy.mm.dd@HH:MM:SS[.ffffff]`; the month, day, hour, minute and second may
   have one digit: `2026.1.5@7:5:3`. All three parts of the time are needed (`2026.1.5@3:7` is the day
   of the month 3 of the date, `:` and 7). The value is an int,
   `(146_097 + CJD) * 86_400_000_000 + microsecond of the day`, from `12_622_780_800_000_000`
-  (`-4712.01.01`) to `476_891_884_799_999_999` (the end of 9999). A timestamp is a local time unless
+  (`_4713.11.24`) to `476_891_884_799_999_999` (the end of 9999). A timestamp is a local time unless
   said otherwise. `1601.01.01@0:0:0` is `211_845_110_400_000_000`, `1970.01.01@0:0:0` is
   `223_489_584_000_000_000`. Dates and timestamps never overlap; `t % 86_400_000_000` is the time of
   day and `t \ 86_400_000_000 - 146_097` is the date.
@@ -53,7 +54,7 @@ behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md.
   ... `_#tau`. Also `∞`, `π`, `τ` can be used.
 
 ### Negative literals
-- **Negative literals**: an underscore directly before a number makes it negative, as one literal:
+- **Negative literals**: (before a date or a timestamp literal `_` is the sign of the year only) an underscore directly before a number makes it negative, as one literal:
   `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`, `_1_000`. `_` followed by a digit or by `#` and a digit
   or letter always starts such a number (so `_5` is not a name; `_N`, `_x`, `__5` are names); `_2x`
   is a bad number. `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2,
@@ -642,8 +643,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   made by the format. A format code is a letter and a digit; any other character, also an unknown
   code such as `y3`, is copied as it is (a `str` format: byte by byte, also bytes that are not
   UTF-8).
-  The same codes format a date or a timestamp with `'@...'$x` (`y4` of a year below 0 has a sign:
-  `-4712`; `y2` has none).
+  The same codes format a date or a timestamp with `'@...'$x` (`y4` of a year below 0 starts with `_`:
+  `_4712`; `y2` has no sign).
 
   | code | result |
   |---|---|
@@ -971,88 +972,9 @@ constant; a name with a lowercase letter is a variable.
   inside a function. Parameters cannot have such names.
 - Any second assignment (`NAME = ...`, `NAME += ...`) is an error.
 
-### Library functions
-Functions without names: `\10` to `\99` (always two digits; `\0` is the null function). A library
-function has versions, chosen at compile time by the types of the arguments, as for the operators;
-no version for the given types is a compile error. Nothing is converted: `\11(1)` is an error,
-`\11(1.0)` is right. A name is made by assignment: `sin = \11; cos = \12`, then `sin(x)`. Such a
-name is an alias: it must not get another value, and it can be copied (`f = sin`), but it cannot be
-passed to a function, stored in an array or returned (a library function is no value of a function
-type). Calls can be nested and are expressions of the type of the version. They do not work on
-arrays item by item.
-
-- `\11(x)` (float -> float): sine (x in radians);
-- `\12(x)` (float -> float): cosine;
-- `\13(x)` (float -> float): tangent; `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`;
-  NaN stays NaN in all of them;
-- `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in
-  radians, from -π to π (`\14(1.0,1.0)` is π/4, `\14(0.0,-1.0)` is π, `\14(0.0,0.0)` is 0.0);
-- `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down;
-- `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0;
-- `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
-  the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
-  valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
-  empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error;
-- `\31(s,a,b,...)` (str,str,str... -> str; text,text,text... -> text): in `s` every `a` is replaced
-  with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between
-  the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
-  (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
-  (a last single item is replaced with nothing); written in Kota;
-- `\70(k)` (int -> int): now; `k` = 0: the offset of the local time from UTC in minutes (`+120`,
-  `-300`, `+330`; the time zone and the daylight saving time that are valid now); 1: the local date
-  (CJD); 2: the local timestamp. Another `k` is the runtime error `bad argument of \70`; written in
-  Kota;
-- `\71(y,m,d)` (int,int,int -> int): makes a date (CJD; the years -4712 ... 9999, Julian before
-  `1582.10.15`); a date that does not exist (month 13, `1900.02.29`, `1582.10.10`) ends the program
-  with `bad date`; written in Kota;
-- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a timestamp (the same years and
-  calendar); a part of the time or of the date out of range ends the program with `bad timestamp`, a
-  day that the month does not have with `bad date`; written in Kota;
-- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`; the
-  year has no sign) to CJD; written in Kota;
-- `\74(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd [HH:MM[:SS[.ffffff]]]`,
-  separators `-` `/` `.`, gap space / `T` / `@`) to a timestamp; written in Kota;
-- `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
-  else 0;
-- `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0;
-- `\82(f)` (str -> int; text -> int): 1 if `f` exists and is a directory, else 0;
-- `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
-  or an error);
-- `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
-  a timestamp (local time, with the daylight saving time of that date), or -1 on error;
-- `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
-  and `..`; empty array if `f` is empty or does not exist;
-- `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
-  exist); 1 on success, else 0 (already exists, missing parent, a file exists there, no
-  permission, or an invalid path); never a runtime error;
-- `\87(f)` (str -> int; text -> int): removes the single empty directory `f`; 1 on success, else 0
-  (no such directory, not empty, a file, no permission, or an invalid path); never a runtime error;
-- `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
-  else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
-  error;
-- `\89(f1,f2)` (str, str -> int; text, text -> int): renames or moves `f1` to `f2`; 1 on success,
-  else 0;
-- `\90()` (-> []str): the arguments of the program, UTF-8, without the program name; the split is
-  done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks
-  (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works,
-  `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
-  the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
-  any function.
-- `\95(name[,default])` (str[,str] -> str; text[,text] -> text): the value of the environment variable
-  `name`: `\95('USERPROFILE')`; on Windows the name is not case-sensitive (`\95('userprofile')` is the
-  same); a str name gives a str (UTF-8), a text name a text (`\95("HOME")`), the default has the same
-  type. A variable that does not exist, or is empty, gives the default, `''` (`""`) without one; more
-  than one default ends the program; written in Kota
-- `\1` .. `\9` are for the functions of the library that are written in Kota; a program that uses one
-  of them gets a compile error. They are: `\1()` the command line as one str, `\4(dir)` opens a search
-  of a directory (an int, 0 if there is no such directory), `\5(search)` gives the next name of a search
-  as a str, `''` after the last one (and closes the search), `\6(name)` the value of an environment
-  variable as a str (`''` if there is none); `\85` and `\95` are made of them.
-
-
 ### The prelude
 
-Some names of library functions need not be assigned: the prelude is a text in kota.py,
+Some names of library functions ([section 9](#9-library-functions)) need not be assigned: the prelude is a text in kota.py,
 
 ```
 sin,cos,tan = \11,\12,\13
@@ -1127,3 +1049,80 @@ pragma must come before any code that depends on the switch, else it is an error
 call; `r` `~x` and `~~x`. A switch that was given on the command line is not changed by a pragma
 (the command line wins; the pragma is not an error then).
 
+## 9. Library functions
+Functions without names: `\10` to `\99` (always two digits; `\0` is the null function). A library
+function has versions, chosen at compile time by the types of the arguments, as for the operators;
+no version for the given types is a compile error. Nothing is converted: `\11(1)` is an error,
+`\11(1.0)` is right. A name is made by assignment: `sin = \11; cos = \12`, then `sin(x)`. Such a
+name is an alias: it must not get another value, and it can be copied (`f = sin`), but it cannot be
+passed to a function, stored in an array or returned (a library function is no value of a function
+type). Calls can be nested and are expressions of the type of the version. They do not work on
+arrays item by item.
+
+- `\1` .. `\9` are for the functions of the library that are written in Kota; a program that uses one
+  of them gets a compile error. They are: `\1()` the command line as one str, `\4(dir)` opens a search
+  of a directory (an int, 0 if there is no such directory), `\5(search)` gives the next name of a search
+  as a str, `''` after the last one (and closes the search), `\6(name)` the value of an environment
+  variable as a str (`''` if there is none), `\7()` the time zone in minutes; `\70`, `\85` and `\95` are
+  made of them.
+- `\11(x)` (float -> float): sine (x in radians);
+- `\12(x)` (float -> float): cosine;
+- `\13(x)` (float -> float): tangent; `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`;
+  NaN stays NaN in all of them;
+- `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in
+  radians, from -π to π (`\14(1.0,1.0)` is π/4, `\14(0.0,-1.0)` is π, `\14(0.0,0.0)` is 0.0);
+- `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down;
+- `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0;
+- `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
+  the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
+  valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
+  empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error;
+- `\31(s,a,b,...)` (str,str,str... -> str; text,text,text... -> text): in `s` every `a` is replaced
+  with `b`, from the left, without overlap (the same as `s / a / b`); an empty `a`: `b` goes between
+  the characters; more pairs `a2,b2,...`: one pair at a time, each on the result of the one before
+  (`replace('ab','a','b','b','c')` is `'cc'`); the pairs may be an array: `\31(s,*['a','x','b','y'])`
+  (a last single item is replaced with nothing); written in Kota;
+- `\70(k)` (int -> int): now; `k` = 0: the offset of the local time from UTC in minutes (`+120`,
+  `-300`, `+330`; the time zone and the daylight saving time that are valid now); 1: the local date
+  (CJD); 2: the local timestamp. Another `k` is the runtime error `bad argument of \70`; written in
+  Kota;
+- `\71(y,m,d)` (int,int,int -> int): makes a date (CJD; `_4713.11.24` ... `9999.12.31`); a date
+  that does not exist (month 13, `1900.02.29`) or is out of this range ends the program with
+  `bad date`; written in Kota;
+- `\72(y,m,d[,H,M[,S[,ffffff]]])` (int,int,int,*int -> int): makes a timestamp (the same range); a part of the time or of the date out of range ends the program with `bad timestamp`, a
+  day that the month does not have with `bad date`; written in Kota;
+- `\73(s)` (str -> int; text -> int): parses a date (`yyyy-mm-dd`, `yyyy/mm/dd`, `yyyy.mm.dd`; a year
+  below 0 has `_` in front: `'_0044-03-15'`) to CJD; written in Kota;
+- `\74(s)` (str -> int; text -> int): parses a timestamp (`yyyy-mm-dd [HH:MM[:SS[.ffffff]]]`,
+  separators `-` `/` `.`, gap space / `T` / `@`; `_` for a year below 0) to a timestamp; written in Kota;
+- `\80(f)` (str -> int; text -> int): 1 if the file or directory `f` (a path as in `<<f`) exists,
+  else 0;
+- `\81(f)` (str -> int; text -> int): 1 if `f` exists and is a file (not a directory), else 0;
+- `\82(f)` (str -> int; text -> int): 1 if `f` exists and is a directory, else 0;
+- `\83(f)` (str -> int; text -> int): byte size of the file `f`, or -1 (no such file, a directory,
+  or an error);
+- `\84(f)` (str -> int; text -> int): last-write time of the file or directory `f` as
+  a timestamp (local time, with the daylight saving time of that date), or -1 on error;
+- `\85(f)` (str -> []str; text -> []str): names of entries in directory `f` (UTF-8), excluding `.`
+  and `..`; empty array if `f` is empty or does not exist;
+- `\86(f)` (str -> int; text -> int): creates the single directory `f` (its parent must already
+  exist); 1 on success, else 0 (already exists, missing parent, a file exists there, no
+  permission, or an invalid path); never a runtime error;
+- `\87(f)` (str -> int; text -> int): removes the single empty directory `f`; 1 on success, else 0
+  (no such directory, not empty, a file, no permission, or an invalid path); never a runtime error;
+- `\88(f)` (str -> int; text -> int): deletes the file `f` (a path as in `<<f`); 1 if it is deleted,
+  else 0 (no such file, a directory, no permission, an empty or a too long name); never a runtime
+  error;
+- `\89(f1,f2)` (str, str -> int; text, text -> int): renames or moves `f1` to `f2`; 1 on success,
+  else 0;
+- `\90()` (-> []str): the arguments of the program, UTF-8, without the program name; the split is
+  done by the rules of the C runtime of Windows: blanks (space, tab) separate; `"..."` keeps blanks
+  (`""` inside is a quote); `2n` backslashes and a quote are `n` backslashes and the quote works,
+  `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
+  the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
+  any function.
+- `\95(name[,default])` (str[,str] -> str; text[,text] -> text): the value of the environment variable
+  `name`: `\95('USERPROFILE')`; on Windows the name is not case-sensitive (`\95('userprofile')` is the
+  same); a str name gives a str (UTF-8), a text name a text (`\95("HOME")`), the default has the same
+  type. A variable that does not exist, or is empty, gives the default, `''` (`""`) without one; more
+  than one default ends the program; written in Kota

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "110"            # see RELEASE_NOTES.md
+VERSION = "112"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.26"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -74,7 +74,7 @@ COMMENT_OPEN = re.compile(r"--(\[{2,})")
 BLANK, LINE = "\udc00", "\udc01"      # what is left of a --[[ ]] comment (surrogates: no source text has them)
 
 
-# Dates and timestamps (the Kota functions \\70-\\74, the format '@', the runtime): a date is a day number CJD (0 = -4712.01.01, Julian; the julian day number),
+# Dates and timestamps (the Kota functions \\70-\\74, the format '@', the runtime): a date is a day number CJD (the julian day number: 0 = -4713.11.24), proleptic Gregorian,
 # 0 ... CJD_MAX (9999.12.31). A timestamp counts microseconds: (TS_BASE_DAYS + CJD) * US_PER_DAY + microsecond of the day, so the two ranges never overlap.
 TS_BASE_DAYS = 146_097                  # days of 400 Gregorian years: the weekday of a timestamp's day number is that of its CJD
 CJD_MAX = 5_373_484                     # 9999.12.31
@@ -83,21 +83,16 @@ US_PER_DAY = 86_400_000_000
 
 
 def ymd2dn(year, month, day):
-  """The day number (CJD) of a date; Julian before 1582.10.15 (the owner's function, without wild months)"""
-  b = 0
+  """The day number (CJD) of a date of the proleptic Gregorian calendar (the owner's function, without wild months)"""
   y, m = (year - 1, month + 12) if month < 3 else (year, month)
-  if year * 10000 + month * 100 + day > 15821014:
-    b = 2 - y // 100 + y // 400
+  b = 2 - y // 100 + y // 400
   return 1461 * (y + 4716) // 4 + 306001 * (m + 1) // 10000 + day + b - CJD_CALENDAR
 
 
 def dn2ymd(dn):
   """(year, month, day) of a day number (CJD; the owner's function; rt_date does the same at run time)"""
-  if dn < 2299161:                                     # 1582.10.15
-    b = dn + 1524
-  else:
-    alpha = (4 * (dn - 1) - 7468861) // 146097
-    b = dn + 1525 + alpha - alpha // 4
+  alpha = (4 * (dn - 1) - 7468861) // 146097
+  b = dn + 1525 + alpha - alpha // 4
   c = (20 * b - 2442) // 7305
   d = 1461 * c // 4
   e = 10000 * (b - d) // 306001
@@ -405,6 +400,8 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
       elif kind == "ts":
         dpart, tpart = text.split("@")
         ymd = tuple(int(x) for x in dpart.split("."))
+        if neg:                                        # _4712.01.01@...: the sign of the year, not of the number
+          ymd = (-ymd[0],) + ymd[1:]
         if "." in tpart:
           hms_s, frac_s = tpart.split(".")
           us = int(frac_s.ljust(6, "0"))
@@ -412,16 +409,20 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
           hms_s, us = tpart, 0
         hh, mm, ss = (int(x) for x in hms_s.split(":"))
         dn = ymd2dn(*ymd)
-        if neg or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd or not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+        if dn < 0 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd or not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
           raise CompileError(f"line {line}: bad timestamp '{'_' if neg else ''}{text}'")
         tsv = (TS_BASE_DAYS + dn) * US_PER_DAY + ((hh * 60 + mm) * 60 + ss) * 1000000 + us
         toks.append(("hex", tsv, line))
+        neg = False
       elif kind == "date":
         ymd = tuple(int(x) for x in text.split("."))
+        if neg:
+          ymd = (-ymd[0],) + ymd[1:]
         dn = ymd2dn(*ymd)
-        if neg or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd:
+        if dn < 0 or not 1 <= ymd[1] <= 12 or dn2ymd(dn) != ymd:
           raise CompileError(f"line {line}: there is no date {'_' if neg else ''}{text}")
         toks.append(("hex", dn, line))                 # (a signed int token, as #hex)
+        neg = False
       elif kind == "hex" and text in FLOAT_NAMES:          # #inf #nan #pi #tau: float literals
         toks.append(("flt", FLOAT_NAMES[text], line))
       elif kind == "hex":
@@ -2537,25 +2538,25 @@ function kota_lib70(k):
     return t
   return t \\ 86_400_000_000 - 146_097
 """),
-  71: (None, """-- \\71(y,m,d): make a date (CJD) from year, month, day (Julian before 1582.10.15). A date that does not exist (month 13, 1900.02.29, 1582.10.10, ...) ends the program.
+  71: (None, """-- \\71(y,m,d): make a date (CJD) from year, month, day (proleptic Gregorian). A date that does not exist (month 13, 1900.02.29, ...) ends the program.
 -- The other functions of dates and timestamps (\\72, \\73, \\74) use this one.
 function kota_lib71(y,m,d):
-  if y < _4712 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
+  if y < _4713 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31:
     exit 1, 'runtime error: bad date'
-  b = 0
   yy = y
   mm = m
   if mm < 3:
     yy -= 1
     mm += 12
-  if y*10000+m*100+d > 15821014:
-    b = 2 - yy\\100 + yy\\400
+  b = 2 - yy\\100 + yy\\400
   dn = 1461*(yy+4716)\\4 + 306001*(mm+1)\\10000 + d + b - 1524
+  if dn < 0:                                      -- before -4713.11.24
+    exit 1, 'runtime error: bad date'
   if dn@1 != y || dn@2 != m || dn@3 != d:         -- the date is made back from the number: the same date?
     exit 1, 'runtime error: bad date'
   return dn
 """),
-  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make a timestamp (the years -4712 ... 9999).
+  72: (None, """-- \\72(y,m,d[,H,M[,S[,ffffff]]]): make a timestamp (-4713.11.24 ... 9999.12.31).
 -- (a date that does not exist, 2026.02.30 too, ends the program; \\74 uses this function)
 function kota_lib72(y,m,d,*t):
   n = $t
@@ -2564,17 +2565,21 @@ function kota_lib72(y,m,d,*t):
   if n > 1: mm = t[1]
   if n > 2: ss = t[2]
   if n > 3: ff = t[3]
-  if n > 4 || y < _4712 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
+  if n > 4 || y < _4713 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ff < 0 || ff > 999999:
     exit 1, 'runtime error: bad timestamp'
   us_per_day = 86_400_000_000
   dn = \\71(y,m,d)
   return (146_097 + dn) * us_per_day + ((hh*60 + mm)*60 + ss)*1_000_000 + ff
 """),
-  73: (None, """-- \\73(s): parse date string ('yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd') into CJD.
+  73: (None, """-- \\73(s): parse date string ('yyyy-mm-dd', 'yyyy/mm/dd', 'yyyy.mm.dd'; '_yyyy...': a year below 0) into CJD.
 function kota_lib73_s(s):
   r = ''
   r = s
   p = &s
+  sg = 1
+  if |p > 0 && p@0 == 95:                         -- '_': the year is below 0
+    sg = _1
+    p = p[1..]
   n = |p
   if n < 8:
     exit 1, 'runtime error: bad date'
@@ -2585,7 +2590,7 @@ function kota_lib73_s(s):
   sep = p@i
   if sep != 45 && sep != 47 && sep != 46:
     exit 1, 'runtime error: bad date'
-  y = +p[..i]
+  y = +p[..i] * sg
   j = i + 1
   while j < n && p@j >= 48 && p@j <= 57: j += 1
   if j <= i + 1 || j - i - 1 > 2 || j >= n || p@j != sep:
@@ -2602,11 +2607,15 @@ function kota_lib73_t(s):
   r = s
   return kota_lib73_s(''$s)
 """),
-  74: (None, """-- \\74(s): parse timestamp string ('yyyy-mm-dd HH:MM[:SS[.ffffff]]', sep '-','/','.', gap ' ','T','@') into a timestamp.
+  74: (None, """-- \\74(s): parse timestamp string ('yyyy-mm-dd HH:MM[:SS[.ffffff]]', sep '-','/','.', gap ' ','T','@'; '_yyyy...': a year below 0) into a timestamp.
 function kota_lib74_s(s):
   r = ''
   r = s
   p = &s
+  sg = 1
+  if |p > 0 && p@0 == 95:                         -- '_': the year is below 0
+    sg = _1
+    p = p[1..]
   n = |p
   if n < 8:
     exit 1, 'runtime error: bad timestamp'
@@ -2617,7 +2626,7 @@ function kota_lib74_s(s):
   sep = p@i
   if sep != 45 && sep != 47 && sep != 46:
     exit 1, 'runtime error: bad timestamp'
-  y = +p[..i]
+  y = +p[..i] * sg
   j = i + 1
   while j < n && p@j >= 48 && p@j <= 57: j += 1
   if j <= i + 1 || j - i - 1 > 2 || j >= n || p@j != sep:
@@ -5499,7 +5508,7 @@ TIME_RT = {
     "874800000083f8790f845200000083f86d0f84b600000083f8640f84b800000083f8480f84ba00000083f84d0f84bc000000"
     "83f8530f84be00000083f8460f84ce00000083f8770f84120100004289048749ffc04883c60448ffc9e974ffffff4183f901"
     "0f843b0000004183f9030f85d9ffffff450fbf142441bb040000004585d20f895a01000041f7da4983f83b0f87ec01000042"
-    "c704872d00000049ffc0e93d010000410fbf042485c00f8902000000f7d831d241ba6400000041f7f24189d241bb02000000"
+    "c704875f00000049ffc0e93d010000410fbf042485c00f8902000000f7d831d241ba6400000041f7f24189d241bb02000000"
     "e915010000450fb7542402e927000000450fb7542406e91c000000450fb7542408e911000000450fb754240ae90600000045"
     "0fb754240c4183f9010f8744ffffff458d5901e9d00000004183f9020f8731ffffff410fb744240e31d241ba640000004183"
     "f9000f841c00000041ba0a0000004183f9010f840c0000004189c2458d5901e99200000041f7f24189c2458d5901e9830000"
@@ -5800,13 +5809,13 @@ INT_RT = {
   ),
   "rt_date_cjd": (bytes.fromhex(
     "483d2cfe51000f87320000004883fa070f842d0000004883fa010f84320000004883fa020f84280000004883fa030f841e00"
-    "00004883fafd0f8414000000e80000000031d2b90700000048f7f1488d4201c34989d04989c148ffc8483d181523000f8d0b"
-    "0000004805f5050000e9270000004989c2488d0485c3088eff31d2b9b13a020048f7f14989c348c1e8024929c34b8d841af6"
-    "0500004989c2486bc014482d8a09000031d2b9891c000048f7f14989c34869c0b505000048c1e8024929c24969c210270000"
-    "31d2b951ab040048f7f14983f8030f85180000004869c051ab040031d2b91027000048f7f14929c24c89d0c34883e8014883"
-    "f80d0f82040000004883e80c4983f8020f846e0000004981eb6c1200004883f8020f87040000004983c3014c89d84983f801"
-    "0f844c0000004d8d936b1200004d69c2b505000049c1e8024981e8470400004981fb2e0600000f8e1c000000498d43ff31d2"
-    "b96400000048f7f14983c0024929c048c1e8024901c04c89c84c29c04883c001c3"
+    "00004883fafd0f8414000000e80000000031d2b90700000048f7f1488d4201c34989d04805fdfa1c004989c148ffc84989c2"
+    "488d0485c3088eff31d2b9b13a020048f7f14989c348c1e8024929c34b8d841af60500004989c2486bc014482d8a09000031"
+    "d2b9891c000048f7f14989c34869c0b505000048c1e8024929c24969c21027000031d2b951ab040048f7f14983f8030f8518"
+    "0000004869c051ab040031d2b91027000048f7f14929c24c89d0c34883e8014883f80d0f82040000004883e80c4983f8020f"
+    "84680000004981eb6c1200004883f8020f87040000004983c3014c89d84983f8010f8507000000482d50140000c34d8d936b"
+    "1200004d69c2b505000049c1e8024981e847040000498d43ff31d2b96400000048f7f14983c0024929c048c1e8024901c04c"
+    "89c84c29c04883c001c3"
   ), [(63, 'rt_baddate')]),
 }
 # ---- END INT_RT

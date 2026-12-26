@@ -1,0 +1,2 @@
+print \71(_4713,11,24)
+print \71(_4713,11,23)     -- runtime error: the dates start at -4713.11.24

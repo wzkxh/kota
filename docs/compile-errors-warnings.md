@@ -22,7 +22,7 @@ files (`.warn` for warnings).
   `hex literal too large`, `bad binary literal`, `binary literal too large`,
   `bad number '1.5abc...'`, `a float needs digits after the dot` / `before the dot`,
   `float literal too large`, `integer literal too large`.
-- *dates and hex strings:* `there is no date 2026.02.29`, `bad timestamp '2026.1.5@24:0:0'`,
+- *dates and hex strings:* `there is no date 2026.02.29` (also before `_4713.11.24`), `bad timestamp '2026.1.5@24:0:0'`,
   `bad hex string #'zz' (...)`, `bad hex string #'0': an odd number of hex digits (...)`,
   `a hex string is written with single quotes: ...`.
 - *formats:* `bad format '...' for <type>: <reason>` (a literal format: an unknown form or type, a

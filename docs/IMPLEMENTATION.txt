@@ -2392,3 +2392,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **`\84`:** `FileTimeToLocalFileTime` uses the daylight saving time of now, so `rt_file_mdate` goes
   through SYSTEMTIME and `SystemTimeToTzSpecificLocalTime`, which uses the rule for that date. The
   emulator imitates the three functions with the time zone of the host.
+
+87. Version 111: the proleptic Gregorian calendar, years below 0
+---------------------------------------------------------------
+(Replaces "Calendar" of section 86.)
+- **One calendar** (the owner's choice): one leap year rule, no missing days, the results of most
+  other software. CJD 0 stays the first date; it is -4713.11.24 now. From 1582.10.15 on nothing
+  changed. `CJD = 1461*(y+4716)/4 + 306001*(m+1)/10000 + d + 2 - y/100 + y/400 - 1524` (floored
+  divisions, m = 3..14). `rt_date_cjd` adds 13 * 146097 days first (5200 years, the same calendar),
+  so its unsigned divisions work, and takes 5200 from the year.
+- **A year below 0** is written with `_` (`_0044.03.15`, also in `\\73` and `\\74`), not with `-`:
+  `-2026.01.01` is the negation of the int. So `_` before a date literal does not negate the number.

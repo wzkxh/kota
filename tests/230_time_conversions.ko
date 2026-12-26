@@ -1,0 +1,37 @@
+-- conversions of dates and timestamps: local <-> UTC, Unix seconds
+-- (the offset is that of now, \70(0): a time of the other half of a year with daylight saving
+-- time is off by that difference)
+US_PER_SEC = 1_000_000
+US_PER_MIN = 60*US_PER_SEC
+US_PER_DAY = 86_400*US_PER_SEC
+TS_BASE_DAYS = 146_097
+TS_1970 = 223_489_584_000_000_000
+
+-- local ts <-> UTC ts (using the current TZ offset)
+\local_to_utc(t): = t - \70(0)*US_PER_MIN
+\utc_to_local(t): = t + \70(0)*US_PER_MIN
+
+-- local ts <-> Unix seconds (UTC)
+\ts_to_unix(t): = (local_to_utc(t) - TS_1970) \ US_PER_SEC
+\unix_to_ts(u): = utc_to_local(TS_1970 + u*US_PER_SEC)
+
+-- date <-> ts, the time of the day in microseconds
+\date_to_ts(d): = (TS_BASE_DAYS+d) * US_PER_DAY
+\date_of(t): = t \ US_PER_DAY - TS_BASE_DAYS
+\time_of(t): = t % US_PER_DAY
+
+t = 2026.12.26@12:34:56.5
+z = \70(0) * US_PER_MIN
+assert local_to_utc(t) == t - z && utc_to_local(t) == t + z
+assert utc_to_local(local_to_utc(t)) == t
+assert ts_to_unix(unix_to_ts(0)) == 0 && unix_to_ts(0) == TS_1970 + z
+assert ts_to_unix(unix_to_ts(1_000_000_000)) == 1_000_000_000
+assert ts_to_unix(utc_to_local(2001.09.09@01:46:40)) == 1_000_000_000
+
+assert date_to_ts(date_of(t)) + time_of(t) == t
+assert date_of(t) == 2026.12.26
+assert time_of(t) == ((12*60+34)*60+56)*US_PER_SEC + 500_000
+
+u = ts_to_unix(\70(2)) - (?1 - TS_1970) \ US_PER_SEC
+assert _60 < u < 60
+print 'ok'

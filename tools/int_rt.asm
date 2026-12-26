@@ -2231,8 +2231,8 @@ ib_yes:
   cmp eax, eax                   ; ZF = 1
   ret
 ;;; rt_date_cjd
-;;; (version 10.8) d@k: a component of a date. in: rax = day number (CJD: 0 is -4712.01.01, the julian day number), rdx = k: 1 year, 2 month, 3 day of month, -3 day of year,
-;;;   7 day of week (1 Monday ... 7 Sunday)   out: rax. The owner's dn2ymd (years -4712 to 9999; before 1582.10.15 the calendar is Julian).
+;;; (version 10.8) d@k: a component of a date. in: rax = day number (CJD, the julian day number: 0 is -4713.11.24), rdx = k: 1 year, 2 month, 3 day of month, -3 day of year,
+;;;   7 day of week (1 Monday ... 7 Sunday)   out: rax. The owner's dn2ymd, proleptic Gregorian (years -4713 to 9999; before 1582.10.15 the calendar is Julian).
 ;;;   Another k or a day number out of range: runtime error. Changes rax rcx rdx r8-r11.
   cmp rax, 5373484               ; 9999.12.31 (unsigned: a negative number is above too)
   ja dt_bad
@@ -2256,13 +2256,9 @@ dt_wday:
   ret
 dt_ymd:
   mov r8, rdx                    ; k
-  mov r9, rax                    ; dn
+  add rax, 1899261               ; 13 * 146097: 5200 years later the same calendar, and all numbers below are positive
+  mov r9, rax                    ; dn (shifted)
   dec rax                        ; jdi = dn - 1
-  cmp rax, 2299160               ; 1582.10.15
-  jge dt_greg
-  add rax, 1525
-  jmp dt_b
-dt_greg:
   mov r10, rax
   lea rax, [rax*4 - 7468861]
   xor edx, edx
@@ -2311,13 +2307,14 @@ dt_m:
 dt_y:
   mov rax, r11                   ; year
   cmp r8, 1
-  je dt_ret
+  jne dt_doy
+  sub rax, 5200                  ; (the shift of the day number)
+  ret
+dt_doy:
   lea r10, [r11+4715]            ; day of year: dn - ymd2dn(year, 1, 1) + 1 (r10 = year - 1 + 4716, not negative)
   imul r8, r10, 1461
   shr r8, 2
   sub r8, 1095                   ; 1524 - 428 (month 13) - 1 (day 1)
-  cmp r11, 1582
-  jle dt_j
   lea rax, [r11-1]
   xor edx, edx
   mov ecx, 100
@@ -2326,7 +2323,6 @@ dt_y:
   sub r8, rax
   shr rax, 2
   add r8, rax
-dt_j:
   mov rax, r9
   sub rax, r8
   add rax, 1

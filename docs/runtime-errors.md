@@ -20,7 +20,7 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `fmt$x` with format type `c` (code outside `0..255` for `str`, or outside `0..0x10FFFF` / surrogate `0xD800..0xDFFF` for `text`) | `bad character code` |
 | `d@k`, `ts@k`, `'@...'$d` (invalid component `k`, or the int is neither a date `0 .. 5_373_484` nor a timestamp `12_622_780_800_000_000 .. 476_891_884_799_999_999`) | `bad date or date component in '@'` |
 | `\70(k)` (`k` is not 0, 1 or 2) | `bad argument of \70` |
-| `\71(y,m,d)` (no such date, `1582.10.05..14` included, or year outside `-4712 .. 9999`) | `bad date` |
+| `\71(y,m,d)` (no such date, or outside `-4713.11.24 .. 9999.12.31`) | `bad date` |
 | `\72(y,m,d[,H,M[,S[,ffffff]]])` (a part out of range, `> 4` optional args) | `bad timestamp` |
 | `\72(...)`, `\74(s)` (a day that the month does not have) | `bad date` |
 | `\73(s)` (`str` / `text` date parse failure, bad separator/digits, or no such date) | `bad date` |

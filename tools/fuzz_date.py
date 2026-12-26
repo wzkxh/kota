@@ -8,20 +8,19 @@ import kota, emu
 
 
 def calendar():
-  """[(day number, year, month, day, day of year, day of week)] for -4712.01.01 (day 0, a Monday) ... 9999.12.31"""
-  days, wd, n = [], 1, 0
-  for y in range(-4712, 10000):
-    leap = y % 4 == 0 and (y < 1583 or y % 100 != 0 or y % 400 == 0)
+  """[(day number, year, month, day, day of year, day of week)] for -4713.11.24 (day 0, a Monday) ... 9999.12.31, proleptic Gregorian"""
+  days, wd, n = [], 1, -327                             # 328 days of -4713 are before day 0
+  wd = (n % 7) + 1
+  for y in range(-4713, 10000):
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
     yd = 0
     for m, length in enumerate((31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), 1):
       for d in range(1, length + 1):
-        if y == 1582 and m == 10 and 5 <= d <= 14:
-          continue
         yd += 1
         days.append((n, y, m, d, yd, wd))
         n += 1
         wd = wd % 7 + 1
-  return days
+  return [x for x in days if x[0] >= 0]
 
 
 def main():
@@ -30,7 +29,7 @@ def main():
   cal = calendar()
   assert cal[-1][0] == kota.CJD_MAX
   by_date = {x[1:4]: x for x in cal}
-  picks = [cal[0], cal[-1]] + [by_date[k] for k in ((-4712, 12, 31), (-1, 12, 31), (0, 1, 1), (0, 2, 29), (1582, 10, 4), (1582, 10, 15), (1582, 12, 31),
+  picks = [cal[0], cal[-1]] + [by_date[k] for k in ((-4713, 12, 31), (-1, 12, 31), (0, 1, 1), (0, 2, 29), (1582, 10, 4), (1582, 10, 15), (1582, 12, 31),
                                                     (1583, 1, 1), (1600, 2, 29), (1700, 2, 28), (1700, 3, 1), (2000, 2, 29), (2100, 3, 1))]
   picks += [rnd.choice(cal) for _ in range(count)]
   # each day as a day number, as a timestamp, and (years 0 ... 9999) as a literal
@@ -38,13 +37,11 @@ def main():
   want = []
   for n, y, m, d, yd, wd in picks:
     args = [str(n), str((kota.TS_BASE_DAYS + n) * kota.US_PER_DAY + rnd.randrange(kota.US_PER_DAY))]
-    if y >= 0:
-      args.append(f"{y:04}.{m:02}.{d:02}")
+    args.append(f"{'_' if y < 0 else ''}{abs(y):04}.{m:02}.{d:02}")
     for a in args:
       src += f"d({a})\n"
       want.append(f"{y} {m} {d} {yd} {wd}")
-    if not (y < 0 or y > 9999):
-      assert kota.ymd2dn(y, m, d) == n and kota.dn2ymd(n) == (y, m, d)
+    assert kota.ymd2dn(y, m, d) == n and kota.dn2ymd(n) == (y, m, d)
   open("/tmp/fuzz_date.exe", "wb").write(kota.compile_source(src))
   out, code, err = emu.run_pe("/tmp/fuzz_date.exe", max_insns=2_000_000_000)
   lines = out.decode().split("\n")

@@ -72,7 +72,7 @@ str *rt_readline(void);                              // ReadFile, one byte per c
                                                      // doubles when full
 
 // 10.8, rt_date_cjd (tools/int_rt.asm; d@k of a date): k = 1 year, 2 month, 3 day, -3 day of year,
-// 7 day of week (1 Monday); d = CJD (0 = -4712.01.01)
+// 7 day of week (1 Monday); d = CJD (0 = -4713.11.24), proleptic Gregorian
 int64_t rt_date_cjd(int64_t d, int64_t k);           // rax = d, rdx = k; bad k or d outside
                                                      // 0..5_373_484: rt_baddate
 // 101, rt_date (tools/time_rt.asm): d@k of the language, for a date or a timestamp

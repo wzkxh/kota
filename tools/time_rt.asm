@@ -246,7 +246,7 @@ code_y:
   neg r10d
   cmp r8, 59
   ja done                        ; sign and four digits do not fit
-  mov dword ptr [rdi + r8 * 4], 0x2D
+  mov dword ptr [rdi + r8 * 4], 0x5F   ; '_', as in the literals
   inc r8
   jmp number
 y2:

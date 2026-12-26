@@ -22,11 +22,12 @@ chat.
 - No notes like "needs Windows 8": running on Windows 10 and 11 is what matters.
 - Nothing obvious.
 
-## Dates and times (done in 110; IMPLEMENTATION.txt section 86)
+## Dates and times (done in 110, 111; IMPLEMENTATION.txt sections 86, 87)
 - Dates CJD, timestamps TS_BASE-based and local, `?1` UTC, `\70(0..2)`, `\71` make date, `\72` make
   timestamp, `\73` parse date, `\74` parse timestamp; `\79` is gone; `\7` is internal.
-- Open: literals and `\73` / `\74` cannot write a year below 0; `\73` / `\74` end the program on a
-  bad string.
+- Proleptic Gregorian; CJD 0 = -4713.11.24; a year below 0 is `_yyyy` in literals and `\73` / `\74`
+  (`y4` prints `_` too). `\73` / `\74` end the program on a bad string.
+- Conversion functions for the owner's examples: `tests/230_time_conversions.ko`.
 
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude

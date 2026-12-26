@@ -172,7 +172,7 @@ _  _ddd   term: negative sign
   e[..e]       idx: i 0..i
   e[e..]       idx: i i..∞
   e[e..e]      idx: i,i i1..i2
-  yyyy.m.d     term: date, day number CJD (0 = -4712.01.01) -> i
+  yyyy.m.d     term: date, day number CJD (0 = -4713.11.24) -> i
   yyyy.m.d@H:M:S[.ffffff]   term: timestamp (146_097+CJD)*86_400_000_000+µs -> i
   ..e          expr: i range 0..i -> []i
   ...e         expr: i range 1...i -> []i

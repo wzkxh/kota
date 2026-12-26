@@ -1,2 +1,0 @@
-print \71(_4712,1,1)
-print \71(_4713,12,31)     -- runtime error: the dates start at -4712.01.01

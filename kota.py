@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "115"            # see RELEASE_NOTES.md
+VERSION = "116"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.26"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2519,6 +2519,9 @@ LIB = {
   93: ("join path", [(("str",), "str", ("kfn", "kota_lib93_s"), "str"), (("text",), "str", ("kfn", "kota_lib93_t"), "text")]),
   94: ("current dir", [((), "str", ("kfn", "kota_lib94")), (("str",), "int", ("fop", "rt_change_dir")), (("text",), "int", ("fop", "rt_change_dir"))]),
   96: ("program path", [((), "str", ("zop", "rt_exe_path"))]),
+  8: ("start", [(("str",), "int", ("fop", "rt_start")), (("text",), "int", ("fop", "rt_start"))]),       # only for \\99: a command line -> 1 / 0
+  9: ("run", [(("str",), "int", ("fop", "rt_run")), (("text",), "int", ("fop", "rt_run"))]),               # only for \\99: a command line -> the exit code, -1
+  99: ("start process", [(("str",), "int", ("kfn", "kota_lib99_s1")), (("str", "arr_str"), "int", ("kfn", "kota_lib99_s2")), (("str", "arr_str", "int"), "int", ("kfn", "kota_lib99_s3")), (("text",), "int", ("kfn", "kota_lib99_t1")), (("text", "arr_text"), "int", ("kfn", "kota_lib99_t2")), (("text", "arr_text", "int"), "int", ("kfn", "kota_lib99_t3"))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
   70: ("time now", [(("int",), "int", ("kfn", "kota_lib70"))]),
@@ -2527,7 +2530,7 @@ LIB = {
   73: ("parse date", [(("str",), "int", ("kfn", "kota_lib73_s")), (("text",), "int", ("kfn", "kota_lib73_t"))]),
   74: ("parse timestamp", [(("str",), "int", ("kfn", "kota_lib74_s")), (("text",), "int", ("kfn", "kota_lib74_t"))]),
 }
-LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("array", [STR])}
+LIB_TY = {"int": INT, "float": FLOAT, "str": STR, "text": TEXT, "arr_str": Ty("array", [STR]), "arr_text": Ty("array", [TEXT])}
 
 # Library functions written in Kota: {number: (the name of the function that the compiler adds to the program, its source)}; `\91` is that function
 KOTA_LIB = {
@@ -2780,6 +2783,66 @@ function kota_lib93_t(first,*parts):
 function kota_lib94():
   return \91('.')
 """),
+  99: (None, r"""-- \99(prog[,args[,wait]]): start a program. The command line is made by the quoting rules that \90 reads back.
+function kota_quote(a):
+  n = |a
+  plain = n > 0
+  for i=..n:
+    c = a@i
+    if c == 32 || c == 34 || (c >= 9 && c <= 13): plain = 0
+  if plain: return a
+  r = '"'
+  nb = 0                                          -- backslashes not written yet
+  for i=..n:
+    c = a@i
+    if c == 92:
+      nb += 1
+    else:
+      if c == 34: nb = 2*nb+1                     -- before a quote they are doubled, and one more for the quote
+      for k=..nb: r = r+'\'
+      nb = 0
+      r = r+a[i..i+1]
+  for k=..2*nb: r = r+'\'
+  return r+'"'
+function kota_spawn(prog,args,wait):
+  p = prog/'/'/'\'
+  bad = |p == 0
+  for i=..|p:
+    if p@i == 34 || p@i == 0: bad = 1
+  line = '"'+p+'"'
+  for a::args:
+    for i=..|a:
+      if a@i == 0: bad = 1
+    line = line+' '+kota_quote(a)
+  if bad: return wait ? _1 ! 0
+  return wait ? \9(line) ! \8(line)
+function kota_lib99_s1(prog):
+  p = ''
+  p = prog
+  return kota_spawn(p, 0$'', 0)
+function kota_lib99_s2(prog,args):
+  return kota_lib99_s3(prog, args, 0)
+function kota_lib99_s3(prog,args,wait):
+  p = ''
+  p = prog
+  a = 0$''
+  a = args
+  return kota_spawn(p, a, wait)
+function kota_lib99_t1(prog):
+  t = ""
+  t = prog
+  return kota_spawn(''$t, 0$'', 0)
+function kota_lib99_t2(prog,args):
+  return kota_lib99_t3(prog, args, 0)
+function kota_lib99_t3(prog,args,wait):
+  t = ""
+  t = prog
+  u = 0$""
+  u = args
+  a = 0$''
+  for x::u: a ++= ''$x
+  return kota_spawn(''$t, a, wait)
+"""),
   90: ("kota_lib90", """-- \\90(): the arguments of the program: an array of str (UTF-8), the program name is not one of them.
 -- \\1() (only a library function can write it) is the command line as the bytes of UTF-16 (little endian); the rules are those of the C runtime of Windows
 -- (blanks separate; "..." joins; 2n backslashes and a quote: n backslashes, a quote that starts / ends; 2n+1: n backslashes and a quote).
@@ -3004,15 +3067,24 @@ def repr_function(name):
 
 
 def lib_versions(n):
-  return "; ".join("(" + ",".join(v[0]) + (",*" + v[3] if len(v) > 3 else "") + ")" + v[1] for v in LIB[n][1])
+  return "; ".join("(" + ",".join(v[0]) + (",*" + v[3] if len(v) > 3 else "") + ")" + v[1] for v in LIB[n][1]).replace("arr_str", "[]str").replace("arr_text", "[]text")
+
+
+def lib_kind(p, kk):
+  """can a value of the type p be a parameter of the kind kk ("int", "str", ..., "arr_str")?"""
+  if p.kind == "var":
+    return True
+  if kk.startswith("arr_"):
+    return p.kind == "array" and prune(p.params[0]).kind in ("var", kk[4:])
+  return p.kind == kk
 
 
 def lib_fits(v, pts):
   """can the version v of a library function be called with arguments of the types pts?"""
   k, rest = len(v[0]), v[3] if len(v) > 3 else None
   if rest is None:
-    return len(pts) == k and all(p.kind == "var" or p.kind == kk for p, kk in zip(pts, v[0]))
-  if len(pts) < k or not all(p.kind == "var" or p.kind == kk for p, kk in zip(pts, v[0])):
+    return len(pts) == k and all(lib_kind(p, kk) for p, kk in zip(pts, v[0]))
+  if len(pts) < k or not all(lib_kind(p, kk) for p, kk in zip(pts, v[0])):
     return False
   return all(p.kind in ("var", rest) for p in pts[k:])
 
@@ -6083,6 +6155,25 @@ FILE_RT = {
     "f831c94889c241b8ff7f0000ff1500000000488b75f8e800000000488945f0ff15000000004889c131d24c8b45f8ff150000"
     "0000488b45f0e90200000031c04889ec5dc3"
   ), [(14, 'GetProcessHeap'), (34, 'HeapAlloc'), (64, 'GetModuleFileNameW'), (73, 'rt_utf16_to_str'), (83, 'GetProcessHeap'), (98, 'HeapFree')]),
+  "rt_start": (bytes.fromhex(
+    "31d2e900000000"
+  ), [(3, 'rt_process')]),
+  "rt_run": (bytes.fromhex(
+    "ba01000000e900000000"
+  ), [(6, 'rt_process')]),
+  "rt_process": (bytes.fromhex(
+    "554889e54881ec400100004883e4f0488945f8488955f048c745e80000000048c7c0ffffffff4885d20f850200000031c048"
+    "8945e048837df8000f84bd010000ff15000000004889c1ba0800000041b800000100ff15000000004885c00f849a01000048"
+    "8945e84889c74c8d80fcff0000488b75f8488b0e4883c6084c39c70f83630100008b064883c6043d000001000f8224000000"
+    "2d0000010089c2c1e80a0500d800006689074883c70281e2ff03000081c200dc000089d06689074883c70248ffc90f85b2ff"
+    "ffff488d7c246031c0b910000000f348abc744246068000000c784249c00000000010000b9f6ffffffff1500000000488984"
+    "24b0000000b9f5ffffffff150000000048898424b8000000b9f4ffffffff150000000048898424c000000031c9488b55e845"
+    "31c04531c948c74424200100000048c74424280000000048c74424300000000048c744243800000000488d44246048894424"
+    "40488d8424c80000004889442448ff150000000085c00f846e00000048c745e00100000048837df0000f843f000000488b8c"
+    "24c8000000baffffffffff1500000000c78424e000000000000000488b8c24c8000000488d9424e0000000ff15000000008b"
+    "8424e0000000488945e0488b8c24c8000000ff1500000000488b8c24d0000000ff1500000000ff15000000004889c131d24c"
+    "8b45e8ff1500000000488b45e04889ec5dc3"
+  ), [(66, 'GetProcessHeap'), (86, 'HeapAlloc'), (243, 'GetStdHandle'), (262, 'GetStdHandle'), (281, 'GetStdHandle'), (366, 'CreateProcessW'), (412, 'WaitForSingleObject'), (445, 'GetExitCodeProcess'), (470, 'CloseHandle'), (484, 'CloseHandle'), (490, 'GetProcessHeap'), (505, 'HeapFree')]),
 }
 # ---- END FILE_RT
 
@@ -10141,7 +10232,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess"]
 
 
 def align(x, a):

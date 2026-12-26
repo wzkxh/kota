@@ -2435,3 +2435,17 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   heap, not on the stack.
 - The separator is always \ on output; there is no variable for it (Windows only).
 - The emulator shows the root of the host as C:\ and accepts it back.
+
+91. Version 116: starting a process
+-----------------------------------
+- \99 (the owner: arguments, wait or not, no capture of output). One int: without waiting 1 / 0, with
+  waiting the exit code or -1. The exit code is taken as not negative (a DWORD), so -1 is free.
+- The command line is made in Kota (KOTA_LIB 99): the program in "...", an argument in "..." if it is
+  empty or has a blank or a quote; backslashes before a quote (also the closing one) are doubled. It
+  is the reverse of \90 (the C runtime of Windows). A program name with a quote and a 0 anywhere are
+  refused.
+- \8 (start) and \9 (start and wait) are internal: rt_process (tools/file_rt.asm), CreateProcessW with
+  no application name, inherited handles and STARTF_USESTDHANDLES. The command line has its own
+  buffer on the heap (32766 units; rt_to_utf16 stops at 1000).
+- The library table may now have array parameters (arr_str, arr_text).
+- The emulator runs the child .exe in an emulator of its own; `cmd` does nothing there.

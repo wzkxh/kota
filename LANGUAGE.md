@@ -1153,3 +1153,10 @@ arrays item by item.
   type. A variable that does not exist, or is empty, gives the default, `''` (`""`) without one; more
   than one default ends the program; written in Kota
 - `\96()` (-> str): the full path of the running program (the `.exe`, not the `.ko` source);
+- `\99(prog[,args[,wait]])` (str[,[]str[,int]] -> int; text[,[]text[,int]] -> int): starts the program
+  `prog` with the arguments `args`. Without `wait` (or `wait` 0) it does not wait: 1 if the program is
+  started, else 0. With `wait` not 0 it waits for the end and gives the exit code (not negative),
+  -1 if the program is not started. Windows searches `prog` (`'notepad'` is found through `PATH`).
+  The arguments are quoted so that the program gets them unchanged, by the rules that `\90` reads;
+  `cmd` and batch files have rules of their own (`\99('cmd',['/c','x.bat'],1)`). Nothing of the
+  output is captured: the program writes where this one writes. Written in Kota.

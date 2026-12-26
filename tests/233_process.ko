@@ -1,0 +1,34 @@
+-- start a process, \99(prog[,args[,wait]]): the program starts itself (\96) and the child checks
+-- what arrives in \90
+self = \96()
+list = ['plain','two words','','q"uote','back\slash','trail\','sp trail\','a\\"b','\\"',
+        '^^|&<>%PATH%','a^tb','файл 1.txt']
+
+args = \90()
+if $args > 0:                                   -- the child
+  if args[0] == 'args': exit args[1..] === list ? 7 ! 8
+  if args[0] == 'count': exit $args
+  if args[0] == 'print':
+    print 'child'
+    exit 0
+  exit 9
+
+-- no wait: 1 = started
+assert \99('cmd',['/c','exit']) == 1
+assert \99('no_such_program_233') == 0 && \99('') == 0 && \99('a"b') == 0
+
+-- wait: the exit code, -1 if not started
+assert \99(self,['args']++list,1) == 7
+assert \99(self,['args','x'],1) == 8
+assert \99(self,['count','',''],1) == 3
+assert \99(self,['other'],1) == 9
+assert \99('no_such_program_233',0$'',1) == _1 && \99('',0$'',1) == _1
+assert \99("no_such_program_233",0$"",1) == _1
+a = 0$""
+a ++= "count"
+assert \99(""$self,a,1) == 1
+
+-- the child writes to the same output
+print 'before'
+assert \99(self,['print'],1) == 0
+print 'ok'

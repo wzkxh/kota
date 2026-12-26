@@ -47,6 +47,8 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
 
   start_dir = os.getcwd()                         # SetCurrentDirectoryW moves the host process: it is put back at the end
 
+  exits = {}                                      # process handle -> exit code
+
   finds = {}                                      # open FindFirstFileW searches: handle -> (list of names, index, directory)
 
   def wstr(uc, addr):                           # a zero-terminated UTF-16 string of the emulated memory -> str of the host (\\ is /)
@@ -157,6 +159,34 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       else:                                        # the offset of the host on that date
         t += datetime.timedelta(seconds=time.localtime(t.replace(tzinfo=datetime.timezone.utc).timestamp()).tm_gmtoff)
         uc.mem_write(r8, struct.pack("<8H", t.year, t.month, (t.weekday() + 1) % 7, t.day, t.hour, t.minute, t.second, t.microsecond // 1000))
+    elif name == "CreateProcessW":
+      import re
+      raw = bytearray()
+      while bytes(uc.mem_read(rdx + len(raw), 2)) != b"\0\0":
+        raw += bytes(uc.mem_read(rdx + len(raw), 2))
+      line = raw.decode("utf-16-le", "surrogatepass")
+      prog = re.match(r'"([^"]*)"', line).group(1).replace("\\", "/")
+      prog = prog[2:] if prog[:3].upper() == "C:/" else prog
+      if prog in ("cmd", "cmd.exe"):
+        status = 0
+      elif os.path.isfile(prog):
+        o, status, err = run_pe(prog, b"", max_insns, now, unix_us, cmdline=line)
+        out.extend(o)
+        if err:
+          problems.append("child: " + err)
+      else:
+        rax = status = None
+        rax = 0
+      if status is not None:
+        h = next_handle[0]
+        next_handle[0] += 2
+        exits[h] = status
+        pi = struct.unpack("<Q", bytes(uc.mem_read(rsp + 0x50, 8)))[0]   # the 10th argument
+        uc.mem_write(pi, struct.pack("<QQII", h, h + 1, 1, 1))
+    elif name == "WaitForSingleObject":
+      rax = 0
+    elif name == "GetExitCodeProcess":
+      uc.mem_write(rdx, struct.pack("<I", exits[rcx] & 0xFFFFFFFF))
     elif name == "GetFullPathNameW":
       import ntpath
       raw = bytearray()

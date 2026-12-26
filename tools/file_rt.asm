@@ -688,3 +688,121 @@ end:
   mov rsp, rbp
   pop rbp
   ret
+;;; rt_start
+;;; (\8, only for \99) in: rax = text (a command line)   out: rax = 1 (the program is started) / 0
+  xor edx, edx
+  jmp rt_process
+;;; rt_run
+;;; (\9, only for \99) in: rax = text (a command line)   out: rax = the exit code of the program (not negative), -1 (not started)
+  mov edx, 1
+  jmp rt_process
+;;; rt_process
+;;; rax = text (the command line), rdx = 1: wait for the end. CreateProcessW: the program is searched as Windows does (PATH ...); it gets the
+;;; standard handles of this program. The command line (at most 32766 UTF-16 units) is on the heap, CreateProcessW may write into it.
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x140
+  and rsp, -16
+  mov [rbp - 8], rax               ; the text
+  mov [rbp - 16], rdx              ; wait
+  mov qword ptr [rbp - 24], 0      ; the buffer
+  mov rax, -1
+  test rdx, rdx
+  jnz failure_value
+  xor eax, eax
+failure_value:
+  mov [rbp - 32], rax              ; the result
+  cmp qword ptr [rbp - 8], 0
+  je done
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  mov edx, 8                       ; HEAP_ZERO_MEMORY
+  mov r8d, 0x10000
+  call qword ptr [rip + HeapAlloc]
+  test rax, rax
+  jz done
+  mov [rbp - 24], rax
+  mov rdi, rax
+  lea r8, [rax + 0xfffc]           ; 32766 units
+  mov rsi, [rbp - 8]
+  mov rcx, [rsi]
+  add rsi, 8
+next:
+  cmp rdi, r8
+  jae release
+  mov eax, [rsi]
+  add rsi, 4
+  cmp eax, 0x10000
+  jb one
+  sub eax, 0x10000                 ; a surrogate pair
+  mov edx, eax
+  shr eax, 10
+  add eax, 0xd800
+  mov [rdi], ax
+  add rdi, 2
+  and edx, 0x3ff
+  add edx, 0xdc00
+  mov eax, edx
+one:
+  mov [rdi], ax
+  add rdi, 2
+  dec rcx
+  jnz next                         ; (the zeros of the buffer end the string)
+  lea rdi, [rsp + 0x60]            ; STARTUPINFOW (104 bytes), then PROCESS_INFORMATION (24)
+  xor eax, eax
+  mov ecx, 16
+  rep stosq
+  mov dword ptr [rsp + 0x60], 104  ; cb
+  mov dword ptr [rsp + 0x9c], 0x100   ; dwFlags = STARTF_USESTDHANDLES
+  mov ecx, -10
+  call qword ptr [rip + GetStdHandle]
+  mov [rsp + 0xb0], rax
+  mov ecx, -11
+  call qword ptr [rip + GetStdHandle]
+  mov [rsp + 0xb8], rax
+  mov ecx, -12
+  call qword ptr [rip + GetStdHandle]
+  mov [rsp + 0xc0], rax
+  xor ecx, ecx                     ; the program is the first word of the command line
+  mov rdx, [rbp - 24]
+  xor r8d, r8d
+  xor r9d, r9d
+  mov qword ptr [rsp + 0x20], 1    ; inherit the handles
+  mov qword ptr [rsp + 0x28], 0
+  mov qword ptr [rsp + 0x30], 0
+  mov qword ptr [rsp + 0x38], 0
+  lea rax, [rsp + 0x60]
+  mov [rsp + 0x40], rax
+  lea rax, [rsp + 0xc8]
+  mov [rsp + 0x48], rax
+  call qword ptr [rip + CreateProcessW]
+  test eax, eax
+  jz release
+  mov qword ptr [rbp - 32], 1
+  cmp qword ptr [rbp - 16], 0
+  je close
+  mov rcx, [rsp + 0xc8]
+  mov edx, -1                      ; INFINITE
+  call qword ptr [rip + WaitForSingleObject]
+  mov dword ptr [rsp + 0xe0], 0
+  mov rcx, [rsp + 0xc8]
+  lea rdx, [rsp + 0xe0]
+  call qword ptr [rip + GetExitCodeProcess]
+  mov eax, dword ptr [rsp + 0xe0]
+  mov [rbp - 32], rax
+close:
+  mov rcx, [rsp + 0xc8]
+  call qword ptr [rip + CloseHandle]
+  mov rcx, [rsp + 0xd0]
+  call qword ptr [rip + CloseHandle]
+release:
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  xor edx, edx
+  mov r8, [rbp - 24]
+  call qword ptr [rip + HeapFree]
+done:
+  mov rax, [rbp - 32]
+  mov rsp, rbp
+  pop rbp
+  ret

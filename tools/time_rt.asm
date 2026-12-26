@@ -206,6 +206,27 @@ next_cp:
   cmp r8, 64
   jae done
   mov eax, dword ptr [rsi]
+  cmp eax, 0x3E                  ; '>' is never printed
+  je skip
+  cmp eax, 0x3C                  ; '<': a text up to '>', no codes in it
+  jne code
+text:
+  add rsi, 4
+  dec rcx
+  jz done
+  mov eax, dword ptr [rsi]
+  cmp eax, 0x3E
+  je skip
+  cmp r8, 64
+  jae done
+  mov dword ptr [rdi + r8 * 4], eax
+  inc r8
+  jmp text
+skip:
+  add rsi, 4
+  dec rcx
+  jmp next_cp
+code:
   cmp rcx, 2
   jb literal
   mov r9d, dword ptr [rsi + 4]   ; the character after the letter must be a digit 1..4

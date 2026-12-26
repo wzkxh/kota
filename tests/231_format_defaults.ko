@@ -33,4 +33,17 @@ for i::0..99:
   f = ' '$'d '                        -- ' d '
   assert f == ' d ' && f$i == ' '+(''$i)+' '
   assert (' @'+'')$d == ' 2026.12.26'
+
+-- <texts>: at the ends of any format, anywhere in a date format
+assert '<total: >5d<% >'$42 == 'total:    42% '
+assert '<n = >'$5 == 'n = 5' && "<é: >"$s == "é: "+t
+assert ' <a> <b>d< c> '$1 == ' a b1 c '
+assert '<y2 m1>'$s == 'y2 m1'+s && '<>'$'' == '' && '<x>'$'' == 'x'
+assert '<Today: >@y2/m2/d2< (ok)>'$d == 'Today: 26/12/26 (ok)'
+assert '@<day >d2<, y4: >y4'$d == 'day 26, y4: 2026'
+assert "@< UTC>"$ts == "2026.12.26 03:04:05 UTC"
+assert ?'<y4 m1 d2>' == 'y4 m1 d2'
+for i::0...999:
+  assert ('<i='+'>')$i == 'i='+(''$i)
+
 print 'ok'

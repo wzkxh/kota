@@ -2416,3 +2416,11 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   value is at least TS_MIN. Before 113 the result of '@' was empty.
 - **The empty format** as a conversion (`''$t`, `""$s`, numbers) was there already; 113 documents and
   tests it (tests/231_format_defaults).
+
+89. Version 114: texts in formats
+---------------------------------
+- `<text>` (the owner's form; as little work as possible). The wrapper of section 88 takes texts off
+  the ends like blanks and copies them without the brackets, so the 64 characters of a date result do
+  not count them. `rt_time_format` reads no codes between `<` and `>` and never prints the brackets
+  (this also serves `?'...'` and texts between the codes). `<` `>` inside a text are not possible.
+- Only literal formats of `$` are checked for pairs (`format_error`).

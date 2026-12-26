@@ -674,6 +674,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - **Blanks** at the start and at the end of a format are copied to the result: `' d  '$10` is
     `' 10  '`, `' '$s` is `s` with a blank in front. They are outside the width. (The format `c` of
     an array of codes takes none.)
+  - **Texts** `<...>`: a text between `<` and `>` goes to the result as it is, without the brackets:
+    `'<total: >5d<% >'$42` is `'total:    42% '`, `'<n = >'$5` is `'n = 5'`. In the format of a number
+    or a string the texts (and blanks) stand only at the ends; in a date format (`'@...'`, `?'...'`)
+    anywhere, and no codes are read in them: `'<Today: >@y2/m2/d2< (ok)>'$d`. A text cannot contain
+    `<` or `>`. A literal format of `$` with an unpaired `<` or `>` is a compile error.
   - **`'@'`** (nothing after `@`) is the short form of a date `y4.m2.d2` and of a timestamp
     `y4.m2.d2 H2:M2:S2`: `'@'$d` is `'2026.12.26'`, `"@"$t` is `"2026.12.26 03:04:05"`.
   - `0`: fill with zeros after the sign instead of blanks (numbers only). With a separator (below) the

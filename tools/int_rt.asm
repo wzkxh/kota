@@ -2329,61 +2329,113 @@ dt_doy:
 dt_ret:
   ret
 ;;; rt_format_value
-;;; fmt $ value (rcx = the format object or 0, rdx = the value, r8d = its kind, r9d = 0 str / 1 text -> rax = a new object or 0): blanks at the start and
-;;; at the end of the format are copied to the result, the rest of the format is done by rt_format_core
+;;; fmt $ value (rcx = the format object or 0, rdx = the value, r8d = its kind, r9d = 0 str / 1 text -> rax = a new object or 0): blanks and <texts> at
+;;; the start and at the end of the format go to the result (without '<' and '>'), the rest of the format is done by rt_format_core
   test rcx, rcx
   jz rt_format_core
-  mov rax, [rcx]                   ; n
-  xor r10d, r10d                   ; blanks in front
-lead:
-  cmp r10, rax
-  jae count_done
-  test r9d, r9d
-  jnz lead_wide
-  cmp byte ptr [rcx + r10 + 8], 32
-  jmp lead_test
-lead_wide:
-  cmp dword ptr [rcx + r10*4 + 8], 32
-lead_test:
-  jne count_done
-  inc r10
-  jmp lead
-count_done:
-  xor r11d, r11d                   ; blanks at the end
-trail:
-  mov rax, [rcx]
-  sub rax, r11
-  cmp rax, r10
-  jbe trail_done
-  test r9d, r9d
-  jnz trail_wide
-  cmp byte ptr [rcx + rax + 7], 32
-  jmp trail_test
-trail_wide:
-  cmp dword ptr [rcx + rax*4 + 4], 32
-trail_test:
-  jne trail_done
-  inc r11
-  jmp trail
-trail_done:
-  mov rax, r10
-  or rax, r11
-  jz rt_format_core                ; no blanks
   push rbp
   mov rbp, rsp
-  sub rsp, 0x80
+  sub rsp, 0x90
   and rsp, -16
   mov [rbp - 8], rcx               ; format
   mov [rbp - 16], rdx              ; value
   mov [rbp - 24], r8               ; kind
   mov [rbp - 32], r9               ; 0 str / 1 text
-  mov [rbp - 40], r10              ; blanks in front
-  mov [rbp - 48], r11              ; blanks at the end
+  mov rdi, [rcx]                   ; n
+  xor r10d, r10d                   ; the length of the front part
+  xor r11d, r11d                   ; '<' and '>' in it
+lead:
+  cmp r10, rdi
+  jae lead_done
+  mov rax, r10
+  test r9d, r9d
+  jnz wide1
+  movzx esi, byte ptr [rcx + rax + 8]
+  jmp got1
+wide1:
+  mov esi, dword ptr [rcx + rax*4 + 8]
+got1:
+  cmp esi, 32
+  je lead_blank
+  cmp esi, 0x3C
+  jne lead_done
+lead_text:
+  inc rax
+  cmp rax, rdi
+  jae lead_done
+  test r9d, r9d
+  jnz wide2
+  movzx esi, byte ptr [rcx + rax + 8]
+  jmp got2
+wide2:
+  mov esi, dword ptr [rcx + rax*4 + 8]
+got2:
+  cmp esi, 0x3C
+  je lead_done
+  cmp esi, 0x3E
+  jne lead_text
+  lea r10, [rax + 1]
+  add r11, 2
+  jmp lead
+lead_blank:
+  inc r10
+  jmp lead
+lead_done:
+  xor edx, edx                     ; '<' and '>' in the end part, which starts at rdi
+trail:
+  cmp rdi, r10
+  jbe trail_done
+  lea rax, [rdi - 1]
+  test r9d, r9d
+  jnz wide3
+  movzx esi, byte ptr [rcx + rax + 8]
+  jmp got3
+wide3:
+  mov esi, dword ptr [rcx + rax*4 + 8]
+got3:
+  cmp esi, 32
+  je trail_blank
+  cmp esi, 0x3E
+  jne trail_done
+trail_text:
+  dec rax
+  cmp rax, r10
+  jl trail_done
+  test r9d, r9d
+  jnz wide4
+  movzx esi, byte ptr [rcx + rax + 8]
+  jmp got4
+wide4:
+  mov esi, dword ptr [rcx + rax*4 + 8]
+got4:
+  cmp esi, 0x3E
+  je trail_done
+  cmp esi, 0x3C
+  jne trail_text
+  mov rdi, rax
+  add rdx, 2
+  jmp trail
+trail_blank:
+  dec rdi
+  jmp trail
+trail_done:
+  mov [rbp - 40], r10              ; front part: fmt[0 : this]
+  mov [rbp - 48], rdi              ; end part: fmt[this : n]
+  mov [rbp - 104], r11
+  mov [rbp - 112], rdx
   mov rax, [rcx]
+  sub rax, rdi
+  or rax, r10
+  jnz parts
+  mov rdx, [rbp - 16]              ; no blanks, no texts
+  mov rsp, rbp
+  pop rbp
+  jmp rt_format_core
+parts:
+  mov rax, rdi
   sub rax, r10
-  sub rax, r11
-  mov [rbp - 56], rax              ; m: the length of the format without them
-  mov qword ptr [rbp - 64], 0      ; the format without them (0 = empty)
+  mov [rbp - 56], rax              ; m: the length of the format between them
+  mov qword ptr [rbp - 64], 0      ; that format (0 = empty)
   test rax, rax
   jz call_core
   mov rcx, rax
@@ -2423,8 +2475,15 @@ call_core:
 have_length:
   mov [rbp - 80], rax              ; its length
   add rax, [rbp - 40]
-  add rax, [rbp - 48]
-  mov [rbp - 88], rax              ; all (not 0: there is a blank)
+  sub rax, [rbp - 104]
+  mov rcx, [rbp - 8]
+  add rax, [rcx]
+  sub rax, [rbp - 48]
+  sub rax, [rbp - 112]
+  mov [rbp - 88], rax              ; all
+  mov qword ptr [rbp - 96], 0      ; the result (0 = empty: '<>' $ '')
+  test rax, rax
+  jz done
   mov rcx, rax
   cmp qword ptr [rbp - 32], 0
   je result_size
@@ -2436,15 +2495,34 @@ result_size:
   mov rcx, [rbp - 88]
   mov [rax], rcx
   lea rdi, [rax + 8]
-  mov eax, 32
-  mov rcx, [rbp - 40]
-  cmp qword ptr [rbp - 32], 0
-  jne front_wide
-  rep stosb
-  jmp middle
-front_wide:
-  rep stosd
-middle:
+  mov rax, 0
+copya:
+  cmp rax, qword ptr [rbp - 40]
+  jae copieda
+  mov rcx, [rbp - 8]
+  mov r9, [rbp - 32]
+  test r9d, r9d
+  jnz wide5
+  movzx esi, byte ptr [rcx + rax + 8]
+  jmp got5
+wide5:
+  mov esi, dword ptr [rcx + rax*4 + 8]
+got5:
+  inc rax
+  cmp esi, 0x3C
+  je copya
+  cmp esi, 0x3E
+  je copya
+  test r9d, r9d
+  jnz puta
+  mov byte ptr [rdi], sil
+  inc rdi
+  jmp copya
+puta:
+  mov dword ptr [rdi], esi
+  add rdi, 4
+  jmp copya
+copieda:
   mov rcx, [rbp - 80]
   test rcx, rcx
   jz back
@@ -2456,14 +2534,36 @@ middle_copy:
   add rsi, 8
   rep movsb
 back:
-  mov eax, 32
-  mov rcx, [rbp - 48]
-  cmp qword ptr [rbp - 32], 0
-  jne back_wide
-  rep stosb
-  jmp done
-back_wide:
-  rep stosd
+  mov rcx, [rbp - 8]
+  mov rdx, [rcx]
+  mov rax, qword ptr [rbp - 48]
+copyb:
+  cmp rax, rdx
+  jae copiedb
+  mov rcx, [rbp - 8]
+  mov r9, [rbp - 32]
+  test r9d, r9d
+  jnz wide6
+  movzx esi, byte ptr [rcx + rax + 8]
+  jmp got6
+wide6:
+  mov esi, dword ptr [rcx + rax*4 + 8]
+got6:
+  inc rax
+  cmp esi, 0x3C
+  je copyb
+  cmp esi, 0x3E
+  je copyb
+  test r9d, r9d
+  jnz putb
+  mov byte ptr [rdi], sil
+  inc rdi
+  jmp copyb
+putb:
+  mov dword ptr [rdi], esi
+  add rdi, 4
+  jmp copyb
+copiedb:
 done:
   mov rax, [rbp - 72]
   call rt_release

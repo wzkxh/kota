@@ -29,9 +29,9 @@ chat.
   (`y4` prints `_` too). `\73` / `\74` end the program on a bad string.
 - Conversion functions for the owner's examples: `tests/230_time_conversions.ko`.
 
-## Ideas (the owner's: not to be done now)
-- Text inside formats, as in C (`%` starts the format, the rest is text). Here the usual format has no
-  `%`, so maybe: a format that contains `%` is a template, any other is as now.
+## Texts in formats (done in 114; the owner: as little work as possible)
+- `<text>`: no `<` `>` inside, no escapes. Numbers and strings: at the ends only. Date formats: also
+  inside; brackets are never printed. No check of `?'...'` or of formats made at run time for dates.
 
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude

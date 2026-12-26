@@ -1,0 +1,59 @@
+-- paths: \91 absolute, \92 split, \93 join, \94 current directory, \96 the program
+abspath = \91
+split =   \92
+join =    \93
+cwd =     \94
+program = \96
+
+-- join: one \ between the parts, / is written as \
+assert join('c:','abc/def','ghi','filename.extnsn.ext') == 'c:\abc\def\ghi\filename.extnsn.ext'
+assert join('c:\','abc') == 'c:\abc' && join('a/','/b') == 'a\b'
+assert join('a','','b') == 'a\b' && join('','a') == 'a' && join('a') == 'a' && join('') == ''
+assert join('/','x') == '\x' && join('\\server\share','f') == '\\server\share\f'
+assert join("каталог","файл") == 'каталог\файл'
+
+-- split: the directory and the name
+d,f = split('c:\abc\def\ghi\file name.extnsn.ext')
+assert d == 'c:\abc\def\ghi' && f == 'file name.extnsn.ext'
+d,f = split('c:/abc')
+assert d == 'c:\' && f == 'abc'
+d,f = split('name.ext')
+assert d == '' && f == 'name.ext'
+d,f = split('a\b\')
+assert d == 'a\b' && f == ''
+d,f = split('\x')
+assert d == '\' && f == 'x'
+d,f = split('c:x')
+assert d == 'c:' && f == 'x'
+d,f = split('c:\')
+assert d == 'c:\' && f == ''
+d,f = split('a//b')
+assert d == 'a' && f == 'b'
+d,f = split('')
+assert d == '' && f == ''
+d,f = split("x/y")
+assert d == 'x' && f == 'y'
+
+-- absolute paths and the current directory
+here = cwd()
+assert |here > 2 && abspath('.') == here
+full = abspath('a/b/../c')
+assert full == join(here,'a','c') && abspath(full) == full
+assert abspath("a\.\c") == full
+assert abspath('a\') == join(here,'a')+'\'
+assert abspath('') == ''
+
+dir = 'tmp_test_232'
+ok = \86(dir)
+assert cwd(dir) == 1
+assert cwd() == join(here,dir) && abspath('f') == join(here,dir,'f')
+assert cwd('..') == 1 && cwd() == here
+assert cwd('tmp_test_232_no_such') == 0 && cwd() == here
+ok = \87(dir)
+
+-- the program
+exe = program()
+d,f = split(exe)
+assert abspath(exe) == exe && \81(exe) && |f > 4 && f[|f-4..] == '.exe'
+assert join(d,f) == exe
+print 'ok'

@@ -2424,3 +2424,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   not count them. `rt_time_format` reads no codes between `<` and `>` and never prints the brackets
   (this also serves `?'...'` and texts between the codes). `<` `>` inside a text are not possible.
 - Only literal formats of `$` are checked for pairs (`format_error`).
+
+90. Version 115: paths
+----------------------
+- Numbers (agreed with the owner): \91 absolute, \92 split, \93 join, \94 current directory (get, or
+  change with an argument), \96 the path of the program. \90 stays the arguments only, so that their
+  indexes do not move.
+- \92, \93 and \94() are in Kota (\94() is \91('.')). \91, \94(d), \96 are in tools/file_rt.asm
+  (rt_abspath, rt_change_dir, rt_exe_path); the buffer of GetModuleFileNameW (32768 units) is on the
+  heap, not on the stack.
+- The separator is always \ on output; there is no variable for it (Windows only).
+- The emulator shows the root of the host as C:\ and accepts it back.

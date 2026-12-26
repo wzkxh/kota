@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "114"            # see RELEASE_NOTES.md
+VERSION = "115"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.26"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2514,6 +2514,11 @@ LIB = {
   87: ("remove dir", [(("str",), "int", ("fop", "rt_remove_dir")), (("text",), "int", ("fop", "rt_remove_dir"))]),
   88: ("delete file", [(("str",), "int", ("fop", "rt_delete_file")), (("text",), "int", ("fop", "rt_delete_file"))]),        # 1: the file is deleted, 0: it is not (no such file, a directory, ...)
   89: ("rename file", [(("str", "str"), "int", ("rename",)), (("text", "text"), "int", ("rename",))]),
+  91: ("absolute path", [(("str",), "str", ("fop", "rt_abspath")), (("text",), "str", ("fop", "rt_abspath"))]),
+  92: ("split path", [(("str",), "str", ("kfn", "kota_lib92_s")), (("text",), "str", ("kfn", "kota_lib92_t"))]),   # two values: the directory, the name
+  93: ("join path", [(("str",), "str", ("kfn", "kota_lib93_s"), "str"), (("text",), "str", ("kfn", "kota_lib93_t"), "text")]),
+  94: ("current dir", [((), "str", ("kfn", "kota_lib94")), (("str",), "int", ("fop", "rt_change_dir")), (("text",), "int", ("fop", "rt_change_dir"))]),
+  96: ("program path", [((), "str", ("zop", "rt_exe_path"))]),
   30: ("repr", [(("any",), "str", ("repr",))]),      # the value as source text: a call of a function of REPR_LIB, chosen by the type
   31: ("replace", [(("str",), "str", ("kfn", "kota_lib31_s"), "str"), (("text",), "text", ("kfn", "kota_lib31_t"), "text")]),
   70: ("time now", [(("int",), "int", ("kfn", "kota_lib70"))]),
@@ -2728,6 +2733,52 @@ function kota_lib31_t(s,*p):
   for i=..n: r = r/p[2*i]/p[2*i+1]
   if ($p)&1: r = r/p[($p)-1]/""
   =r
+"""),
+  92: (None, r"""-- \92(p): the directory part and the name; / counts as \ and is written as \
+function kota_lib92_s(p):
+  s = ''
+  s = p/'/'/'\'
+  n = |s
+  i = n-1
+  while i >= 0 && s@i != 92: i -= 1
+  if i < 0:
+    if n >= 2 && s@1 == 58:                       -- 'c:name'
+      return s[..2], s[2..]
+    return '', s
+  d = s[..i]
+  while |d > 1 && d@(|d-1) == 92 && !(|d == 3 && d@1 == 58): d = d[..|d-1]
+  if |d == 0 || (|d == 2 && d@1 == 58):             -- a root keeps its \
+    d = s[..i+1]
+  return d, s[i+1..]
+function kota_lib92_t(p):
+  d,f = kota_lib92_s(''$p)
+  return d, f
+"""),
+  93: (None, r"""-- \93(a,b,...): the parts joined with one \ between them; empty parts are skipped
+function kota_join(r,x):
+  y = ''
+  y = x/'/'/'\'
+  if |y == 0: return r
+  if |r == 0: return y
+  a = ''
+  a = r
+  while |a > 0 && a@(|a-1) == 92: a = a[..|a-1]
+  while |y > 0 && y@0 == 92: y = y[1..]
+  return a+'\'+y
+function kota_lib93_s(first,*parts):
+  r = kota_join('', first)
+  for x::parts: r = kota_join(r, x)
+  return r
+function kota_lib93_t(first,*parts):
+  t = ""
+  t = first
+  r = kota_join('', ''$t)
+  for x::parts: r = kota_join(r, ''$x)
+  return r
+"""),
+  94: (None, r"""-- \94(): the current directory
+function kota_lib94():
+  return \91('.')
 """),
   90: ("kota_lib90", """-- \\90(): the arguments of the program: an array of str (UTF-8), the program name is not one of them.
 -- \\1() (only a library function can write it) is the command line as the bytes of UTF-16 (little endian); the rules are those of the C runtime of Windows
@@ -6017,6 +6068,21 @@ FILE_RT = {
     "0000000fb7460285c00f84a9ffffff83f82e0f850c0000000fb7460485c00f8494ffffffe800000000e924000000488b45f8"
     "488b08ff1500000000ff15000000004889c131d24c8b45f8ff150000000031c04889ec5dc3"
   ), [(55, 'FindNextFileW'), (137, 'rt_utf16_to_str'), (155, 'FindClose'), (161, 'GetProcessHeap'), (176, 'HeapFree')]),
+  "rt_abspath": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f848a000000488d4c244031d24531c04531c9ff150000"
+    "000085c00f846f00000089c0488945f8ff15000000004889c1ba080000004c8b45f849d1e0ff15000000004885c00f844500"
+    "0000488945f0488d4c2440488b55f84c8b45f04531c9ff1500000000488b75f0e800000000488945e8ff15000000004889c1"
+    "31d24c8b45f0ff1500000000488b45e8e90200000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (48, 'GetFullPathNameW'), (68, 'GetProcessHeap'), (89, 'HeapAlloc'), (124, 'GetFullPathNameW'), (133, 'rt_utf16_to_str'), (143, 'GetProcessHeap'), (158, 'HeapFree')]),
+  "rt_change_dir": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c2440e80000000085c00f841d000000488d4c2440ff150000000085c00f840a00"
+    "0000b801000000e90200000031c04889ec5dc3"
+  ), [(21, 'rt_to_utf16'), (40, 'SetCurrentDirectoryW')]),
+  "rt_exe_path": (bytes.fromhex(
+    "554889e54883ec404883e4f0ff15000000004889c1ba0800000041b800000100ff15000000004885c00f8440000000488945"
+    "f831c94889c241b8ff7f0000ff1500000000488b75f8e800000000488945f0ff15000000004889c131d24c8b45f8ff150000"
+    "0000488b45f0e90200000031c04889ec5dc3"
+  ), [(14, 'GetProcessHeap'), (34, 'HeapAlloc'), (64, 'GetModuleFileNameW'), (73, 'rt_utf16_to_str'), (83, 'GetProcessHeap'), (98, 'HeapFree')]),
 }
 # ---- END FILE_RT
 
@@ -10075,7 +10141,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW"]
 
 
 def align(x, a):

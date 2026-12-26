@@ -1135,8 +1135,21 @@ arrays item by item.
   `2n+1` are `n` backslashes and a literal quote; backslashes elsewhere are literal. No arguments:
   the empty array. Written in Kota: a real function, so `args = \90` can be passed and stored like
   any function.
+- `\91(p)` (str -> str; text -> str): the full path of `p`, from the current directory, with `.`
+  and `..` resolved (the Windows function `GetFullPathNameW`: `c:abc` is relative to the current
+  directory of the drive `c:`); `''` for `''`;
+- `\92(p)` (str -> (str,str); text -> (str,str)): `dir,name = \92(p)`: the directory part and the
+  name: `'c:\abc\def'` gives `'c:\abc'` and `'def'`, `'c:\abc'` gives `'c:\'` and `'abc'`, `'name'`
+  gives `''` and `'name'`, `'a\b\'` gives `'a\b'` and `''`; written in Kota;
+- `\93(a,b,...)` (str,*str -> str; text,*text -> str): the parts (all `str` or all `text`) joined
+  with one `\` between them; empty parts are skipped; a part that starts with `\` does not drop the
+  parts before it; `\93('c:','abc')` is `'c:\abc'`; written in Kota;
+- `\94()` (-> str): the current directory; `\94(d)` (str -> int; text -> int): makes `d` the
+  current directory, 1 on success, else 0;
+  (`\91`, `\92` and `\93` take `/` and `\` and write `\`.)
 - `\95(name[,default])` (str[,str] -> str; text[,text] -> text): the value of the environment variable
   `name`: `\95('USERPROFILE')`; on Windows the name is not case-sensitive (`\95('userprofile')` is the
   same); a str name gives a str (UTF-8), a text name a text (`\95("HOME")`), the default has the same
   type. A variable that does not exist, or is empty, gives the default, `''` (`""`) without one; more
   than one default ends the program; written in Kota
+- `\96()` (-> str): the full path of the running program (the `.exe`, not the `.ko` source);

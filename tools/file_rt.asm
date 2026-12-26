@@ -583,3 +583,108 @@ end:
   mov rsp, rbp
   pop rbp
   ret
+;;; rt_abspath
+;;; (\91) in: rax = text (a path)   out: rax = the full path as a new str (GetFullPathNameW), 0 = empty (an empty or too long name)
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz none
+  lea rcx, [rsp + 0x40]
+  xor edx, edx
+  xor r8d, r8d
+  xor r9d, r9d
+  call qword ptr [rip + GetFullPathNameW]   ; no buffer: the size with the 0
+  test eax, eax
+  jz none
+  mov eax, eax
+  mov [rbp - 8], rax
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  mov edx, 8                       ; HEAP_ZERO_MEMORY
+  mov r8, [rbp - 8]
+  shl r8, 1
+  call qword ptr [rip + HeapAlloc]
+  test rax, rax
+  jz none
+  mov [rbp - 16], rax
+  lea rcx, [rsp + 0x40]
+  mov rdx, [rbp - 8]
+  mov r8, [rbp - 16]
+  xor r9d, r9d
+  call qword ptr [rip + GetFullPathNameW]
+  mov rsi, [rbp - 16]
+  call rt_utf16_to_str
+  mov [rbp - 24], rax
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  xor edx, edx
+  mov r8, [rbp - 16]
+  call qword ptr [rip + HeapFree]
+  mov rax, [rbp - 24]
+  jmp end
+none:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_change_dir
+;;; (\94) in: rax = text (a directory)   out: rax = 1 / 0 (SetCurrentDirectoryW)
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  call rt_to_utf16
+  test eax, eax
+  jz none
+  lea rcx, [rsp + 0x40]
+  call qword ptr [rip + SetCurrentDirectoryW]
+  test eax, eax
+  jz none
+  mov eax, 1
+  jmp end
+none:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_exe_path
+;;; (\96) out: rax = the full path of the running .exe as a new str (GetModuleFileNameW)
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x40
+  and rsp, -16
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  mov edx, 8                       ; HEAP_ZERO_MEMORY
+  mov r8d, 0x10000                 ; 32768 UTF-16 units: the longest path of Windows (too big for the stack)
+  call qword ptr [rip + HeapAlloc]
+  test rax, rax
+  jz none
+  mov [rbp - 8], rax
+  xor ecx, ecx                     ; the program itself
+  mov rdx, rax
+  mov r8d, 0x7fff
+  call qword ptr [rip + GetModuleFileNameW]
+  mov rsi, [rbp - 8]
+  call rt_utf16_to_str
+  mov [rbp - 16], rax
+  call qword ptr [rip + GetProcessHeap]
+  mov rcx, rax
+  xor edx, edx
+  mov r8, [rbp - 8]
+  call qword ptr [rip + HeapFree]
+  mov rax, [rbp - 16]
+  jmp end
+none:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret

@@ -45,6 +45,8 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
   out, inp, code, problems = bytearray(), bytearray(stdin), [None], []
   files, next_handle = {}, [1000]                # open files: handle -> file object
 
+  start_dir = os.getcwd()                         # SetCurrentDirectoryW moves the host process: it is put back at the end
+
   finds = {}                                      # open FindFirstFileW searches: handle -> (list of names, index, directory)
 
   def wstr(uc, addr):                           # a zero-terminated UTF-16 string of the emulated memory -> str of the host (\\ is /)
@@ -54,7 +56,8 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       if w == b"\0\0":
         break
       raw += w
-    return raw.decode("utf-16-le", "surrogatepass").replace("\\", "/")
+    s = raw.decode("utf-16-le", "surrogatepass").replace("\\", "/")
+    return s[2:] if s[:3].upper() == "C:/" else s      # the root of the host is shown to the program as C:\
 
   def filetime(sec):                            # seconds of the host -> FILETIME (100 ns since 1601)
     return int(sec * 10_000_000) + 116444736000000000
@@ -154,6 +157,30 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       else:                                        # the offset of the host on that date
         t += datetime.timedelta(seconds=time.localtime(t.replace(tzinfo=datetime.timezone.utc).timestamp()).tm_gmtoff)
         uc.mem_write(r8, struct.pack("<8H", t.year, t.month, (t.weekday() + 1) % 7, t.day, t.hour, t.minute, t.second, t.microsecond // 1000))
+    elif name == "GetFullPathNameW":
+      import ntpath
+      raw = bytearray()
+      while bytes(uc.mem_read(rcx + len(raw), 2)) != b"\0\0":
+        raw += bytes(uc.mem_read(rcx + len(raw), 2))
+      p = raw.decode("utf-16-le", "surrogatepass")
+      full = ntpath.normpath(ntpath.join("C:" + os.getcwd().replace("/", "\\"), p))
+      if p.endswith(("\\", "/")) and not full.endswith("\\"):
+        full += "\\"
+      raw = full.encode("utf-16-le", "surrogatepass")
+      if rdx < len(raw) // 2 + 1:
+        rax = len(raw) // 2 + 1
+      else:
+        uc.mem_write(r8, raw + b"\0\0")
+        rax = len(raw) // 2
+    elif name == "SetCurrentDirectoryW":
+      try:
+        os.chdir(wstr(uc, rcx))
+      except (OSError, ValueError):
+        rax = 0
+    elif name == "GetModuleFileNameW":
+      raw = ("C:" + os.path.join(start_dir, path).replace("/", "\\")).encode("utf-16-le", "surrogatepass")
+      uc.mem_write(rdx, raw + b"\0\0")
+      rax = len(raw) // 2
     elif name == "GetFileAttributesW":             # FILE_ATTRIBUTE_DIRECTORY 0x10, FILE_ATTRIBUTE_NORMAL 0x80, INVALID_FILE_ATTRIBUTES 0xFFFFFFFF
       p = wstr(uc, rcx)
       rax = 0x10 if os.path.isdir(p) else 0x80 if os.path.exists(p) else 0xFFFFFFFF
@@ -262,6 +289,7 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     error = problems[0]
   if code[0] is None and error is None:
     error = "program did not call ExitProcess (instruction limit?)"
+  os.chdir(start_dir)
   return bytes(out), code[0], error
 
 

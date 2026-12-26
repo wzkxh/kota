@@ -1006,3 +1006,8 @@ int64_t rt_tz_minutes(void)
   FileTimeToLocalFileTime(&utc, &local);             // the zone and daylight saving time of now
   return (int64_t)(local - utc) / 600000000;         // 100 ns in a minute; signed: +120, -300, +330
 }
+
+// Paths (version 115, tools/file_rt.asm)
+char *rt_abspath(text p);        // \91: GetFullPathNameW, a new str; 0 = empty
+int64_t rt_change_dir(text d);   // \94(d): SetCurrentDirectoryW, 1 / 0
+char *rt_exe_path(void);         // \96: GetModuleFileNameW into a heap buffer of 32768 units

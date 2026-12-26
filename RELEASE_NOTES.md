@@ -2,12 +2,16 @@
 
 *Kota is not yet stable.*
 
+## Version 115
+- **Paths:** `\91` absolute path, `dir,name = \92(p)` split, `\93(a,b,...)` join, `\94()` current
+  directory (`\94(d)` changes it), `\96()` the path of the program. `/` and `\` are read, `\` is
+  written.
+- Total **856** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 114
 - **Texts in formats:** `'<total: >5d<% >'$n`; in date formats also between the codes. `<` and `>`
   are not printed by date formats any more.
-- Total **855** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
-
 ## Version 113
 - **`'@'` alone:** a date as `y4.m2.d2`, a timestamp as `y4.m2.d2 H2:M2:S2` (before: empty).
 - **Blanks around a format** are copied to the result: `' d  '$10` is `' 10  '`.

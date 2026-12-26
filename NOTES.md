@@ -33,6 +33,10 @@ chat.
 - `<text>`: no `<` `>` inside, no escapes. Numbers and strings: at the ends only. Date formats: also
   inside; brackets are never printed. No check of `?'...'` or of formats made at run time for dates.
 
+## Paths (done in 115)
+- `\91` abspath, `\92` split (two values), `\93` join, `\94` current directory, `\96` program path.
+- Next: start-process (`\99`), postponed by the owner; it needs its own round.
+
 ## 0. Working agreement and rules for the files
 - The user designs the language, runs `python rt.py` on real Windows and pastes failures. Claude
   cannot run Windows; Claude checks code with the Unicorn emulator (`tools/emu.py`;

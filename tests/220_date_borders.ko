@@ -1,8 +1,9 @@
 -- borders of the date functions: leap years, the missing days
--- of 1582, the limits, the forms of the strings
+-- of 1582 (were in Julian; not in proleptic Gregorian), the limits,
+-- the forms of the strings
 -- (the day numbers are CJD: 0 = -4713.11.24, 2451545 = 2000.01.01)
 
-assert \71(_4713,11,24) == 0 == _4713.11.24
+assert \71(_4713,11,24) == 0 == _4713.11.24 -- was Julian _4712.01.01
 assert \71(0,1,1) == 1_721_060 == 0000.01.01
 assert \71(1,1,1) == 1_721_426
 assert \71(1601,1,1) == 2_305_814

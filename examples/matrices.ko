@@ -15,7 +15,7 @@ function det(m):
   sign = 1
   prev = 1
   for k=..n-1:
-    if !m[k][k]:                                -- a zero pivot: swap with a row below
+    if !m[k][k]: -- a zero pivot: swap with a row below
       i = k+1
       while i < n && !m[i][k]: i += 1
       if i == n: return 0

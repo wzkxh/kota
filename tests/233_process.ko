@@ -31,4 +31,5 @@ assert \99(""$self,a,1) == 1
 -- the child writes to the same output
 print 'before'
 assert \99(self,['print'],1) == 0
+
 print 'ok'

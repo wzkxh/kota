@@ -1088,6 +1088,9 @@ arrays item by item.
   NaN stays NaN in all of them;
 - `\14(y,x)` (float, float -> float): atan2, the angle of the point (x, y) from the x axis in
   radians, from -π to π (`\14(1.0,1.0)` is π/4, `\14(0.0,-1.0)` is π, `\14(0.0,0.0)` is 0.0);
+- `\15(x)` (float -> int): the 64 bits of the float `x` (IEEE double: the sign, 11 bits of the
+  exponent, 52 of the fraction) as an int; `\15(1.0)` is `#3FF0000000000000`;
+- `\16(n)` (int -> float): the float with the bits `n`; `\16(\15(x))` is `x`;
 - `\17(x)` (float -> float): e to the power x; `inf` from 800 up, 0.0 from -800 down;
 - `\18(x)` (float -> float): natural logarithm; a runtime error for x <= 0;
 - `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as

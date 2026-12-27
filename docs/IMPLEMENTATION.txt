@@ -2458,3 +2458,8 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   `rt_replace` (tools/int_rt.asm): count the matches, allocate once, fill. The result is that of the
   split and the join; an empty a goes through rt_split_sep and rt_join. With the pieces in a variable
   nothing changes.
+
+93. Version 118: the bits of a float
+------------------------------------
+- \15 / \16 (the owner's wish, no struct / pack): a float is held in rax and in memory as its 8 bytes,
+  so both are only a change of the type (`("bits",)` in the library table: no code).

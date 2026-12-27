@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "117"            # see RELEASE_NOTES.md
+VERSION = "118"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.26"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2496,6 +2496,8 @@ LIB = {
   12: ("cos", [(("float",), "float", ("f1", "rt_fcos"))]),
   13: ("tan", [(("float",), "float", ("f1", "rt_ftan"))]),
   14: ("atan2", [(("float", "float"), "float", ("f2", "rt_fatan2"))]),         # atan2(y,x)
+  15: ("float bits", [(("float",), "int", ("bits",))]),       # the same 8 bytes seen as the other type: no code
+  16: ("bits float", [(("int",), "float", ("bits",))]),
   17: ("exp", [(("float",), "float", ("f1", "rt_fexp"))]),
   18: ("log", [(("float",), "float", ("f1", "rt_flog", "rt_badlog"))]),
   4: ("dir open", [(("str",), "int", ("fop", "rt_dir_open")), (("text",), "int", ("fop", "rt_dir_open"))]),   # only for the library functions: a search of a directory (0: none)
@@ -7404,7 +7406,9 @@ class CodeGen(Resolver):
       a.jcc(5, "rt_badunpack")                           # jne
     elif k == "call" and ("lib", id(e)) in self.types:   # a library function: no call, the code of the version
       v = self.types[("lib", id(e))]
-      if v[2][0] == "cmdline":                       # \90(): the command line as the bytes of UTF-16
+      if v[2][0] == "bits":                          # \\15, \\16: the value stays as it is, only its type changes
+        self.expr(e[2][0])
+      elif v[2][0] == "cmdline":                     # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
       elif v[2][0] == "zop":                           # \\7(): no argument, an int (rt_tz_minutes)
         a.call(v[2][1])

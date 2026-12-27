@@ -56,4 +56,5 @@ exe = program()
 d,f = split(exe)
 assert abspath(exe) == exe && \81(exe) && |f > 4 && f[|f-4..] == '.exe'
 assert join(d,f) == exe
+
 print 'ok'

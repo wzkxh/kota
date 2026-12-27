@@ -1,0 +1,33 @@
+-- \15(x): the 64 bits of a float as an int,
+-- \16(n): back; with them and shifts, bytes of numbers
+
+\le(v,n): = 'c'$[(v>>(8*i))&255 for i=..n]  -- n bytes, little-endian
+\unle(s): = (r=0; r|(s@i<<(8*i)) for i=..|s)
+
+bits =  \15
+float = \16
+
+assert bits(1.0)  ==  4607182418800017408 == #3FF0000000000000
+assert bits(0.1)  ==  4591870180066957722 == #3FB999999999999A
+assert bits(_2.5) == _4610560118520545280 == #C004000000000000
+assert bits(_6.5) == _4604367669032910848 == #C01A000000000000
+assert bits(0.0)  == 0
+assert bits(_0.0) == 1<<63
+assert bits(#inf) == 2047<<52
+assert bits(5e-324) == 1
+assert bits(1.7976931348623157e308) == (2047<<52)-1
+assert float(1) == 5e-324 && float(4607182418800017408) == 1.0
+for x::[0.0,1.0,_2.5,0.1,1e300,#inf]: assert float(bits(x)) == x
+n = bits(#nan)
+assert (n>>52)&2047 == 2047 && n&((1<<52)-1) != 0 && float(n) != float(n)
+
+-- inside a float64: sign, exponent, fraction
+x = _6.5                                             -- -1.625 * 2^2
+b = bits(x)
+assert (b>>63)&1 == 1 && (b>>52)&2047 == 1023+2 && b&((1<<52)-1) == 5<<49
+
+assert le(305419896,4) == le(120,1)+le(86,1)+le(52,1)+le(18,1)
+assert unle(le(305419896,4)) == 305419896 && unle(le(_2,8)) == _2
+assert |le(bits(x),8) == 8 && float(unle(le(bits(x),8))) == x
+
+print 'ok'

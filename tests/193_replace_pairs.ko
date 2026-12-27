@@ -10,6 +10,7 @@ function pairs(s,p):
 assert pairs('abc',['a','x','b','y'])=='xyc'
 assert 'abc'/'b'/'xyz'=='axyzc'
 s = 'x'
-for i::0..1000: s = s/'x'/'x'                         -- many times: nothing is lost
+for i::..1000: s = s/'x'/'x'                         -- many times: nothing is lost
 assert s=='x'
+
 print 'ok'

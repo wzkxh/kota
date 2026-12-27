@@ -59,9 +59,14 @@ execute 'syn region kotaString start=+' . "'" . '+ end=+' . "'" . '+ oneline con
 execute 'syn region kotaString start=+"+ end=+"+ oneline contains=' . s:escape_groups . ',@Spell'
 
 " Numbers (decimal, float, #hex, 0xhex, 2#bin, with optional leading '_' negative sign and '_' separators)
+" of rules that start at the same place the last one wins: the plain integer comes first
+" Decimal integers: 1_000_000, _5, or before non-ASCII like 1ω
+syn match   kotaNumber      "\%([0-9A-Za-z_]\)\@<!_\=\d\%(_\=\d\)*\%([0-9_]\)\@!"
 " Floats
 syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*\.\d\%(_\=\d\)*\%([eE][+\-_]\=\d\%(_\=\d\)*\)\=\>"
 syn match   kotaNumber      "\<_\=\d\%(_\=\d\)*[eE][+\-_]\=\d\%(_\=\d\)*\>"
+" Dates and timestamps: 2026.12.26, _0044.03.15, 2026.1.5@7:5:3.25
+syn match   kotaNumber      "\<_\=\d\{4}\.\d\{1,2}\.\d\{1,2}\%(@\d\{1,2}:\d\{1,2}:\d\{1,2}\%(\.\d\{1,6}\)\=\)\=\>"
 " Binary: 2#0001_1011 or _2#101
 syn match   kotaNumber      "\<_\=2#[01]\%(_\=[01]\)*\>"
 " Hexadecimal: #ff, _#FF_FF, 0xff, _0XFF_FF
@@ -69,8 +74,6 @@ syn match   kotaNumber      "\%(\w\)\@<!_\=#[0-9a-fA-F]\%(_\=[0-9a-fA-F]\)*\>"
 syn match   kotaNumber      "\<_\=0[xX][0-9a-fA-F]\%(_\=[0-9a-fA-F]\)*\>"
 " Named floats: #inf #nan #pi #tau
 syn match   kotaNumber      "\%(\w\)\@<!_\=#\%(inf\|nan\|pi\|tau\)\>"
-" Decimal integers: 1_000_000, _5, or before non-ASCII like 1ω
-syn match   kotaNumber      "\%([0-9_]\)\@<!_\=\d\%(_\=\d\)*\%([0-9_]\)\@!"
 
 " Operators and ranges (do not match '-' when starting a '--' comment)
 syn match   kotaOperator    "\.\.\.\="

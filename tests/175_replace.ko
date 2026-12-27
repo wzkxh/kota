@@ -5,9 +5,13 @@ assert "banana"/"an"/"<AN>" == "b<AN><AN>a"
 assert 'banana'/'a'/'' == 'bnn' && 'banana'/'x'/'y' == 'banana'
 assert 'aaa'/'aa'/'b' == 'ba' && ''/'a'/'b' == '' && 'aa'/'a'/'' == ''
 assert "é€é"/"€"/"x" == "éxé" && "é€é"/"é"/"ee" == "ee€ee"
-assert 'abc'/''/'-' == 'a-b-c'                       -- an empty a: split into characters, joined with b
+assert 'abc'/''/'-' == 'a-b-c'  -- an empty a: split into characters, joined with b
 assert "é€"/""/"-" == "é-€" && ''/''/'-' == ''
+assert 'hello'/'l'/'L' == 'heLLo'
 assert 'abc'/'abcd'/'x' == 'abc' && 'abc'/'abc'/'x' == 'x'
+assert 'a b c'/' '/'_'/'_'/'' == 'abc'
+assert 'abc'/'b'/'xyz' == 'axyzc'
+
 
 pieces = ['','a','b','ab','aa','aba','ba','xyz']
 function check(s,a,b):
@@ -28,4 +32,5 @@ for x::pieces:
 
 -- arrays are not touched: the first / joins, the second splits
 assert ['a','b']/'-'/'-' === ['a','b']
+
 print 'ok'

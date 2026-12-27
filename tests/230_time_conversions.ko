@@ -34,4 +34,5 @@ assert time_of(t) == ((12*60+34)*60+56)*US_PER_SEC + 500_000
 
 u = ts_to_unix(\70(2)) - (?1 - TS_1970) \ US_PER_SEC
 assert _60 < u < 60
+
 print 'ok'

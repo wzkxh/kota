@@ -26,9 +26,9 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `\73(s)` (`str` / `text` date parse failure, bad separator/digits, or no such date) | `bad date` |
 | `\74(s)` (`str` / `text` timestamp parse failure) | `bad timestamp` |
 | `\95(name[,default])` with more than two arguments | `\95 has one or two arguments` |
-| `a[i]`, `a[i] = v`, `a[ii]` (array index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `array index out of range` |
+| `a[i]`, `a[i] = v`, `a[ii]`, `delete a[i]`, `delete a[ii]` (array index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `array index out of range` |
 | `s[i]`, `s[ii]`, `s@i`, `s@ii` (string/text index out of range) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `string index out of range` |
-| `a[i..j] = v` (slice outside array bounds) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `slice out of range` |
+| `a[i..j] = v`, `delete a[i..j]` (slice outside array bounds) *(switch CHECK_BOUNDS `-b` / `%-b`)* | `slice out of range` |
 | `a[i..j] = v`, `a[ii] = v` (assigned array length differs from slice or index array) | `the assigned array has a different length than the slice or the index array` |
 | element-wise array operations (arrays of different lengths) | `arrays of different lengths in an operation` |
 | `a, b = expr` (unpacking assignment / return count mismatch) | `the number of values is not the number of variables` |
@@ -37,7 +37,7 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `s * n` (string/text repeat with negative count `n < 0`) | `negative repeat count` |
 | `&`, `\|`, `~` on strings with a non-byte value (outside `0..255`) | `a byte value must be from 0 to 255` |
 | `&`, `\|`, `~` on strings of different lengths | `strings of different lengths in a bit operation` |
-| `d[k]` (key `k` not present in dictionary `d`; `d[k;default]` avoids this) | `key not found in the dictionary` |
+| `d[k]`, `delete d[k]` (key `k` not present in dictionary `d`; `d[k;default]` avoids this) | `key not found in the dictionary` |
 | `<<s`, `/<<s`, `open` for reading (missing/unreadable file or path error) | `cannot read the file` |
 | `>>s`, `+>>s`, `open` for writing, `print >>h` (cannot open or write file) | `cannot write the file` |
 | `<<h`, `print >>h`, `close h` (closed handle, invalid handle, or wrong read/write direction) | `bad file handle` |

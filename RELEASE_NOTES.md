@@ -2,12 +2,17 @@
 
 *Kota is not yet stable.*
 
+## Version 119
+- **Delete:** `delete a[i]`, `a[ii]`, `a[i..j]`, `d[k]`; `/a[i]` is the same. `delete` is now a keyword.
+- **`a ++= x` appends in place** also when the type of `x` comes from the calls (a parameter); it made
+  a new array every time.
+- Total **868** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 118
 - **The bits of a float:** `\15(x)` float to int, `\16(n)` int to float (the same 64 bits).
 - `kota.vim`: numbers with an exponent (`5e-324`), decimal points, `0x1F`, `2#101`, dates and
   timestamps are colored whole; digits in names (`a1`) are not colored.
-- Total **858** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 117
 - **`s/a/b` is done in one pass** (one allocation instead of one for every piece).

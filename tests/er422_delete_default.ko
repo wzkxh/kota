@@ -1,0 +1,2 @@
+d = #[1:2]
+/d[1;0]  -- ERROR: line 2: 'delete' takes d[k], without a default value

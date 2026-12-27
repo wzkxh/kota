@@ -1,0 +1,80 @@
+-- delete a[i], a[ii], a[i..j], d[k]; `/` at the start of a statement is the same
+
+a = ..12
+/a[0]; assert a === (1..12)
+/a[-1]; assert a === (1..11)
+delete a[1]; assert a === [1,3,4,5,6,7,8,9,10]
+/a[1+1]; assert $a==8 && a[2]==5
+
+-- index arrays: indexes of the original array, any order, repeats count once
+a = ..10
+/a[2 4 8]; assert a === [0,1,3,5,6,7,9]
+/a[_1 0 0 _7]; assert a === 1 3 5 6 7
+/a[0$0]; assert $a==5
+ii = 3 1; /a[ii]; assert a === 1 5 7 && ii === 3 1
+
+-- ranges
+a = ..12; /a[..3]; assert a === (3..12)
+/a[6..]; assert a === (3..9)
+/a[1...2]; assert a === [3,6,7,8]
+/a[1:3]; assert a === 3 8
+/a[1..1]; /a[2..0]; assert a === 3 8
+a = ..10; /a[_3..]; assert $a==7
+/a[..-2]; assert a === 5 6
+/a[:]; assert $a==0 && !a
+/a[..]; assert $a==0
+a ++= 7; a ++= 8; assert a === 7 8
+/a[..]; assert $a==0
+
+-- floats, strings, functions
+x = 1.5 2.5 3.5; /x[1]; assert x === 1.5 3.5
+s = ['aa','bb','cc','dd','ee']
+/s[1]; assert s === ['aa','cc','dd','ee']
+/s[0 2]; assert s === ['cc','ee']
+s ++= 'ff'; /s[..1]; assert s === ['ee','ff']
+t = ["x","y","z"]; /t[1..]; assert t === ["x"]
+f = [\n:=n+1, \n:=n*2, \n:=n^2]
+/f[0]; assert f[0](5)==10 && f[1](5)==25
+
+-- values: another holder keeps its own copy
+a = ..5; b = a; /a[0]; assert $a==4 && $b==5
+s = [''+1,''+2]; c = s; /s[0]; assert c === ['1','2'] && s === ['2']
+C = 1 2 3; v = C; /v[0]; assert C === 1 2 3 && v === 2 3
+for e::v: /v[0]
+assert $v==0 && e==3      -- the loop runs over the array as it was
+
+-- in functions: a global or outer array needs no ^ (as for a[i] = x); a parameter is a copy
+g = ..6
+function cut(i): /g[i]
+cut(0); cut(-1); assert g === (1..5)
+function less(p,i) {/p[i]; =p}
+assert less(g,0) === 2 3 4 && $g==4
+function outer() {q = ..4; function inner() {/q[0]}; inner(); =q}
+assert outer() === 1 2 3
+
+-- dictionaries: the order of the others stays, a deleted key can be added again
+d = #['a':1,'b':2,'c':3,'d':4]
+d0 = d
+/d['b']; assert $d==3 && !('b'::d) && d['c']==3 && d['d']==4 && $d0==4 && d0['b']==2
+delete d['a']; assert (<=d) === ['c','d']
+d['a'] = 9; assert d === #['c':3,'d':4,'a':9]
+/d['c']; /d['d']; /d['a']; assert $d==0 && !d
+d['z'] = 5; assert d['z']==5 && $d==1
+
+n = #[i:''+i for i=..100]
+for i=..100 if i%3: /n[i]
+assert $n==34
+for i=..100: assert (i::n) == (i%3==0)
+for k,w::n: assert w == ''+k
+for i=..100 if i%3: n[i] = 'new'
+assert $n==100 && n[1]=='new' && n[99]=='99'
+
+r = #["й":1.5, "ц":2.5]; /r["й"]; assert r === #["ц":2.5]
+fs = #[1:\x:=x, 2:\x:=-x]; /fs[1]; assert fs[2](3)==_3
+
+function drop(h,k) {/h[k]; =h}
+assert $drop(#[1:2,3:4],3)==1
+if d: /d['z']
+assert !d
+
+print 'ok'

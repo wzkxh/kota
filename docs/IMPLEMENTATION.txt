@@ -2463,3 +2463,25 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 ------------------------------------
 - \15 / \16 (the owner's wish, no struct / pack): a float is held in rax and in memory as its 8 bytes,
   so both are only a change of the type (`("bits",)` in the library table: no code).
+
+94. Version 119: in-place `a ++= x` with a type that comes later
+---------------------------------------------------------------
+- The solver step `inplace` dropped a `++` whose `cat` constraint still waited for the type of x (a
+  parameter): the result type was already known (that of a), so `a ++= x` stayed `a = a ++ x`, a new
+  array each time. Now `++` waits until `cat` has run; `finish()` applies the `cat` defaults before it
+  drops the undecided `inplace` constraints. Test hp42.
+
+95. Version 119: delete
+-----------------------
+- The statement ("delete", index or slice node, line); `delete` is a keyword, `/` at the start of a
+  statement is the same (a statement that starts with a square root had no use; `√` is the same
+  token, so it works too). The capture and assignment analyses walk it like an expression statement.
+- The checker's constraint `del` decides array or dictionary (like an item store); a parameter that
+  nothing decides is an array.
+- Arrays are changed in place after copy-on-write; the capacity stays. `rt_del_range` (one item, a
+  slice; the bounds of a slice are those of `rt_slice_wr`) and `rt_del_many` (an array of indexes)
+  are in tools/int_rt.asm. The latter marks the named items in a temporary array and compacts once:
+  no sort is needed for unordered or repeated indexes. O(length + indexes).
+- `rt_dict_del` (tools/dict_rt.asm): the entry is taken out of the arrays of keys and values (the
+  order of insertion stays), then the table of positions is cleared and filled again (no
+  tombstones). O(entries) for each deletion; the table does not shrink.

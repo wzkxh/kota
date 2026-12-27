@@ -22,8 +22,9 @@ functions `\NN` are listed at the end, in [section 9](#9-library-functions).
   - `--` and `#` inside a string is text.
 - **Identifiers:** ASCII letters, digits, `_`; not starting with a digit.
 - **Keywords:** `if elif else while until for break continue print function return skip assert
-  case when exit`. `\` (read: `λ`) is a synonym of `function` where an operand or statement is
-  expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print!`.
+  case when exit delete`. `\` (read: `λ`) is a synonym of `function` where an operand or statement is
+  expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print!`, and `/` of
+  `delete` (both only at the start of a statement).
 
 ### Integer literals
 - **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_`
@@ -135,7 +136,7 @@ Seven types, and `void` for a function without a result:
     as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change
     `a`, and a function cannot change the array of its caller (it returns the new one). (The copy is
     made lazily, at the first change of an array that is also held elsewhere.) A closure shares the
-    variable, as always. Its items can be assigned (`a[i] = v`).
+    variable, as always. Its items can be assigned (`a[i] = v`) and deleted (`/a[i]`).
   - **dictionary** - a table of entries `key:value` in the order in which the keys were first added;
     written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are
     ints, strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or
@@ -144,7 +145,7 @@ Seven types, and `void` for a function without a result:
     returning give a copy (made lazily, at the first change of a dictionary that is also held
     elsewhere), so `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an
     empty dictionary of ints with int values, and a comprehension without pairs is one (see 5); it
-    is false as a truth value. There is no way to delete an entry (yet).
+    is false as a truth value. An entry is deleted with `/d[k]`.
   - **void** - the result of a function that returns no value (see 7). Only a call statement may use
     it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an
     expression.
@@ -202,13 +203,13 @@ Seven types, and `void` for a function without a result:
   `text` branches must match exactly.
 - **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of
   the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and
-  `d[k;w]`, by item assignment `d[k] = v`, by unary `$` (the number of entries), by `===`, by `for`,
-  by `x::d` (is `x` a key). Nothing else (no `==`, no operators, no slices, no deleting). A
+  `d[k;w]`, by item assignment `d[k] = v`, by `delete d[k]`, by unary `$` (the number of entries), by `===`, by `for`,
+  by `x::d` (is `x` a key). Nothing else (no `==`, no operators, no slices). A
   parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an
   array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
 - **Arrays** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the
   same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]`
-  `a[i..j]` `a[ii]`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or
+  `a[i..j]` `a[ii]`, by `delete`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or
   float by binary `/` (join), by unary `<=` and `>=` and by every scalar operator, item by item
   (section 5, operators on arrays). Unary `<=a` is a new array: the items of an array `a` of int,
   float, str or text sorted ascending (`<=3 1 2` is `1 2 3`), `>=a` descending; `a` is not changed;
@@ -798,6 +799,21 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `print >>h,x` is a print of two items, the expression `>>h` and `x`. The items are
   evaluated before they are written, so output of a function that is called in an item goes to the
   screen. A runtime error is written to the screen.
+- `delete a[i]`, `delete a[ii]`, `delete a[i..j]`, `delete d[k]`: removes items of an array or an
+  entry of a dictionary; `/a[i]` is the same (`/` at the start of a statement). `a` / `d` must be a
+  variable (`a`, `^a`, `@a`), one target in a statement. The items behind the deleted ones move
+  down and the array gets shorter. The array or dictionary is a value: a copy held elsewhere does
+  not change. The characters of a string cannot be deleted.
+  - `a[i]`: one item; a negative `i` counts from the end (`/a[-1]` removes the last one).
+  - `a[ii]` (an array of ints): all the items that `ii` names. The indexes are those of the array
+    before the deletion, in any order; a repeated index counts once (`/a[4 2 8 2]` removes three).
+  - `a[i..j]`, with all the forms of a slice (`a[..j]`, `a[i..]`, `a[i...j]`, `a[:]`, `a[..]`): the
+    bounds are those of a slice assignment (checked, see 5); `a[:]` empties the array.
+  - `d[k]`: the entry with the key `k`; the other entries keep their order; a key that is added
+    again goes to the end. No default form `d[k;w]`, and no array of keys.
+
+  A bad index, slice or key is the runtime error `array index out of range`, `slice out of range`
+  or `key not found in the dictionary` (the checks of an index follow `-b`).
 - `if cond block [elif cond block]... [else block]`: conditional (`else if` also works)
 - `case [expr] block` of `when v,... block` ... `[else block]`: choice among several blocks, see
   below

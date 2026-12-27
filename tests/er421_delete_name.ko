@@ -1,0 +1,2 @@
+a = 1 2
+delete a  -- ERROR: line 2: 'delete' needs an item or a slice of a variable: delete a[i] (or /a[i])

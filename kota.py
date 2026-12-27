@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "118"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.26"
+VERSION = "119"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.27"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -158,8 +158,8 @@ def strip_comments(src, base=0):
 # ----------------------------------------------------------------------------
 # Lexer  (produces NEWLINE / INDENT / DEDENT tokens as well)
 # ----------------------------------------------------------------------------
-KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert", "case", "when"}
-STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert", "case"}
+KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert", "case", "when", "delete"}
+STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert", "case", "delete"}
 
 TOKEN_RE = re.compile(r"""
     (?P<ws>[ \r\udc00]+)              # \udc00: a --[[ ]] comment (BLANK)
@@ -1777,8 +1777,23 @@ class Parser:
       return ("str", len(self.strings) - 1)
     return ("expr", self.expr())
 
+  def delete_stmt(self, line):            # after 'delete' or the '/' at the start of a statement: one item, slice or index array of a variable
+    e = self.expr()
+    if e[0] == "dget":
+      raise CompileError(f"line {line}: 'delete' takes d[k], without a default value")
+    if e[0] not in ("index", "slice"):
+      raise CompileError(f"line {line}: 'delete' needs an item or a slice of a variable: delete a[i] (or /a[i])")
+    if e[1][0] != "var":
+      raise CompileError(f"line {line}: the array or dictionary of 'delete' must be a variable")
+    self.target_of(e, line)             # the base is a variable, not a constant
+    self.end_stmt()
+    return ("delete", e, line)
+
   def stmt(self):
     k, v, line = self.peek()
+    if (k == "kw" and v == "delete") or (k == "op" and v == "/"):
+      self.next()
+      return self.delete_stmt(line)
     if (k == "kw" and v == "function") or (k == "op" and v == "\\"):
       last = len(self.t) - 1
       t1, t2 = self.t[min(self.i + 1, last)], self.t[min(self.i + 2, last)]
@@ -3422,7 +3437,7 @@ class Checker(Resolver):
       _, st, sc = c
       v = st[2]
       if ("lifted", id(v)) not in self.types:
-        return prune(self.types[id(v)]).kind != "var"        # not an operation on arrays (or not known yet)
+        return v[1] != "++" and prune(self.types[id(v)]).kind != "var"   # not an operation on arrays (or not known yet: `++` waits for `cat`)
       ta = prune(self.var_ty(st[1], sc, st[3], st[4]))
       tx = prune(self.types[id(v[3])])
       if v[1] == "++":                                        # a ++= x: append in place
@@ -3868,6 +3883,30 @@ class Checker(Resolver):
       else:
         self.unify(ta.params[0], tv, line, "in assignment to items of an array")
       return True
+    if kind == "del":                   # delete a[i] / d[k]: tb the array or dictionary, ti the type of the index or key
+      _, tb, ti, line = c
+      tb, ti = prune(tb), prune(ti)
+      if tb.kind == "var":              # a parameter: a str / text key makes it a dictionary, an array of indexes an array; else the calls decide
+        if ti.kind in ("str", "text"):
+          unify_raw(tb, Ty("dict", [Ty("var"), Ty("var")]))
+        elif ti.kind == "array":
+          unify_raw(tb, Ty("array", [Ty("var")]))
+        else:
+          return False
+        tb = prune(tb)
+      if tb.kind == "dict":
+        self.unify(tb.params[0], ti, line, "in the key of a dictionary")
+        return True
+      if tb.kind in ("str", "text"):
+        self.err(line, "a character of a string cannot be deleted (a string is an immutable value; build a new one)")
+      self.need_array(tb, line, "in 'delete'")
+      if ti.kind == "var":
+        return False
+      if ti.kind == "array":
+        self.unify(INT, ti.params[0], line, "in the index array of 'delete'")
+      elif ti.kind != "int":
+        self.err(line, f"type mismatch in the index of 'delete': expected an int or an array of ints, found {show(ti)}")
+      return True
     if kind == "code":                  # s@i: the code of a character of a str (a byte) or a text (a code point); s@ii (an array of ints): the array of the codes
       _, res, ts, ti, e, sc, line = c
       ts, ti = prune(ts), prune(ti)
@@ -4123,7 +4162,7 @@ class Checker(Resolver):
           unify_raw(prune(c[1]), c[3])
           continue
         if c[0] == "libcall":                                   # the arguments of a library function that nothing decided: ints (the step then says there is no such version)
-          if c[2] == 30 and any(o[0] in ("index", "slice", "in", "entry", "ustore", "sized", "istore") for o in self.pending):
+          if c[2] == 30 and any(o[0] in ("index", "slice", "in", "entry", "ustore", "sized", "istore", "del") for o in self.pending):
             continue                                            # (\\30 takes any type: what makes the value an array or a string comes first)
           for t in c[3]:
             if prune(t).kind == "var":
@@ -4150,6 +4189,12 @@ class Checker(Resolver):
           continue
         if c[0] == "index" and prune(c[4]).kind == "var":       # an index of an unknown type: an int
           unify_raw(prune(c[4]), INT)
+          continue
+        if c[0] == "del":                                       # delete where nothing decided: an array, an int index
+          if prune(c[1]).kind == "var":
+            unify_raw(prune(c[1]), Ty("array", [Ty("var")]))
+          elif prune(c[2]).kind == "var" and prune(c[1]).kind == "array":
+            unify_raw(prune(c[2]), INT)
           continue
         if c[0] == "istore":
           if prune(c[2]).kind == "var":
@@ -4215,6 +4260,18 @@ class Checker(Resolver):
       self.stmts(s[4], sc)
     elif k == "exit":
       self.unify(INT, self.expr(s[1], sc, s[2]), s[2], "in 'exit'")
+    elif k == "delete":                 # s = ("delete", index or slice node, line)
+      e, line = s[1], s[2]
+      tb = prune(self.expr(e[1], sc, line))
+      if tb.kind in ("str", "text"):
+        self.err(line, "a character of a string cannot be deleted (a string is an immutable value; build a new one)")
+      if e[0] == "slice":
+        self.need_array(tb, line, "in 'delete' of a slice")
+        for x in e[2:4]:
+          if x is not None:
+            self.unify(INT, self.expr(x, sc, line), line, "in a bound of a slice")
+      else:
+        self.constrain(("del", tb, self.expr(e[2], sc, line), line))
     elif k == "exprstmt":
       self.expr(s[1], sc, s[2], True)
     elif k == "block":
@@ -5311,7 +5368,7 @@ class InitCheck(Resolver):
           self.collect_expr(s[2],sc)
         self.collect(s[3],sc)
         self.collect(s[4],sc)
-      elif k in ("exit","exprstmt"):
+      elif k in ("exit","exprstmt","delete"):
         self.collect_expr(s[1],sc)
       elif k == "return":
         if s[1] is not None:
@@ -5407,7 +5464,7 @@ class InitCheck(Resolver):
     elif k == "exit":
       self.expr(s[1],st)
       return None
-    elif k == "exprstmt":
+    elif k in ("exprstmt", "delete"):
       self.expr(s[1],st)
     elif k == "return":
       if s[1] is not None:
@@ -5965,6 +6022,18 @@ INT_RT = {
     "e93200000031c0e92b0000004c8b45e0e800000000488945b8488b55e84c8b45e0e800000000488945c0488b45b8e8000000"
     "00488b45c04889ec5dc3"
   ), [(220, 'rt_nomem'), (233, 'rt_alloc'), (417, 'rt_split_sep'), (434, 'rt_join'), (447, 'rt_release')]),
+  "rt_del_range": (bytes.fromhex(
+    "4839d10f8d5c000000534154415541564889c34989cc4989d54585c00f841c0000004d89e6488b43104a8b04f0e800000000"
+    "49ffc64d39ee0f8ce7ffffff5657488b43104a8d34e84a8d3ce0488b0b4c29e9fcf348a55f5e4d29e54c292b415e415d415c"
+    "5bc3"
+  ), [(46, 'rt_release')]),
+  "rt_del_many": (bytes.fromhex(
+    "5341544155415641574889c34989d44589c54531c94885db0f84030000004c8b0b4531d24885f60f84070000004c8b164c8b"
+    "5e104d85d20f844500000049ffca4b8b04d34885c00f89030000004c01c84c39c80f8312000000498b4c241048c704c10100"
+    "0000e9c9ffffff41f7c5020000000f84bcffffffb801000000e95f0000004885db0f84540000004531f64531ff4c3b330f83"
+    "42000000488b43104a8b04f0498b4c24104a833cf1000f8510000000488b4b104a8904f949ffc7e91200000041f7c5010000"
+    "000f8405000000e80000000049ffc6e9b5ffffff4c893b31c0415f415e415d415c5bc3"
+  ), [(208, 'rt_release')]),
 }
 # ---- END INT_RT
 
@@ -6047,6 +6116,14 @@ DICT_RT = {
     "4d29ca49ffc241bb010000004183f8020f850600000041bb040000004c8d4208488d40084d0fafcb4d85d20f842200000048"
     "89c64c89c74c89c9f3a60f840b0000004c01d849ffcae9dbffffffb801000000c331c0c3"
   ),
+  "rt_dict_del": (bytes.fromhex(
+    "31c04885ff0f84070100005341544155415641574889fbe8000000004885c00f88e20000004989c448837b20000f84100000"
+    "00488b03488b40104a8b04e0e800000000488b4308488b48f883e10783f9050f850d000000488b40104a8b04e0e800000000"
+    "488b13e874000000488b5308e86b000000488b4b18488b7b1031c0fcf348ab4c8b63184c8b6b104531f64c8b3b4d8b3f4d39"
+    "fe0f8360000000488b03488b40104a8b34f08b5320e800000000498d4c24ff4821c849837cc500000f840b00000048ffc048"
+    "21c8e9e9ffffff498d5601498954c50049ffc6e9b4ffffff488b42104a8d3ce0488d7708488b0a48ffc948890a4c29e1fcf3"
+    "48a5c3b801000000e90200000031c0415f415e415d415c5bc3"
+  ), [(24, 'rt_dict_find'), (63, 'rt_release'), (96, 'rt_release'), (172, 'rt_dict_hash')]),
 }
 # ---- END DICT_RT
 # ---- BEGIN FILE_RT (generated by tools/build_float_rt.py from tools/file_rt.asm; do not edit by hand)
@@ -6228,7 +6305,7 @@ class CodeGen(Resolver):
           self.a_expr(s[2], sc)
         self.analyze(s[3], sc)
         self.analyze(s[4], sc)
-      elif k in ("exit", "exprstmt"):
+      elif k in ("exit", "exprstmt", "delete"):
         self.a_expr(s[1], sc)
       elif k == "return":
         if s[1] is not None:
@@ -6594,6 +6671,83 @@ class CodeGen(Resolver):
       self.release_slot(0)                               # the value
     self.release_slot(8)                                 # the indexes
     a.emit(0x48, 0x83, 0xC4, 0x10)                       # add rsp,16
+
+  def delete(self, e):
+    """delete a[i], a[idx], a[i..j], d[k] (e is the index or slice node): the array or dictionary of the variable is changed in place
+    (a shared one is copied first), the items after the deleted ones move down"""
+    a = self.a
+    base = e[1]
+    check = id(base) in self.check_reads
+    if self.tk(base) == "dict":
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the key)
+      self.cow_dict(base)
+      self.var_load(base[1], base[2], base[3], check)    # rax = the dictionary of the variable
+      a.emit(0x48, 0x89, 0xC7)                           # mov rdi,rax
+      a.emit(0x48, 0x8B, 0x34, 0x24)                     # mov rsi,[rsp]   (the key)
+      a.call("rt_dict_del")
+      a.emit(0x85, 0xC0)                                 # test eax,eax
+      a.jcc(4, "rt_nokey")
+      if self.tk(e[2]) in PTR_KINDS:
+        self.release_slot(0)
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+      return
+    objs = self.elem_kind(base) in PTR_KINDS
+    objects = struct.pack("<I", 1 if objs else 0)
+    if e[0] == "slice":
+      for x in (e[2], e[3]):
+        if x is not None:
+          self.expr(x)
+        else:
+          a.emit(0x31, 0xC0)                             # xor eax,eax
+        a.emit(0x50)                                     # push lo, push hi
+      self.var_load(base[1], base[2], base[3], check)
+      a.emit(0x48, 0x85, 0xC0, 0x74, 0x03, 0x48, 0x8B, 0x00)   # test rax,rax; jz +3; mov rax,[rax]   (the length)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]   (lo)
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]   (hi)
+      a.emit(0x41, 0xB8, struct.pack("<I", (1 if e[3] is None else 0) | (2 if e[5] else 0)))   # mov r8d,flags
+      a.call("rt_slice_wr")                              # rcx = start, rax = count (the bounds of a slice assignment)
+      a.emit(0x45, 0x85, 0xC9)                           # test r9d,r9d
+      a.jcc(5, "rt_badslice")
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+      a.emit(0x51, 0x50)                                 # push rcx (start), push rax (count)
+      self.cow_array(base, objs)
+      self.var_load(base[1], base[2], base[3], False)
+      a.emit(0x5A, 0x59)                                 # pop rdx, pop rcx
+      a.emit(0x48, 0x01, 0xCA)                           # add rdx,rcx   (end)
+      a.emit(0x41, 0xB8, objects)                        # mov r8d,objects
+      a.call("rt_del_range")
+      return
+    self.expr(e[2])
+    a.emit(0x50)                                         # push rax   (the index, or the array of indexes)
+    self.cow_array(base, objs)
+    if self.tk(e[2]) == "array":
+      self.var_load(base[1], base[2], base[3], check)
+      a.emit(0x31, 0xC9, 0x48, 0x85, 0xC0, 0x74, 0x03, 0x48, 0x8B, 0x08)   # xor ecx,ecx; test rax,rax; jz +3; mov rcx,[rax]
+      self.new_array_n(False)                            # rax = the marks, one for each item (zeros)
+      a.emit(0x50)                                       # push rax
+      self.var_load(base[1], base[2], base[3], False)    # rax = the array
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]   (the marks)
+      a.emit(0x48, 0x8B, 0x74, 0x24, 0x08)               # mov rsi,[rsp+8]   (the indexes)
+      a.emit(0x41, 0xB8, struct.pack("<I", (1 if objs else 0) | (2 if self.scope.flags["b"] else 0)))   # mov r8d,flags
+      a.call("rt_del_many")
+      a.emit(0x85, 0xC0)                                 # test eax,eax
+      a.jcc(5, "rt_badindex")
+      self.release_slot(0)                               # the marks
+      self.release_slot(8)                               # the indexes
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+      return
+    self.var_load(base[1], base[2], base[3], check)      # rax = the array
+    a.emit(0x59)                                         # pop rcx   (the index)
+    a.emit(0x31, 0xD2, 0x48, 0x85, 0xC0, 0x74, 0x03, 0x48, 0x8B, 0x10)   # xor edx,edx; test rax,rax; jz +3; mov rdx,[rax]   (the length)
+    a.emit(0x48, 0x85, 0xC9, 0x79, 0x03, 0x48, 0x01, 0xD1)   # test rcx,rcx; jns +3; add rcx,rdx   (negative: from the end)
+    a.emit(0x48, 0x39, 0xD1)                             # cmp rcx,rdx
+    done = a.new_label("del_done")
+    a.jcc(3, "rt_badindex" if self.scope.flags["b"] else done)   # jae: not an index of the array
+    a.emit(0x48, 0x8D, 0x51, 0x01)                       # lea rdx,[rcx+1]
+    a.emit(0x41, 0xB8, objects)                          # mov r8d,objects
+    a.call("rt_del_range")
+    a.label(done)
 
   def elem_kind(self, e):
     t = prune(self.types.get(id(e), INT))
@@ -8139,6 +8293,8 @@ class CodeGen(Resolver):
       else:
         self.expr(s[1])
       a.jmp(self.exit_label)
+    elif k == "delete":
+      self.delete(s[1])
     elif k == "exprstmt":
       self.expr(s[1])
       tt = prune(self.types.get(id(s[1]), INT))

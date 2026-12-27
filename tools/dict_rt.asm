@@ -630,3 +630,94 @@ is_yes:
 is_no:
   xor eax, eax
   ret
+;;; rt_dict_del
+; delete d[k]: rdi = the dictionary (only its owner; 0 = unset), rsi = the key (not consumed).  out: eax = 1 if it is deleted, 0 if there is no such key.
+; The later entries move down (the order stays), then the table of positions is filled again
+  xor eax, eax
+  test rdi, rdi
+  jz dd_ret
+  push rbx
+  push r12
+  push r13
+  push r14
+  push r15
+  mov rbx, rdi
+  call rt_dict_find
+  test rax, rax
+  js dd_miss
+  mov r12, rax                   ; the number of the entry
+  cmp qword ptr [rbx + 32], 0
+  je dd_value
+  mov rax, qword ptr [rbx]
+  mov rax, qword ptr [rax + 16]
+  mov rax, qword ptr [rax + r12*8]
+  call rt_release                ; the key
+dd_value:
+  mov rax, qword ptr [rbx + 8]
+  mov rcx, qword ptr [rax - 8]
+  and ecx, 7
+  cmp ecx, 5
+  jne dd_shift
+  mov rax, qword ptr [rax + 16]
+  mov rax, qword ptr [rax + r12*8]
+  call rt_release                ; the value
+dd_shift:
+  mov rdx, qword ptr [rbx]
+  call dd_close
+  mov rdx, qword ptr [rbx + 8]
+  call dd_close
+  mov rcx, qword ptr [rbx + 24]
+  mov rdi, qword ptr [rbx + 16]
+  xor eax, eax
+  cld
+  rep stosq                      ; an empty table
+  mov r12, qword ptr [rbx + 24]
+  mov r13, qword ptr [rbx + 16]
+  xor r14d, r14d
+  mov r15, qword ptr [rbx]
+  mov r15, qword ptr [r15]
+dd_loop:
+  cmp r14, r15
+  jae dd_done
+  mov rax, qword ptr [rbx]
+  mov rax, qword ptr [rax + 16]
+  mov rsi, qword ptr [rax + r14*8]
+  mov edx, dword ptr [rbx + 32]
+  call rt_dict_hash
+  lea rcx, [r12 - 1]
+  and rax, rcx
+dd_probe:
+  cmp qword ptr [r13 + rax*8], 0
+  je dd_put
+  inc rax
+  and rax, rcx
+  jmp dd_probe
+dd_put:
+  lea rdx, [r14 + 1]
+  mov qword ptr [r13 + rax*8], rdx
+  inc r14
+  jmp dd_loop
+dd_close:                        ; rdx = the array of the keys or of the values: the item r12 is taken out
+  mov rax, qword ptr [rdx + 16]
+  lea rdi, [rax + r12*8]
+  lea rsi, [rdi + 8]
+  mov rcx, qword ptr [rdx]
+  dec rcx
+  mov qword ptr [rdx], rcx
+  sub rcx, r12
+  cld
+  rep movsq
+  ret
+dd_done:
+  mov eax, 1
+  jmp dd_out
+dd_miss:
+  xor eax, eax
+dd_out:
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+dd_ret:
+  ret

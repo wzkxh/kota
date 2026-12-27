@@ -22,7 +22,7 @@ syn case match
 syn keyword kotaConditional if elif else case when
 syn keyword kotaRepeat      while until for
 syn keyword kotaStatement   skip break continue return exit
-syn keyword kotaStatement   print assert
+syn keyword kotaStatement   print assert delete
 syn match   kotaStatement   "\%(print\)\@<=!"
 
 syn keyword kotaKeyword     function nextgroup=kotaFunction skipwhite
@@ -105,6 +105,9 @@ syn match   kotaStatement   "\%(^\s*\|[;:{}]\s*\)\@<=!!\="
 " Binary @ (code of a character, date part): after an operand, or with blanks around it
 syn match   kotaOperator    "\%([A-Za-z0-9_)\]'\"]\)\@<=@"
 syn match   kotaOperator    "\s\@<=@\s\@="
+
+" '/' at the start of a statement is a short 'delete'
+syn match   kotaStatement   "\%(^\s*\|[;{:}]\s*\)\@<=/\%([@^]\=\h\)\@="
 
 " Pragmas %+x %-x and preprocessor variables %MAIN %V at the start of a statement or an operand
 syn match   kotaPreProc     "\%(^\s*\|[;:{]\s*\)\@<=%[-+][A-Za-z]\>"

@@ -15,6 +15,10 @@ files (`.warn` for warnings).
   `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`,
   `bad format 's' for a text: the type 's' is for a str`,
   `type mismatch in operand of '>' (a file name)`, `the two variables of 'for' must be different`,
+  `'delete' needs an item or a slice of a variable: delete a[i] (or /a[i])`,
+  `'delete' takes d[k], without a default value`,
+  `a character of a string cannot be deleted`, `the array or dictionary of 'delete' must be a variable`,
+  `type mismatch in the index of 'delete'`,
   `the array of an item assignment must be a variable` (the character is written with the escapes of
   strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
   `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),

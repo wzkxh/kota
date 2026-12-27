@@ -2701,3 +2701,120 @@ done:
   mov rsp, rbp
   pop rbp
   ret
+;;; rt_del_range
+; delete a[lo..hi): rax = the array (only its owner; 0 = unset), rcx = lo, rdx = hi (0 <= lo, hi <= length), r8d = 1 if the items are objects
+  cmp rcx, rdx
+  jge dr_ret
+  push rbx
+  push r12
+  push r13
+  push r14
+  mov rbx, rax
+  mov r12, rcx
+  mov r13, rdx
+  test r8d, r8d
+  jz dr_move
+  mov r14, r12
+dr_rel:
+  mov rax, qword ptr [rbx + 16]
+  mov rax, qword ptr [rax + r14*8]
+  call rt_release
+  inc r14
+  cmp r14, r13
+  jl dr_rel
+dr_move:
+  push rsi
+  push rdi
+  mov rax, qword ptr [rbx + 16]
+  lea rsi, [rax + r13*8]
+  lea rdi, [rax + r12*8]
+  mov rcx, qword ptr [rbx]
+  sub rcx, r13
+  cld
+  rep movsq
+  pop rdi
+  pop rsi
+  sub r13, r12
+  sub qword ptr [rbx], r13
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+dr_ret:
+  ret
+;;; rt_del_many
+; delete a[idx]: rax = the array (only its owner; 0 = unset), rsi = the array of indexes (0 = empty), rdx = an array of zeros as long as a,
+; r8d = 1: the items are objects, 2: check the indexes.  out: eax = 1 for a bad index, else 0.
+; The items named by the indexes are marked, then the others move down (so the order of the indexes and repeats do not matter)
+  push rbx
+  push r12
+  push r13
+  push r14
+  push r15
+  mov rbx, rax
+  mov r12, rdx
+  mov r13d, r8d
+  xor r9d, r9d
+  test rbx, rbx
+  jz dm_n
+  mov r9, qword ptr [rbx]
+dm_n:
+  xor r10d, r10d
+  test rsi, rsi
+  jz dm_mark
+  mov r10, qword ptr [rsi]
+  mov r11, qword ptr [rsi + 16]
+dm_mark:
+  test r10, r10
+  jz dm_compact
+  dec r10
+  mov rax, qword ptr [r11 + r10*8]
+  test rax, rax
+  jns dm_pos
+  add rax, r9
+dm_pos:
+  cmp rax, r9
+  jae dm_range
+  mov rcx, qword ptr [r12 + 16]
+  mov qword ptr [rcx + rax*8], 1
+  jmp dm_mark
+dm_range:
+  test r13d, 2
+  jz dm_mark
+  mov eax, 1
+  jmp dm_out
+dm_compact:
+  test rbx, rbx
+  jz dm_ok
+  xor r14d, r14d                 ; the item that is read
+  xor r15d, r15d                 ; the place of the next item that stays
+dm_loop:
+  cmp r14, qword ptr [rbx]
+  jae dm_done
+  mov rax, qword ptr [rbx + 16]
+  mov rax, qword ptr [rax + r14*8]
+  mov rcx, qword ptr [r12 + 16]
+  cmp qword ptr [rcx + r14*8], 0
+  jne dm_drop
+  mov rcx, qword ptr [rbx + 16]
+  mov qword ptr [rcx + r15*8], rax
+  inc r15
+  jmp dm_next
+dm_drop:
+  test r13d, 1
+  jz dm_next
+  call rt_release
+dm_next:
+  inc r14
+  jmp dm_loop
+dm_done:
+  mov qword ptr [rbx], r15
+dm_ok:
+  xor eax, eax
+dm_out:
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  ret

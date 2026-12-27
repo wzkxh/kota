@@ -5,7 +5,7 @@ Columns: op | stmt (a statement that starts with it) | unary: int, float, str ||
 | op    | stmt    | unary int       | unary float     | unary str       | op= | array/dict    | int                 | float        | str           | s/i                   | i/s         |
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 | \     | fn def  | function (λ)    = function (λ)    = function (λ)    | \=  | -             | int.divide          | int.divide   | count         | -                     | -           |
-| /     | delete* | sqrt            | sqrt            | words           | /=  | join          | float.divide        | float.divide | split         | take/pad              | -           |
+| /     | delete  | sqrt            | sqrt            | words           | /=  | join          | float.divide        | float.divide | split         | take/pad              | -           |
 | %     | pragma  | preproc.var     | preproc.var     | preproc.var     | %=  | -             | modulo              | modulo       | find          | center                | -           |
 | |     |         | abs             | abs             | len             | |=  | -             | bitwise or          | -            | bitwise or    | bitwise or            | bitwise or  |
 | &     |         | close-h         | -               | strip           | &=  | -             | bitwise and         | -            | bitwise and   | bitwise and           | bitwise and |

@@ -1018,3 +1018,8 @@ int64_t rt_run(text line);       // \9: the same and wait: the exit code, -1 (no
 
 // s / a / b (version 117, tools/int_rt.asm)
 char *rt_replace(char *s, char *a, char *b, int size_of_a_character);   // a new string, 0 = empty
+
+// delete (version 119; tools/int_rt.asm, tools/dict_rt.asm). The array or dictionary has one owner.
+void rt_del_range(array *a, int64_t lo, int64_t hi, int objects);   // out a[lo..hi), the rest moves down
+int rt_del_many(array *a, array *indexes, array *marks, int flags); // flags: 1 objects, 2 check; 1 = bad index
+int rt_dict_del(dict *d, key k);                                    // 0 = no such key; fills the table again

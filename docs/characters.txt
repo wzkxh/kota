@@ -13,7 +13,8 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   v\=e               stmt: i,n integer division
   \: block           expr: stmts as expr; must have return     NYI
   \{ block }         expr: stmts as expr; must have return     NYI
-/ /n      expr: n sqrt -> f
+/ /a[i]   stmt: delete items of an array, an entry of a dictionary (also: delete a[i])
+  /n      expr: n sqrt -> f
   /s      expr: s split at blanks -> []s
   e/e     expr: n,n float division -> f
   e/e     expr: s,s split -> []s

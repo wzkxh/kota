@@ -522,12 +522,9 @@ in PLANS.md, not here.
   special in these places? Does a program that uses `_` as an ordinary variable have to break? What
   does the type checker do with a `_` that has no type (any value goes)? Also: is `_` to be allowed
   in `for k,_::d` only, or in every pattern?
-- Multi-dimensional arrays: decided to do them the simplest way, later: arrays of arrays (`m[i][j]`,
-  `[][]T`); then maybe `m[i,j]` may also be allowed as another form of the same (so the comma in an
-  index stays free: the default of a dictionary item is `d[k;w]`). The checker rule "an item cannot
-  be an array" and the copy on write through two levels (`m[i][j]=v`, an assignment target that is a
-  chain) are the main work; the runtime already releases arrays of arrays through the kind of the
-  item.
+- Arrays of arrays are done (120). The owner keeps `m[i,j]` for later real multi-dimensional arrays
+  (`5 6$0`, as in J), not as another form of `m[i][j]`. A possible later `$$` op would raise the rank
+  (`3$$1 2` -> three rows); he wants APL / Dyalog / Nial studied first. `$` keeps the rank.
 - The Unicode forms (10.1.1, `∀ … λ ≡ ∈`) are experimental: they may be removed (the constant
   `UNICODE_ALIASES`).
 

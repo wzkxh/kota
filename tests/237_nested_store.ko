@@ -1,0 +1,79 @@
+-- changing an item of an item: = op= ++= delete; other holders keep their copy
+
+m = [1 2 3, 4 5 6]
+c = m
+m[0][1] = 20
+m[1][-1] += 100
+assert m === [1 20 3, 4 5 106]
+assert c === [1 2 3, 4 5 6]
+m[0][..2] = 7 8
+m[1][0 2] = 0
+m[0][1..] *= 10
+assert m === [7 80 30, 0 5 0]
+m[0] += 1
+m[1] ++= 9
+assert m === [8 81 31, [0,5,0,9]]
+/m[1][0]
+/m[0][1..]
+assert m === [[8], 5 0 9]
+m[0][0], m[1][0] = m[1][0], m[0][0]
+assert m === [[5], 8 0 9]
+x = m[0][0] = m[1][2] = 3
+assert x==3 && m === [[3], 8 0 3]
+m[1][0] = m[1][2]+m[0][0]
+assert m[1] === 6 0 3
+m[0] ++= m[0]
+m[0] ++= m[1]
+assert m[0] === 3 3 6 0 3
+
+q = [[[1,2],[3]],[[4]]]
+p = q
+q[0][1][0] = 33
+q[1][0] ++= 5
+/q[0][0][0]
+assert q === [[[2],[33]], [4 5]] && p === [[1 2,[3]], [[4]]]
+
+d = #['a':1 2, 'b':[3]]
+e = d
+d['a'][0] = 10
+d['b'] ++= 4 5
+d['a'] ++= d['b']
+/d['b'][1]
+assert d === #['a':10 2 3 4 5, 'b':3 5]
+assert e === #['a':1 2, 'b':[3]]
+g = ''#:(0#:'')
+g['x'] = 0#:''
+g['x'][1] = 'a'
+g['x'][1] += 'b'
+g['x'][2] = 'c'
+f = g
+/g['x'][1]
+assert g === #['x':#[2:'c']] && f['x'][1]=='ab'
+h = [#[1:10], #[2:20]]
+h[0][1] += 5
+h[1][3] = 30
+assert h === [#[1:15], #[2:20,3:30]]
+
+-- a global needs no ^, a parameter is a copy, ^ assigns the enclosing variable
+function touch(i): m[i][0] = 99
+touch(0)
+assert m[0][0]==99
+function copy(t) {t[0][0] = -1; =t}
+assert copy(m)[0][0]==_1 && m[0][0]==99
+function outer():
+  t = [[1],[2]]
+  function inner(): t[1] ++= 3
+  inner()
+  return t
+assert outer() === [[1], 2 3]
+
+-- group by key
+words = /'apple avocado banana cherry blueberry'
+by = ''#:0$''
+for w::words:
+  k = w[0]
+  if !(k::by): by[k] = 0$''
+  by[k] ++= w
+assert $by==3 && by['b'] === ['banana','blueberry']
+
+print 'ok'

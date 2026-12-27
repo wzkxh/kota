@@ -1,0 +1,76 @@
+-- square matrices as arrays of rows; whole numbers only, so nothing gets long tails
+-- + and - are built in (item by item); matrix * and / are the functions mul and div
+
+function mul(a,b):
+  n = $a
+  return [[(s=0; s+a[i][k]*b[k][j] for k=..n) for j=..n] for i=..n]
+
+function transpose(m): = [[m[j][i] for j=..$m] for i=..$m]
+
+function identity(n): = [[i==j ? 1 ! 0 for j=..n] for i=..n]
+
+-- Bareiss elimination: every division is exact, so it stays in whole numbers
+function det(m):
+  n = $m
+  sign = 1
+  prev = 1
+  for k=..n-1:
+    if !m[k][k]:                                -- a zero pivot: swap with a row below
+      i = k+1
+      while i < n && !m[i][k]: i += 1
+      if i == n: return 0
+      m[k], m[i] = m[i], m[k]
+      sign = -sign
+    for i=k+1..n:
+      for j=k+1..n: m[i][j] = (m[i][j]*m[k][k]-m[i][k]*m[k][j])\prev
+    prev = m[k][k]
+  return sign*m[n-1][n-1]
+
+-- m without the row r and the column c (m is a copy here)
+function minor(m,r,c):
+  delete m[r]
+  for i=..$m: delete m[i][c]
+  return m
+
+-- the inverse is adjugate\determinant: whole if the determinant is 1 or -1
+function inverse(m):
+  n = $m
+  d = det(m)
+  assert d == 1 || d == -1
+  return [[_1^(i+j)*det(minor(m,j,i)) for j=..n] for i=..n]\d
+
+function div(a,b): = mul(a,inverse(b)) -- a/b is a * b^-1
+
+a = [5 2 0 1, 3 6 1 2, 1 0 4 3, 2 1 1 5]
+b = [1 1 0 0, 1 2 1 0, 0 1 2 1, 0 0 1 2] -- determinant 1
+
+print 'a:'; print a; print '^nb:'; print b
+print '^na+b:'; print a+b; print '^na-b:'; print a-b
+print
+print 'a*b:'
+c = mul(a,b)
+print c
+print
+print 'a/b:'
+q = div(a,b)
+print q
+print
+print 'inverse of b:'
+print inverse(b)
+print
+print 'transposed a:'
+print transpose(a)
+print
+print 'det a =', det(a)
+print 'det b =', det(b)
+print 'det a*b =', det(c)
+print
+
+assert a+b-b === a
+assert div(c,b) === a && mul(q,b) === a
+assert mul(b,inverse(b)) === identity(4) && mul(inverse(b),b) === identity(4)
+assert mul(a,identity(4)) === a
+assert det(c) == det(a)*det(b) && det(transpose(a)) == det(a)
+assert !(mul(a,b) === mul(b,a)) -- the order matters
+
+print 'ok'

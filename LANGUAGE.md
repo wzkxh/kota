@@ -55,7 +55,8 @@ functions `\NN` are listed at the end, in [section 9](#9-library-functions).
   ... `_#tau`. Also `∞`, `π`, `τ` can be used.
 
 ### Negative literals
-- **Negative literals**: (before a date or a timestamp literal `_` is the sign of the year only) an underscore directly before a number makes it negative, as one literal:
+- **Negative literals**: (before a date or a timestamp literal `_` is the sign of the year only) an
+  underscore directly before a number makes it negative, as one literal:
   `_5`, `_1.5`, `_0xFF`, `_#ff`, `_2#101`, `_1_000`. `_` followed by a digit or by `#` and a digit
   or letter always starts such a number (so `_5` is not a name; `_N`, `_x`, `__5` are names); `_2x`
   is a bad number. `-5` is the operator `-` applied to 5, `_5` is the literal -5: `5 -3` is 2,
@@ -93,8 +94,9 @@ functions `\NN` are listed at the end, in [section 9](#9-library-functions).
   Newlines inside the brackets are allowed, their indentation does not matter. All items are numbers
   (if all are ints: an array of int, else an array of float, the ints are converted), or all are
   `str`, or all are `text`, or all are functions of one type (the same parameter types and the same
-  result type). Items cannot be arrays. They are evaluated from left to right. `[1, 2.5]` is
-  `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
+  result type), or all are arrays or all dictionaries of one type (see 5, nested values): `[1 2,3 4]`,
+  `[[1,2],[3]]`, `[1 2]` (one item, the array `1 2`). They are evaluated from left to right.
+  `[1, 2.5]` is `1.0 2.5`, `['a', 'b' + 'c']`, `[f, g]`.
 
 ### Dictionary literals
 - **General dictionary form:** (not actually a literal, but a primary expression) `#[e:e,...]`, a
@@ -131,16 +133,17 @@ Seven types, and `void` for a function without a result:
     characters;
   - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
   - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `[]T`
-    in compiler messages. The items are ints, floats, strs, texts or functions (not arrays, not
-    dictionaries), made by array literals (see 1), `n$x` (see 5) and `[e,...]`. An array is a value,
-    as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1` does not change
-    `a`, and a function cannot change the array of its caller (it returns the new one). (The copy is
-    made lazily, at the first change of an array that is also held elsewhere.) A closure shares the
-    variable, as always. Its items can be assigned (`a[i] = v`) and deleted (`/a[i]`).
+    in compiler messages. The items are ints, floats, strs, texts, functions, arrays or
+    dictionaries (one type in an array), made by array literals (see 1), `n$x` (see 5) and `[e,...]`.
+    An array is a value, as in J: assignment, passing and returning give a copy, so `b = a; b[0] = 1`
+    does not change `a`, and a function cannot change the array of its caller (it returns the new
+    one). (The copy is made lazily, at the first change of an array that is also held elsewhere.)
+    A closure shares the variable, as always. Its items can be assigned (`a[i] = v`) and deleted
+    (`/a[i]`).
   - **dictionary** - a table of entries `key:value` in the order in which the keys were first added;
     written `[K]V` in compiler messages (`[str]int`; a function `(int,float)str`). The keys are
-    ints, strs or texts (one type in a dictionary), the values are ints, floats, strs, texts or
-    functions (not arrays, not dictionaries); made by `#[k:v,...]`, `0#:0` (empty) or a dictionary
+    ints, strs or texts (one type in a dictionary), the values are ints, floats, strs, texts,
+    functions, arrays or dictionaries; made by `#[k:v,...]`, `0#:0` (empty) or a dictionary
     comprehension (see 5). A dictionary is a value, as an array is: assignment, passing and
     returning give a copy (made lazily, at the first change of a dictionary that is also held
     elsewhere), so `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an
@@ -588,7 +591,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `f((s=0; s+x for x::a))`.
 - **Dictionary literal**, `#[k:v,k:v,...]`: a new dictionary; at least one pair; the keys are ints,
   strs or texts of one type, the values are of one type (ints and floats do not mix: `#[1:1, 2:2.5]`
-  is an error), anything but an array or a dictionary. The keys and values are computed from left to
+  is an error). The keys and values are computed from left to
   right (the key of a pair, then its value); a key that is repeated keeps its first place and gets
   the later value. A one-line function as a value ends at the `,` or the `]`:
   `#[1:\x:=x*2, 2:\x:=x*3]`.
@@ -611,9 +614,32 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the operands only
   give the types of the keys and of the values, they are not computed, and the result is an EMPTY
   dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`, `""`
-  or `\0` (a function: its type comes from what is stored in the dictionary or called):
+  or `\0` (a function: its type comes from what is stored in the dictionary or called); for arrays and
+  dictionaries as values it is `0$x`, `[x]` or a parenthesized `k#:v` of such examples (`''#:0$0` is
+  `[str][]int`, `''#:0$[0$0]` `[str][][]int`, `''#:(0#:'')` `[str][int]str`):
   `0#:0.0` is `[int]float`, `''#:""` is `[str]text`, `0#:\0` has functions as values. Any other
-  operand (`1#:2`, a variable, an array, a function literal, anything in parentheses) is a compile error.
+  operand (`1#:2`, a variable, another array, a function literal) is a compile error.
+- **Nested values:** the items of an array and the values of a dictionary can be arrays and
+  dictionaries, to any depth. Types stay static: all items of one array have one type, so
+  `[1,[2]]` is an error. Everything is a value: a change of `b` after `b = a` does not change `a`,
+  at any depth.
+  - **Empty:** `0$[0$0]` is an empty `[][]int`, `0$(''#:0)` an empty array of dictionaries.
+    (`0$(0$0)` is `0$0`: `$` keeps the rank of an array, see below.)
+  - **`$`** counts and repeats the items at the same rank: `3$r` with `r = [1 2,3 4]` is
+    `[1 2,3 4,1 2]`; a dictionary is one value (`2$d` is an array of two).
+  - **`++`:** the depth decides: `m ++ row` and `row ++ m` add one item, `m ++ m` appends the
+    items. `m ++= row` appends a row.
+  - **Operators** go item by item at every depth: `m+1` is `[m[0]+1, m[1]+1, ...]`, and again
+    inside. `m+v` with a flat `v` adds `v[i]` to the row `i`; different lengths are a runtime error.
+    `===` compares at every depth.
+  - **Changing:** `m[i][j] = v`, `op=`, `++=`, `delete m[i][j]`, `d[k][i] = v`, `d[k][k2] = v`,
+    slices at the end (`m[i][a..b] = v`). The outer items must exist: nothing is created (a missing
+    key is `key not found in the dictionary`). `d[k] ++= x` appends in place.
+  - **`print`:** a row on a line; one more newline for each level (depth 3: an empty line between
+    the blocks). A dictionary of arrays or dictionaries prints one `k:value` after another the same
+    way: `#['a':1 2,'b':3 4]` is the lines `a:1 2` and `b:3 4`. `\30` gives the source form.
+  - **Not implemented yet:** `x::m` and `<=m` `>=m` on arrays of arrays or dictionaries, join of
+    nested arrays, a slice before the last index of a target (`m[0..1][0] = v`), `m[i,j]`.
 - **Membership**, `x::c` (the level of `==`, not chained): 1 if `x` is an item of the array `c`
   (compared as `==` compares: floats as numbers, strs and texts by contents, functions by identity),
   a substring of the str or text `c` (of the same kind; the empty string is in every string), a key
@@ -752,7 +778,8 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   dictionaries of the same type: 1 if they have the same keys and equal values (in any order), else
   0; the values are compared as the items of arrays are (below). Items: ints; floats as numbers
   (`0.0` and `-0.0` are the same, NaN is not equal to anything); strings by contents; functions by
-  identity. Empty arrays of the same type are the same.
+  identity; arrays and dictionaries as items by the same rules. Empty arrays of the same type are
+  the same.
 
 ## 6. Statements
 - `name = expr`, `^name = expr`, `@name = expr`: assign, creates a variable / a global / an

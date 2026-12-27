@@ -1,0 +1,3 @@
+1000 1000 0 0 1
+x:y:z1
+heap: allocs=57 frees=57 live=0

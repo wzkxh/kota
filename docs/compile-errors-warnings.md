@@ -19,6 +19,8 @@ files (`.warn` for warnings).
   `'delete' takes d[k], without a default value`,
   `a character of a string cannot be deleted`, `the array or dictionary of 'delete' must be a variable`,
   `type mismatch in the index of 'delete'`,
+  `'::' on an array of arrays or dictionaries is not implemented yet`,
+  `in the index of an item that is changed: expected an int`, `in the item before '++='`,
   `the array of an item assignment must be a variable` (the character is written with the escapes of
   strings: `^t`, `^r`, `^'`, `^^`, `^01` for the other controls), `string is not closed`,
   `bad escape ^q`, `bad unicode escape`, `comment '--[[' is never closed` (with its brackets),
@@ -92,7 +94,7 @@ files (`.warn` for warnings).
 `wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or
   `a float ...`), `expected a number, found fn()`, `expected int, found float` (the
   operand of `*`), `cannot mix text and str`, `cannot compare str and int`, `in item 2 of the array`
-  (`expected a number, found str`; `expected str, found text`; `an item cannot be an array`),
+  (`expected a number, found str`; `expected str, found text`; `expected a number, found []int`),
   `in indexing` / `in the index of an array` / `in assignment to an array item`,
   `in operand of '$' (only an array or a dictionary has a shape)`,
   `in right operand of '/': expected a str or a text (the separator)` /

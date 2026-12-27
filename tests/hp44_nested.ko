@@ -1,0 +1,15 @@
+-- arrays and dictionaries inside each other: everything is released, appends to an inner array are in place
+function run():
+  d = #['a':0$0, 'b':0$0]
+  for i=..1000: d['a'] ++= i
+  m = [0$0, 0$0]
+  c = m
+  for i=..1000: m[1] ++= i
+  w = ''#:(''#:0$'')
+  w['x'] = #['y':0$'']
+  w['x']['y'] ++= 'z'+1
+  e = w
+  /w['x']['y'][0]
+  print $d['a'], $m[1], $c[1], w === e, m[1] === d['a']
+  print e
+run()

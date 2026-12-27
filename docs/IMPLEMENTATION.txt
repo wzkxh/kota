@@ -2485,3 +2485,16 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - `rt_dict_del` (tools/dict_rt.asm): the entry is taken out of the arrays of keys and values (the
   order of insertion stays), then the table of positions is cleared and filled again (no
   tombstones). O(entries) for each deletion; the table does not shrink.
+
+96. Version 120: arrays and dictionaries as items and values
+-----------------------------------------------------------
+- Types: the "item cannot be an array" rules are gone. Where an operation must tell "an item" from
+  "an array of items" (`++`, `a[idx] = v`, `a ++= x`) the rank decides (`type_rank`; a dictionary is
+  rank 0). `$` keeps the rank of an array, so `0$(0$0)` is flat and `0$[0$0]` is the empty [][]int.
+- Operators need nothing new: the comprehension of a lifted operation lifts its item again.
+- print, `===` and repr of nested values are Kota functions generated for the type (`nested_lib`,
+  added by the second pass as for \30). `===` of flat ones stays in the runtime.
+- `m[i][j] = v` moves the inner value out into a hidden variable ("take"), changes it there with the
+  ordinary store / append / delete, and moves it back ("put"). The value and all the indexes are
+  computed before. So a level is copied only if somebody else holds it, and `d[k] ++= x` is amortized
+  constant. `d[k;w] ++= x` still copies the array each time.

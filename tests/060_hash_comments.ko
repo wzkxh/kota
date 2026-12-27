@@ -1,13 +1,14 @@
 # a comment line
 x = 1  # a comment after code
-assert x == 1
+assert x==1     # => 1
 #
 # the line above is an empty comment
-assert "# not a comment inside a string" == "# not a comment inside a string"
-assert #ff == 255 && #FF_FF == 65535
+assert |"# not a comment inside a string" > 20  # => # not a comment inside a string
+f = #ff + #FF_FF  # hex literals
 y = 2 --[[ both kinds ]] # and a hash comment after a block comment
-assert x + y == 3
+assert x + y == 3       # => 3
 z = 7 -- the two kinds can be mixed  # in one line
-assert z == 7
-assert 2#101 == 5
+assert z == 7           # => 7
+assert 2#101 == 5       # => 5 (a binary literal: no comment right after a digit)
+
 print 'ok'

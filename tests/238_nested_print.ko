@@ -1,0 +1,43 @@
+-- print of arrays of arrays / dictionaries: a row on a line, one more newline for each level
+m = [1 2 3, 4 5, 6 7 8 9]
+print m
+print [#[1:10,2:20], #[3:30,4:40,5:50]]
+print #['a':/'1 2 3 4 5', 'b':/'8 7 6']
+print #['a':#[1:2,3:4], 'b':#[5:6,7:8]]
+print [[[1,2],[3]], [[4],5 6]]
+print [1.5 2.0, [-3.0]]
+print [["a","й"], ["b"]]
+print #[1:["x"]], #["k":'v']
+print "rows:", [[1],[2]], 'end'
+function show(x): print x
+show(m*2)
+function show2(x): print x
+show2([[['deep']]])
+function show3(x): print x
+show3([[[1]],[[2]]]*3)
+-- repr: the value as it is written in a program
+function rt(x): print \30(x)
+rt(m)
+rt([[1],[2,3]])
+function rt3(x): print \30(x)
+rt3([[[5]]])
+rt([0$0, 0$0])
+e = 0$[0$0]
+rt(e)
+function rtf(x): print \30(x)
+rtf([1.0 2, [0.5]])
+function rts(x): print \30(x)
+rts([['a^'b', '^n'], 0$''])
+function rtt(x): print \30(x)
+rtt([["й"]])
+function rtd(x): print \30(x)
+rtd(#['a':1 2, 'b':0$0])
+function rtdd(x): print \30(x)
+rtdd(#[1:#[2:"x"]])
+function rtad(x): print \30(x)
+rtad([#[1:2], 0#:0])
+rtd(''#:0$0)
+function rtad2(x): print \30(x)
+rtad2(0$(''#:0))
+function rtd3(x): print \30(x)
+rtd3(''#:(0#:''))

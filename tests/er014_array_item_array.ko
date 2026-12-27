@@ -1,2 +1,0 @@
-b = 1 2
-a = [b,b]  -- ERROR: line 2: type mismatch in item 1 of the array: an item cannot be an array

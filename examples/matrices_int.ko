@@ -1,4 +1,4 @@
--- square matrices as arrays of rows; whole numbers only, so nothing gets long tails
+-- square matrices as arrays of rows (of ints)
 -- + and - are built in (item by item); matrix * and / are the functions mul and div
 
 function mul(a,b):

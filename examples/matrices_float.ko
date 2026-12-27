@@ -1,0 +1,112 @@
+-- floating-point matrices as arrays of rows (rectangular where it makes sense)
+-- + and - are built in (item by item); matrix * and / are the functions mul and div
+
+function mul(a,b):
+  assert $a[0] == $b
+  return [[(s=0.0; s+a[i][k]*b[k][j] for k=..$b) for j=..$b[0]] for i=..$a]
+
+function transpose(m): = [[m[j][i] for j=..$m] for i=..$m[0]]
+
+function identity(n): = [[i==j ? 1.0 ! 0.0 for j=..n] for i=..n]
+
+function trace(m): = (s=0.0; s+m[i][i] for i=..$m)
+
+-- Gaussian elimination with partial pivoting
+function det(m):
+  n = $m
+  sign = 1.0
+  for k=..n-1:
+    p = k
+    for i=k+1..n:
+      if |m[i][k] > |m[p][k]: p = i
+    if |m[p][k] < 1e-12: return 0.0
+    if p != k:
+      m[k], m[p] = m[p], m[k]
+      sign = -sign
+    for i=k+1..n:
+      f = m[i][k]/m[k][k]
+      for j=k+1..n: m[i][j] -= f*m[k][j]
+  return sign*(t=1.0; t*m[i][i] for i=..n)
+
+-- m without the row r and the column c (m is a copy here)
+function minor(m,r,c):
+  delete m[r]
+  for i=..$m: delete m[i][c]
+  return m
+
+-- the inverse is adjugate / determinant
+function inverse(m):
+  n = $m
+  d = det(m)
+  assert |d > 1e-12
+  return [[_1.0^(i+j)*det(minor(m,j,i))/d for j=..n] for i=..n]
+
+function div(a,b): = mul(a,inverse(b)) -- a/b is a * b^-1
+
+-- approximate equality for floating-point matrices
+function near(a,b):
+  if $a != $b: return 0
+  for i=..$a:
+    if $a[i] != $b[i]: return 0
+    for j=..$a[i]:
+      if |(a[i][j]-b[i][j]) > 1e-9: return 0
+  return 1
+
+a = [5.0 2.0 0.0 1.0, 3.0 6.0 1.0 2.0, 1.0 0.0 4.0 3.0, 2.0 1.0 1.0 5.0]
+b = [1.0 1.0 0.0 0.0, 1.0 2.0 1.0 0.0, 0.0 1.0 2.0 1.0, 0.0 0.0 1.0 2.0] -- determinant 1.0
+
+print 'a:'; print a; print '^nb:'; print b
+print '^na+b:'; print a+b; print '^na-b:'; print a-b
+print
+print 'a*b:'
+c = mul(a,b)
+print c
+print
+print 'a/b:'
+q = div(a,b)
+print q
+print
+print 'inverse of a:'
+print inverse(a)
+print
+print 'inverse of b:'
+print inverse(b)
+print
+print 'transposed a:'
+print transpose(a)
+print
+print 'det a =', det(a)
+print 'det b =', det(b)
+print 'det a*b =', det(c)
+print 'trace a =', trace(a)
+print
+
+assert near(a+b-b,a)
+assert near(div(c,b),a) && near(mul(q,b),a)
+assert near(mul(a,inverse(a)),identity(4)) && near(mul(inverse(a),a),identity(4))
+assert near(mul(b,inverse(b)),identity(4)) && near(mul(inverse(b),b),identity(4))
+assert near(mul(a,identity(4)),a)
+assert |(det(c)-det(a)*det(b)) < 1e-9
+assert |(det(transpose(a))-det(a)) < 1e-9
+assert !near(mul(a,b),mul(b,a)) -- the order matters
+
+-- rectangular matrices
+r = [1.0 2.0 3.0, 4.0 5.0 6.0]         -- 2x3
+s = [0.5 1.5, 2.0 _1.0, _0.5 3.0]      -- 3x2
+
+print 'r (2x3):'; print r
+print '^ns (3x2):'; print s
+print '^ntransposed r (3x2):'; print transpose(r)
+print '^nr*s (2x2):'; print mul(r,s)
+print '^ns*r (3x3):'; print mul(s,r)
+print '^nr/2.0:'; print r/2.0
+print
+
+assert near(transpose(transpose(r)),r)
+assert near(mul(r,identity(3)),r) && near(mul(identity(2),r),r)
+assert near(transpose(mul(r,s)),mul(transpose(s),transpose(r)))
+assert near(mul(s,r)+transpose(mul(s,r)),transpose(mul(s,r))+mul(s,r))
+assert near(div(mul(r,s),mul(r,s)),identity(2))
+assert |(trace(mul(r,s))-trace(mul(s,r))) < 1e-9
+
+print 'ok'

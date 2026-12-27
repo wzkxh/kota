@@ -1,1 +1,1 @@
-line 1: type mismatch in '::': expected an array, a string or a dictionary after '::', found int
+line 1: type mismatch in '::': expected an array, a string, a dictionary or a set after '::', found int

@@ -105,6 +105,13 @@ functions `\NN` are listed at the end, in [section 9](#9-library-functions).
 - **Empty dictionary:** (expression too) `e#:e`. `#:` is one token, the operator that makes an empty
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
 
+### Set literals
+- `#{e,...}`, items separated by commas; `#{}` is the empty set. `#{` is one token. `#{*x}` adds all
+  the items of `x` (an array, a set, the values of a dictionary, the characters of a string) and can
+  be mixed with single items: `#{*a, 'z'}`.
+- `[*s]` is the array of the items of a set (of an array: a copy).
+- `[]` is an empty array, `#[]` an empty dictionary.
+
 ### Operators and other tokens
 - **Unicode forms:** `∀` is `for`, `ω` is `while`, `∃` is `if`, `∄` is `else`, `↑` is `continue`,
   `↓` is `break`, `⊢` is `assert`, `∧` is `&&`, `∨` is `||`, `…` is `...`, `λ` is ` \ `, `≡` is
@@ -149,12 +156,19 @@ Seven types, and `void` for a function without a result:
     elsewhere), so `b = a; b[k] = v` does not change `a`. An empty dictionary exists: `0#:0` is an
     empty dictionary of ints with int values, and a comprehension without pairs is one (see 5); it
     is false as a truth value. An entry is deleted with `/d[k]`.
+  - **set** - a collection of different values, in the order of adding; written `{}T` in compiler
+    messages. The items are ints, floats, strs or texts (one type in a set); `-0.0` is `0.0`. A set
+    is a value, as a dictionary is. It is false as a truth value when empty (see 5, sets).
   - **void** - the result of a function that returns no value (see 7). Only a call statement may use
     it; it is not a value: it cannot be assigned, printed, passed, returned, compared or used in an
     expression.
 
 - **Type inference** Types are checked at compile time, never written, and inferred:
   - A variable has the type of the first value assigned to it; later values must have the same type.
+  - The items of `[]` and `#{}`, the keys and values of `#[]`, get their types from what is done
+    with them (`s = #{}` then `s ++= 'a'`: a set of str); if nothing says, they are ints. For an
+    array of arrays write the type out: `a = []` then `a ++= [1,2]` appends two ints (`0$[0]` is an
+    empty array of arrays).
   - A parameter gets its type from its use in the body and from the calls; a function has one
     signature. `function f(a): print "x"` called as `f(1)` is `f(int)`; `f(f)` is then an error.
   - A function's result type is the type of its `return` expressions, which must agree. A function
@@ -275,6 +289,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
                    <code>v</code> is a primary); primary: number, variable, <code>(expr)</code>,
                    <code>[expr,...]</code>, <code>[expr for header]</code>,
                    <code>(v=start; expr for header)</code>, <code>#[k:v,...]</code>,
+                   <code>#{expr,...}</code>,
                    function literal</td></tr>
 <tr><td>11</td><td>unary <code>+</code> <code>-</code> <code>~</code> <code>!</code> <code>?</code>
                    <code>|</code> <code>/</code> <code>&lt;</code> <code>&gt;</code>
@@ -647,6 +662,19 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   (no mixing of ints and floats); there is no lifting over arrays. `∈` is the same operator. In the
   bounds of a `for` (outside of brackets) `::` after the first bound is the end of the range, as in
   `for i=m::`. A negation is written `!(x::c)`.
+- **Sets** (`s`, `t` sets, `e` an item):
+  - `s ++ e` with `e` added, `s - e` without it (no error if it is not there);
+  - `s ++ t` and `s | t` union, `s & t` intersection, `s - t` difference, `s ~ t` symmetric
+    difference;
+  - `++=` `-=` `|=` `&=` `~=` change the variable (`++=` and `-=` take an item or a set);
+  - `e::s` is `e` in the set, `t::s` is `t` a subset of `s`, `s === t` the same items (in any order);
+  - `$s` the number of items, `<=s` `>=s` the sorted array of the items;
+  - `for e::s`, `for i,e::s` (`i` counts from 0): the loop goes over the items that the set had at
+    its start;
+  - `/s[..]` or `/s[:]` removes everything (also of an array or a dictionary);
+  - `print` gives the items separated by blanks, `\30` the form `#{1,2}`.
+  - A set has no indexes; `==` and `+` are not defined; there is no set comprehension (write
+    `#{*[e for header]}`).
 - **Sorted array**, unary `<=a` `>=a`: returns sorted array, also applied to dictionaries and returns
   sorted keys (in loop `for k,v::<=d` it returns pairs key-value with sorted keys).
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0), for

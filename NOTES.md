@@ -497,6 +497,12 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 109: `<=d` / `>=d` are the sorted keys; `for a,b::<=x` is special in `for_stmt` (the `entry` nodes get
   a 6th item, x); IMPLEMENTATION.txt section 85.
 
+## Sets (121; IMPLEMENTATION.txt section 97)
+- Asked by the owner: `#{}` with the type inferred, the operators, `for`, proposals for clear / from
+  array / to array. Chosen by Claude, the owner may change: `s::t` subset, `~`, `/s[:]` `/s[..]` (not
+  `/s[]`), `#{*a}`, `[*s]`; `#{1,2.5}` is an error (arrays give floats); no functions as items; no
+  set comprehension.
+
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are
 in PLANS.md, not here.

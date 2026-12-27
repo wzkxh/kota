@@ -1,0 +1,18 @@
+-- heap: everything that the set operations make is freed
+function f(n):
+  s = #{'a'}
+  for i=..n:
+    s ++= 'k'+i; s -= 'k'+(i-3); s ~= #{'q'}
+    s &= s; s |= s; s ++= s
+    d = #[i:#{'z'}]
+    d[i] ++= 'w'; d[i] ++= #{'v'}
+    a = [s,d[i]]
+    a ++= #{''}
+    a[0] -= 'a'
+    x = [*a[0]]; y = <=a[1]
+    /a[..]; /d[:]
+    u = #{*x}
+    assert u::s && !('a'::u)
+    u -= u
+  return $s
+print f(20)

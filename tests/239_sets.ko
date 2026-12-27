@@ -1,0 +1,57 @@
+-- sets: #{...}, items in the order of adding
+s = #{3,1,2,3}
+assert $s == 3 && s === #{1,2,3} && 2::s && !(4::s)
+s ++= 5; s -= 1; s -= 99                          -- removing what is not there is fine
+assert s === #{2,3,5}
+t = s++7
+assert t === #{2,3,5,7} && s-3 === #{2,5} && $s == 3
+assert s&t === s && s|#{9} === #{2,3,5,9} && t-s === #{7} && t~#{2,10} === #{3,5,7,10}
+assert s::t && !(t::s) && s::s && #{}::s
+t &= s; t |= #{8}; t ~= #{8,11}; t -= #{5}
+assert t === #{2,3,11}
+t ++= t; assert $t == 3
+t ~= t; assert !t && t === #{}
+
+-- copies are values
+u = s
+u ++= 100
+assert $u == 4 && $s == 3
+
+-- loops, sorting, arrays
+assert (n=0; n+e for e::s) == 10 && (n=0; n+i for i,e::s) == 3
+for e::s:                                          -- the loop goes over the old set
+  s ++= e+10
+assert $s == 6
+assert <=s === 2 3 5 12 13 15 && >=#{2,9,4} === 9 4 2 && $[*s] == 6
+a = ['b','a','b']
+assert #{*a} === #{'a','b'} && [*#{*a}] === ['b','a'] && #{*a,'z'} === #{'z','a','b'}
+assert #{*'hello'} === #{'h','e','l','o'}
+
+-- clear
+s2 = #{'x'}
+/s2[..]
+assert !s2 && $s2 == 0
+s2 ++= 'y'
+/s2[:]
+assert s2 === #{}
+
+-- the type of an empty set comes from what is done with it
+w = #{}
+assert !w && $w == 0
+w ++= "ab"
+assert "ab"::w
+
+-- floats: -0.0 is 0.0
+f = #{0.0}
+f ++= _0.0; f ++= 1.5
+assert $f == 2 && _0.0::f
+f -= _0.0
+assert f === #{1.5}
+
+-- print and \30
+print #{'b','a'}
+print #{"ы"}, #{2,1}, #{0.5,2.0}
+print #{}
+print \30(#{'b','a'}), \30(#{1,2}), \30(#{})
+
+print 'ok'

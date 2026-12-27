@@ -1,0 +1,1 @@
+s = #{x for x=..3}  -- ERROR: line 1: there is no set comprehension: write #{*[e for header]}

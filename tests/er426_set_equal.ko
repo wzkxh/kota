@@ -1,0 +1,1 @@
+print #{1} == #{1}  -- ERROR: line 1: type mismatch in '==' (both sides must have the same type, or both be numbers): sets are compared with ===, found {}int

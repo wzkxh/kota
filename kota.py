@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "120"            # see RELEASE_NOTES.md
+VERSION = "121"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.27"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -167,13 +167,13 @@ TOKEN_RE = re.compile(r"""
   | (?P<nl>\n)
   | (?P<hexstr>\#'[^'\n]*')
   | (?P<hextext>\#"[^"\n]*")
-  | (?P<hex>\#(?![\[:])\w*)
+  | (?P<hex>\#(?![\[:{])\w*)
   | (?P<ts>\d{4}\.\d{1,2}\.\d{1,2}@\d{1,2}:\d{1,2}:\d{1,2}(?:\.\d{1,6})?(?!\w|\.\d))   # 2026.10.29@12:34:56.123456, 2026.1.5@7:5:3: a timestamp
   | (?P<date>\d{4}\.\d{1,2}\.\d{1,2}(?!\w|\.\d))   # 2026.10.29, 2026.1.5: the day number (CJD), an int
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
-  | (?P<num>\d\w*(?:\#(?![\[:])\w*)?)
+  | (?P<num>\d\w*(?:\#(?![\[:{])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
-  | (?P<op>\#\[|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#\{|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::",
@@ -272,6 +272,7 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
   stacks = [[]]                 # one indentation stack per open '{'
   brace_lines = []
   at_start, colon_pending = True, False
+  sets = []                     # (depth of braces, depth of brackets) of the open `#{`: their `}` closes a set, not a block
   head_end = -1             # where a `print` / `!` / `!!` ends: an output file `>>h` `+>f` `*>f` that follows at once (no blank) belongs to the print
   conds, cond_bang = 0, -1      # `?` of conditionals still without their `!`; the index of the last `!` of a conditional
 
@@ -438,9 +439,14 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
       elif kind == "id":
         toks.append(("kw" if text in KEYWORDS else "id", text, line))
       else:
-        if text in ("(", "[", "#["):
+        if text in ("(", "[", "#[", "#{"):
           paren += 1
           paren_line, paren_char = line, text
+          if text == "#{":
+            sets.append((len(stacks), paren))
+        elif text == "}" and sets and sets[-1] == (len(stacks), paren):
+          sets.pop()
+          paren -= 1
         elif text in (")", "]"):
           paren -= 1
           if paren < 0:
@@ -638,9 +644,9 @@ def render_tokens(toks):
       t = q + body + q
     else:
       t = v
-    operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]"))
+    operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]", "}"))
     unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
-    if out and not prefix and t not in (")", "]", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[")):
+    if out and not prefix and t not in (")", "]", "}", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[", "#[", "#{")):
       out.append(" ")
     out.append(t)
     prefix = unary
@@ -1345,7 +1351,7 @@ class Parser:
     depth, i = 0, self.i
     while i < len(self.t):
       k, v, _ = self.t[i]
-      if k == "op" and v in ("(", "[", "{", "#["):
+      if k == "op" and v in ("(", "[", "{", "#[", "#{"):
         depth += 1
       elif k == "op" and v in (")", "]", "}"):
         depth -= 1
@@ -1357,6 +1363,26 @@ class Parser:
         return None
       i += 1
     return None
+
+  def each_parts(self, src, line):
+    """the statements of `for x::src`: -> (init, count, x, condition, step)"""
+    ar, n, c, x = (self.hidden(line) for _ in range(4))
+    def hv(name):
+      return ("var", name, line, None)
+    init = [("assign", ar, src, line, None),
+            ("assign", n, ("size", hv(ar), line, "in '*' (it needs a set, an array, a dictionary or a string)", True), line, None),
+            ("assign", c, ("num", 0), line, None)]
+    get = ("assign", x, ("entry", hv(ar), hv(c), "v", line), line, None)
+    step = [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)]
+    return init, hv(n), get, hv(x), ("bin", "<", hv(c), hv(n)), step
+
+  def each_item(self, src, line, body):
+    init, _, get, x, cond, step = self.each_parts(src, line)
+    return init + [("loop", [], cond, [get, body(x)], step, line)]
+
+  def all_items(self, src, line):                     # [*src]
+    init, n, get, x, cond, step = self.each_parts(src, line)
+    return ("comp", init, n, [("loop", [], cond, [get, ("cpush", x, line)], step, line)], line)
 
   def comprehension(self, line, j, closer="]", dictmode=False):
     """[e for header clauses] and the fold (v=init; e for header clauses). The clauses after the header: `if c` (only the steps where c is true),
@@ -1375,7 +1401,7 @@ class Parser:
       depth, k = 0, start + 2
       while k < j:
         tk = self.t[k]
-        if tk[0] == "op" and tk[1] in ("(", "[", "{", "#["):
+        if tk[0] == "op" and tk[1] in ("(", "[", "{", "#[", "#{"):
           depth += 1
         elif tk[0] == "op" and tk[1] in (")", "]", "}"):
           depth -= 1
@@ -2448,8 +2474,9 @@ class Parser:
           raise CompileError(f"line {line}: a fold is written with parentheses, (v=start; e for header), not with brackets")
         return self.comprehension(line, j)
       self.ctx.append("(")
-      if self.is_("]"):
-        raise CompileError(f"line {line}: an array in [ ] needs at least one item (an empty array is 0$0)")
+      if self.accept("]"):                            # []: an empty array, the type of the items comes from what is done with it
+        self.ctx.pop()
+        return ("enew", line)
       items = []
       while True:
         items.append(self.expr())
@@ -2457,6 +2484,8 @@ class Parser:
           break
       self.expect("]")
       self.ctx.pop()
+      if len(items) == 1 and items[0][0] == "scatter":  # [*x]: the array of the items of a set (of an array: a copy)
+        return self.all_items(items[0][1], line)
       return ("alit", items, line)
     if k == "op" and v == "#[":                     # #[ k:v, k:v ]: a dictionary; #[ k:v for header clauses ]: a dictionary comprehension
       j = self.find_for()
@@ -2464,8 +2493,9 @@ class Parser:
         return self.comprehension(line, j, "]", True)
       self.ctx.append("(")
       pairs = []
-      if self.is_("]"):
-        raise CompileError(f"line {line}: a dictionary needs at least one item: #[k:v, ...] (the types of the keys and the values come from the items)")
+      if self.accept("]"):
+        self.ctx.pop()
+        return ("dnew", line)
       while True:
         key = self.expr()
         if not self.accept(":"):
@@ -2476,6 +2506,29 @@ class Parser:
       self.expect("]")
       self.ctx.pop()
       return ("dlit", pairs, line)
+    if k == "op" and v == "#{":                     # #{ e, e, *a }: a set; #{}: an empty set
+      if self.find_for() is not None:
+        raise CompileError(f"line {line}: there is no set comprehension: write #{{*[e for header]}}")
+      self.ctx.append("(")
+      items = []
+      if not self.accept("}"):
+        while True:
+          items.append(self.expr())
+          if not self.accept(","):
+            break
+        self.expect("}")
+      self.ctx.pop()
+      if not items:
+        return ("snew", line)
+      h = self.hidden(line)
+      var = ("var", h, line, None)
+      init = [("assign", h, ("snew", line), line, None)]
+      for x in items:
+        if x[0] == "scatter":                         # *a: all the items of an array, a set ... are added
+          init += self.each_item(x[1], line, lambda item: ("exprstmt", ("sadd", var, item, line), line))
+        else:
+          init.append(("exprstmt", ("sadd", var, x, line), line))
+      return ("fold", init, [], var, line)
     if k == "op" and v == "(":
       if self.peek()[0] == "id" and self.t[self.i + 1][0] == "op" and self.t[self.i + 1][1] == "=":   # (v=init; e for header): a fold
         j = self.find_for()
@@ -3081,37 +3134,39 @@ def type_rank(t):                     # [][]int: 2; everything that is not an ar
 
 def type_depth(t):                    # the levels of containers, dictionaries included (print: the number of newlines)
   t = prune(t)
-  return 1 + type_depth(t.params[-1]) if t.kind in ("array", "dict") else 0
+  return 1 + type_depth(t.params[-1]) if t.kind in ("array", "dict", "set") else 0
 
 
 def type_nested(t):                   # an array or a dictionary of arrays or dictionaries
   t = prune(t)
-  return t.kind in ("array", "dict") and prune(t.params[-1]).kind in ("array", "dict")
+  return t.kind in ("array", "dict") and prune(t.params[-1]).kind in ("array", "dict", "set")
 
 
 def type_full(t):
   t = prune(t)
-  return t.kind != "var" and (t.kind not in ("array", "dict") or all(type_full(p) for p in t.params))
+  return t.kind != "var" and (t.kind not in ("array", "dict", "set") or all(type_full(p) for p in t.params))
 
 
 def type_default(t):                  # the parts that nothing decided are ints
   t = prune(t)
   if t.kind == "var":
     unify_raw(t, INT)
-  elif t.kind in ("array", "dict"):
+  elif t.kind in ("array", "dict", "set"):
     for p in t.params:
       type_default(p)
 
 
 def type_has_fn(t):
   t = prune(t)
-  return t.kind in ("fn", "lib") or t.kind in ("array", "dict") and any(type_has_fn(p) for p in t.params)
+  return t.kind in ("fn", "lib") or t.kind in ("array", "dict", "set") and any(type_has_fn(p) for p in t.params)
 
 
 def type_code(t):                     # a part of a name: A_A_int is [][]int, D_str_A_int is a dictionary str -> []int
   t = prune(t)
   if t.kind == "array":
     return "A_" + type_code(t.params[0])
+  if t.kind == "set":
+    return "T_" + type_code(t.params[0])
   if t.kind == "dict":
     return f"D_{type_code(t.params[0])}_{type_code(t.params[1])}"
   return t.kind
@@ -3119,15 +3174,23 @@ def type_code(t):                     # a part of a name: A_A_int is [][]int, D_
 
 def code_parse(words):                # the reverse of type_code: -> (kind, parts...)
   w = words.pop(0)
-  if w == "A":
-    return ("A", code_parse(words))
+  if w in ("A", "T"):
+    return (w, code_parse(words))
   if w == "D":
     k = code_parse(words)
     return ("D", k, code_parse(words))
   return (w,)
 
 
+def has_set(t):
+  return t[0] == "T" or any(has_set(x) for x in t[1:])
+
+
 def code_empty(t):                    # the source of an empty value (a zero) of a type
+  if has_set(t):                      # (with a set inside: a value with one zero item, it only gives the type in dead code)
+    if t[0] == "D":
+      return f"#[{code_empty(t[1])}:{code_empty(t[2])}]"
+    return ("#{" if t[0] == "T" else "[") + code_empty(t[1]) + ("}" if t[0] == "T" else "]")
   if t[0] == "A":
     x = code_empty(t[1])
     return "0$" + (f"[{x}]" if t[1][0] == "A" else f"({x})" if t[1][0] == "D" else x)
@@ -3138,25 +3201,49 @@ def code_empty(t):                    # the source of an empty value (a zero) of
 
 
 def code_depth(t):
-  return 1 + code_depth(t[-1]) if t[0] in ("A", "D") else 0
+  return 1 + code_depth(t[-1]) if t[0] in ("A", "D", "T") else 0
 
 
 def code_name(t):
   return "_".join([t[0]] + [code_name(x) for x in t[1:]])
 
 
+def set_lib(what, code, t):
+  """the functions of the sets: "U!code" union, "I" intersection, "D" difference, "X" symmetric difference, "A" with an item, "M" without it,
+  "C" subset, "E" ===, "S" print, "R" repr"""
+  s, x = code_empty(t), REPR_ZERO[t[1][0]]
+  name = repr_function(f"{what}!{code}")
+  if what in "AM":
+    op = "++=" if what == "A" else "-="
+    return ((), f"function {name}(a, x):\n  if 0: {{ a = {s}; x = {x} }}\n  a {op} x\n  return a\n")
+  if what == "S":
+    body = {"str": "  return [k for k::a]/' '\n", "text": "  return ''$([k for k::a]/\" \")\n"}.get(t[1][0], "  return [''+k for k::a]/' '\n")
+    return ((), f"function {name}(a):\n  if 0: a = {s}\n{body}")
+  if what == "R":
+    return ((t[1][0],), f"function {name}(a):\n  if 0: a = {s}\n  if !$a: return '#{{}}'\n  return '#{{'+[kota_repr_{t[1][0]}(k) for k::a]/','+'}}'\n")
+  body = {"U": "  for k::b: a ++= k\n  return a\n",
+          "I": "  r = #{}\n  for k::a:\n    if k::b: r ++= k\n  return r\n",
+          "D": "  for k::b: a -= k\n  return a\n",
+          "X": "  r = a\n  for k::b:\n    if k::a: r -= k\n    else: r ++= k\n  return r\n",
+          "C": "  for k::a:\n    if !(k::b): return 0\n  return 1\n",
+          "E": "  if $a != $b: return 0\n  for k::a:\n    if !(k::b): return 0\n  return 1\n"}[what]
+  return ((), f"function {name}(a, b):\n  if 0: {{ a = {s}; b = {s} }}\n{body}")
+
+
 def nested_lib(name):
   """the functions for arrays and dictionaries of arrays or dictionaries: "S!code" print, "E!code" ===, "R!code" repr"""
   what, code = name.split("!")
   t = code_parse(code.split("_"))
-  empty, nested = code_empty(t), t[-1][0] in ("A", "D")
+  if t[0] == "T":
+    return set_lib(what, code, t)
+  empty, nested = code_empty(t), t[-1][0] in ("A", "D", "T")
   if what == "E":
     body = ("  if $a != $b: return 0\n" +
             ("  for i=..$a: if !(a[i] === b[i]): return 0\n" if t[0] == "A" else "  for k,v::a: if !(k::b) || !(v === b[k]): return 0\n"))
     return ((), f"function kota_eq_{code}(a, b):\n  if 0: {{ a = {empty}; b = {empty} }}\n{body}  return 1\n")
   head = f"function kota_{'show' if what == 'S' else 'repr_n'}_{code}(a):\n  if 0: a = {empty}\n"
   if what == "R":
-    lit = empty.replace("'", "^'")
+    lit = ("[]" if t[0] == "A" else "#[]") if has_set(t) else empty.replace("'", "^'")
     seq = "[\\30(x) for x::a]" if t[0] == "A" else "[\\30(k)+':'+\\30(v) for k,v::a]"
     return ((), head + f"  if !$a: return '{lit}'\n  return '{'[' if t[0] == 'A' else '#['}'+{seq}/','+']'\n")
   def conv(x, v):
@@ -3220,7 +3307,7 @@ def repr_lib(name):
 def repr_function(name):
   if "!" in name:
     what, code = name.split("!")
-    return f"kota_{ {'S': 'show', 'E': 'eq', 'R': 'repr_n'}[what]}_{code}"
+    return f"kota_{ {'S': 'show', 'E': 'eq', 'R': 'repr_n', 'U': 'union', 'I': 'inter', 'D': 'diff', 'X': 'symdiff', 'A': 'add', 'M': 'minus', 'C': 'subset'}[what]}_{code}"
   return "kota_repr_" + (name if name in REPR_LIB else "a_" + name[2:] if name.startswith("[]") else "d_" + name.replace(":", "_"))
 
 
@@ -3292,6 +3379,8 @@ def show(t, seen=()):
     return "\\" + str(t.ret)
   if t.kind == "array":
     return "[]" + show(t.params[0], seen)
+  if t.kind == "set":
+    return "{}" + show(t.params[0], seen)
   if t.kind == "dict":
     return "[" + show(t.params[0], seen) + "]" + show(t.params[1], seen)
   if t.kind == "tuple":
@@ -3324,7 +3413,7 @@ def unify_raw(a, b, seen=None):
   elif a.kind == "lib":
     if a.ret != b.ret:
       raise Mismatch()
-  elif a.kind == "array":
+  elif a.kind in ("array", "set"):
     unify_raw(a.params[0], b.params[0], seen)
   elif a.kind == "dict":
     unify_raw(a.params[0], b.params[0], seen)
@@ -3514,7 +3603,7 @@ class Checker(Resolver):
     with strings="truth" also a function, an array or a dictionary (a truth value: a function is true, only an unset function is false; an array or a dictionary is true if it is not empty)"""
     t = prune(t)
     if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple", "lib") \
-       or (t.kind in ("array", "dict") and strings not in ("truth", "print")):
+       or (t.kind in ("array", "dict", "set") and strings not in ("truth", "print")):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
       self.pending.append(("num", t, line, what, strings))
@@ -3529,6 +3618,58 @@ class Checker(Resolver):
         self.pending.append(("dtype", t, line, what, is_key))
       else:
         self.constrain(("dtype", t, line, what, is_key))
+
+  # -- sets
+  def set_item(self, t, line):            # an item of a set cannot change: an int, a float, a str or a text
+    t = prune(t)
+    if t.kind == "var":
+      self.pending.append(("stype", t, line))
+    elif t.kind not in ("int", "float", "str", "text"):
+      self.err(line, f"type mismatch: an item of a set must be an int, a float, a str or a text, found {show(t)}")
+
+  def set_call(self, what, e, args, ts, sc, line):
+    """the node e is computed by the library function `what` of sets of the type ts"""
+    if type_full(ts):
+      self.lib_call(what + "!" + type_code(ts), e, args, ("lifted", id(e)), sc, line)
+    else:
+      self.pending.append(("setlib", what, e, args, ts, sc, line))
+
+  def set_op(self, e, sc, line, ta, tb):
+    """a set op b (a is a set): `++ | & - ~` with a set, `++ -` with an item"""
+    op, ta, tb = e[1], prune(ta), prune(tb)
+    if tb.kind == "var":                # an item or a set: the calls decide (an item if nothing says)
+      self.pending.append(("setop", e, sc, line, ta, tb))
+    elif tb.kind == "set":
+      self.unify(ta, tb, line, f"in '{op}' (both sets must have items of the same type)")
+      self.set_call({"++": "U", "|": "U", "&": "I", "-": "D", "~": "X"}[op], e, [e[2], e[3]], ta, sc, line)
+    elif op in ("++", "-"):
+      self.unify(ta.params[0], tb, line, f"in right operand of '{op}' (an item of the set, or a set)")
+      self.set_call("A" if op == "++" else "M", e, [e[2], e[3]], ta, sc, line)
+    else:
+      self.err(line, f"type mismatch in right operand of '{op}': expected a set, found {show(tb)}")
+    return ta
+
+  def set_inplace(self, st, sc, v, tx):
+    """`s ++= x`, `s -= x`, `s |= t`, `s ~= t` of a set variable: the items are added / removed in place"""
+    line, op, av = st[3], v[1], v[2]
+    if op not in ("++", "|", "-", "~") or op in ("|", "~") and tx.kind != "set":
+      return
+    def hv(name):
+      return ("var", name, line, None)
+    def change(x):
+      add, drop = ("exprstmt", ("sadd", av, x, line), line), ("exprstmt", ("sdel", av, x, line), line)
+      if op == "~":
+        return ("if", ("in", x, av, line), [drop], [add], line)
+      return drop if op == "-" else add
+    if tx.kind == "set":
+      t, n, c, x = (self.hidden_var(sc) for _ in range(4))
+      stmts = [("assign", t, ("typed", v[3]), line, None), ("assign", n, ("size", hv(t), line, ""), line, None), ("assign", c, ("num", 0), line, None),
+               ("loop", [], ("bin", "<", hv(c), hv(n)), [("assign", x, ("entry", hv(t), hv(c), "v", line), line, None), change(hv(x))],
+                [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)]
+    else:
+      stmts = [change(("typed", v[3]))]
+    self.stmts(stmts, sc)
+    self.types[("inplace", id(st))] = stmts
 
   def unify_raw_safe(self, a, b):
     unify_raw(a, b)
@@ -3588,6 +3729,9 @@ class Checker(Resolver):
     if kind == "cat":                   # a ++ b (see expr_): the types decide: two arrays are appended, an item on either side is put at that end, two items make a pair
       _, e, sc, line, ta, tb, res = c
       pa, pb = prune(ta), prune(tb)
+      if pa.kind == "set":
+        self.result(res, self.set_op(e, sc, line, pa, pb), line, "++")
+        return True
       if pa.kind == "var" or pb.kind == "var":      # an unknown side: the calls decide (see finish for the default)
         return False
       self.cat_lift(e, sc, line, res, pa, pb)
@@ -3595,6 +3739,13 @@ class Checker(Resolver):
     if kind == "inplace":               # a = a op x with an array a: a loop that changes the items of a (version 9.6)
       _, st, sc = c
       v = st[2]
+      ta = prune(self.var_ty(st[1], sc, st[3], st[4]))
+      if ta.kind == "set":
+        tx = prune(self.types[id(v[3])])
+        if tx.kind == "var":
+          return False
+        self.set_inplace(st, sc, v, tx)
+        return True
       if ("lifted", id(v)) not in self.types:
         return v[1] != "++" and prune(self.types[id(v)]).kind != "var"   # not an operation on arrays (or not known yet: `++` waits for `cat`)
       ta = prune(self.var_ty(st[1], sc, st[3], st[4]))
@@ -3647,7 +3798,7 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind in ("fn", "void", "array", "dict", "tuple"):
+      if t.kind in ("fn", "void", "array", "dict", "set", "tuple"):
         self.err(line, f"type mismatch in operand of '{op}': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
       return True
@@ -3709,27 +3860,27 @@ class Checker(Resolver):
     if kind == "show":                  # print of a nested array / dictionary: a str made by a library function
       _, v, t, sc, line = c
       t = prune(t)
-      if t.kind == "var" or t.kind in ("array", "dict") and not type_full(t):
+      if t.kind == "var" or t.kind in ("array", "dict", "set") and not type_full(t):
         return False
-      if type_nested(t) and not type_has_fn(t):
+      if (type_nested(t) or t.kind == "set") and not type_has_fn(t):
         self.lib_call("S!" + type_code(t), v, [v], ("shown", id(v)), sc, line)
       return True
     if kind == "aeq":                   # a === b: both are arrays of the same type, or both are dictionaries of the same type
       _, ta, tb, line, e, sc = c
       ta, tb = prune(ta), prune(tb)
       for t in (ta, tb):
-        if t.kind not in ("var", "array", "dict"):
-          self.err(line, f"type mismatch in '===': expected an array or a dictionary, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
-      if ta.kind == "dict" and tb.kind == "var":
+        if t.kind not in ("var", "array", "dict", "set"):
+          self.err(line, f"type mismatch in '===': expected an array, a dictionary or a set, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
+      if ta.kind in ("dict", "set") and tb.kind == "var":
         unify_raw(tb, ta)
-      elif tb.kind == "dict" and ta.kind == "var":
+      elif tb.kind in ("dict", "set") and ta.kind == "var":
         unify_raw(ta, tb)
       if ta.kind == "var" or tb.kind == "var":
         return False
       self.unify(ta, tb, line, "in '===' (both sides must have the same type)")
       if not type_full(ta):
         return False
-      if type_nested(ta):
+      if type_nested(ta) or ta.kind == "set":
         self.lib_call("E!" + type_code(ta), e, [e[1], e[2]], ("lifted", id(e)), sc, line)
       return True
     if kind == "isstr":                 # an operand that must be a str or a text
@@ -3797,13 +3948,13 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind in ("array", "dict"):   # a dictionary: its keys are sorted
+      if t.kind in ("array", "dict", "set"):   # a dictionary: its keys are sorted; a set: its items
         item = prune(t.params[0])
         if item.kind == "var":
           return False
         if item.kind not in ("int", "float", "str", "text"):
           self.err(line, f"type mismatch in operand of '{e[2]}': expected an array of numbers or strings, found {show(t)}")
-        self.sort_lift(e, sc, line, res, t.kind == "dict")
+        self.sort_lift(e, sc, line, res, {"dict": "k", "set": "v"}.get(t.kind))
       else:
         self.err(line, f"type mismatch in operand of '{e[2]}': expected an array or a dictionary, found {show(t)}")
       return True
@@ -3951,11 +4102,20 @@ class Checker(Resolver):
         self.err(line, f"type mismatch in '\\0': the null function must have a function type, found {show(t)} (nothing makes it a function: call it or store a function in it)")
       return True
     if kind == "in":                    # x::c
-      _, tx, tc, line = c
+      _, tx, tc, line, e, sc = c
       t = prune(tc)
       if t.kind == "var":
         return False
-      if t.kind == "dict":
+      if t.kind == "set":
+        tx = prune(tx)
+        if tx.kind == "var":
+          return False
+        if tx.kind == "set":                # s1 :: s2: is s1 a subset of s2
+          self.unify(t, tx, line, "in '::' (both sets must have items of the same type)")
+          self.set_call("C", e, [e[1], e[2]], t, sc, line)
+        else:
+          self.unify(t.params[0], tx, line, "in '::' (x::s: x must have the type of the items)")
+      elif t.kind == "dict":
         self.unify(t.params[0], tx, line, "in '::' (x::d: x must have the type of the keys)")
       elif t.kind == "array":
         if prune(t.params[0]).kind in ("array", "dict"):
@@ -3964,7 +4124,7 @@ class Checker(Resolver):
       elif t.kind in ("str", "text"):
         self.unify(STR if t.kind == "str" else TEXT, tx, line, f"in '::' (x::s: x must be a {t.kind} too)")
       else:
-        self.err(line, f"type mismatch in '::': expected an array, a string or a dictionary after '::', found {show(t)}")
+        self.err(line, f"type mismatch in '::': expected an array, a string, a dictionary or a set after '::', found {show(t)}")
       return True
     if kind == "entry":                 # for k,v::d: the key and the value of a dictionary; for i,x::a: the index and the item of an array (the code generator gets the node `index` for it)
       _, res, tb, node, line = c
@@ -3985,6 +4145,16 @@ class Checker(Resolver):
           return True
       if t.kind == "dict":
         self.unify(res, t.params[0] if node[3] == "k" else t.params[1], line, "in 'for'")
+        return True
+      if t.kind == "set":               # for e::s: the item; for i,e::s: the number and the item (at run time: the keys of a dictionary)
+        if node[3] == "k":
+          self.unify(res, INT, line, "in 'for'")
+          new = node[2]
+        else:
+          self.unify(res, t.params[0], line, "in 'for'")
+          new = ("entry", node[1], node[2], "k", line)
+        self.types[id(new)] = res
+        self.types[("lifted", id(node))] = new
         return True
       if t.kind not in ("array", "str", "text"):
         self.err(line, f"type mismatch in 'for': expected an array, a dictionary or a string after '::', found {show(t)}")
@@ -4024,7 +4194,7 @@ class Checker(Resolver):
       if loop is not None and t.kind in ("str", "text"):
         self.lift_size(loop)
         return True
-      if t.kind not in ("array", "dict"):
+      if t.kind not in ("array", "dict", "set"):
         self.err(line, f"type mismatch {what}: expected an array or a dictionary, found {show(t)}")
       return True
     if kind == "dtype":                 # the key (an int, a str or a text) or the value (not an array, not a dictionary) of a dictionary
@@ -4032,7 +4202,7 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      bad = ("float", "fn", "array", "dict", "void", "tuple") if is_key else ("void", "tuple")
+      bad = ("float", "fn", "array", "dict", "set", "void", "tuple") if is_key else ("void", "tuple")
       if t.kind in bad:
         self.err(line, f"type mismatch {what}: {'a key of a dictionary must be an int, a str or a text' if is_key else 'a value of a dictionary cannot be a value of this kind'}, found {show(t)}")
       return True
@@ -4076,6 +4246,8 @@ class Checker(Resolver):
       if tb.kind == "dict":
         self.unify(tb.params[0], ti, line, "in the key of a dictionary")
         return True
+      if tb.kind == "set":
+        self.err(line, "an item of a set is removed by s -= e (a set has no indexes)")
       if tb.kind in ("str", "text"):
         self.err(line, "a character of a string cannot be deleted (a string is an immutable value; build a new one)")
       self.need_array(tb, line, "in 'delete'")
@@ -4109,7 +4281,7 @@ class Checker(Resolver):
       if tl.kind in ("str", "text"):
         at = prune(tx)
         self.need_value(at, line, "in the right operand of '$'")
-        if at.kind in ("fn", "array", "dict"):
+        if at.kind in ("fn", "array", "dict", "set"):
           self.err(line, f"type mismatch in the right operand of a format: expected a number or a string, found {show(at)}")
         self.unify(res, tl, line, "in a format")
         return True
@@ -4133,7 +4305,7 @@ class Checker(Resolver):
         self.same_string(a, b, line, lambda k, t: f"type mismatch in '{op}': cannot compare {k} and {show(t)}")
         return True
       for side, t in (("left", a), ("right", b)):
-        if t.kind in ("fn", "void", "array", "dict", "tuple"):
+        if t.kind in ("fn", "void", "array", "dict", "set", "tuple"):
           self.err(line, f"type mismatch in {side} operand of '{op}': expected a number, found {show(t)}")
       if a.kind == "var" and b.kind == "var":
         return False
@@ -4182,9 +4354,9 @@ class Checker(Resolver):
           self.err(line, f"type mismatch in {'right' if n_ is b else 'left'} operand of '*': expected an int (the number of repeats), found {show(n_)}")
         self.result(res, s_, line, op)
         return True
-      if a.kind in ("fn", "str", "text", "void", "array", "dict", "tuple"):
+      if a.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple"):
         self.err(line, f"type mismatch in left operand of '{op}': expected a number, found {show(a)}")
-      if b.kind in ("fn", "str", "text", "void", "array", "dict", "tuple"):
+      if b.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple"):
         self.err(line, f"type mismatch in right operand of '{op}': expected a number, found {show(b)}")
       if a.kind == "float" or b.kind == "float":
         self.result(res, FLOAT, line, op)
@@ -4209,6 +4381,8 @@ class Checker(Resolver):
           self.err(line, f"type mismatch {what}: arrays cannot be compared yet, found {show(t)}")
         if t.kind == "dict":
           self.err(line, f"type mismatch {what}: dictionaries cannot be compared yet, found {show(t)}")
+        if t.kind == "set":
+          self.err(line, f"type mismatch {what}: sets are compared with ===, found {show(t)}")
       if a.kind == "fn" or b.kind == "fn":
         self.unify(a, b, line, what)
         return True
@@ -4221,7 +4395,7 @@ class Checker(Resolver):
     if kind == "cond":                  # c ? a ! b : numbers mix like in an operator, functions must agree
       _, res, a, b, line, what = c
       a, b = prune(a), prune(b)
-      if a.kind in ("fn", "str", "text", "void", "array", "dict", "tuple") or b.kind in ("fn", "str", "text", "void", "array", "dict", "tuple"):     # (void branches: `c ? f() ! g()` as a statement)
+      if a.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple") or b.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple"):     # (void branches: `c ? f() ! g()` as a statement)
         self.unify(a, b, line, what)
         self.unify(res, a, line, what)
         return True
@@ -4235,6 +4409,32 @@ class Checker(Resolver):
         self.unify(res, INT, line, what)
         return True
       return False
+    if kind == "stype":
+      t = prune(c[1])
+      if t.kind == "var":
+        return False
+      self.set_item(t, c[2])
+      return True
+    if kind == "setop":
+      _, e, sc, line, ta, tb = c
+      if prune(tb).kind == "var":
+        return False
+      self.set_op(e, sc, line, ta, tb)
+      return True
+    if kind == "setlib":
+      _, what, e, args, ts, sc, line = c
+      if not type_full(ts):
+        return False
+      self.set_call(what, e, args, ts, sc, line)
+      return True
+    if kind == "clear":                 # delete x[..]
+      _, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        return False
+      if t.kind not in ("dict", "set"):
+        self.need_array(t, line, "in 'delete' of a slice")
+      return True
     raise AssertionError(kind)
 
   def solve(self):
@@ -4269,11 +4469,16 @@ class Checker(Resolver):
           _, e, sc, line, ta, tb, res = c
           pa, pb = prune(ta), prune(tb)
           if pb.kind == "var":
-            unify_raw(tb, prune(pa.params[0]) if pa.kind == "array" else INT if pa.kind == "var" else pa)
+            unify_raw(tb, prune(pa.params[0]) if pa.kind in ("array", "set") else INT if pa.kind == "var" else pa)
             pb = prune(tb)
           if pa.kind == "var":
             unify_raw(pa, pb if pb.kind == "array" else Ty("array", [pb]))
           self.step(c)
+        continue
+      empty = [c[2] for c in self.pending if c[0] == "sort" and prune(c[2]).kind != "var" and not type_full(c[2])]
+      if empty:                                               # <=[], <=#{}: nothing says what the items are
+        for t in empty:
+          type_default(t)
         continue
       lifts = [c for c in self.pending if c[0] == "lift"]
       if lifts:                                               # operand types that stayed unknown: an unknown operand next to an array is one value
@@ -4304,7 +4509,22 @@ class Checker(Resolver):
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
           continue
         if c[0] == "in":                                        # x::c where nothing decided what c is: an array
-          unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
+          t = prune(c[2])
+          if t.kind == "var":
+            unify_raw(t, Ty("array", [Ty("var")]))
+          elif t.kind == "set" and prune(c[1]).kind == "var":   # an unknown x in a set: an item
+            unify_raw(prune(c[1]), t.params[0])
+          continue
+        if c[0] == "setop":
+          if prune(c[5]).kind == "var":
+            unify_raw(prune(c[5]), prune(c[4]).params[0])
+          continue
+        if c[0] == "setlib":
+          type_default(c[4])
+          continue
+        if c[0] == "clear":
+          if prune(c[1]).kind == "var":
+            unify_raw(prune(c[1]), Ty("array", [Ty("var")]))
           continue
         if c[0] == "entry":                                     # `for` over something of an unknown type: an array
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
@@ -4342,8 +4562,7 @@ class Checker(Resolver):
           if c[2] == 30 and any(o[0] in ("index", "slice", "in", "entry", "ustore", "sized", "istore", "del") for o in self.pending):
             continue                                            # (\\30 takes any type: what makes the value an array or a string comes first)
           for t in c[3]:
-            if prune(t).kind == "var":
-              unify_raw(prune(t), INT)
+            type_default(t)                                     # (also the items of [], #[] or #{})
           continue
         if c[0] == "nullfn":                                    # \0 that nothing made a function: an int (the step then says so)
           unify_raw(prune(c[1]), INT)
@@ -4387,7 +4606,7 @@ class Checker(Resolver):
           elif prune(c[3]).kind == "var":                      # a value of an unknown type, stored into several items: one item
             unify_raw(prune(c[3]), prune(c[1].params[0]))
           continue
-        ops = c[1:2] if c[0] in ("num", "value") else c[1:4] if c[0] in ("arith", "cond", "sbin") else c[2] if c[0] == "alit" else c[2:3] if c[0] in ("reshape", "slice") else c[1:3]
+        ops = c[1:2] if c[0] in ("num", "value", "stype") else c[1:4] if c[0] in ("arith", "cond", "sbin") else c[2] if c[0] == "alit" else c[2:3] if c[0] in ("reshape", "slice") else c[1:3]
         for t in ops:
           t = prune(t)
           if t.kind == "var":
@@ -4426,9 +4645,9 @@ class Checker(Resolver):
         if kind == "expr":
           tp = self.expr(v, sc, s[2])
           self.need_num(tp, s[2], "in 'print' (only numbers, str, text, arrays and dictionaries can be printed)", "print")
-          if prune(tp).kind in ("array", "dict"):
+          if prune(tp).kind in ("array", "dict", "set"):
             self.print_checks.append((tp, s[2]))
-          if prune(tp).kind in ("array", "dict", "var"):
+          if prune(tp).kind in ("array", "dict", "set", "var"):
             self.constrain(("show", v, tp, sc, s[2]))
       if s[5] is not None:                                  # print >>h, print +>f, print *>f: the handle of the file
         self.unify(INT, self.expr(s[5][1], sc, s[2]), s[2], "in the file of 'print' (a handle, or a name of a file)")
@@ -4451,8 +4670,8 @@ class Checker(Resolver):
       self.stmts([s[1]], sc)
       node = s[1][2]
       self.constrain(("takeidx", self.types[id(node[1])], self.types[id(node[2])], s[2]))
-      if s[3]:
-        self.need_array(self.types[id(node)], s[2], "in the item before '++=' (only an array can be appended to)")
+      if s[3] and prune(self.types[id(node)]).kind != "set":
+        self.need_array(self.types[id(node)], s[2], "in the item before '++=' (only an array or a set can be appended to)")
     elif k == "put":
       self.stmts([s[1]], sc)
     elif k == "delete":                 # s = ("delete", index or slice node, line)
@@ -4460,7 +4679,9 @@ class Checker(Resolver):
       tb = prune(self.expr(e[1], sc, line))
       if tb.kind in ("str", "text"):
         self.err(line, "a character of a string cannot be deleted (a string is an immutable value; build a new one)")
-      if e[0] == "slice":
+      if e[0] == "slice" and e[2] is None and e[3] is None:     # /x[..] /x[:]: everything, of an array, a dictionary or a set
+        self.constrain(("clear", tb, line))
+      elif e[0] == "slice":
         self.need_array(tb, line, "in 'delete' of a slice")
         for x in e[2:4]:
           if x is not None:
@@ -4520,6 +4741,8 @@ class Checker(Resolver):
     if k == "sqrt" and ps[0].kind in ("str", "text"):         # /s: the words
       return "normal"
     var = any(p.kind == "var" for p in ps)
+    if k == "bin" and ps[0].kind == "set":
+      return "normal"
     if any(p.kind == "array" for p in ps):
       return "wait" if var else "lift"
     if var and op not in ("==", "!="):         # == and != settle the type of an unknown operand at once
@@ -4661,6 +4884,11 @@ class Checker(Resolver):
       self.err(line, "type mismatch in the call of \\30 (repr): it takes one value")
     t = pts[0]
     scalar = ("int", "float", "str", "text")
+    if t.kind == "set":
+      if not type_full(t):
+        return False
+      self.lib_call("R!" + type_code(t), e, [e[2][0]], ("lifted", id(e)), sc, line)
+      return True
     if type_nested(t):
       if not type_full(t):
         return False
@@ -4722,7 +4950,7 @@ class Checker(Resolver):
     self.types[("lifted", id(e))] = fold
     self.result(res, self.expr(fold, sc, line), line, "&")
 
-  def sort_lift(self, e, sc, line, res, keys=False):
+  def sort_lift(self, e, sc, line, res, keys=None):
     """<=a / >=a as a Shell sort (the gaps of Knuth: 1, 4, 13, 40, ...) on a fresh copy of a; <=d / >=d: on a new array of the keys of d"""
     def hv(name):
       return ("var", name, line, None)
@@ -4748,7 +4976,7 @@ class Checker(Resolver):
     if keys:                                                 # [k for k::d]
       d, m, c, k = (self.hidden_var(sc) for _ in range(4))
       loop = ("loop", [], ("bin", "<", hv(c), hv(m)),
-              [("assign", k, ("entry", hv(d), hv(c), "k", line), line, None), ("cpush", hv(k), line)],
+              [("assign", k, ("entry", hv(d), hv(c), keys, line), line, None), ("cpush", hv(k), line)],
               [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
       source = ("comp", [("assign", d, ("typed", e[1]), line, None), ("assign", m, ("size", hv(d), line, ""), line, None),
                          ("assign", c, ("num", 0), line, None)], hv(m), [loop], line)
@@ -4969,6 +5197,21 @@ class Checker(Resolver):
       r = self.lift_hook(e, sc, line)
       if r is not None:
         return r
+    if k == "bin" and e[1] in ("++", "|", "&", "-", "~"):     # a set on the left: an operation of sets
+      ta = prune(self.expr(e[2], sc, line))
+      if ta.kind == "set":
+        return self.set_op(e, sc, line, ta, self.expr(e[3], sc, line))
+    if k == "snew":                     # #{}: an empty set; the type of the items comes from what is done with it
+      t = Ty("var")
+      self.set_item(t, e[1])
+      return Ty("set", [t])
+    if k == "enew":                     # []: an empty array
+      return Ty("array", [Ty("var")])
+    if k in ("sadd", "sdel"):           # s ++= e, s -= e of a set variable
+      ts = prune(self.expr(e[1], sc, e[3]))
+      ti = self.expr(e[2], sc, e[3])
+      self.unify(ts.params[0], ti, e[3], "in an item of a set (all items of a set have the same type)")
+      return VOID
     if k == "bin" and e[1] == "++":     # a ++ b: append two arrays of the same type or an item, or pair two items (version 9.7)
       ta = self.expr(e[2], sc, line)
       tb = self.expr(e[3], sc, line)
@@ -5032,7 +5275,7 @@ class Checker(Resolver):
     if k == "in":                       # x::c: 1 if x is an item of the array c, a substring of the string c, a key of the dictionary c
       tx = self.expr(e[1], sc, e[3])
       tc = self.expr(e[2], sc, e[3])
-      self.constrain(("in", tx, tc, e[3]))
+      self.constrain(("in", tx, tc, e[3], e, sc))
       return INT
     if k == "entry":                    # the key (or the index) and the value (or the item) number i of the array or dictionary of a `for`
       self.expr(e[1], sc, e[4])
@@ -5107,7 +5350,7 @@ class Checker(Resolver):
         self.lift_size(e)
       elif prune(ts).kind == "var":                     # a parameter: an array or a dictionary, the calls decide (an array if nothing says)
         self.constrain(("sized", ts, e[2], what, e if len(e) > 4 else None))
-      elif prune(ts).kind != "dict":
+      elif prune(ts).kind not in ("dict", "set"):
         self.need_array(ts, e[2], what)
       return INT
     if k == "asint":                    # (a bound of `for`) must be an int
@@ -5131,7 +5374,7 @@ class Checker(Resolver):
           self.unify(INT, at.params[0], e[3], "in the codes of 'c'$ii")
           self.codes_to_string(e, sc, tl)
           return tl
-        if at.kind in ("fn", "array", "dict"):
+        if at.kind in ("fn", "array", "dict", "set"):
           self.err(e[3], f"type mismatch in the right operand of a format: expected a number or a string, found {show(at)}")
         lit = self.format_literal(e[1])
         if lit is not None and at.kind in ("int", "float", "str", "text"):
@@ -5733,7 +5976,7 @@ class InitCheck(Resolver):
 
   def expr(self,e,st):
     k = e[0]
-    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","nullfn","libfn","readline"):
+    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","snew","enew","nullfn","libfn","readline"):
       return
     if k == "var":
       self.read(e,st)
@@ -5758,7 +6001,7 @@ class InitCheck(Resolver):
     elif k in ("tuple", "alit"):          # return a, b   [a, b]
       for x in e[1]:
         self.expr(x,st)
-    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict", "code"):
+    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict", "code", "sadd", "sdel"):
       self.expr(e[1],st)
       self.expr(e[2],st)
     elif k == "dlit":                     # #[k:v, k:v]
@@ -6572,7 +6815,7 @@ class CodeGen(Resolver):
     elif k in ("tuple", "alit"):
       for x in e[1]:
         self.a_expr(x, sc)
-    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict", "code"):
+    elif k in ("index", "reshape", "aeq", "entry", "in", "mkdict", "code", "sadd", "sdel"):
       self.a_expr(e[1], sc)
       self.a_expr(e[2], sc)
     elif k == "dlit":
@@ -6786,11 +7029,15 @@ class CodeGen(Resolver):
   def tk(self, e):
     """'int', 'float', 'str', 'text' or 'fn' (a type that was never determined counts as int)"""
     t = prune(self.types.get(id(e), INT))
+    if t.kind == "set":                 # a set is a dictionary whose values are not used
+      return "dict"
     return t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
 
   def var_kind(self, owner, name):
     """the kind of a variable (see tk) from the type the Checker found"""
     t = prune(self.env.get((owner, name), INT))
+    if t.kind == "set":
+      return "dict"
     return t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
 
   def new_array(self, n, objects):
@@ -6910,6 +7157,13 @@ class CodeGen(Resolver):
     a = self.a
     base = e[1]
     check = id(base) in self.check_reads
+    if self.tk(base) == "dict" and e[0] == "slice":       # /d[..] /s[..]: a new empty one
+      kk, vk = self.dict_kinds(base)
+      a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
+      a.emit(0xBA, struct.pack("<I", 1 if vk in PTR_KINDS else 0))   # mov edx,values are objects
+      a.call("rt_dict_new")
+      self.var_store(base[1], base[2], base[3], "dict")
+      return
     if self.tk(base) == "dict":
       self.expr(e[2])
       a.emit(0x50)                                       # push rax   (the key)
@@ -7048,11 +7302,17 @@ class CodeGen(Resolver):
       self.release_slot(0)
     a.emit(0x48, 0x83, 0xC4, 0x08)                       # add rsp,8
 
+  def zero_key(self, e):
+    """rax = an item of a set: the float -0.0 becomes 0.0 (they are equal)"""
+    if self.tk(e) == "float":
+      self.a.emit(0x48, 0x89, 0xC1, 0x48, 0x01, 0xC9, 0x75, 0x02, 0x31, 0xC0)   # mov rcx,rax; add rcx,rcx; jnz +2; xor eax,eax
+
   def elem_kind(self, e):
     t = prune(self.types.get(id(e), INT))
     if t.kind != "array":
       return "int"
     k = prune(t.params[0]).kind
+    k = "dict" if k == "set" else k
     return k if k in ("float", "str", "text", "fn", "array", "dict") else "int"
 
   def round_rax(self, mode):
@@ -7094,9 +7354,10 @@ class CodeGen(Resolver):
   def dict_kinds(self, e):
     """e is a dictionary expression: (the kind of the keys: 0 int, 1 str, 2 text; the kind of the values: int, float, str, text or fn)"""
     t = prune(self.types.get(id(e), INT))
-    if t.kind != "dict":
+    if t.kind not in ("dict", "set"):
       return 0, "int"
-    kk, vk = prune(t.params[0]).kind, prune(t.params[1]).kind
+    kk, vk = prune(t.params[0]).kind, prune(t.params[1]).kind if t.kind == "dict" else "int"
+    vk = "dict" if vk == "set" else vk
     return {"str": 1, "text": 2}.get(kk, 0), (vk if vk in ("float", "str", "text", "fn", "array", "dict") else "int")
 
   def cow_dict(self, base):
@@ -7294,7 +7555,22 @@ class CodeGen(Resolver):
         bits = struct.unpack("<q", struct.pack("<d", v))[0] if e[1] == "float" else v
         a.emit(0x48, 0xBA, struct.pack("<q", bits))    # mov rdx,item
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
-    elif k == "dnew" or k == "mkdict":                   # an empty dictionary (for `#:` the operands only give the types: they are not computed)
+    elif k == "enew":                                    # []
+      self.new_array(0, self.elem_kind(e) in PTR_KINDS)
+    elif k == "sdel":                                    # s -= e: remove the item if it is there
+      base = e[1]
+      self.expr(e[2])
+      self.zero_key(e[2])
+      a.emit(0x50)                                       # push rax   (the item)
+      self.cow_dict(base)
+      self.var_load(base[1], base[2], base[3], False)
+      a.emit(0x48, 0x89, 0xC7)                           # mov rdi,rax
+      a.emit(0x48, 0x8B, 0x34, 0x24)                     # mov rsi,[rsp]
+      a.call("rt_dict_del")
+      if self.tk(e[2]) in PTR_KINDS:
+        self.release_slot(0)
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "dnew" or k == "mkdict" or k == "snew":                   # an empty dictionary (for `#:` the operands only give the types: they are not computed)
       kk, vk = self.dict_kinds(e)
       a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
       a.emit(0xBA, struct.pack("<I", 1 if vk in PTR_KINDS else 0))   # mov edx,values are objects
@@ -7304,6 +7580,8 @@ class CodeGen(Resolver):
     elif k == "in":                                      # x::c: an item of the array, a substring of the string, a key of the dictionary: 0 or 1
       ck, xk = self.tk(e[2]), self.tk(e[1])
       self.expr(e[1])
+      if ck == "dict":
+        self.zero_key(e[1])
       a.emit(0x50)                                       # push rax   (x)
       self.expr(e[2])
       a.emit(0x50)                                       # push rax   (c)
@@ -7401,11 +7679,16 @@ class CodeGen(Resolver):
       self.release_slot(up + 16)                         # the dictionary
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, up + 16)                  # add rsp,16 (+8)
-    elif k == "istore" and self.tk(e[1]) == "dict":      # d[k] = v: the dictionary is a value: if someone else holds it, the variable gets its own copy first
+    elif k == "sadd" or k == "istore" and self.tk(e[1]) == "dict":      # s ++= e (the value is 0); d[k] = v: the dictionary is a value: if someone else holds it, the variable gets its own copy first
       base = e[1]
       self.expr(e[2])
+      if k == "sadd":
+        self.zero_key(e[2])
       a.emit(0x50)                                       # push rax   (the key)
-      self.expr(e[3])
+      if k == "sadd":
+        a.emit(0x31, 0xC0)                               # xor eax,eax
+      else:
+        self.expr(e[3])
       a.emit(0x50)                                       # push rax   (the value)
       self.cow_dict(base)
       self.var_load(base[1], base[2], base[3], False)    # rax = the dictionary of the variable

@@ -90,8 +90,8 @@ syn match   kotaOperator    "[…≡∈≤≥≠√∧∨]"
 syn match   kotaNumber      "_\=[∞πτ]"
 syn match   kotaStatement   "‼"
 
-" Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values
-syn match   kotaOperator    "#\[\|#:"
+" Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values; sets: #{ e, ... }
+syn match   kotaOperator    "#\[\|#:\|#{"
 " Multi-char operators first
 syn match   kotaOperator    "[?]!\|[+][+]\|[~][~]\|[+]>\|<\*\|\*>\|<<\|>>\|===\|&&\|||\|==\|!=\|<=\|>="
 " Standalone '=' and compound assignments like '+=', '-=', etc. (excluding '==' and '--')
@@ -123,10 +123,11 @@ syn cluster kotaCommentGroup contains=kotaTodo
 syn match   kotaComment     "--.*$" contains=@kotaCommentGroup,@Spell
 " # followed by space or EOL (does not match #ff hex or 2#101 binary)
 syn match   kotaComment     "\%(^\|\s\)#\%(\s.*\|$\)" contains=@kotaCommentGroup,@Spell
-" Multi-line block comment: --[[ ... --]] (rest of the closing line is also ignored)
-syn region  kotaComment     start="--\[\[" end="--\]\].*$" contains=@kotaCommentGroup,@Spell fold
-" Inside-line block comment: --[[ ... ]]--  (wins over the multi-line one when ]]-- is on the same line)
-syn match   kotaComment     "--\[\[.\{-}\]\]--" contains=@kotaCommentGroup,@Spell
+" Block comment, inside a line or over several lines: two or more '[', closed by the first run of as many ']'
+" (the text after it is code again). For 2 to 8 brackets; of the rules that match, the last (the longest) one wins.
+for s:n in range(2, 8)
+  execute 'syn region kotaComment start="--' . repeat('\[', s:n) . '" end="' . repeat('\]', s:n) . '" contains=@kotaCommentGroup,@Spell fold'
+endfor
 
 " Highlight links and escape group colors (red hues on yellow hues)
 if version >= 508 || !exists("did_kota_syn_inits")

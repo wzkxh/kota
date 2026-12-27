@@ -1,0 +1,2 @@
+s = #{'a'}
+s ++= 1  -- ERROR: line 2: type mismatch in right operand of '++' (an item of the set, or a set): expected str, found int

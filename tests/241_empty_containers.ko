@@ -1,0 +1,31 @@
+-- [], #[]: the types come from what is done with them
+a = []
+a ++= [1,2]                                        -- an array on the right: its items (of ints)
+a ++= 3
+assert a === 1 2 3
+b = []
+c = []
+c ++= 1.5
+assert !b && $c == 1 && $[] == 0 && $#[] == 0
+m = [[]]
+m[0] ++= 'x'
+assert m[0][0] == 'x'
+function push(x,v): = x++v
+assert push([],4) === [4] && []++1 === [1] && 0++[] === [0]
+d = #[]
+d['k'] = 1
+d['j';0] += 2
+assert d === #['k':1,'j':2]
+/d[..]
+assert !d && $d == 0
+d['z'] = 3
+assert $d == 1
+e = []
+for i=..4: e ++= i*i
+assert e === 0 1 4 9
+
+for v::[]: print v
+print []
+print <=[], <=#{}
+
+print 'ok'

@@ -2498,3 +2498,24 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   ordinary store / append / delete, and moves it back ("put"). The value and all the indexes are
   computed before. So a level is copied only if somebody else holds it, and `d[k] ++= x` is amortized
   constant. `d[k;w] ++= x` still copies the array each time.
+
+97. Version 121: sets, [] and #[]
+---------------------------------
+- At run time a set is a dictionary whose values are 0 and not objects: the same kind of object, the
+  same routines (`rt_dict_*`), copy on write, `$`, truth, `::`, the `entry` nodes of `for`. No new
+  machine code. In the checker it is its own type `set` (one parameter), so that a set and a
+  dictionary never unify; the code generator sees "dict" (`tk`).
+- `s ++= x`, `s -= x`, `|=`, `~=` of a variable change it in place: the nodes `sadd` and `sdel`, put
+  there by the checker's `inplace` constraint (`set_inplace`). `sadd` is the code of `d[k] = 0`.
+- Union, intersection, difference, symmetric difference, one item more or less, subset, `===`, print
+  and repr are Kota functions generated for the item type (`set_lib`, through `nested_lib`; added by
+  the second pass as for \30). Sets nested in arrays and dictionaries use the same way.
+- Floats are stored by their 64 bits; `-0.0` is turned into `0.0` when added, removed or searched.
+  A NaN is found by `::` (the same bits), unlike `==`.
+- Functions as items are refused: the dictionary routines do not count references of such keys.
+- `#{...}` is a fold over an empty set, `[*x]` a comprehension (parser only). The `}` of a `#{` closes
+  a bracket, not a block (the lexer keeps a list of the open `#{`).
+- `[]`, `#[]`, `#{}`: a type with unknown parts, decided by ordinary unification; what stays unknown
+  is int. `finish` must give a type to the items before it settles `<=` and \30 of such a value.
+- A constant set literal leaves its hidden variable holding the set, so the first change of a new set
+  copies it once.

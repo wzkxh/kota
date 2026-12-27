@@ -1,0 +1,1 @@
+s = #{[1]}  -- ERROR: line 1: type mismatch: an item of a set must be an int, a float, a str or a text, found []int

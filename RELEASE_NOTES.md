@@ -2,14 +2,22 @@
 
 *Kota is not yet stable.*
 
+## Version 121
+- **Sets:** `#{1,2,3}`, `#{}`; `++` `|` `&` `-` `~` and their `op=`, `::` (item, subset), `===`, `$`,
+  `for`, `<=` `>=`, `print`, `\30`; `#{*a}` from an array, `[*s]` to an array.
+- **Empty `[]` and `#[]`:** the types come from what is done with them.
+- **`/x[..]`** also empties a dictionary (and a set).
+- **`kota.vim`:** a `--[[ ... ]]` comment ends at its `]]`.
+- Tests of the removed errors are deleted (er008, er107).
+- Total **871** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 120
 - **Nested arrays and dictionaries:** items and values can be arrays and dictionaries, to any depth:
   operators item by item, `m[i][j] = v` `op=` `++=` `delete`, `===`, `print` in rows, `\30`.
 - **`''#:0$0`**: an empty dictionary whose values are arrays.
 - **`d[k] ++= x`** appends in place.
 - Tests of the removed restrictions are deleted (er014 067 096 097 101 106 290 296 413).
-- Total **863** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 119
 - **Delete:** `delete a[i]`, `a[ii]`, `a[i..j]`, `d[k]`; `/a[i]` is the same. `delete` is now a keyword.

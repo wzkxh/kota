@@ -1,0 +1,13 @@
+-- heap: the arrays made for *x are freed
+function f(a,b,c): = a+b+c
+function g():
+  x = ['a','b','c']
+  s = ''
+  for i=..20:
+    s = f(*x)
+    y = [*x,'d',*x]
+    p,*q,r = y
+    a,b,c = *x
+    d,e = 'z',*q[0..1]
+  return s
+print g()

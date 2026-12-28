@@ -2,11 +2,18 @@
 
 *Kota is not yet stable.*
 
+## Version 124
+- **Spread `*a`:** in calls of functions with fixed parameters, in `[..]`, on both sides of a multiple
+  assignment (`h,*m,z = x`).
+- **`;`** only ends a statement; alone it is an error, as is `{}`. Write `skip`.
+- **`\30` of float arrays** keeps `.0` on the first number, as `print` does: `1.0 2 3`.
+- The console tests run on Windows: `rt.py --emu` defines `%EMU`.
+- Total **889** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 123
 - **Console:** `\60` title, `\61` colors, `\62` cursor, `\63` window size, `\64` clear.
 - `examples/console.ko`.
-- Total **876** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 122
 - **Set comprehension:** `#{e for ...}`.

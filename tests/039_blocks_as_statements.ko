@@ -23,15 +23,15 @@ if 1: skip else: a()
 assert n == 34
 
 x = 1
-{ x = 2; { x = x + 1 } }                  -- blocks do not create scopes
+{ x = 2; { x = x + 1 } }       -- blocks do not create scopes
 assert x == 3
 
 p = 0; q = 0
-if 1: {p = 1} q = 1                       -- the rest of the line belongs to the body
+if 1: {p = 1} q = 1            -- the rest of the line belongs to the body
 assert p == 1 && q == 1
 
 r = 0; s = 0
-if 0 {r = 1} s = 1                        -- here it does not
+if 0 {r = 1} s = 1             -- here it does not
 assert r == 0 && s == 1
 
 i = 0; sum = 0
@@ -46,10 +46,11 @@ m1 = 0; m2 = 0
 assert m1 == 1 && m2 == 2
 
 skip; skip
-;;;
+
 o = 0
-if x == 3 {                               -- how not to write it: '{' at the end of a line (very discouraged)
+if x == 3 {   -- how not to write it: '{' at the end of a line (very discouraged)
   o = 1
 }
 assert o == 1
+
 print 'ok'

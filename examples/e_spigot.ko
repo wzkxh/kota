@@ -11,7 +11,6 @@ function e_spigot(digits):
     q = 0
     i = length - 1
     until i<=-1:
-      ;
       x = 10*a[i] + q
       denom = i + 2
       a[i] = x % denom

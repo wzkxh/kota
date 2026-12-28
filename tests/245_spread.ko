@@ -1,0 +1,64 @@
+-- *x gives the items of an array: to the parameters of a function, in [..],
+-- in a multiple assignment
+
+function f(a,b,c): = 100*a+10*b+c
+x = 1 2 3
+assert f(*x) == 123
+assert f(9,*[8,7]) == 987
+assert f(*[4,5],6) == 456
+assert f(4,*[5],6) == 456
+assert f(1,2,3,*[]) == 123
+
+function g(h,v): = h(*v)
+assert g(f,x) == 123
+k = f
+assert k(*x) == 123
+
+md = \71
+assert \71(*1582 10 15) == md(1582,10,15)
+assert md(*1582 10 15) == 1582.10.15
+
+function two(a,b): = b,a
+p,q = two(*[1,2])
+assert p == 2 && q == 1
+
+-- arrays
+y = [0,*x,*x,4]
+assert y === 0 1 2 3 1 2 3 4
+assert [*x,0] === 1 2 3 0
+assert [0,*x] === 0 1 2 3
+m = [[1],[2]]
+assert [*m,[3]] === [[1],[2],[3]]
+assert [[0],*m] === [[0],[1],[2]]
+
+-- the right side
+a,b,c = *x
+assert a == 1 && b == 2 && c == 3
+a,b,c,d = 0,*[5,6],7
+assert a == 0 && b == 5 && c == 6 && d == 7
+s,t,u = 'name',*[8,9]
+assert s == 'name' && t == 8 && u == 9
+
+-- the left side: *m takes what the others leave
+h,*mid,z = 1 2 3 4 5
+assert h == 1 && mid === 2 3 4 && z == 5
+*init,z = x
+assert init === 1 2 && z == 3
+h,*mid = x
+assert h == 1 && mid === 2 3
+h,*mid,z = 1 2
+assert h == 1 && !mid && z == 2
+h,*mid,z = 7,8,9,10
+assert mid === 8 9
+s,*mid,w = 'a',1,'b'
+assert s == 'a' && mid === [1] && w == 'b'
+h,*mid = 0,*x
+assert h == 0 && mid === x
+
+function local():
+  h,*r = 1 2 3
+  return $r+f(*r,h)
+assert local() == 233
+
+print 'ok'
+

@@ -505,6 +505,11 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 122: the owner asked for int/float literals as in arrays, set comprehensions, and one `.0` per float
   row in `print`. Dictionaries with float values and \30 were left as they were.
 
+## 124 (IMPLEMENTATION.txt section 100)
+- Owner: `;` is a statement separator, sometimes ends a statement, can't be used as 'skip'; spread with
+  one `*` at most (where positions matter; but [*a,0,*b] ok), not for overloaded functions, one item
+  type; definitions keep `*c` last only. No fix for GetProcessHeap (comment in tools/file_rt.asm).
+
 ## Console (123; IMPLEMENTATION.txt section 99)
 - The owner chose library functions over ANSI (ANSI does not work on Windows). Not tried on real
   Windows by Claude: the owner checks with `examples/console.ko`.

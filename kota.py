@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "123"            # see RELEASE_NOTES.md
+VERSION = "124"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.27"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -705,6 +705,7 @@ class Parser:
                     b"runtime error: cannot write the file\n",
                     b"runtime error: bad file handle\n",
                     b"runtime error: too many open files\n",
+                    b"runtime error: '*' gives a wrong number of values\n",
 ]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
@@ -761,9 +762,19 @@ class Parser:
     while self.peek()[0] == "nl":
       self.i += 1
 
-  def skip_seps(self):                    # blank lines and stray ';'
-    while self.peek()[0] == "nl" or self.is_(";"):
+  def skip_seps(self):                    # blank lines
+    while self.peek()[0] == "nl":
       self.i += 1
+
+  def after_stmt(self):                   # one ';' may follow a statement that ended without it: `{..}; x = 1`
+    if self.is_(";") and self.t[self.i - 1][:2] != ("op", ";") and self.t[self.i - 1][0] not in ("nl", "indent", "dedent"):
+      self.i += 1
+      self.closed_at = self.i
+
+  def next_stmt(self):
+    s = self.stmt()
+    self.after_stmt()
+    return s
 
   def at_end(self):                       # nothing follows (used where an expression is optional)
     k, v, _ = self.peek()
@@ -801,7 +812,7 @@ class Parser:
       self.skip_seps()
       if self.peek()[0] == "eof":
         return stmts
-      stmts.append(self.stmt())
+      stmts.append(self.next_stmt())
 
   def use(self, f, line):                 # code that depends on the switch f is compiled here: a pragma for f after it is too late
     sc = self.scope
@@ -921,7 +932,7 @@ class Parser:
           star = self.accept("*")
         self.end_list(cont)
       elif k == "op" and v == "%" and k2 == "op" and v2 in ("+", "-"):
-        stmts.append(self.stmt())
+        stmts.append(self.next_stmt())
       else:
         return stmts, exports
 
@@ -1037,13 +1048,15 @@ class Parser:
     stmts = []
     while True:
       self.skip_seps()
+      if self.is_("}") and not stmts:
+        self.err("an empty block {} is not allowed (to do nothing write 'skip')")
       if self.accept("}"):
         self.ctx.pop()
         self.nblock -= 1
         return stmts
       if self.peek()[0] == "eof":
         self.err("missing '}'")
-      stmts.append(self.stmt())
+      stmts.append(self.next_stmt())
 
   def body_continues(self):               # in a one-line body: does another statement follow?
     if self.t[self.i - 1][0] in ("nl", "dedent"):
@@ -1097,7 +1110,7 @@ class Parser:
         if self.peek()[0] == "eof":
           self.when_line = outer
           return stmts
-        stmts.append(self.stmt())
+        stmts.append(self.next_stmt())
     self.err(f"expected '{{' or ':', found {describe(self.peek())}")
 
   # -- variables and scopes
@@ -1384,6 +1397,15 @@ class Parser:
     init, _, get, x, cond, step = self.each_parts(src, line)
     return init + [("loop", [], cond, [get, body(x)], step, line)]
 
+  def joined(self, items, line):                      # the array of items and *x, as pieces joined by ++
+    pieces = []
+    for star, run in itertools.groupby(items, lambda x: x[0] == "scatter"):
+      pieces += [self.all_items(x[1], line) for x in run] if star else [("alit", list(run), line)]
+    arr = pieces[0]
+    for p in pieces[1:]:
+      arr = ("bin", "++", arr, p)
+    return arr
+
   def all_items(self, src, line):                     # [*src]
     init, n, get, x, cond, step = self.each_parts(src, line)
     return ("comp", init, n, [("loop", [], cond, [get, ("cpush", x, line)], step, line)], line)
@@ -1472,20 +1494,26 @@ class Parser:
     last = len(self.t) - 1
     i, targets = self.i, []
     while True:
-      mode = None
+      mode, star = None, False
       t = self.t[min(i, last)]
+      if t[0] == "op" and t[1] == "*":              # *m: takes the values that the other variables leave
+        star = True
+        i += 1
+        t = self.t[min(i, last)]
       if t[0] == "op" and t[1] in ("^", "@"):
         mode = t[1]
         i += 1
         t = self.t[min(i, last)]
       if t[0] != "id":
         return None
-      targets.append((t[1], mode, t[2]))
+      targets.append((t[1], mode, t[2], star))
       t = self.t[min(i + 1, last)]
       i += 2
       if t[0] == "op" and t[1] == ",":
         continue
       if t[0] == "op" and t[1] == "=":
+        if len(targets) < 2 and targets[0][3]:
+          return None
         return targets, i
       return None
 
@@ -1494,9 +1522,12 @@ class Parser:
     named twice gets the last value). Made of the ordinary assignments: hidden variables hold the values, `%0`, `%1`, ... (no name can look like that)."""
     line = self.t[after - 1][2]
     self.i = after
-    return self.multi_values([("name", n, m, l) for n, m, l in targets], line)
+    stars = [j for j, t in enumerate(targets) if t[3]]
+    if len(stars) > 1:
+      raise CompileError(f"line {line}: only one '*' variable in a multiple assignment")
+    return self.multi_values([("name", n, m, l) for n, m, l, _ in targets], line, stars[0] if stars else None)
 
-  def multi_values(self, targets, line):
+  def multi_values(self, targets, line, star=None):
     """the values of a multiple assignment follow (the targets are ("name", name, mode, line) or ("item", base, index, line)); the indexes of the items are computed before the values"""
     if len(targets) > MAX_MULTI:
       raise CompileError(f"line {line}: too many variables in a multiple assignment (at most {MAX_MULTI})")
@@ -1507,6 +1538,8 @@ class Parser:
     while self.accept(","):
       exprs.append(self.expr())
     self.ctx.pop()
+    if star is not None or any(x[0] == "scatter" for x in exprs):
+      return self.spread_values(targets, refs, pre, exprs, star, line)
     unpack = len(exprs) == 1 and len(targets) > 1              # a, b, c = f(): the values of a function that returns three values
     if len(exprs) != len(targets) and not unpack:
       raise CompileError(f"line {line}: {len(targets)} variables but {len(exprs)} values in a multiple assignment")
@@ -1536,6 +1569,54 @@ class Parser:
       temps.append(name)
     for t, ref, temp in zip(targets, refs, temps):
       nodes.append(self.store_node(t, ref, ("var", temp, line, None), line))
+    return ("block", nodes)
+
+  def spread_values(self, targets, refs, pre, exprs, star, line):
+    """a multiple assignment with *x among the values or with a *m variable (the number `star`)"""
+    nodes, n = list(pre), len(targets)
+    spreads = [j for j, x in enumerate(exprs) if x[0] == "scatter"]
+    if len(spreads) > 1:
+      raise CompileError(f"line {line}: only one '*' among the values of a multiple assignment")
+    self.end_stmt()
+    def hold(e):                                # a hidden variable with the value of e
+      name = f"%{self.ntemp}"
+      self.ntemp += 1
+      self.declare(name, None, line)
+      nodes.append(("assign", name, e, line, None))
+      return ("var", name, line, None)
+    def check(arr, count):                      # the length of arr: count, or -m-1: at least m
+      nodes.append(("exprstmt", ("unpackchk", arr, count, line, "spread" if spreads else "values"), line))
+      self.use("b", line)
+    if star is None:                            # a, b, c = x, *y
+      j = spreads[0]
+      count = n - (len(exprs) - 1)
+      if count < 0:
+        raise CompileError(f"line {line}: {n} variables but at least {len(exprs) - 1} values in a multiple assignment")
+      values = [hold(e) for e in exprs[:j]]
+      arr = hold(exprs[j][1])
+      check(arr, count)
+      values += [("index", arr, ("num", k), line) for k in range(count)]
+      values = values[:j] + [hold(e) for e in values[j:]] + [hold(e) for e in exprs[j + 1:]]
+    else:
+      after = n - star - 1
+      if len(exprs) > 1 and not spreads:        # a, *m = 1, 2, 3: each value keeps its type
+        if len(exprs) < n - 1:
+          raise CompileError(f"line {line}: at least {n - 1} values are needed in a multiple assignment, found {len(exprs)}")
+        all_values = [hold(e) for e in exprs]
+        middle = all_values[star:len(exprs) - after]
+        values = all_values[:star] + [hold(("alit", middle, line) if middle else ("enew", line))] + all_values[len(exprs) - after:]
+      else:                                     # a, *m, z = x    (also = 0, *x)
+        src = exprs[0] if len(exprs) == 1 else self.joined(exprs, line)
+        arr = hold(src[1] if src[0] == "scatter" else src)
+        check(arr, -(n - 1) - 1)
+        size = hold(("size", arr, line, "", True))
+        def back(k):                            # the index of the k-th item from the end
+          return ("bin", "-", size, ("num", k))
+        values = [hold(("index", arr, ("num", k), line)) for k in range(star)]
+        values.append(hold(("slice", arr, ("num", star), back(after) if after else None, line, False)))
+        values += [hold(("index", arr, back(after - k), line)) for k in range(after)]
+    for t, ref, value in zip(targets, refs, values):
+      nodes.append(self.store_node(t, ref, value, line))
     return ("block", nodes)
 
   def assign_node(self, name, mode, line, e):
@@ -1820,6 +1901,7 @@ class Parser:
         if self.peek()[0] == "eof":
           self.err("missing '}'")
         item()
+        self.after_stmt()
     if not self.accept(":"):
       self.err(f"expected '{{' or ':' after 'case', found {describe(self.peek())}")
     if self.peek()[0] != "nl":              # on one line:  case x: when 1: a else: b
@@ -1843,6 +1925,7 @@ class Parser:
       if self.peek()[0] == "eof":
         return
       item()
+      self.after_stmt()
 
   def print_item(self):                   # one item of 'print' (and the report of 'assert'): a string literal (static) or an expression
     save = (self.i, len(self.ctx))
@@ -1876,6 +1959,8 @@ class Parser:
 
   def stmt(self):
     k, v, line = self.peek()
+    if k == "op" and v == ";":
+      self.err("';' only ends a statement (to do nothing write 'skip')")
     if (k == "kw" and v == "delete") or (k == "op" and v == "/"):
       self.next()
       return self.delete_stmt(line)
@@ -2004,6 +2089,10 @@ class Parser:
     if k == "op" and v == "=":                              # '=' is a short 'return'
       self.next()
       return self.return_stmt(line, optional=False)
+    if k == "op" and v == "*":                              # *m, z = x
+      m = self.multi_targets()
+      if m:
+        return self.multi_assign(*m)
     if k == "op" and v == "{":                              # a block is a statement like any other
       return ("block", self.brace_block())
     if k == "op" and v in ("^", "@"):
@@ -2494,6 +2583,8 @@ class Parser:
       self.ctx.pop()
       if len(items) == 1 and items[0][0] == "scatter":  # [*x]: the array of the items of a set (of an array: a copy)
         return self.all_items(items[0][1], line)
+      if any(x[0] == "scatter" for x in items):       # [a, *b, c]: the pieces are joined
+        return self.joined(items, line)
       return ("alit", items, line)
     if k == "op" and v == "#[":                     # #[ k:v, k:v ]: a dictionary; #[ k:v for header clauses ]: a dictionary comprehension
       j = self.find_for()
@@ -3335,7 +3426,7 @@ def repr_lib(name):
   if $a == 1: return '['+kota_repr_{t}(a[0])+']'
   return [kota_repr_{t}(x) for x::a]/' '
 """)
-    if t == "float":                                # the J form: 1 7 _9 2.0: the whole numbers lose their .0, except the last one if all are whole (a float must be seen)
+    if t == "float":                                # the J form: 1 7 _9 2.0: the whole numbers lose their .0, except the first one if all are whole (a float must be seen)
       return ((t,), f"""function kota_repr_a_{t}(a):
   if 0: a = {empty}
   if !$a: return '{empty.replace("'", "^'")}'
@@ -3345,7 +3436,7 @@ def repr_lib(name):
   seen = 0                                        -- 1: an item is a float for sure (a fraction, an exponent, #inf, #nan, -0.0)
   for i=..n: if |r[i] < 3 || r[i][|r[i]-2..] != '.0' || r[i] == '_0.0': seen = 1
   for i=..n:
-    if |r[i] >= 3 && r[i][|r[i]-2..] == '.0' && r[i] != '_0.0' && (seen || i < n-1): r[i] = r[i][..|r[i]-2]
+    if |r[i] >= 3 && r[i][|r[i]-2..] == '.0' && r[i] != '_0.0' && (seen || i > 0): r[i] = r[i][..|r[i]-2]
   return r/' '
 """)
     return ((t,), f"""function kota_repr_a_{t}(a):
@@ -3563,6 +3654,37 @@ class Checker(Resolver):
         return None
       sc = sc.parent
     return None
+
+  tuple_nodes = frozenset()
+
+  def spread_fits(self, ct):
+    """may `*a` fill parameters of a function of the type ct (a type not known yet: decided later)"""
+    if ct.kind == "lib":
+      return ct.ret != 30 and not any(len(v) > 3 for v in LIB[ct.ret][1])
+    return ct.kind == "var" or ct.kind == "fn" and not ct.rest
+
+  def spread_call(self, e, count, sc, line):
+    """f(x, *a, y) of a function with `count` parameters: a gives count-2 of them (the length is checked at run time). The node that is made
+    holds the values before `*a` and `a` in hidden variables and calls f with the items of a"""
+    _, callee, args, _ = e
+    stars = [j for j, x in enumerate(args) if x[0] == "scatter"]
+    if len(stars) > 1:
+      self.err(line, "only one '*a' in a call of a function without a rest parameter '*c'")
+    j, n = stars[0], count - (len(args) - 1)
+    if n < 0:
+      self.err(line, f"wrong number of arguments: the function takes {count}, called with at least {len(args) - 1}")
+    init, new = [], []
+    def hold(x):
+      name = self.hidden_var(sc)
+      var = ("var", name, line, None)
+      init.append(("assign", name, ("typed", x), line, None))
+      return var
+    new += [hold(x) for x in args[:j]]
+    arr = hold(args[j][1])
+    init.append(("exprstmt", ("unpackchk", arr, n, line, "spread"), line))
+    new += [("index", arr, ("num", k), line) for k in range(n)]
+    new += [("typed", x) for x in args[j + 1:]]
+    return ("fold", init, [], ("call", callee, new, line), line)
 
   def packed_call(self, e, ct, ats, scat, sc, line):
     """a call of a function with a rest parameter `*c`: the arguments from the place of c on become the array c (an argument `*a` stands
@@ -4494,6 +4616,27 @@ class Checker(Resolver):
       if t.kind not in ("dict", "set"):
         self.need_array(t, line, "in 'delete' of a slice")
       return True
+    if kind == "spread":                # f(*a): the number of the parameters of f must be known
+      _, res, e, ct, sc, line = c
+      t = prune(ct)
+      if t.kind == "var":
+        return False
+      if not self.spread_fits(t):
+        self.err(line, "'*a' can only stand in the place of the rest parameter '*c'" if t.kind == "fn" else "'*a' cannot be used in this call")
+      if t.kind == "fn":
+        count = len(t.params)
+      else:
+        numbers = {len(v[0]) for v in LIB[t.ret][1]}
+        if len(numbers) != 1:
+          self.err(line, f"'*a' needs a function with one number of parameters, \\{t.ret} has several")
+        count = numbers.pop()
+      new = self.spread_call(e, count, sc, line)
+      if not self.tuple_nodes:
+        self.tuple_nodes = set()
+      self.tuple_nodes.update((id(new), id(new[3])))        # (the values are those of f(*a) itself: checked where that stands)
+      self.unify(res, self.expr(new, sc, line), line, "in the call")
+      self.types[("lifted", id(e))] = new
+      return True
     raise AssertionError(kind)
 
   def solve(self):
@@ -4573,6 +4716,10 @@ class Checker(Resolver):
             unify_raw(t, Ty("array", [Ty("var")]))
           elif t.kind == "set" and prune(c[1]).kind == "var":   # an unknown x in a set: an item
             unify_raw(prune(c[1]), t.params[0])
+          continue
+        if c[0] == "spread":
+          if prune(c[3]).kind == "var":
+            self.err(c[5], "'*a': the number of the parameters of the function is not known here")
           continue
         if c[0] == "setop":
           if prune(c[5]).kind == "var":
@@ -4777,7 +4924,7 @@ class Checker(Resolver):
       return self.types[id(e)]
     t = self.expr_(e, sc, line)
     self.types[id(e)] = t               # the code generator needs the type of every expression
-    if not tuple_ok and prune(t).kind == "tuple":
+    if not tuple_ok and prune(t).kind == "tuple" and id(e) not in self.tuple_nodes:
       self.err(line, "a function that returns several values can only be used in `a, b = f()` or as a statement")
     return t
 
@@ -5397,7 +5544,10 @@ class Checker(Resolver):
       if prune(ts).kind == "var":
         self.constrain(("sized", ts, e[3], "in a multiple assignment (the value is an array, or a call that returns several values)", None))
       else:
-        self.need_array(ts, e[3], "in a multiple assignment (the value is an array, or a call that returns several values)")
+        if len(e) > 4 and e[4] == "spread" and ts.kind != "var":
+          self.err(e[3], f"type mismatch: '*' needs an array, found {show(ts)}")
+        self.need_array(ts, e[3], "in '*' (it needs an array)" if len(e) > 4 and e[4] == "spread"
+                        else "in a multiple assignment (the value is an array, or a call that returns several values)")
       size = ("size", e[1], e[3], "")
       self.types[id(size)] = INT
       self.types[("unpack", id(e))] = size
@@ -5534,6 +5684,12 @@ class Checker(Resolver):
         self.err(cl, "type mismatch in call: a dictionary is not a function (d[k] is the value of the key k)")
       if ct.kind in ("int", "float", "void", "array", "tuple"):
         self.err(cl, f"type mismatch in call: {'an int' if ct.kind == 'int' else 'a void value' if ct.kind == 'void' else 'an array' if ct.kind == 'array' else 'a tuple' if ct.kind == 'tuple' else 'a float'} is not a function")
+      if any(scat) and ct.kind == "lib" and ct.ret == 30:
+        self.err(cl, "'*a' cannot be used in a call of \\\\30 (it takes one value)")
+      if any(scat) and self.spread_fits(ct):
+        res = Ty("var")
+        self.constrain(("spread", res, e, ct, sc, cl))
+        return res
       if ct.kind == "lib":              # the version is picked when the types of the arguments are known (see step "libcall")
         res = STR if ct.ret == 30 else Ty("var")     # (\\30 gives a str whatever it takes)
         self.constrain(("libcall", res, ct.ret, ats, e, cl, sc))
@@ -8219,8 +8375,10 @@ class CodeGen(Resolver):
       self.make_closure(e[1])
     elif k == "unpackchk":                               # a, b = array: its length must be e[2]
       self.expr(self.types[("unpack", id(e))])           # rax = the length
-      a.emit(0x48, 0x83, 0xF8, e[2])                     # cmp rax,N
-      a.jcc(5, "rt_badunpack")                           # jne
+      bad = "rt_badspread" if len(e) > 4 and e[4] == "spread" else "rt_badunpack"
+      count = e[2] if e[2] >= 0 else -e[2] - 1
+      a.emit(0x48, 0x3D, struct.pack("<i", count))       # cmp rax,N
+      a.jcc(5 if e[2] >= 0 else 0xC, bad)                # jne (at least N: jl)
     elif k == "call" and ("lib", id(e)) in self.types:   # a library function: no call, the code of the version
       v = self.types[("lib", id(e))]
       if v[2][0] == "bits":                          # \\15, \\16: the value stays as it is, only its type changes
@@ -9365,7 +9523,7 @@ class CodeGen(Resolver):
     a.emit(0xC3)                                         # ret
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32), ("rt_badspread", 33)):
       a.label(label)
       a.rip([0x48, 0x8B, 0x05], "stdout_real")         # mov rax,[stdout_real]   (an error in a `print >>h` goes to the screen)
       a.rip([0x48, 0x89, 0x05], "stdout")              # mov [stdout],rax

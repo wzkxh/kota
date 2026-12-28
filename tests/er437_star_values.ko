@@ -1,0 +1,1 @@
+a,b = *[1],*[2]  -- ERROR: line 1: only one '*' among the values of a multiple assignment

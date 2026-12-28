@@ -1,6 +1,8 @@
 ;;; File and directory runtime of Kota (version 104). Intel syntax, assembled with Keystone by tools/build_float_rt.py; the bytes are embedded in kota.py.
 ;;; Position independent. `call rt_x` is a call of another routine of the runtime, `call qword ptr [rip + Name]` a call of a Windows function (the
 ;;; displacement is put in by kota.py). Every routine has its own frame (the Windows x64 convention: 32 bytes of shadow space at rsp, rsp 16-aligned).
+;;; (GetProcessHeap: the routines here ask Windows for the heap, the rest of the runtime reads the handle that the program saved at its start.
+;;;  The handle is the same; it is left as it is, no fix is needed.)
 ;;; A file name is a text object: [rax] = number of code points, then one u32 per code point.
 ;;;
 ;;; rt_to_utf16   in: rax = text, rdi = buffer (2004 bytes: 1000 UTF-16 units and the 0)   out: eax = 1 (ok), 0 (empty name, more than 1000 code points)

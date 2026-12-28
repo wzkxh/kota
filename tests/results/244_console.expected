@@ -1,5 +1,5 @@
-{title Kota ы}{title text}{color 4}red
+{fill 32 x2000 at 100,0}{fillcolor 7 x2000 at 100,0}{pos 100,0}{title Kota ы}{color 4}red
 {color 30}bright on blue
-{color 7}{pos 102,5}at 2,5
-{color 2}{color 83}{color 10}{color 7}{fill 32 x2000 at 100,0}{fillcolor 7 x2000 at 100,0}{pos 100,0}ok
+{color 7}{pos 102,5}* at 2,5
+{color 2}{color 83}{color 10}{color 7}ok
 {color 10}{color 7}

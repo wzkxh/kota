@@ -1,0 +1,38 @@
+-- ';' a separator (sometimes end): between two, at the end of a line, before '}'
+-- or a keyword; alone it is no statement ('skip' is)
+
+a=1; b=2;
+if a: skip
+if a: skip skip
+if a: skip; skip
+
+x = 1 if a: x = 2 else: x = 3
+x = 1; if a: x = 2; else: x = 3
+assert x == 2
+assert x == 2;
+
+if a { b = 3 } b += 1
+assert b == 4
+if a { b = 5; }; b += 1
+assert b == 6
+
+case a { when 1: skip else: skip }
+case a { when 1: skip; else: skip; }
+case a:
+  when 1: a = 5 assert a == 5
+  else: skip
+case a:
+  when 1: a = 5; assert a == 5;
+  else: skip;
+-- for i=..2 {} -- NO
+for i=..2 { skip }
+for i=..2 { skip; };
+
+while 0: skip
+while 0: skip;
+
+{ a = 6 } assert a == 6
+{ a = 7 }; assert a == 7
+{ a = 8; }; assert a == 8
+
+print 'ok';

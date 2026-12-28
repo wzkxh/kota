@@ -47,7 +47,10 @@ files (`.warn` for warnings).
   `a function that returns several values can only be used in ...`, `the parameter '*a' must be the
   last one`, `argument 2 is an array, but the rest parameter takes items: ...`, `'*a' can only stand
   in the place of the rest parameter '*c'`, `'*a' (the items of an array as arguments) can only
-  stand in a call ...`.
+  stand in a call ...`, `only one '*a' in a call of a function without a rest parameter '*c'`,
+  `'*a' needs an array`, `'*a' needs a function with one number of parameters`, `'*a': the number of
+  the parameters of the function is not known here`, `only one '*' variable in a multiple
+  assignment`, `only one '*' among the values of a multiple assignment`.
 - *library functions:* `there is no library function \47 (...)`, `no version for (int); the versions
   are (float)float`, `in the call of \30 (repr):
   a function has no literal form`, `the null function must have a function type, found int`.
@@ -60,7 +63,8 @@ files (`.warn` for warnings).
   defined`, `'x' is imported from both 'a' and 'b'`, `'m.x': no module 'm' is imported here`, `the
   module 'm' does not export 'x'`, `inside a function write '^m.x'`, `constant 'm.X' is already
   defined`.
-- *layout / syntax:* `unexpected indentation`, `inconsistent indentation`,
+- *layout / syntax:* `';' only ends a statement (to do nothing write 'skip')`, `an empty block {} is
+  not allowed`, `unexpected indentation`, `inconsistent indentation`,
   `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
   `unexpected end of line in expression`, `unexpected 'else'`,

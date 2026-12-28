@@ -48,7 +48,7 @@ def norm(b):
 def run_exe(exe, stdin, emu, args=None):
   if emu:
     import emu as emumod
-    out, code, err = emumod.run_pe(exe, stdin, cmdline=None if args is None else "C:\\test\\prog.exe " + args)
+    out, code, err = emumod.run_pe(exe, stdin, cmdline=None if args is None else "C:\\test\\prog.exe " + args, console=True)
     if err:
       return norm(out), code, err
     return norm(out), code, None
@@ -76,7 +76,7 @@ def run_one(path, outdir, emu):
     defs = {}                                          # NAME.defs: the preprocessor variables (-d), one per line: V or V=X
     for d in (read(base + ".defs") or "").splitlines():
       defs[d.partition("=")[0]] = d.partition("=")[2] if "=" in d else "1"
-    exe_bytes = kota.compile_source(src, warnings, path, defs)
+    exe_bytes = kota.compile_source(src, warnings, path, dict(defs or {}, EMU="1") if emu else defs)
     compile_error = None
   except kota.CompileError as e:
     exe_bytes, compile_error = None, str(e)

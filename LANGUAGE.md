@@ -249,6 +249,11 @@ Seven types, and `void` for a function without a result:
   (`if while until for break continue print exit return skip assert function case`) or with `{`.
   So `;` is needed only to separate statements on one line when the next one starts otherwise:
   `a = 1; b = 2`; `i = i + 1 if i == 2: print i` needs none.
+- `;` is a statement separator, it can't be used as `skip`, one `;` may follow a statement where
+  it is not actually needed e.g. after 1 in `a=1 if c: ...` i.e before keyword, or before `}` or
+  at the end of a line (just giving up to the tradition, but not encouraged. A `;` at the start
+  of a line or block, after another `;` or after `:` is a compile error, and so is an empty block
+  `{}`. To do nothing write `skip`.
 - A statement continues on the next line if the line ends with
   `+ - * / \ % ^ & | ~ << >> +> <* *> ? == != < <= > >= && || ?! = ,` or an `op=` form, with the `!`
   of a conditional `c ? a ! b` (any other `!` does not continue a line), or while a
@@ -379,8 +384,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   functions.
 - **Prime test**, unary `::n`: for an int `n` the int 1 if `n` is a prime number, else 0
   (`::-3`, `::0`, `::1` are 0, `::2` is 1). There is no power operator `**`; the power is `a^2`.
-- **Scatter**, unary `*a` of an array `a`: only as an argument of a call of a function with a rest
-  parameter (see 7); the items of `a` are arguments there. `*a` anywhere else is a compile error.
+- **Scatter (spread)**, `*a`, gives the items of `a` in a list:
+  - in a call of a function with a rest parameter: in the place of the rest (see 7);
+  - in a call of another function, or of a library function with one number of parameters:
+    `f(*a)`, `f(1,*a,4)`, `\71(*1582 10 15)`. Only one `*` in such a call; `a` is an array and gives
+    as many items as the other arguments leave, else runtime error;
+  - in `[...]`: `[0,*a,*b]` joins (`[*s]` is also the array of the items of a set); in `#{...}`;
+  - in a multiple assignment (see there).
+  `*a` anywhere else is a compile error.
 - **Blanks** (for words, strip and the number in a string): in a `str` the bytes `^09` ... `^0d`
   (tab, newline, vertical tab, form feed, cr) and `^20` (space); in a `text` these and also U+0085,
   U+00A0, U+1680, U+2000 ... U+200A, U+2028, U+2029, U+202F, U+205F, U+3000.
@@ -826,6 +837,10 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `the number of values is not the number of variables` (`a, b = 1 2`, `x, y = ["xxx", "yyyyy"]`,
   `b0, b1 = s@(2*i..2*i+2)`, `lo, hi = bounds()`). A function that returns several values
   (`return 1, 2`) is used the same way
+  - `*x` among the values gives the items of the array `x` (`a,b,c = 0,*x`); one `*` at most.
+  - One variable may be `*m` (`h,*m,z = x`): it gets an array of the values that the others leave
+    (it can be empty). `x` needs an item for every other variable, else runtime error. The values may
+    be listed (`h,*m = 1,2,3`); with `*x` among listed values all of them have one type.
 - `a[i] = expr`, `a[i] op= expr`, `a[i] = b[j] = expr`: assign an item of an array (see 5; slices
   `a[i..j] = expr` and index arrays `a[ii] = expr` too, also with `op=`); the expression has the
   type of the items, an int is not converted to a float. `a` must be a variable (`a`, `^a`, `@a`),
@@ -1176,7 +1191,8 @@ they do nothing and the value is 0 (positions and sizes: `_1,_1`).
 - `\30(x)` (any value -> str): repr: `x` written as source text, which the compiler reads back as
   the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
   valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
-  empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error;
+  empty: `0$0`, `0$''`, `''#:0` ... A float array is written as `print` writes it (`1.0 2 3`). A
+  function (also as an item) is a compile error;
 - `\60(title)` (str or text -> int): the title of the window; 1 if set.
 - `\61(fg[,bg])` (str,str or text,text -> int): the colors of what is printed next. A color is a letter
   of `kbgcrmywKBGCRMYW` (black, blue, green, cyan, red, magenta, yellow, white; capitals: bright), `bg`

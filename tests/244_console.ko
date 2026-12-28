@@ -18,10 +18,10 @@ if %EMU:
   \61()
   print 'ok'
   \61('G')  -- put back at the end
-
-print "{title Kota ы}{title text}{color 4}red^n"+
-"{color 30}bright on blue^n"+
-"{color 7}{pos 102,5}at 2,5^n"+
-"{color 2}{color 83}{color 10}{color 7}{fill 32 x2000 at 100,0}"+
-"{fillcolor 7 x2000 at 100,0}{pos 100,0}ok^n"+
-"{color 10}{color 7}",..
+else:
+  print "{fill 32 x2000 at 100,0}{fillcolor 7 x2000 at 100,0}{pos 100,0}"+
+  "{title Kota ы}{color 4}red^n"+
+  "{color 30}bright on blue^n"+
+  "{color 7}{pos 102,5}* at 2,5^n"+
+  "{color 2}{color 83}{color 10}{color 7}ok^n"+
+  "{color 10}{color 7}",..

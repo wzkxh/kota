@@ -2540,3 +2540,20 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - Rows count from the top of the window (`srWindow.Top`), not of the screen buffer with its scrollback.
 - tools/emu.py fakes a console on stdout and writes a mark `{..}` for every change.
 
+100. Version 124: one rule for float rows, console tests, ';' and '*' spread
+----------------------------------------------------------------------------
+- `print` and \\30: if all numbers of a float array are whole, the FIRST one keeps `.0` (was the last
+  one in \\30, sections 73 and 98). J itself prints no `.0`; keeping one is a rule of Kota.
+- The console tests (244, rt171, rt172): `if %EMU:` runs the calls, `else:` prints the same output, so
+  one expected file serves Windows and the emulator. `rt.py --emu` compiles with `-dEMU` and runs with
+  the fake console (`console=True`), whose cursor moves with what is written.
+- `;` is eaten by the statement that it ends (`end_stmt`); after a statement that ended without it
+  (a block) `after_stmt` takes one. `skip_seps` skips only blank lines, so any other `;` reaches
+  `stmt` and is an error.
+- `*a` in a call with fixed parameters: the number of the parameters is known from the type of the
+  function (a constraint "spread" waits for it), so only the length of `a` is checked at run time
+  (`unpackchk`). The values before `*a` and `a` go into hidden variables to keep the order of
+  evaluation (`spread_call`). One `*`: with two the split is not known.
+- `[..,*a,..]` is the pieces joined by `++`; a multiple assignment with `*` is a parser rewrite into
+  hidden variables, indexes and a slice (`spread_values`; `unpackchk` with -m-1 = at least m).
+

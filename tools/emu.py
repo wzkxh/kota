@@ -18,7 +18,7 @@ import struct
 import sys
 
 
-def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None, console=True):
+def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None, console=False):
   import pefile
   from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE, UcError
   from unicorn.x86_const import (UC_X86_REG_RSP, UC_X86_REG_RIP, UC_X86_REG_RAX, UC_X86_REG_RCX,
@@ -75,7 +75,8 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     uc.mem_write(addr, data)
 
   # the fake console of stdout: a buffer of 80 x 300 cells, the window is the rows 100..124, the cursor is at its top. A change is written into
-  # the output as a mark {..} (positions are those of the buffer). console=False: stdout is not a console, the functions fail.
+  # the output as a mark {..} (positions are those of the buffer). console=False (the library default, as when a test on Windows captures the
+  # output): stdout is not a console, the functions fail.
   screen = {"attr": 7, "x": 0, "y": 100}
   CONSOLE_APIS = ("SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition",
                   "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute")
@@ -139,7 +140,19 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       except OSError:
         rax = 0
     elif name == "WriteFile":
-      out.extend(uc.mem_read(rdx, r8))
+      data = bytes(uc.mem_read(rdx, r8))
+      out.extend(data)
+      if console and rcx == 0xfffffff5:            # the cursor of the fake console moves with what is written
+        for ch in data.decode("utf-8", "replace"):
+          if ch == "\n":
+            screen["x"], screen["y"] = 0, screen["y"] + 1
+          elif ch == "\r":
+            screen["x"] = 0
+          else:
+            screen["x"] += 1
+            if screen["x"] == 80:
+              screen["x"], screen["y"] = 0, screen["y"] + 1
+        screen["y"] = min(screen["y"], 299)
       uc.mem_write(r9, struct.pack("<I", r8))
     elif name == "CreateFileW":                    # the name is UTF-16; INVALID_HANDLE_VALUE if the file cannot be opened
       raw = bytearray()
@@ -365,6 +378,6 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
 
 if __name__ == "__main__":
   data = sys.argv[2].encode().decode("unicode_escape").encode() if len(sys.argv) > 2 else b""
-  o, c, e = run_pe(sys.argv[1], data)
+  o, c, e = run_pe(sys.argv[1], data, console=True)
   sys.stdout.write(o.decode("utf-8", "replace"))
   print(f"[exit code {c}]" + (f" [{e}]" if e else ""))

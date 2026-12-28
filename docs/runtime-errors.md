@@ -33,6 +33,7 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | `a[i..j] = v`, `a[ii] = v` (assigned array length differs from slice or index array) | `the assigned array has a different length than the slice or the index array` |
 | element-wise array operations (arrays of different lengths) | `arrays of different lengths in an operation` |
 | `a, b = expr` (unpacking assignment / return count mismatch) | `the number of values is not the number of variables` |
+| `*a` in a call or a multiple assignment with a wrong number of items | `'*' gives a wrong number of values` |
 | `n$x` (negative target array size `n < 0`) | `bad array size` |
 | `n$x` (extending an empty array `x` to `n > 0`) | `an empty array cannot be extended` |
 | `s * n` (string/text repeat with negative count `n < 0`) | `negative repeat count` |

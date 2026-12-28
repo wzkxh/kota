@@ -1,138 +1,57 @@
--- Conway's Game of Life in Kota (text-mode console redraw)
+args = \90()
+NR = $args >= 1 ? +args[0] ! 16
+NC = $args >= 2 ? +args[1] ! NR
 
-MAX_AGE = 16
-BG = 'k'
+function idx(r, c): = r * NC + c
 
--- Foreground palette indexed by cell age (1..MAX_AGE)
-AGE_FG = ['c','c','b','b','g','g','y','y','m','m','r','r','w','W','W','W']
-AGE_CH = ['#','#','#','#','#','#','+','+','*','*','o','o',':',':','.','.']
-
-function idx(r, c, cols): = r * cols + c
-
-function count_neighbors(b, rows, cols, r, c):
+function count_neighbors(b, r, c):
   cnt = 0
   for dr = _1...1:
     for dc = _1...1:
       if !(dr == 0 && dc == 0):
         nr = r + dr
         nc = c + dc
-        if 0 <= nr < rows && 0 <= nc < cols:
-          if b[idx(nr, nc, cols)] > 0:
-            cnt += 1
+        if 0 <= nr < NR && 0 <= nc < NC:
+          cnt += b[idx(nr, nc)]
   return cnt
 
-function one_step(b, rows, cols):
-  nxt = (rows * cols) $ 0
-  for r = ..rows:
-    base = r * cols
-    for c = ..cols:
-      i = base + c
-      age = b[i]
-      nb = count_neighbors(b, rows, cols, r, c)
-      if age > 0:
-        if nb == 2 || nb == 3:
-          nxt[i] = age < MAX_AGE ? age + 1 ! MAX_AGE
+function one_step(b):
+  nxt = (NR * NC) $ 0
+  for r = ..NR:
+    for c = ..NC:
+      i = idx(r, c)
+      nb = count_neighbors(b, r, c)
+      if b[i] == 1:
+        nxt[i] = (nb == 2 || nb == 3) ? 1 ! 0
       else:
-        if nb == 3:
-          nxt[i] = 1
+        nxt[i] = (nb == 3) ? 1 ! 0
   return nxt
 
-function draw_status(gen, rows, cols, alive, paused):
-  \62(rows - 1, 0)
-  \61('W', 'b')
-  mode = paused ? 'PAUSED (n:next r:rand q:quit)' ! 'RUN (p:pause n:step r:rand q:quit)'
-  line = ' gen ' + ('5d'$gen) + ' | alive ' + ('5d'$alive) + ' | ' + mode
-  if |line < cols:
-    line += ' ' * (cols - |line)
-  else:
-    line = line[0..cols]
-  !! line, ...
-
-function draw_board(b, rows, cols):
-  alive = 0
-  for r = ..rows:
-    \62(r, 0)
-    base = r * cols
-    c = 0
-    while c < cols:
-      age = b[base + c]
-      if age == 0:
-        -- batch dead cells to cut down \61 calls
-        run = 0
-        while c + run < cols && b[base + c + run] == 0:
-          run += 1
-        \61('k', BG)
-        !! '.' * run, ...
-        c += run
+function draw_board(b, gen):
+  \62(0, 0)
+  \61('W', 'k')
+  print 'gen ', ('2d'$gen), '   '
+  for r = ..NR:
+    \62(r + 1, 0)
+    for c = ..NC:
+      if b[idx(r, c)] == 1:
+        \61('B', 'k')
+        !! '# ', ...
       else:
-        alive += 1
-        fg = AGE_FG[age - 1]
-        ch = AGE_CH[age - 1]
-        \61(fg, BG)
-        !! ch, ...
-        c += 1
-  return alive
+        \61('k', 'k')
+        !! '. ', ...
 
-function random_board(rows, cols):
-  -- ~30% live density using ?10 for a slightly cleaner initial soup than ?2
-  return [(?10 < 3 ? 1 ! 0) for i = ..(rows * cols)]
-
-\60('Kota Life (text)')
---orig_fg, orig_bg = \61()
-
-win_rows, win_cols = \63()
-if win_rows < 4 || win_cols < 8:
-  --\61(orig_fg, orig_bg)
-  exit 1, 'console window too small'
-
--- reserve bottom row for status bar
-grid_rows = 10 -- win_rows - 1
-grid_cols = 10 -- win_cols - 1
-
-\61('w', BG)
+\60('Life')
+\61('w', 'k')
 \64()
 
--- optional deterministic seed: ?_123456
-board = random_board(grid_rows, grid_cols)
-gen = 0
-paused = 0
+?-?0 --_123456
+board = [?2 for i = ..(NR * NC)]
 
-for:
-  -- re-check size in case the user resized the window
-  cur_rows, cur_cols = \63()
-  if cur_rows >= 4 && cur_cols >= 8 && (cur_rows - 1 != grid_rows || cur_cols != grid_cols):
-    grid_rows = cur_rows - 1
-    grid_cols = cur_cols - 1
-    board = random_board(grid_rows, grid_cols)
-    gen = 0
-    \61('w', BG)
-    \64()
+for gen = 0..:
+  draw_board(board, gen)
+  board = one_step(board)
 
-  alive = draw_board(board, grid_rows, grid_cols)
-  draw_status(gen, grid_rows, grid_cols, alive, paused)
-
-  if alive == 0:
-    paused = 1
-
-  if paused:
-    !'>>>',...
-    key = <<1
-    if key == 'q' || key == 'Q' || key == '^03':
-      break
-    elif key == 'r' || key == 'R':
-      board = random_board(grid_rows, grid_cols)
-      gen = 0
-      paused = 0
-    elif key == 'n' || key == ' ':
-      board = one_step(board, grid_rows, grid_cols)
-      gen += 1
-    elif key == 'p' || key == 'P':
-      paused = 0
-  else:
-    board = one_step(board, grid_rows, grid_cols)
-    gen += 1
-
---\61(orig_fg, orig_bg)
-\62(win_rows - 1, 0)
+\62(NR + 2, 0)
 print
 

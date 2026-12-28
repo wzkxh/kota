@@ -1,77 +1,67 @@
 args = \90()
-NR = $args >= 1 ? +args[0] ! 16
-NC = $args >= 2 ? +args[1] ! NR
+NR = $args >= 1 ? +args[0] ! 20
+NC = $args >= 2 ? +args[1] ! 80
+CELLS = NR * NC
+START = $args >= 3 ? +args[2] ! 123456
 
 function idx(r, c): = r * NC + c
 
-function count_neighbors_flat(b, r, c):
-  cnt = 0
-  for dr = _1...1:
-    for dc = _1...1:
-      if !(dr == 0 && dc == 0):
-        nr = r + dr
-        nc = c + dc
-        if 0 <= nr < NR && 0 <= nc < NC:
-          cnt += b[idx(nr, nc)]
-  return cnt
+DR = _1 _1 _1 0 0 1 1 1 -- not makes all faster though
+DC = _1 0 1 _1 1 _1 0 1
 
-function count_neighbors_wrapped(b, r, c):
+function count_neighbors(b, r, c):
   cnt = 0
-  for dr = _1...1:
-    for dc = _1...1:
-      if !(dr == 0 && dc == 0):
-        nr = (r + dr) % NR
-        nc = (c + dc) % NC
-        cnt += b[idx(nr, nc)]
+  for i,dr::DR:
+    nr = (r + dr) % NR
+    nc = (c + DC[i]) % NC
+    cnt += b[nr*NC + nc]
   return cnt
 
 function one_step(b):
-  nxt = (NR * NC) $ 0
+  nxt = CELLS $ 0
   for r = ..NR:
+    base = r * NC
     for c = ..NC:
-      i = idx(r, c)
-      nb = count_neighbors_wrapped(b, r, c)
-      if b[i] == 1:
-        nxt[i] = (nb == 2 || nb == 3) ? 1 ! 0
-      else:
-        nxt[i] = (nb == 3) ? 1 ! 0
+      i = base + c
+      nb = count_neighbors(b, r, c)
+      nxt[i] = nb == 3 || b[i] && nb == 2 -- not helps either
   return nxt
 
 function draw_diff(prev, cur, gen):
-  \62(0, 0)
-  \61('W', 'k')
-  print 'gen ', ('4d'$gen), '   '
+  alive = born = died = changed = 0
   for r = ..NR:
-    base = r * NC
-    c = 0
-    while c < NC:
+    base = r*NC
+    for c = ..NC:
       i = base + c
-      if prev[i] == cur[i]:
-        c += 1
-      else:
-        val = cur[i]
-        start = c
-        c += 1
-        while c < NC && prev[base + c] != cur[base + c] && cur[base + c] == val:
-          c += 1
-        run = c - start
-        \62(r + 1, start * 2)
-        if val == 1:
-          \61('B', 'k')
-          !! '# ' * run, ...
-        else:
-          \61('k', 'k')
-          !! '. ' * run, ...
+      old = prev[i]
+      val = cur[i]
+      if val == 1:   alive += 1
+      if old != val:
+        changed += 1
+        if val == 1: born += 1
+        else:        died += 1
+        \62(r+1, c*2)
+        if val == 1: \61('B'); !! '██', ...
+        else:        \61('k'); !! '. ', ...
+  if NC<=80:
+    \62(0,0)
+    \61('W')
+    print '<gen >4d'$gen, '< alive >5d'$alive,
+      '< +>4d'$born, '< ->4d'$died, '< diff >5d  '$changed
 
 \60('Life')
-\61('w', 'k')
+\61('wk')
 \64()
 
-?_123456
-board = [?2 for i = ..(NR * NC)]
-prev = (NR * NC) $ _1
+?-|START
+board = [?2 for i = ..CELLS]
+prev = CELLS $ _1
+
+t0 = ?1
+gens = 0
 
 for gen = ..5000:
+  gens = gen + 1
   draw_diff(prev, board, gen)
   nxt = one_step(board)
   if nxt === board || nxt === prev:
@@ -79,7 +69,20 @@ for gen = ..5000:
   prev = board
   board = nxt
 
+t1 = ?1
+elapsed_s = (t1 - t0) / 1_000_000.0
+per_gen_us = (t1 - t0) / gens
+per_cell_ns = ((t1 - t0) * 1000.0) / (gens * CELLS)
+
 \62(NR + 2, 0)
-\61('w', 'k')
-print 'done at gen ', gen
+\61('w')
+print NR,'x',NC,'('+START+') done at gen ', gens - 1, ' | elapsed ', ('.3f'$elapsed_s),
+  's | per gen ', ('.1f'$per_gen_us), 'µs | per cell ', ('.1f'$per_cell_ns), 'ns'
+
+-- 40x60
+-- done at gen  493  | elapsed  2.860 s | per gen  5789.0 µs | per cell  2412.1 ns
+-- font 5
+-- done at gen  493  | elapsed  2.703 s | per gen  5472.2 µs | per cell  2280.1 ns
+-- 100x200 font5 not showing line 0
+-- done at gen  3641  | elapsed  127.859 s | per gen  35106.9 µs | per cell  1755.3 ns
 

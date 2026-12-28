@@ -505,6 +505,13 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - 122: the owner asked for int/float literals as in arrays, set comprehensions, and one `.0` per float
   row in `print`. Dictionaries with float values and \30 were left as they were.
 
+## Console (123; IMPLEMENTATION.txt section 99)
+- The owner chose library functions over ANSI (ANSI does not work on Windows). Not tried on real
+  Windows by Claude: the owner checks with `examples/console.ko`.
+- Choices of Claude: background `'k'` if not given; a wrong letter is a runtime error; row 0 is the top
+  of the window; `\64` clears the window only; no Ctrl+C handler; an `exit` message keeps the colors
+  of the program.
+
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are
 in PLANS.md, not here.

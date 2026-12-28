@@ -1023,3 +1023,10 @@ char *rt_replace(char *s, char *a, char *b, int size_of_a_character);   // a new
 void rt_del_range(array *a, int64_t lo, int64_t hi, int objects);   // out a[lo..hi), the rest moves down
 int rt_del_many(array *a, array *indexes, array *marks, int flags); // flags: 1 objects, 2 check; 1 = bad index
 int rt_dict_del(dict *d, key k);                                    // 0 = no such key; fills the table again
+
+// console (version 123; tools/file_rt.asm). \61, \62, \63 are in Kota over \2 and \3.
+int rt_con_title(text *title);        // \60: SetConsoleTitleW, 1 / 0
+int64_t rt_con_query(int what);       // \3: 0 row, 1 column (in the window), 2 rows, 3 columns, 4 colors; -1 = no console
+int rt_con_set(int64_t v);            // \2: v >= 0: cursor to row v>>16, column v&0xffff of the window; v < 0: colors -v-1
+int rt_con_clear(void);               // \64: fills the window with blanks of the current colors
+

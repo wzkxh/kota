@@ -1,0 +1,27 @@
+-- the console: \60 title, \61 colors, \62 cursor, \63 size,
+-- \64 clear (the emulator writes marks {..})
+if %EMU:
+  assert \64()
+  assert \60('Kota ы') --&& \60("text")
+  r,c = \62()
+  assert r == 0 && c == 0
+  r,c = \63()
+  -- can be 25,80, can be 40,120
+  \61('r'); print 'red'
+  \61('Y','b'); print 'bright on blue'
+  \61("wk"); \62(2,5); print '* at 2,5'
+  r,c = \62() -- new line after print
+  assert r == 3 && c == 0
+  assert !\62(_1,0) && !\62(0,32768) && !\62(30000,0)
+  function paint(col): return \61(col)
+  assert paint('g') && \61("c","m") && \61("Gk")
+  \61()
+  print 'ok'
+  \61('G')  -- put back at the end
+
+print "{title Kota ы}{title text}{color 4}red^n"+
+"{color 30}bright on blue^n"+
+"{color 7}{pos 102,5}at 2,5^n"+
+"{color 2}{color 83}{color 10}{color 7}{fill 32 x2000 at 100,0}"+
+"{fillcolor 7 x2000 at 100,0}{pos 100,0}ok^n"+
+"{color 10}{color 7}",..

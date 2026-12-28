@@ -2529,3 +2529,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - A float row of `print` is a Kota function (`float_row`, used by `nested_lib` and `set_lib`), the
   rule of the J form of \\30 but the first whole number keeps `.0`, not the last. \\30 is unchanged.
 
+99. Version 123: the console
+----------------------------
+- Console functions of kernel32, not ANSI sequences: the classic console of Windows does not process
+  those without a mode change, and redirected output stays clean.
+- `\\60`..`\\64`; the letters and their order are those of the usual console modules (the position of a
+  letter is the attribute of Windows).
+- Only a program that uses `\\61` reads the colors at its start ([con_attr] = colors+1, 0 = none) and
+  calls `rt_con_restore` in `exit_process` and before the message of a runtime error.
+- Rows count from the top of the window (`srWindow.Top`), not of the screen buffer with its scrollback.
+- tools/emu.py fakes a console on stdout and writes a mark `{..}` for every change.
+

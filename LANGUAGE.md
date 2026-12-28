@@ -1152,13 +1152,16 @@ name is an alias: it must not get another value, and it can be copied (`f = sin`
 passed to a function, stored in an array or returned (a library function is no value of a function
 type). Calls can be nested and are expressions of the type of the version. They do not work on
 arrays item by item.
+**Console.** (`\60` to `\64`) These work on the screen, and `print` goes on from the color and the
+place that they set (its output is not buffered). If the output is not a console (a file, a pipe)
+they do nothing and the value is 0 (positions and sizes: `_1,_1`).
 
 - `\1` .. `\9` are for the functions of the library that are written in Kota; a program that uses one
   of them gets a compile error. They are: `\1()` the command line as one str, `\4(dir)` opens a search
   of a directory (an int, 0 if there is no such directory), `\5(search)` gives the next name of a search
   as a str, `''` after the last one (and closes the search), `\6(name)` the value of an environment
-  variable as a str (`''` if there is none), `\7()` the time zone in minutes; `\70`, `\85` and `\95` are
-  made of them.
+  variable as a str (`''` if there is none), `\7()` the time zone in minutes, `\2(v)` and `\3(k)` set and
+  ask the console; `\61`, `\62`, `\63`, `\70`, `\85` and `\95` are made of them.
 - `\11(x)` (float -> float): sine (x in radians);
 - `\12(x)` (float -> float): cosine;
 - `\13(x)` (float -> float): tangent; `\11`, `\12`, `\13` give NaN for `inf` and for `|x| >= 2^63`;
@@ -1174,6 +1177,17 @@ arrays item by item.
   the same value: `5` `_5`, `1.5` `_0.0` `#nan` (floats: the shortest digits), `'a^00b'` (a str:
   valid UTF-8 stays as it is, else bytes from 127 are `^xx`), `"text"`, `[1,2]`, `#["x":1,"y":2]`;
   empty: `0$0`, `0$''`, `''#:0` ... A function (also as an item) is a compile error;
+- `\60(title)` (str or text -> int): the title of the window; 1 if set.
+- `\61(fg[,bg])` (str,str or text,text -> int): the colors of what is printed next. A color is a letter
+  of `kbgcrmywKBGCRMYW` (black, blue, green, cyan, red, magenta, yellow, white; capitals: bright), `bg`
+  is `'k'` if not given; `\61('Yb')` is `\61('Y','b')`. Another letter ends the program.
+- `\61()`: the colors that the program found at its start. They are also put back when the program
+  ends (also by `exit` or a runtime error; not by Ctrl+C).
+- `\62(row,col)` (int,int -> int): moves the cursor; rows and columns count from 0 at the top left of
+  the visible window. 0 if the place is outside the screen buffer.
+- `\62()`: two values, the row and the column of the cursor (`r,c = \62()`).
+- `\63()`: two values, the rows and the columns of the window.
+- `\64()`: clears the window with the current colors; the cursor goes to 0,0.
 - `\70(k)` (int -> int): now; `k` = 0: the offset of the local time from UTC in minutes (`+120`,
   `-300`, `+330`; the time zone and the daylight saving time that are valid now); 1: the local date
   (CJD); 2: the local timestamp. Another `k` is the runtime error `bad argument of \70`; written in

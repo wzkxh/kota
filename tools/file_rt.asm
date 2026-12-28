@@ -806,3 +806,172 @@ done:
   mov rsp, rbp
   pop rbp
   ret
+;;; rt_con_title
+;;; (\60) in: rax = text   out: rax = 1 / 0 (SetConsoleTitleW; up to 1000 code points)
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x880
+  and rsp, -16
+  lea rdi, [rsp + 0x40]
+  mov word ptr [rdi], 0
+  test rax, rax
+  jz set
+  cmp qword ptr [rax], 0
+  je set
+  call rt_to_utf16
+  test eax, eax
+  jz end
+set:
+  lea rcx, [rsp + 0x40]
+  call qword ptr [rip + SetConsoleTitleW]
+  test eax, eax
+  setne al
+  movzx eax, al
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_con_query
+;;; (\3, only for the library) in: rax = what: 0 cursor row, 1 cursor column (both in the window), 2 rows, 3 columns of the window, 4 the colors
+;;; out: rax = it, -1 if the output is not a console
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x60
+  and rsp, -16
+  mov [rbp - 8], rax
+  mov ecx, -11
+  call qword ptr [rip + GetStdHandle]
+  mov rcx, rax
+  lea rdx, [rsp + 0x30]           ; CONSOLE_SCREEN_BUFFER_INFO: size 0, cursor 4, colors 8, window 10 12 14 16
+  call qword ptr [rip + GetConsoleScreenBufferInfo]
+  test eax, eax
+  jz none
+  mov rax, [rbp - 8]
+  cmp rax, 1
+  je column
+  cmp rax, 2
+  je rows
+  cmp rax, 3
+  je columns
+  cmp rax, 4
+  je colors
+  movsx eax, word ptr [rsp + 0x36]
+  movsx ecx, word ptr [rsp + 0x3c]
+  sub eax, ecx
+  jmp end
+column:
+  movsx eax, word ptr [rsp + 0x34]
+  movsx ecx, word ptr [rsp + 0x3a]
+  sub eax, ecx
+  jmp end
+rows:
+  movsx eax, word ptr [rsp + 0x40]
+  movsx ecx, word ptr [rsp + 0x3c]
+  sub eax, ecx
+  inc eax
+  jmp end
+columns:
+  movsx eax, word ptr [rsp + 0x3e]
+  movsx ecx, word ptr [rsp + 0x3a]
+  sub eax, ecx
+  inc eax
+  jmp end
+colors:
+  movzx eax, word ptr [rsp + 0x38]
+  jmp end
+none:
+  mov rax, -1
+end:
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_con_set
+;;; (\2, only for the library) in: rax >= 0: move the cursor to the row rax >> 16 of the window, column rax & 0xffff; rax < 0: the colors -rax-1
+;;; out: rax = 1 / 0
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x60
+  and rsp, -16
+  mov [rbp - 8], rax
+  mov ecx, -11
+  call qword ptr [rip + GetStdHandle]
+  mov [rbp - 16], rax
+  cmp qword ptr [rbp - 8], 0
+  jge move
+  mov rdx, [rbp - 8]
+  not rdx                          ; -v-1
+  mov rcx, rax
+  call qword ptr [rip + SetConsoleTextAttribute]
+  jmp done
+move:
+  mov rcx, rax
+  lea rdx, [rsp + 0x30]
+  call qword ptr [rip + GetConsoleScreenBufferInfo]
+  test eax, eax
+  jz done
+  mov rax, [rbp - 8]
+  mov edx, eax
+  shr eax, 16
+  movzx ecx, word ptr [rsp + 0x3c] ; the top row of the window
+  add eax, ecx
+  shl eax, 16
+  movzx edx, dx
+  or edx, eax
+  mov rcx, [rbp - 16]
+  call qword ptr [rip + SetConsoleCursorPosition]
+done:
+  test eax, eax
+  setne al
+  movzx eax, al
+  mov rsp, rbp
+  pop rbp
+  ret
+;;; rt_con_clear
+;;; (\64) the window is filled with blanks of the current colors, the cursor goes to its top left corner; out: rax = 1 / 0
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x70
+  and rsp, -16
+  mov ecx, -11
+  call qword ptr [rip + GetStdHandle]
+  mov [rbp - 8], rax
+  mov rcx, rax
+  lea rdx, [rsp + 0x30]
+  call qword ptr [rip + GetConsoleScreenBufferInfo]
+  test eax, eax
+  jz none
+  movsx eax, word ptr [rsp + 0x40]
+  movsx ecx, word ptr [rsp + 0x3c]
+  sub eax, ecx
+  inc eax
+  movsx edx, word ptr [rsp + 0x30]
+  imul eax, edx
+  mov [rbp - 16], eax              ; the number of cells
+  movzx eax, word ptr [rsp + 0x3c]
+  shl eax, 16
+  mov [rbp - 24], eax              ; COORD: column 0 of the top row of the window
+  mov rcx, [rbp - 8]
+  mov edx, 32
+  mov r8d, [rbp - 16]
+  mov r9d, [rbp - 24]
+  lea rax, [rbp - 32]
+  mov [rsp + 0x20], rax
+  call qword ptr [rip + FillConsoleOutputCharacterW]
+  mov rcx, [rbp - 8]
+  movzx edx, word ptr [rsp + 0x38]
+  mov r8d, [rbp - 16]
+  mov r9d, [rbp - 24]
+  lea rax, [rbp - 32]
+  mov [rsp + 0x20], rax
+  call qword ptr [rip + FillConsoleOutputAttribute]
+  mov rcx, [rbp - 8]
+  mov edx, [rbp - 24]
+  call qword ptr [rip + SetConsoleCursorPosition]
+  mov eax, 1
+  jmp end
+none:
+  xor eax, eax
+end:
+  mov rsp, rbp
+  pop rbp
+  ret

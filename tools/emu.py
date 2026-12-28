@@ -9,6 +9,7 @@ emu.py - run a Windows x64 console .exe produced by kota.py inside a CPU emulato
 
 Library use:  stdout, exit_code, error = run_pe(path, stdin=b"...")
 Faked API: CreateFileW, DeleteFileW, GetFileSizeEx, ReadFile, WriteFile, CloseHandle (files of the host), GetStdHandle, WriteFile, SetConsoleOutputCP (no-op), ExitProcess,
+the console functions of \\60..\\64 (see console_call),
 GetProcessHeap, HeapAlloc (bump allocator), HeapFree (checked: double free / invalid block are errors, freed memory is filled with 0xDD), GetCommandLineW (cmdline=, default `C:\\test\\prog.exe`), GetLocalTime and GetSystemTimePreciseAsFileTime (the real clock, or the fixed time
 given as run_pe(..., now=datetime, unix_us=microseconds)). Checks stack alignment at every call.
 """
@@ -17,7 +18,7 @@ import struct
 import sys
 
 
-def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None):
+def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None, console=True):
   import pefile
   from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE, UcError
   from unicorn.x86_const import (UC_X86_REG_RSP, UC_X86_REG_RIP, UC_X86_REG_RAX, UC_X86_REG_RCX,
@@ -73,6 +74,43 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     data += name.encode("utf-16-le", "surrogatepass")[:518].ljust(520, b"\0") + b"\0" * 28
     uc.mem_write(addr, data)
 
+  # the fake console of stdout: a buffer of 80 x 300 cells, the window is the rows 100..124, the cursor is at its top. A change is written into
+  # the output as a mark {..} (positions are those of the buffer). console=False: stdout is not a console, the functions fail.
+  screen = {"attr": 7, "x": 0, "y": 100}
+  CONSOLE_APIS = ("SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition",
+                  "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute")
+
+  def console_call(uc, name, rcx, rdx, r8, r9, rsp):
+    if name == "SetConsoleTitleW":
+      raw = bytearray()
+      while True:
+        w = bytes(uc.mem_read(rcx + len(raw), 2))
+        if w == b"\0\0":
+          break
+        raw += w
+      if not console:
+        return 0
+      out.extend(("{title " + raw.decode("utf-16-le", "replace") + "}").encode())
+      return 1
+    if not console or rcx & 0xffffffff != 0xfffffff5:
+      return 0
+    if name == "GetConsoleScreenBufferInfo":
+      uc.mem_write(rdx, struct.pack("<11h", 80, 300, screen["x"], screen["y"], screen["attr"], 0, 100, 79, 124, 80, 25))
+    elif name == "SetConsoleTextAttribute":
+      screen["attr"] = rdx & 0xffff
+      out.extend(b"{color %d}" % screen["attr"])
+    elif name == "SetConsoleCursorPosition":
+      x, y = rdx & 0xffff, rdx >> 16 & 0xffff
+      if x >= 80 or y >= 300:
+        return 0
+      screen["x"], screen["y"] = x, y
+      out.extend(b"{pos %d,%d}" % (y, x))
+    else:                                        # the two fills: (handle, character or colors, count, start, &written)
+      what = b"fill" if name == "FillConsoleOutputCharacterW" else b"fillcolor"
+      out.extend(b"{%s %d x%d at %d,%d}" % (what, rdx & 0xffff, r8 & 0xffffffff, r9 >> 16 & 0xffff, r9 & 0xffff))
+      uc.mem_write(struct.unpack("<Q", uc.mem_read(rsp + 0x28, 8))[0], struct.pack("<I", r8 & 0xffffffff))
+    return 1
+
   def hook(uc, addr, size, _):
     if addr not in apis:
       return
@@ -86,7 +124,9 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
     rcx, rdx, r8, r9 = [uc.reg_read(r) for r in (UC_X86_REG_RCX, UC_X86_REG_RDX,
                                                  UC_X86_REG_R8, UC_X86_REG_R9)]
     rax = 1
-    if name == "GetStdHandle":
+    if name in CONSOLE_APIS:
+      rax = console_call(uc, name, rcx, rdx, r8, r9, rsp)
+    elif name == "GetStdHandle":
       rax = rcx & 0xffffffff
     elif name == "GetConsoleMode":                 # stdin is not a console here
       rax = 0

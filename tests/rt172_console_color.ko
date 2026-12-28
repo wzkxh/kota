@@ -1,0 +1,5 @@
+if %EMU:
+  \61('x')  -- runtime error
+else:
+  print "runtime error: bad argument of \61^n{color 7}",..
+  exit 1

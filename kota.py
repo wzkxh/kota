@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "122"            # see RELEASE_NOTES.md
+VERSION = "123"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.27"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -2657,6 +2657,14 @@ LIB = {
   92: ("split path", [(("str",), "str", ("kfn", "kota_lib92_s")), (("text",), "str", ("kfn", "kota_lib92_t"))]),   # two values: the directory, the name
   93: ("join path", [(("str",), "str", ("kfn", "kota_lib93_s"), "str"), (("text",), "str", ("kfn", "kota_lib93_t"), "text")]),
   94: ("current dir", [((), "str", ("kfn", "kota_lib94")), (("str",), "int", ("fop", "rt_change_dir")), (("text",), "int", ("fop", "rt_change_dir"))]),
+  2: ("console set", [(("int",), "int", ("iop", "rt_con_set"))]),        # only for \\61, \\62 (tools/file_rt.asm)
+  3: ("console query", [(("int",), "int", ("iop", "rt_con_query"))]),    # only for \\62, \\63
+  60: ("console title", [(("str",), "int", ("fop", "rt_con_title")), (("text",), "int", ("fop", "rt_con_title"))]),
+  61: ("console colors", [((), "int", ("creset",)), (("str",), "int", ("kfn", "kota_lib61_s1")), (("str", "str"), "int", ("kfn", "kota_lib61_s2")),
+                          (("text",), "int", ("kfn", "kota_lib61_t1")), (("text", "text"), "int", ("kfn", "kota_lib61_t2"))]),
+  62: ("console cursor", [((), "int", ("kfn", "kota_lib62_get")), (("int", "int"), "int", ("kfn", "kota_lib62_set"))]),
+  63: ("console size", [((), "int", ("kfn", "kota_lib63"))]),
+  64: ("console clear", [((), "int", ("zop", "rt_con_clear"))]),
   96: ("program path", [((), "str", ("zop", "rt_exe_path"))]),
   8: ("start", [(("str",), "int", ("fop", "rt_start")), (("text",), "int", ("fop", "rt_start"))]),       # only for \\99: a command line -> 1 / 0
   9: ("run", [(("str",), "int", ("fop", "rt_run")), (("text",), "int", ("fop", "rt_run"))]),               # only for \\99: a command line -> the exit code, -1
@@ -2899,6 +2907,28 @@ function kota_lib93_t(first,*parts):
   r = kota_join('', ''$t)
   for x::parts: r = kota_join(r, ''$x)
   return r
+"""),
+  61: (None, r"""-- \61(fg[,bg]): the colors of the console; a letter of 'kbgcrmywKBGCRMYW' each (its position is the color of Windows), also '<fg><bg>'
+function kota_lib61(fg,bg):
+  names = 'kbgcrmywKBGCRMYW'
+  if |fg != 1 || |bg != 1 || names%fg < 0 || names%bg < 0:
+    exit 1, 'runtime error: bad argument of \61'
+  return \2(_1-(names%fg+16*(names%bg)))
+function kota_lib61_s2(fg,bg): return kota_lib61(fg,bg)
+function kota_lib61_s1(c):
+  if |c == 2: return kota_lib61(c[0..1],c[1..2])
+  return kota_lib61(c,'k')
+function kota_lib61_t2(fg,bg): return kota_lib61(''$fg,''$bg)
+function kota_lib61_t1(c): return kota_lib61_s1(''$c)
+"""),
+  62: (None, r"""-- \62(row,col): move the cursor; \62(): the row and the column (_1,_1: no console)
+function kota_lib62_set(row,col):
+  if row < 0 || col < 0 || row > 32767 || col > 32767: return 0
+  return \2(row*65536+col)
+function kota_lib62_get(): return \3(0), \3(1)
+"""),
+  63: (None, r"""-- \63(): the rows and the columns of the window
+function kota_lib63(): return \3(2), \3(3)
 """),
   94: (None, r"""-- \94(): the current directory
 function kota_lib94():
@@ -6746,12 +6776,34 @@ FILE_RT = {
     "8424e0000000488945e0488b8c24c8000000ff1500000000488b8c24d0000000ff1500000000ff15000000004889c131d24c"
     "8b45e8ff1500000000488b45e04889ec5dc3"
   ), [(66, 'GetProcessHeap'), (86, 'HeapAlloc'), (243, 'GetStdHandle'), (262, 'GetStdHandle'), (281, 'GetStdHandle'), (366, 'CreateProcessW'), (412, 'WaitForSingleObject'), (445, 'GetExitCodeProcess'), (470, 'CloseHandle'), (484, 'CloseHandle'), (490, 'GetProcessHeap'), (505, 'HeapFree')]),
+  "rt_con_title": (bytes.fromhex(
+    "554889e54881ec800800004883e4f0488d7c244066c70700004885c00f8417000000488338000f840d000000e80000000085"
+    "c00f8413000000488d4c2440ff150000000085c00f95c00fb6c04889ec5dc3"
+  ), [(45, 'rt_to_utf16'), (64, 'SetConsoleTitleW')]),
+  "rt_con_query": (bytes.fromhex(
+    "554889e54883ec604883e4f0488945f8b9f5ffffffff15000000004889c1488d542430ff150000000085c00f847e00000048"
+    "8b45f84883f8010f842f0000004883f8020f84360000004883f8030f843f0000004883f8040f84480000000fbf4424360fbf"
+    "4c243c29c8e9480000000fbf4424340fbf4c243a29c8e9370000000fbf4424400fbf4c243c29c8ffc0e9240000000fbf4424"
+    "3e0fbf4c243a29c8ffc0e9110000000fb7442438e90700000048c7c0ffffffff4889ec5dc3"
+  ), [(23, 'GetStdHandle'), (37, 'GetConsoleScreenBufferInfo')]),
+  "rt_con_set": (bytes.fromhex(
+    "554889e54883ec604883e4f0488945f8b9f5ffffffff1500000000488945f048837df8000f8d15000000488b55f848f7d248"
+    "89c1ff1500000000e9380000004889c1488d542430ff150000000085c00f8422000000488b45f889c2c1e8100fb74c243c01"
+    "c8c1e0100fb7d209c2488b4df0ff150000000085c00f95c00fb6c04889ec5dc3"
+  ), [(23, 'GetStdHandle'), (54, 'SetConsoleTextAttribute'), (73, 'GetConsoleScreenBufferInfo'), (115, 'SetConsoleCursorPosition')]),
+  "rt_con_clear": (bytes.fromhex(
+    "554889e54883ec704883e4f0b9f5ffffffff1500000000488945f84889c1488d542430ff150000000085c00f847b0000000f"
+    "bf4424400fbf4c243c29c8ffc00fbf5424300fafc28945f00fb744243cc1e0108945e8488b4df8ba20000000448b45f0448b"
+    "4de8488d45e04889442420ff1500000000488b4df80fb7542438448b45f0448b4de8488d45e04889442420ff150000000048"
+    "8b4df88b55e8ff1500000000b801000000e90200000031c04889ec5dc3"
+  ), [(19, 'GetStdHandle'), (37, 'GetConsoleScreenBufferInfo'), (113, 'FillConsoleOutputCharacterW'), (145, 'FillConsoleOutputAttribute'), (158, 'SetConsoleCursorPosition')]),
 }
 # ---- END FILE_RT
 
 
 class CodeGen(Resolver):
-  def __init__(self, gscope, strings, byte_strings, text_strings, fn_globals, types, env, init):
+  def __init__(self, gscope, strings, byte_strings, text_strings, fn_globals, types, env, init, console=False):
+    self.console = console
     self.init_any = getattr(gscope, "init_any", CHECK_INIT)           # is the init check on anywhere (see the pragmas): then the variables keep their hidden flags
     self.check_reads = init.check_reads if self.init_any else set()  # reads that check the hidden flag of a variable
     self.flagged = init.flagged if self.init_any else set()          # variables that have a hidden flag
@@ -8175,6 +8227,8 @@ class CodeGen(Resolver):
         self.expr(e[2][0])
       elif v[2][0] == "cmdline":                     # \90(): the command line as the bytes of UTF-16
         a.call("rt_cmdline")
+      elif v[2][0] == "creset":                        # \\61(): the colors that the program found
+        a.call("rt_con_restore")
       elif v[2][0] == "zop":                           # \\7(): no argument, an int (rt_tz_minutes)
         a.call(v[2][1])
       elif v[2][0] == "iop":                           # \\5(search): an int -> a new str (rt_dir_next)
@@ -9047,6 +9101,10 @@ class CodeGen(Resolver):
 
   def exit_process(self):
     a = self.a
+    if self.console:                                     # \\61 changes the colors: they are put back (rcx: the exit code)
+      a.emit(0x48, 0x83, 0xE4, 0xF0, 0x51, 0x51)         # and rsp,-16; push rcx; push rcx
+      a.call("rt_con_restore")
+      a.emit(0x59, 0x59)                                 # pop rcx; pop rcx
     a.emit(0x48, 0x83, 0xE4, 0xF0)                       # and rsp,-16
     a.emit(0x48, 0x83, 0xEC, 0x20)                       # sub rsp,32 (shadow space)
     a.rip([0xFF, 0x15], "ExitProcess")                   # call [ExitProcess]
@@ -9066,6 +9124,11 @@ class CodeGen(Resolver):
     a.rip([0xFF, 0x15], "SetConsoleOutputCP")
     a.rip([0xFF, 0x15], "GetProcessHeap")
     a.rip([0x48, 0x89, 0x05], "heap")
+    if self.console:                                     # [con_attr]: the colors at the start + 1 (0: no console)
+      a.emit(0xB8, 4, 0, 0, 0)                           # mov eax,4
+      a.call("rt_con_query")
+      a.emit(0x48, 0xFF, 0xC0)                           # inc rax
+      a.rip([0x48, 0x89, 0x05], "con_attr")
     self.hoist(self.g)
     self.stmts(ast)
     if self.g.flags["m"]:
@@ -9294,11 +9357,21 @@ class CodeGen(Resolver):
     a.call("rt_print_str")
     a.emit(epilogue)
 
+    # rt_con_restore: the colors of the start of the program -> rax = 1 / 0
+    a.label("rt_con_restore")
+    a.rip([0x48, 0x8B, 0x05], "con_attr")                # mov rax,[con_attr]
+    a.emit(0x48, 0xF7, 0xD8)                             # neg rax   (-(colors+1); the flags: 0 stays 0)
+    a.jcc(5, "rt_con_set")                               # jnz
+    a.emit(0xC3)                                         # ret
+
     # runtime errors: print message, exit code 1
     for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32)):
       a.label(label)
       a.rip([0x48, 0x8B, 0x05], "stdout_real")         # mov rax,[stdout_real]   (an error in a `print >>h` goes to the screen)
       a.rip([0x48, 0x89, 0x05], "stdout")              # mov [stdout],rax
+      if self.console:                                   # the message in the usual colors
+        a.emit(0x48, 0x83, 0xE4, 0xF0)                   # and rsp,-16
+        a.call("rt_con_restore")
       a.rip([0x48, 0x8D, 0x0D], f"str:{idx}")
       a.emit(0xBA, struct.pack("<I", len(self.strings[idx])))
       a.call("rt_print_str")
@@ -11021,7 +11094,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute"]
 
 
 def align(x, a):
@@ -11031,7 +11104,7 @@ def align(x, a):
 def build_pe(asm, vars_, strings, byte_strings, text_strings):
   # ---- .data layout: fixed runtime area, then variables, then strings
   sym = {"stdout": 0, "stdin": 8, "written": 0x10, "heap": 0x18, "numbuf_end": 0x40, "state": 0x40,
-         "allocs": 0x48, "frees": 0x50, "ftable": 0x58, "fcount": 0x60, "stdout_real": 0x68}                        # (allocs, frees: the counters of DEBUG_HEAP)
+         "allocs": 0x48, "frees": 0x50, "ftable": 0x58, "fcount": 0x60, "stdout_real": 0x68, "con_attr": 0x70}                        # (allocs, frees: the counters of DEBUG_HEAP)
   off = 0x80
   for name, idx in vars_.items():
     sym["var:" + name] = off + idx * 8
@@ -11184,7 +11257,7 @@ def compile_parsed(parser, warnings):
   init = InitCheck(parser.global_scope)
   init.run(ast)
   asm = CodeGen(parser.global_scope, parser.strings, parser.byte_strings, parser.text_strings, parser.fn_globals,
-                checker.types, checker.env, init).program(ast)
+                checker.types, checker.env, init, console=61 in parser.kota_libs).program(ast)
   return build_pe(asm, parser.vars, parser.strings, parser.byte_strings, parser.text_strings)
 
 

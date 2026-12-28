@@ -1,0 +1,21 @@
+-- the console: title, colors, cursor, size, clear. Run it in a window (not redirected).
+\60('Kota console')
+\64()
+rows,cols = \63()
+print 'the window:', rows, 'rows,', cols, 'columns'
+names = 'kbgcrmywKBGCRMYW'
+for b=..16:
+  for f=..16:
+    \61(names[f..f+1],names[b..b+1])
+    print! ' ',names[f..f+1],'/',names[b..b+1],' ',...
+  \61()
+  print
+for i=..6:
+  \61('Y','b')
+  \62(18+i,2*i)
+  print 'step', i
+\61()
+row,col = \62()
+print 'the cursor is at', row, col
+print 'press Enter'
+x = <<1

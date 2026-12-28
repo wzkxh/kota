@@ -2,14 +2,18 @@
 
 *Kota is not yet stable.*
 
+## Version 123
+- **Console:** `\60` title, `\61` colors, `\62` cursor, `\63` window size, `\64` clear.
+- `examples/console.ko`.
+- Total **876** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 122
 - **Set comprehension:** `#{e for ...}`.
 - **Set literals** with ints and floats give floats, as arrays do.
 - **`print` of float arrays and sets:** whole numbers lose `.0`; one is kept if all are whole:
   `1.0 2 3`.
 - `examples/matrices_float.ko`.
-- Total **873** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 121
 - **Sets:** `#{1,2,3}`, `#{}`; `++` `|` `&` `-` `~` and their `op=`, `::` (item, subset), `===`, `$`,

@@ -1,0 +1,138 @@
+-- Conway's Game of Life in Kota (text-mode console redraw)
+
+MAX_AGE = 16
+BG = 'k'
+
+-- Foreground palette indexed by cell age (1..MAX_AGE)
+AGE_FG = ['c','c','b','b','g','g','y','y','m','m','r','r','w','W','W','W']
+AGE_CH = ['#','#','#','#','#','#','+','+','*','*','o','o',':',':','.','.']
+
+function idx(r, c, cols): = r * cols + c
+
+function count_neighbors(b, rows, cols, r, c):
+  cnt = 0
+  for dr = _1...1:
+    for dc = _1...1:
+      if !(dr == 0 && dc == 0):
+        nr = r + dr
+        nc = c + dc
+        if 0 <= nr < rows && 0 <= nc < cols:
+          if b[idx(nr, nc, cols)] > 0:
+            cnt += 1
+  return cnt
+
+function one_step(b, rows, cols):
+  nxt = (rows * cols) $ 0
+  for r = ..rows:
+    base = r * cols
+    for c = ..cols:
+      i = base + c
+      age = b[i]
+      nb = count_neighbors(b, rows, cols, r, c)
+      if age > 0:
+        if nb == 2 || nb == 3:
+          nxt[i] = age < MAX_AGE ? age + 1 ! MAX_AGE
+      else:
+        if nb == 3:
+          nxt[i] = 1
+  return nxt
+
+function draw_status(gen, rows, cols, alive, paused):
+  \62(rows - 1, 0)
+  \61('W', 'b')
+  mode = paused ? 'PAUSED (n:next r:rand q:quit)' ! 'RUN (p:pause n:step r:rand q:quit)'
+  line = ' gen ' + ('5d'$gen) + ' | alive ' + ('5d'$alive) + ' | ' + mode
+  if |line < cols:
+    line += ' ' * (cols - |line)
+  else:
+    line = line[0..cols]
+  !! line, ...
+
+function draw_board(b, rows, cols):
+  alive = 0
+  for r = ..rows:
+    \62(r, 0)
+    base = r * cols
+    c = 0
+    while c < cols:
+      age = b[base + c]
+      if age == 0:
+        -- batch dead cells to cut down \61 calls
+        run = 0
+        while c + run < cols && b[base + c + run] == 0:
+          run += 1
+        \61('k', BG)
+        !! '.' * run, ...
+        c += run
+      else:
+        alive += 1
+        fg = AGE_FG[age - 1]
+        ch = AGE_CH[age - 1]
+        \61(fg, BG)
+        !! ch, ...
+        c += 1
+  return alive
+
+function random_board(rows, cols):
+  -- ~30% live density using ?10 for a slightly cleaner initial soup than ?2
+  return [(?10 < 3 ? 1 ! 0) for i = ..(rows * cols)]
+
+\60('Kota Life (text)')
+--orig_fg, orig_bg = \61()
+
+win_rows, win_cols = \63()
+if win_rows < 4 || win_cols < 8:
+  --\61(orig_fg, orig_bg)
+  exit 1, 'console window too small'
+
+-- reserve bottom row for status bar
+grid_rows = 10 -- win_rows - 1
+grid_cols = 10 -- win_cols - 1
+
+\61('w', BG)
+\64()
+
+-- optional deterministic seed: ?_123456
+board = random_board(grid_rows, grid_cols)
+gen = 0
+paused = 0
+
+for:
+  -- re-check size in case the user resized the window
+  cur_rows, cur_cols = \63()
+  if cur_rows >= 4 && cur_cols >= 8 && (cur_rows - 1 != grid_rows || cur_cols != grid_cols):
+    grid_rows = cur_rows - 1
+    grid_cols = cur_cols - 1
+    board = random_board(grid_rows, grid_cols)
+    gen = 0
+    \61('w', BG)
+    \64()
+
+  alive = draw_board(board, grid_rows, grid_cols)
+  draw_status(gen, grid_rows, grid_cols, alive, paused)
+
+  if alive == 0:
+    paused = 1
+
+  if paused:
+    !'>>>',...
+    key = <<1
+    if key == 'q' || key == 'Q' || key == '^03':
+      break
+    elif key == 'r' || key == 'R':
+      board = random_board(grid_rows, grid_cols)
+      gen = 0
+      paused = 0
+    elif key == 'n' || key == ' ':
+      board = one_step(board, grid_rows, grid_cols)
+      gen += 1
+    elif key == 'p' || key == 'P':
+      paused = 0
+  else:
+    board = one_step(board, grid_rows, grid_cols)
+    gen += 1
+
+--\61(orig_fg, orig_bg)
+\62(win_rows - 1, 0)
+print
+

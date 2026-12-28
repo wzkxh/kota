@@ -109,6 +109,7 @@ functions `\NN` are listed at the end, in [section 9](#9-library-functions).
 - `#{e,...}`, items separated by commas; `#{}` is the empty set. `#{` is one token. `#{*x}` adds all
   the items of `x` (an array, a set, the values of a dictionary, the characters of a string) and can
   be mixed with single items: `#{*a, 'z'}`.
+  Items side by side have one type as in `[e,...]`: with a float among them the ints are floats.
 - `[*s]` is the array of the items of a set (of an array: a copy).
 - `[]` is an empty array, `#[]` an empty dictionary.
 
@@ -673,8 +674,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     its start;
   - `/s[..]` or `/s[:]` removes everything (also of an array or a dictionary);
   - `print` gives the items separated by blanks, `\30` the form `#{1,2}`.
-  - A set has no indexes; `==` and `+` are not defined; there is no set comprehension (write
-    `#{*[e for header]}`).
+  - A set has no indexes; `==` and `+` are not defined.
+  - **Comprehension:** `#{e for header clauses}`, as a list comprehension: the set of the values of
+    `e` (`#{x%3 for x=..10 if x>0}`).
 - **Sorted array**, unary `<=a` `>=a`: returns sorted array, also applied to dictionaries and returns
   sorted keys (in loop `for k,v::<=d` it returns pairs key-value with sorted keys).
 - **Shape**, unary `$a`: for an array the number of items, an int (`$1 1` is 2, `$(0$0)` is 0), for
@@ -955,6 +957,10 @@ At most 15 significant digits, trailing zeros removed, `.0` if the number would 
 `1.5`, `100.0`, `0.1`, `0.3` (for `0.1 + 0.2`). From 1e-4 up to (not including) 1e15 fixed notation,
 otherwise `d.ddde+XX` / `d.ddde-XX` with at least two exponent digits (`1e+15`, `1.5e-07`). Special
 values: `0.0`, `-0.0`, `inf`, `-inf`, `nan`.
+
+In a printed array or set of floats (each row of nested arrays) the whole numbers lose their `.0`
+(`1.5 2 3`); if all of them are whole and nothing else shows floats (a fraction, an exponent, `inf`,
+`nan`, `-0.0`), the first one keeps it: `1.0 2 3`.
 
 ## 7. Functions and scope
 ```

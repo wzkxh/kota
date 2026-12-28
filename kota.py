@@ -15,10 +15,10 @@ The language is described in LANGUAGE.md. Pipeline:
     -> type check (static inference) -> x86-64 code -> PE image
 """
 
-import argparse, bisect, math, os, re, struct, subprocess, sys, tempfile, time
+import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "121"            # see RELEASE_NOTES.md
+VERSION = "122"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.27"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -525,6 +525,10 @@ MAX_PARAMS = 20
 PRUNE_RUNTIME = not os.environ.get("KOTA_NO_PRUNE")   # leave out the runtime routines that the program cannot reach (Asm.prune); set KOTA_NO_PRUNE=1: every .exe has all of them
 MAX_RET = 20                            # values of a `return a, b, c` (the first in rax, the others in the result buffer: MAX_RET - 1 cells)
 MAX_MULTI = 20                          # variables in a multiple assignment `a, b = e1, e2`
+
+
+class SetLine(int):
+  """the line of the array of the items of a set literal (the messages say "set")"""
 
 
 def is_const_name(name):
@@ -1384,7 +1388,7 @@ class Parser:
     init, n, get, x, cond, step = self.each_parts(src, line)
     return ("comp", init, n, [("loop", [], cond, [get, ("cpush", x, line)], step, line)], line)
 
-  def comprehension(self, line, j, closer="]", dictmode=False):
+  def comprehension(self, line, j, closer="]", dictmode=False, setmode=False):
     """[e for header clauses] and the fold (v=init; e for header clauses). The clauses after the header: `if c` (only the steps where c is true),
     `while c` (the loop ends at the first step where c is false) and `until c` (the loop ends after the first step where c is true); the `if` and `while`
     are tested in the order of the text before `e`, the `until` after it. The element `e` (and the clauses) come first in the text, but the header
@@ -1414,9 +1418,9 @@ class Parser:
     self.i = j + 1
     init, cond, pre, step, names, count = self.for_stmt(line, comp=True)
     if cond is None:
-      raise CompileError(f"line {line}: {'a fold' if closer == ')' else 'a dictionary comprehension' if dictmode else 'a list comprehension'} needs an end: 'for i=a..b', 'for i=a...b', 'for x::array'")
+      raise CompileError(f"line {line}: {'a fold' if closer == ')' else 'a dictionary comprehension' if dictmode else 'a set comprehension' if setmode else 'a list comprehension'} needs an end: 'for i=a..b', 'for i=a...b', 'for x::array'")
     hname = init_expr = None
-    if dictmode:
+    if dictmode or setmode:
       hname = self.hidden(line)
     if fold is not None:
       if fold[0] in names:
@@ -1440,11 +1444,13 @@ class Parser:
         raise CompileError(f"line {line}: expected ':' after the key of a dictionary comprehension, found {describe(self.peek())}")
       elem = (elem, self.expr())
     if self.i != j:
-      raise CompileError(f"line {line}: expected 'for' after the expression of {'a fold' if fold is not None else 'a dictionary comprehension' if dictmode else 'a list comprehension'}, found {describe(self.peek())}")
+      raise CompileError(f"line {line}: expected 'for' after the expression of {'a fold' if fold is not None else 'a dictionary comprehension' if dictmode else 'a set comprehension' if setmode else 'a list comprehension'}, found {describe(self.peek())}")
     self.renames.pop()
     self.i = end
     self.ctx.pop()
-    if dictmode:
+    if setmode:
+      body = [("exprstmt", ("sadd", ("var", hname, line, None), elem, line), line)]
+    elif dictmode:
       body = [("exprstmt", ("istore", ("var", hname, line, None), elem[0], elem[1], line), line)]
     else:
       body = [("cpush", elem, line) if fold is None else ("assign", hname, elem, line, None)]
@@ -1453,6 +1459,8 @@ class Parser:
     for word, c in reversed(tests):
       body = [("if", c, body, [], line)] if word == "if" else [("if", c, body, [("break",)], line)]
     loop = ("loop", [], cond, pre + body, step, line)
+    if setmode:
+      return ("fold", [("assign", hname, ("snew", line), line, None)] + init, [loop], ("var", hname, line, None), line)
     if dictmode:
       return ("fold", [("assign", hname, ("dnew", line), line, None)] + init, [loop], ("var", hname, line, None), line)
     if fold is not None:
@@ -2507,8 +2515,9 @@ class Parser:
       self.ctx.pop()
       return ("dlit", pairs, line)
     if k == "op" and v == "#{":                     # #{ e, e, *a }: a set; #{}: an empty set
-      if self.find_for() is not None:
-        raise CompileError(f"line {line}: there is no set comprehension: write #{{*[e for header]}}")
+      j = self.find_for()
+      if j is not None:                             # #{ e for header clauses }
+        return self.comprehension(line, j, "}", setmode=True)
       self.ctx.append("(")
       items = []
       if not self.accept("}"):
@@ -2523,11 +2532,17 @@ class Parser:
       h = self.hidden(line)
       var = ("var", h, line, None)
       init = [("assign", h, ("snew", line), line, None)]
-      for x in items:
-        if x[0] == "scatter":                         # *a: all the items of an array, a set ... are added
-          init += self.each_item(x[1], line, lambda item: ("exprstmt", ("sadd", var, item, line), line))
-        else:
-          init.append(("exprstmt", ("sadd", var, x, line), line))
+      def add(item):
+        return ("exprstmt", ("sadd", var, item, line), line)
+      for star, run in itertools.groupby(items, lambda x: x[0] == "scatter"):
+        run = list(run)
+        if star:                                      # *a: all the items of an array, a set ... are added
+          for x in run:
+            init += self.each_item(x[1], line, add)
+        elif len(run) == 1:
+          init.append(add(run[0]))
+        else:                                         # items side by side are typed as in [..]: with a float among them the ints are floats
+          init += self.each_item(("alit", run, SetLine(line)), line, add)
       return ("fold", init, [], var, line)
     if k == "op" and v == "(":
       if self.peek()[0] == "id" and self.t[self.i + 1][0] == "op" and self.t[self.i + 1][1] == "=":   # (v=init; e for header): a fold
@@ -3208,6 +3223,15 @@ def code_name(t):
   return "_".join([t[0]] + [code_name(x) for x in t[1:]])
 
 
+def float_row(items):
+  """the body of the print of an array or a set of floats (`items` lists them as strings): the whole numbers lose their .0; if all of them are
+  whole (no fraction, exponent, #inf, #nan or -0.0 shows that these are floats), the first one keeps it: 1.0 2 3"""
+  return (f"  r = {items}\n  n = $r\n  keep = 0\n"
+          "  for i=..n:\n    if !(r[i] >> '.0') || r[i] == '-0.0': keep = -1\n"
+          "  for i=..n:\n    if i != keep && r[i] >> '.0' && r[i] != '-0.0': r[i] = r[i][..|r[i]-2]\n"
+          "  return r/' '\n")
+
+
 def set_lib(what, code, t):
   """the functions of the sets: "U!code" union, "I" intersection, "D" difference, "X" symmetric difference, "A" with an item, "M" without it,
   "C" subset, "E" ===, "S" print, "R" repr"""
@@ -3218,6 +3242,8 @@ def set_lib(what, code, t):
     return ((), f"function {name}(a, x):\n  if 0: {{ a = {s}; x = {x} }}\n  a {op} x\n  return a\n")
   if what == "S":
     body = {"str": "  return [k for k::a]/' '\n", "text": "  return ''$([k for k::a]/\" \")\n"}.get(t[1][0], "  return [''+k for k::a]/' '\n")
+    if t[1][0] == "float":
+      body = float_row("[''+k for k::a]")
     return ((), f"function {name}(a):\n  if 0: a = {s}\n{body}")
   if what == "R":
     return ((t[1][0],), f"function {name}(a):\n  if 0: a = {s}\n  if !$a: return '#{{}}'\n  return '#{{'+[kota_repr_{t[1][0]}(k) for k::a]/','+'}}'\n")
@@ -3253,6 +3279,8 @@ def nested_lib(name):
   if t[0] == "A":
     if nested:
       body, deps = f"  return [{item('x')} for x::a]/{sep}\n", ("S!" + code_name(t[1]),)
+    elif t[1][0] == "float":
+      body, deps = float_row("[''+x for x::a]"), ()
     else:
       body, deps = ("  return ''$(a/\" \")\n" if t[1][0] == "text" else "  return a/' '\n"), ()
   else:
@@ -3811,11 +3839,11 @@ class Checker(Resolver):
       if first.kind in ("int", "float"):
         for i, t in enumerate(ts, 1):
           if t.kind not in ("int", "float"):
-            self.err(line, f"type mismatch in item {i} of the array: expected a number, found {show(t)}")
+            self.err(line, f"type mismatch in item {i} of the {'set' if isinstance(line, SetLine) else 'array'}: expected a number, found {show(t)}")
         elem = FLOAT if any(t.kind == "float" for t in ts) else INT
       else:
         for i, t in enumerate(ts, 1):
-          self.unify(first, t, line, f"in item {i} of the array")
+          self.unify(first, t, line, f"in item {i} of the {'set' if isinstance(line, SetLine) else 'array'}")
         elem = first
       self.unify(res.params[0], elem, line, "in an array")
       return True
@@ -3862,7 +3890,8 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var" or t.kind in ("array", "dict", "set") and not type_full(t):
         return False
-      if (type_nested(t) or t.kind == "set") and not type_has_fn(t):
+      row = t.kind == "array" and prune(t.params[0]).kind == "float"     # floats: only one of the whole numbers keeps its .0
+      if (type_nested(t) or t.kind == "set" or row) and not type_has_fn(t):
         self.lib_call("S!" + type_code(t), v, [v], ("shown", id(v)), sc, line)
       return True
     if kind == "aeq":                   # a === b: both are arrays of the same type, or both are dictionaries of the same type

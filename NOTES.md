@@ -502,6 +502,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
   array / to array. Chosen by Claude, the owner may change: `s::t` subset, `~`, `/s[:]` `/s[..]` (not
   `/s[]`), `#{*a}`, `[*s]`; `#{1,2.5}` is an error (arrays give floats); no functions as items; no
   set comprehension.
+- 122: the owner asked for int/float literals as in arrays, set comprehensions, and one `.0` per float
+  row in `print`. Dictionaries with float values and \30 were left as they were.
 
 ## Open questions
 The owner agreed to leave everything as it is now and to come back to it; the owner's own plans are

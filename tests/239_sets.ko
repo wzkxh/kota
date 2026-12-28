@@ -1,7 +1,7 @@
 -- sets: #{...}, items in the order of adding
 s = #{3,1,2,3}
 assert $s == 3 && s === #{1,2,3} && 2::s && !(4::s)
-s ++= 5; s -= 1; s -= 99                          -- removing what is not there is fine
+s ++= 5; s -= 1; s -= 99    -- removing what is not there is fine
 assert s === #{2,3,5}
 t = s++7
 assert t === #{2,3,5,7} && s-3 === #{2,5} && $s == 3
@@ -19,7 +19,7 @@ assert $u == 4 && $s == 3
 
 -- loops, sorting, arrays
 assert (n=0; n+e for e::s) == 10 && (n=0; n+i for i,e::s) == 3
-for e::s:                                          -- the loop goes over the old set
+for e::s:         -- the loop goes over the old set
   s ++= e+10
 assert $s == 6
 assert <=s === 2 3 5 12 13 15 && >=#{2,9,4} === 9 4 2 && $[*s] == 6

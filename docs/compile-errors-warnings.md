@@ -35,8 +35,7 @@ files (`.warn` for warnings).
   type that does not fit the value, a zero flag or a separator for a str or a character, a
   precision for an int, a width above 2000).
 - *dictionaries, folds, `for`:* `an item of a dictionary with a default value cannot be assigned:
-  write d[k] = v`, `a comma in an index is not supported (...)`, `expected ':' after the key of ...`,
-  `a dictionary comprehension needs an end: ...`,
+  write d[k] = v`, `a comma in an index is not supported (...)`, `expected ':' after the key of ...`, `a dictionary comprehension needs an end: ...`,
   `'#:' is not chained: use parentheses`, `a fold is written with parentheses, ...`, `a fold needs
   an end: ...`, `a fold needs 'for': ...`, `a fold needs ';' after the start value: ...`, `the
   variable 'x' of the fold is also a variable of its 'for'`, `constant 'N' cannot be the variable of
@@ -87,7 +86,9 @@ files (`.warn` for warnings).
   N)`, `'return' without a value, but the function returns a value (line N)`,
   `expected a value, found void` (`in assignment to 'x'`, `in argument 1 of the call`,
   `in 'return'`), `expected a number, found void`, `a void value is not a function`.
-- *sets:* `there is no set comprehension: write #{*[e for header]}`, `an item of a set must be an int,
+- *sets:* `a set comprehension needs an end: ...`,
+  `in item 2 of the set` (a literal),
+  `an item of a set must be an int,
   a float, a str or a text`, `in an item of a set (all items of a set have the same type)`,
   `in right operand of '++' (an item of the set, or a set)`, `in right operand of '&': expected a set`
   (also `|` `~`), `both sets must have items of the same type`, `sets are compared with ===`,

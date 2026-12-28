@@ -2,6 +2,15 @@
 
 *Kota is not yet stable.*
 
+## Version 122
+- **Set comprehension:** `#{e for ...}`.
+- **Set literals** with ints and floats give floats, as arrays do.
+- **`print` of float arrays and sets:** whole numbers lose `.0`; one is kept if all are whole:
+  `1.0 2 3`.
+- `examples/matrices_float.ko`.
+- Total **873** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 121
 - **Sets:** `#{1,2,3}`, `#{}`; `++` `|` `&` `-` `~` and their `op=`, `::` (item, subset), `===`, `$`,
   `for`, `<=` `>=`, `print`, `\30`; `#{*a}` from an array, `[*s]` to an array.
@@ -9,8 +18,6 @@
 - **`/x[..]`** also empties a dictionary (and a set).
 - **`kota.vim`:** a `--[[ ... ]]` comment ends at its `]]`.
 - Tests of the removed errors are deleted (er008, er107).
-- Total **871** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 120
 - **Nested arrays and dictionaries:** items and values can be arrays and dictionaries, to any depth:

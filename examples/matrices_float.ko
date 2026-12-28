@@ -11,22 +11,43 @@ function identity(n): = [[i==j ? 1.0 ! 0.0 for j=..n] for i=..n]
 
 function trace(m): = (s=0.0; s+m[i][i] for i=..$m)
 
+-- the largest item of the column k at the row k or below it
+function pivot(m,k):
+  p = k
+  for i=k+1..$m:
+    if |m[i][k] > |m[p][k]: p = i
+  return p
+
 -- Gaussian elimination with partial pivoting
 function det(m):
   n = $m
-  sign = 1.0
-  for k=..n-1:
-    p = k
-    for i=k+1..n:
-      if |m[i][k] > |m[p][k]: p = i
+  d = 1.0
+  for k=..n:
+    p = pivot(m,k)
     if |m[p][k] < 1e-12: return 0.0
     if p != k:
       m[k], m[p] = m[p], m[k]
-      sign = -sign
-    for i=k+1..n:
-      f = m[i][k]/m[k][k]
-      for j=k+1..n: m[i][j] -= f*m[k][j]
-  return sign*(t=1.0; t*m[i][i] for i=..n)
+      d = -d
+    d *= m[k][k]
+    for i=k+1..n: m[i] -= m[k]*(m[i][k]/m[k][k])
+  return d
+
+-- Gauss-Jordan: the row steps that turn m into the identity turn the identity into the inverse
+function inverse(m):
+  n = $m
+  r = identity(n)
+  for k=..n:
+    p = pivot(m,k)
+    assert |m[p][k] > 1e-12
+    m[k], m[p] = m[p], m[k]
+    r[k], r[p] = r[p], r[k]
+    f = m[k][k]
+    m[k] /= f; r[k] /= f
+    for i=..n:
+      if i != k:
+        f = m[i][k]
+        m[i] -= m[k]*f; r[i] -= r[k]*f
+  return r
 
 -- m without the row r and the column c (m is a copy here)
 function minor(m,r,c):
@@ -35,13 +56,16 @@ function minor(m,r,c):
   return m
 
 -- the inverse is adjugate / determinant
-function inverse(m):
+function old_inverse(m):
   n = $m
   d = det(m)
   assert |d > 1e-12
   return [[_1.0^(i+j)*det(minor(m,j,i))/d for j=..n] for i=..n]
 
 function div(a,b): = mul(a,inverse(b)) -- a/b is a * b^-1
+
+-- for print only: 4 digits after the dot (+0.0 makes -0.0 a plain zero)
+function short(m): = [[~~(x*1e4)/1e4+0.0 for x::row] for row::m]
 
 -- approximate equality for floating-point matrices
 function near(a,b):
@@ -64,13 +88,13 @@ print c
 print
 print 'a/b:'
 q = div(a,b)
-print q
+print short(q)
 print
 print 'inverse of a:'
-print inverse(a)
+print short(inverse(a))
 print
 print 'inverse of b:'
-print inverse(b)
+print short(inverse(b))
 print
 print 'transposed a:'
 print transpose(a)

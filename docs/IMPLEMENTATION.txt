@@ -2519,3 +2519,13 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   is int. `finish` must give a type to the items before it settles `<=` and \30 of such a value.
 - A constant set literal leaves its hidden variable holding the set, so the first change of a new set
   copies it once.
+
+98. Version 122: set comprehension, floats in print
+---------------------------------------------------
+- `#{e for ...}` is a fold over an empty set with `sadd`, as the dictionary comprehension (parser).
+- Items of a set literal that stand side by side are added from an array of them, so they are typed
+  (and ints turned into floats) by the rule of `[..]`; `SetLine` only changes the message. The price
+  is a temporary array.
+- A float row of `print` is a Kota function (`float_row`, used by `nested_lib` and `set_lib`), the
+  rule of the J form of \\30 but the first whole number keeps `.0`, not the last. \\30 is unchanged.
+

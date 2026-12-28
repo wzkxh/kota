@@ -1,0 +1,12 @@
+-- print of floats in an array or a set: whole numbers lose .0,
+-- one is kept if nothing else shows floats
+print #{1,2.0,3,34}
+print [1,2.0,3,34]
+print [1.0 2.0, 7.0 3.0]
+print [1.5 2.0 3.0]
+print [_0.0 1.0], [1.0], [#inf,2.0], [1e30,1.0]
+print #['a':1 2.0]
+print 1.0, 2.0
+e = []
+e ++= 2.0; e ++= 4.0
+print e

@@ -4,7 +4,7 @@ NC = $args >= 2 ? +args[1] ! NR
 
 function idx(r, c): = r * NC + c
 
-function count_neighbors(b, r, c):
+function count_neighbors_flat(b, r, c):
   cnt = 0
   for dr = _1...1:
     for dc = _1...1:
@@ -15,43 +15,71 @@ function count_neighbors(b, r, c):
           cnt += b[idx(nr, nc)]
   return cnt
 
+function count_neighbors_wrapped(b, r, c):
+  cnt = 0
+  for dr = _1...1:
+    for dc = _1...1:
+      if !(dr == 0 && dc == 0):
+        nr = (r + dr) % NR
+        nc = (c + dc) % NC
+        cnt += b[idx(nr, nc)]
+  return cnt
+
 function one_step(b):
   nxt = (NR * NC) $ 0
   for r = ..NR:
     for c = ..NC:
       i = idx(r, c)
-      nb = count_neighbors(b, r, c)
+      nb = count_neighbors_wrapped(b, r, c)
       if b[i] == 1:
         nxt[i] = (nb == 2 || nb == 3) ? 1 ! 0
       else:
         nxt[i] = (nb == 3) ? 1 ! 0
   return nxt
 
-function draw_board(b, gen):
+function draw_diff(prev, cur, gen):
   \62(0, 0)
   \61('W', 'k')
-  print 'gen ', ('2d'$gen), '   '
+  print 'gen ', ('4d'$gen), '   '
   for r = ..NR:
-    \62(r + 1, 0)
-    for c = ..NC:
-      if b[idx(r, c)] == 1:
-        \61('B', 'k')
-        !! '# ', ...
+    base = r * NC
+    c = 0
+    while c < NC:
+      i = base + c
+      if prev[i] == cur[i]:
+        c += 1
       else:
-        \61('k', 'k')
-        !! '. ', ...
+        val = cur[i]
+        start = c
+        c += 1
+        while c < NC && prev[base + c] != cur[base + c] && cur[base + c] == val:
+          c += 1
+        run = c - start
+        \62(r + 1, start * 2)
+        if val == 1:
+          \61('B', 'k')
+          !! '# ' * run, ...
+        else:
+          \61('k', 'k')
+          !! '. ' * run, ...
 
 \60('Life')
 \61('w', 'k')
 \64()
 
-?-?0 --_123456
+?_123456
 board = [?2 for i = ..(NR * NC)]
+prev = (NR * NC) $ _1
 
-for gen = 0..:
-  draw_board(board, gen)
-  board = one_step(board)
+for gen = ..5000:
+  draw_diff(prev, board, gen)
+  nxt = one_step(board)
+  if nxt === board || nxt === prev:
+    break
+  prev = board
+  board = nxt
 
 \62(NR + 2, 0)
-print
+\61('w', 'k')
+print 'done at gen ', gen
 

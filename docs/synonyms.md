@@ -9,7 +9,7 @@ and it has no other meaning in Kota
 | `function` | `\` `λ` | `delete` | `/` `√` | `::` | `∈` |
 | `return` | `=` `←`* | `print` | `!` `⊥`* | `print!` | `!!` `‼` |
 | `if` | `∃` | `case` | `▸`* | `&&` | `∧` |
-| `elif` | `◊`* | `when` | `•`* | `||` | `∨` |
+| `elif` | `◊`* | `when` | `•`* | `\|\|` | `∨` |
 | `else` | `∄` | `assert` | `⊢` | `...` | `…` |
 | `for` | `∀` | `#pi` | `π` | `<=` | `≤` |
 | `while` | `ω` | `#tau` | `τ` | `>=` | `≥` |

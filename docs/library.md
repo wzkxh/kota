@@ -43,7 +43,7 @@
 | `\89` | rename_move | rename or move | `(𝐒,𝐒)𝐈` `(𝐓,𝐓)𝐈` |
 | `\90` | args | program arguments | `()[]𝐒` |
 | `\91` | full_path | full path | `(𝐒)𝐒` `(𝐓)𝐒` |
-| `\92` | split_path | split 𝐈o directory and name | `(𝐒)𝐒,𝐒` `(𝐓)𝐓,𝐓` |
+| `\92` | split_path | split into directory and name | `(𝐒)𝐒,𝐒` `(𝐓)𝐓,𝐓` |
 | `\93` | join_path | join path parts | `(𝐒,*𝐒)𝐒` `(𝐓,*𝐓)𝐒` |
 | `\94` | curr_dir | current directory; with d: change it | `()𝐒` `(𝐒)𝐈` `(𝐓)𝐈` |
 | `\95` | get_env | environment variable [with default] | `(𝐒,*𝐒)𝐒` `(𝐓,*𝐓)𝐓` |

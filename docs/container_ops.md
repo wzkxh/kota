@@ -17,7 +17,7 @@
 | `c ++ c2` | append | union | **a pair: an array of the two** |
 | `c ++= x`, `c ++= c2` | ✓ | ✓ | — |
 | `c // x`, `c // c2`, `//=` | ✓ | ✓ | — |
-| `c & c2`, `c | c2`, `c ~ c2` | item by item | set operations | — |
+| `c & c2`, `c \| c2`, `c ~ c2` | item by item | set operations | — |
 | `delete c[i]` | by index | — | by key |
 | `delete c[ii]`, `c[i..j]` | ✓ | — | — |
 | `delete c[..]`, `c[:]`, `c[]` | ✓ | ✓ | ✓ |
@@ -30,7 +30,7 @@
 | `n $ c` | n items of `c`, repeated | n copies of `c` | n copies of `c` |
 | `f(*c)` | ✓ | — | — |
 | `?c` | random for each item | — | — |
-| `-c`, `|c`, `c+1` ... | item by item | — | — |
+| `-c`, `\|c`, `c+1` ... | item by item | — | — |
 | `''+c` | item by item | — | — |
 | `print c`, `\30(c)` | ✓ | ✓ | ✓ |
 

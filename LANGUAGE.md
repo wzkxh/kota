@@ -326,9 +326,9 @@ Highest first. Binary operators are left-associative unless noted.
 
 | level | operators | associativity |
 |---:|---|---|
-| 13 | lit, v, (e), [e,…], [e `for` …], (v=e; e `for` …), #[e:e,…], #{e,…}, \… | primary |
+| 13 | literal v `^v` `@v` `%V` (e) \[e,…] \[e `for` …] (v=e; e `for` …) #[e:e,…] #{e,…} | primary |
 | 12 | `f(args)` `a[i]` `a[i..j]` `d[k;w]` `k#:v` | `#:` does not chain |
-| 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `::` `^v` `@v` `%V` | unary |
+| 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `//` `::` | unary |
 | 10 | `^` `$` `@` | right |
 | 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` | left |
 | 8 | `+` `-` `~` `\|` | left |
@@ -341,12 +341,10 @@ Highest first. Binary operators are left-associative unless noted.
 | 2 | `c ? a ! b` `x ?! y` | right, short-circuit |
 | 1 | `..n` `...n` `m..n` `m...n` | no chain |
 
-- `-2^2` is 4: unary operators bind tighter than `^`.
-- `//x` before a value is `/ /x`, not a separate operator.
+- `//x` before a value is `/ /x`, not a separate operator (yet).
 - Assignments (`=`, `op=`) are statements and have no level.
-- |_______________|
-
 - `&&` and `||` short-circuit and give 0 or 1.
+
 - **Division and modulo are mathematical (floored).** `a / b` is float division, always a float
   (ints are converted). `a \ b` is integer division: `a \ b` is floor(a / b), it rounds toward minus
   infinity and is always an int. `a % b` has the sign of `b` (it is 0 if `b` divides `a`) and

@@ -13,10 +13,11 @@
 | `break`    | `↓`     | `#tau`   | `τ`     |        |     |
 | `continue` | `↑`     | `#pi`    | `π`     |        |     |
 
-`← ⇐ → ◊ ▸ • ⊥` are *not implemented yet* (the compiler says "unexpected character").
+`←` `⇐` `→` `◊` `▸` `•` `⊥` are *not implemented yet*
+(the compiler says "unexpected character").
 
 - `=` is `return`, and `/` is `delete`, only where a statement starts; `!` and `!!` likewise.
-- `√` is the same token as `/`, so it is also the square root and the division.
+- `√` is better used for the square root of numbers and `/` as a deletion statement start.
 - `∧=` `∨=` are `&&=` `||=`; `_∞` is `_#inf`.
 
 <small>

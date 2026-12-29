@@ -997,3 +997,173 @@ sleep_now:
   mov rsp, rbp
   pop rbp
   ret
+
+;;; rt_getch
+; <<1: wait for a key   out: rax = a new str
+  mov edx, 1
+  jmp rt_key
+;;; rt_kbhit
+; <<_1: the key that <<1 would give now (it stays), else ''   out: rax = a new str, 0
+  xor edx, edx
+  jmp rt_key
+;;; rt_key
+; edx = 1: wait and take the key, 0: only look. A console: the events of the keyboard (ReadConsoleInputW), so no echo and no line input;
+; a character gives itself (UTF-8), a key without a character its name (the table below), other events are dropped.
+; Not a console (a pipe, a file): <<1 reads one byte, <<_1 gives ''.
+; [rbp-8] handle, -16 mode / count of bytes, -24 count of events, -32 wait, -56 the event (INPUT_RECORD, 20 bytes), -72 the UTF-16 of the result
+  push rbp
+  mov rbp, rsp
+  sub rsp, 0x80
+  and rsp, -16
+  mov [rbp - 32], rdx
+  mov ecx, -10
+  call qword ptr [rip + GetStdHandle]
+  mov [rbp - 8], rax
+  mov rcx, rax
+  lea rdx, [rbp - 16]
+  call qword ptr [rip + GetConsoleMode]
+  test eax, eax
+  jz no_console
+next:
+  mov rcx, [rbp - 8]
+  lea rdx, [rbp - 56]
+  mov r8d, 1
+  lea r9, [rbp - 24]
+  mov qword ptr [rbp - 24], 0
+  cmp qword ptr [rbp - 32], 0
+  je peek
+  call qword ptr [rip + ReadConsoleInputW]
+  jmp got
+peek:
+  call qword ptr [rip + PeekConsoleInputW]
+got:
+  test eax, eax
+  jz nothing
+  cmp dword ptr [rbp - 24], 0
+  je nothing                       ; (only a look: no event is waiting)
+  cmp word ptr [rbp - 56], 1       ; KEY_EVENT
+  jne drop
+  movzx eax, word ptr [rbp - 42]   ; the character
+  movzx edx, word ptr [rbp - 46]   ; the virtual key
+  cmp dword ptr [rbp - 52], 0      ; key down
+  jne down
+  cmp edx, 0x12                    ; a release of Alt brings the character typed as Alt+digits
+  jne drop
+  test eax, eax
+  jz drop
+down:
+  test eax, eax
+  jz special
+  mov [rbp - 72], eax              ; the character and a 0
+  mov ecx, eax
+  and ecx, 0xfc00
+  cmp ecx, 0xd800                  ; a high surrogate: the low one is in the next character event
+  jne text
+  cmp qword ptr [rbp - 32], 0
+  je text
+low:
+  mov rcx, [rbp - 8]
+  lea rdx, [rbp - 56]
+  mov r8d, 1
+  lea r9, [rbp - 24]
+  call qword ptr [rip + ReadConsoleInputW]
+  test eax, eax
+  jz text
+  cmp word ptr [rbp - 56], 1
+  jne low
+  cmp dword ptr [rbp - 52], 0
+  je low
+  movzx eax, word ptr [rbp - 42]
+  test eax, eax
+  jz low
+  mov [rbp - 70], eax              ; the low surrogate and a 0
+  jmp text
+special:
+  lea rsi, [rip + keys]
+find:
+  movzx eax, byte ptr [rsi]
+  test eax, eax
+  jz drop                          ; Shift, Ctrl, Alt, CapsLock ...
+  add rsi, 1
+  cmp eax, edx
+  je found
+skip:
+  movzx eax, byte ptr [rsi]
+  add rsi, 1
+  test eax, eax
+  jnz skip
+  jmp find
+found:
+  lea rdi, [rbp - 72]
+copy:
+  movzx eax, byte ptr [rsi]
+  mov [rdi], ax
+  add rsi, 1
+  add rdi, 2
+  test eax, eax
+  jnz copy
+text:
+  lea rsi, [rbp - 72]
+  call rt_utf16_to_str
+  jmp done
+drop:                              ; an event that is not a key: take it away
+  cmp qword ptr [rbp - 32], 0
+  jne next                         ; (it is already taken)
+  mov rcx, [rbp - 8]
+  lea rdx, [rbp - 56]
+  mov r8d, 1
+  lea r9, [rbp - 24]
+  call qword ptr [rip + ReadConsoleInputW]
+  test eax, eax
+  jz nothing
+  jmp next
+no_console:
+  cmp qword ptr [rbp - 32], 0
+  je nothing
+  mov rcx, [rbp - 8]
+  lea rdx, [rbp - 56]
+  mov r8d, 1
+  lea r9, [rbp - 24]
+  mov qword ptr [rbp - 24], 0
+  mov qword ptr [rsp + 0x20], 0
+  call qword ptr [rip + ReadFile]
+  test eax, eax
+  jz nothing
+  cmp dword ptr [rbp - 24], 0
+  je nothing
+  mov ecx, 16
+  call rt_alloc
+  mov qword ptr [rax], 1
+  mov dl, byte ptr [rbp - 56]
+  mov byte ptr [rax + 8], dl
+  jmp done
+nothing:
+  xor eax, eax
+done:
+  mov rsp, rbp
+  pop rbp
+  ret
+keys:                              ; virtual key, name, 0
+  db 0x25, 0x6c, 0x65, 0x66, 0x74, 0          ; left
+  db 0x26, 0x75, 0x70, 0          ; up
+  db 0x27, 0x72, 0x69, 0x67, 0x68, 0x74, 0          ; right
+  db 0x28, 0x64, 0x6f, 0x77, 0x6e, 0          ; down
+  db 0x24, 0x68, 0x6f, 0x6d, 0x65, 0          ; home
+  db 0x23, 0x65, 0x6e, 0x64, 0          ; end
+  db 0x21, 0x70, 0x67, 0x75, 0x70, 0          ; pgup
+  db 0x22, 0x70, 0x67, 0x64, 0x6e, 0          ; pgdn
+  db 0x2d, 0x69, 0x6e, 0x73, 0          ; ins
+  db 0x2e, 0x64, 0x65, 0x6c, 0          ; del
+  db 0x70, 0x66, 0x31, 0          ; f1
+  db 0x71, 0x66, 0x32, 0          ; f2
+  db 0x72, 0x66, 0x33, 0          ; f3
+  db 0x73, 0x66, 0x34, 0          ; f4
+  db 0x74, 0x66, 0x35, 0          ; f5
+  db 0x75, 0x66, 0x36, 0          ; f6
+  db 0x76, 0x66, 0x37, 0          ; f7
+  db 0x77, 0x66, 0x38, 0          ; f8
+  db 0x78, 0x66, 0x39, 0          ; f9
+  db 0x79, 0x66, 0x31, 0x30, 0          ; f10
+  db 0x7a, 0x66, 0x31, 0x31, 0          ; f11
+  db 0x7b, 0x66, 0x31, 0x32, 0          ; f12
+  db 0

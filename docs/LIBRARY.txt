@@ -71,6 +71,12 @@ rt_print_str("\n", 1).
 str *rt_readline(void);                              // ReadFile, one byte per call; the buffer
                                                      // doubles when full
 
+// version 126 (tools/file_rt.asm): the operators <<1 and <<_1
+str *rt_getch(void);                                   // rt_key(1)
+str *rt_kbhit(void);                                   // rt_key(0)
+str *rt_key(int wait);                                 // console: Peek/ReadConsoleInputW, UTF-8 of the
+                                                       // character or the name of the key; else ReadFile
+
 // 10.8, rt_date_cjd (tools/int_rt.asm; d@k of a date): k = 1 year, 2 month, 3 day, -3 day of year,
 // 7 day of week (1 Monday); d = CJD (0 = -4713.11.24), proleptic Gregorian
 int64_t rt_date_cjd(int64_t d, int64_t k);           // rax = d, rdx = k; bad k or d outside

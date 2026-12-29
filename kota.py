@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "125"            # see RELEASE_NOTES.md
+VERSION = "126"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.29"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -6969,6 +6969,27 @@ FILE_RT = {
     "554889e54883e4f04883ec2031c94885c00f8811000000b9feffffff4839c80f87030000004889c1ff150000000031c04889"
     "ec5dc3"
   ), [(42, 'Sleep')]),
+  "rt_getch": (bytes.fromhex(
+    "ba01000000e900000000"
+  ), [(6, 'rt_key')]),
+  "rt_kbhit": (bytes.fromhex(
+    "31d2e900000000"
+  ), [(3, 'rt_key')]),
+  "rt_key": (bytes.fromhex(
+    "554889e54881ec800000004883e4f0488955e0b9f6ffffffff1500000000488945f84889c1488d55f0ff150000000085c00f"
+    "8473010000488b4df8488d55c841b8010000004c8d4de848c745e80000000048837de0000f840b000000ff1500000000e906"
+    "000000ff150000000085c00f8497010000837de8000f848d01000066837dc8010f85f00000000fb745d60fb755d2837dcc00"
+    "0f851100000083fa120f85d500000085c00f84cd00000085c00f846b0000008945b889c181e100fc000081f900d800000f85"
+    "a000000048837de0000f8495000000488b4df8488d55c841b8010000004c8d4de8ff150000000085c00f847500000066837d"
+    "c8010f85d5ffffff837dcc000f84cbffffff0fb745d685c00f84bfffffff8945bae94c000000488d35ec0000000fb60685c0"
+    "0f84480000004883c60139d00f84140000000fb6064883c60185c00f85f1ffffffe9d5ffffff488d7db80fb6066689074883"
+    "c6014883c70285c00f85eaffffff488d75b8e800000000e99400000048837de0000f85b2feffff488b4df8488d55c841b801"
+    "0000004c8d4de8ff150000000085c00f8467000000e98dfeffff48837de0000f8457000000488b4df8488d55c841b8010000"
+    "004c8d4de848c745e80000000048c744242000000000ff150000000085c00f8426000000837de8000f841c000000b9100000"
+    "00e80000000048c700010000008a55c8885008e90200000031c04889ec5dc3256c6566740026757000277269676874002864"
+    "6f776e0024686f6d650023656e6400217067757000227067646e002d696e73002e64656c0070663100716632007266330073"
+    "663400746635007566360076663700776638007866390079663130007a663131007b6631320000"
+  ), [(26, 'GetStdHandle'), (43, 'GetConsoleMode'), (94, 'ReadConsoleInputW'), (105, 'PeekConsoleInputW'), (235, 'ReadConsoleInputW'), (369, 'rt_utf16_to_str'), (409, 'ReadConsoleInputW'), (474, 'ReadFile'), (502, 'rt_alloc')]),
 }
 # ---- END FILE_RT
 
@@ -10402,69 +10423,20 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
-    # rt_getch (<<1): -> rax = a new str of one byte from the standard input, read without waiting for the end of the line and without echo if the input is a console; 0 (the empty str) at the end of the input.
-    a.label("rt_getch")
-    a.emit(0x55)  # push rbp
-    a.emit(0x48, 0x89, 0xE5)  # mov rbp, rsp
-    a.emit(0x48, 0x83, 0xEC, 0x60)  # sub rsp, 0x60
-    a.emit(0x48, 0x83, 0xE4, 0xF0)  # and rsp, -16
-    a.emit(0xB9, 0xF6, 0xFF, 0xFF, 0xFF)  # mov ecx, -10   STD_INPUT_HANDLE
-    a.rip([0xFF, 0x15], "GetStdHandle")  # api GetStdHandle
-    a.emit(0x48, 0x89, 0x45, 0xF8)  # mov qword ptr [rbp-8], rax
-    a.emit(0x48, 0x89, 0xC1)  # mov rcx, rax
-    a.emit(0x48, 0x8D, 0x55, 0xF0)  # lea rdx, [rbp-16]
-    a.rip([0xFF, 0x15], "GetConsoleMode")  # api GetConsoleMode
-    a.emit(0x89, 0x45, 0xE8)  # mov dword ptr [rbp-24], eax   0: not a console (a pipe, a file)
-    a.emit(0x85, 0xC0)  # test eax, eax
-    a.jcc(4, "rt_getch_read")  # je .read
-    a.emit(0x8B, 0x55, 0xF0)  # mov edx, dword ptr [rbp-16]
-    a.emit(0x83, 0xE2, 0xF9)  # and edx, 0xfffffff9   no line input (2), no echo (4)
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
-    a.rip([0xFF, 0x15], "SetConsoleMode")  # api SetConsoleMode
-    a.label("rt_getch_read")
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
-    a.emit(0x48, 0x8D, 0x55, 0xE0)  # lea rdx, [rbp-32]
-    a.emit(0x41, 0xB8, 0x01, 0x00, 0x00, 0x00)  # mov r8d, 1
-    a.emit(0x4C, 0x8D, 0x4D, 0xD8)  # lea r9, [rbp-40]
-    a.emit(0x48, 0xC7, 0x45, 0xD8, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-40], 0
-    a.emit(0x48, 0xC7, 0x45, 0xE0, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rbp-32], 0
-    a.emit(0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00)  # mov qword ptr [rsp+0x20], 0
-    a.rip([0xFF, 0x15], "ReadFile")  # api ReadFile
-    a.emit(0x89, 0x45, 0xD0)  # mov dword ptr [rbp-48], eax
-    a.emit(0x83, 0x7D, 0xE8, 0x00)  # cmp dword ptr [rbp-24], 0
-    a.jcc(4, "rt_getch_restored")  # je .restored
-    a.emit(0x48, 0x8B, 0x4D, 0xF8)  # mov rcx, qword ptr [rbp-8]
-    a.emit(0x8B, 0x55, 0xF0)  # mov edx, dword ptr [rbp-16]
-    a.rip([0xFF, 0x15], "SetConsoleMode")  # api SetConsoleMode
-    a.label("rt_getch_restored")
-    a.emit(0x83, 0x7D, 0xD0, 0x00)  # cmp dword ptr [rbp-48], 0
-    a.jcc(4, "rt_getch_empty")  # je .empty
-    a.emit(0x83, 0x7D, 0xD8, 0x00)  # cmp dword ptr [rbp-40], 0
-    a.jcc(4, "rt_getch_empty")  # je .empty
-    a.emit(0xB9, 0x10, 0x00, 0x00, 0x00)  # mov ecx, 16
-    a.call("rt_alloc")  # call rt_alloc
-    a.emit(0x48, 0xC7, 0x00, 0x01, 0x00, 0x00, 0x00)  # mov qword ptr [rax], 1
-    a.emit(0x8A, 0x55, 0xE0)  # mov dl, byte ptr [rbp-32]
-    a.emit(0x88, 0x50, 0x08)  # mov byte ptr [rax+8], dl
-    a.jmp("rt_getch_end")  # jmp .end
-    a.label("rt_getch_empty")
-    a.emit(0x31, 0xC0)  # xor eax, eax
-    a.label("rt_getch_end")
-    a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
-    a.emit(0x5D)  # pop rbp
-    a.emit(0xC3)  # ret
     # rt_hout (print >>h): rax = a handle -> rax = its Windows handle; a runtime error if it is not a file open for writing.
     a.label("rt_hout")
     a.emit(0xB9, 0x02, 0x00, 0x00, 0x00)  # mov ecx, 2
     a.call("rt_entry")  # call rt_entry
     a.emit(0x48, 0x8B, 0x40, 0x10)  # mov rax, qword ptr [rax+16]
     a.emit(0xC3)  # ret
-    # rt_ioread (<<i): rax = i: 0 = the next line of stdin, 1 = one character of stdin without waiting for the end of the line (no echo), else the rest of the file of the handle i.
+    # rt_ioread (<<i): rax = i: 0 = the next line of stdin, 1 = a key (waits, no echo), -1 = the key that is waiting or '', else the rest of the file of the handle i.
     a.label("rt_ioread")
     a.emit(0x48, 0x85, 0xC0)  # test rax, rax
     a.jcc(4, "rt_readline")  # je rt_readline
     a.emit(0x48, 0x83, 0xF8, 0x01)  # cmp rax, 1
     a.jcc(4, "rt_getch")  # je rt_getch
+    a.emit(0x48, 0x83, 0xF8, 0xFF)  # cmp rax, -1
+    a.jcc(4, "rt_kbhit")  # je rt_kbhit
     a.jmp("rt_hread")  # jmp rt_hread
     # rt_cmdline: -> rax = a new str with the bytes (UTF-16, little endian) of the command line (GetCommandLineW)
     a.label("rt_cmdline")
@@ -11272,7 +11244,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute", "Sleep"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute", "Sleep", "PeekConsoleInputW", "ReadConsoleInputW"]
 
 
 def align(x, a):

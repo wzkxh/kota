@@ -1,0 +1,7 @@
+print 'press q for exit'
+for:
+  if <<_1:
+    k = <<1
+    if k=='q': break
+    print '[', k, ']'
+  \98(20)

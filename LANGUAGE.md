@@ -365,8 +365,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
 - **`<<x`** depends on the type of `x`:
   - `float`: the floor as a float: `<<2.7` is `2.0`, `<<-2.5` is `-3.0` (`inf`, `-inf` and NaN stay
     as they are);
-  - `int`: `<<0` reads a line of the standard input, `<<1` a character of it, any other `<<h` reads
-    the file of the handle `h`; the result is a `str` (see below);
+  - `int`: `<<0` reads a line of the standard input, `<<1` a key or a character of it, `<<_1` the
+    key that is waiting, any other `<<h` reads the file of the handle `h`; the result is a `str`
+    (see below);
   - `str`, `text`: the content of the file of that name, a `str` (see below).
 - **`>>x`**, a `float`: the ceiling as a float (`>>2.1` is `3.0`, `>>-0.5` is `-0.0`); any other
   type is an error.
@@ -516,12 +517,17 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     `^n`; the last line may have none); the empty string at the end of the input, so an empty line
     (`'^n'`) differs from the end. `&<<0` is the line without the newline. The bytes are not
     converted: input typed in a console is in the console's code page.
-  - `<<1` reads one character (one byte) as a `str` of length 1, the bytes as they are (Enter is
-    `^r`, a console gives no cr lf pair); the empty string at the end of the input. If the input
-    is a console, the character is taken at once, without waiting for Enter and without an echo
-    (`!'password: ',..; p=''; until c=='^r' {c = <<1; p+=c} !'^nentered:',&p`); else the next byte
-    is read. Another example: `!!':',<<1,':'` -- prints ':', waits for a key, prints the key,
-    prints ':'. Pressing ^c aborts the program.
+  - `<<1` reads a key, as a `str`. If the input is a console, it waits for one, with no Enter and no
+    echo. A character key gives its character in UTF-8 (one byte for ASCII; Enter is `^r`, Esc
+    `^1b`, Backspace `^08`, Ctrl+A is `^01`). A key without a character gives its name: `'up'`
+    `'down'` `'left'` `'right'` `'home'` `'end'` `'pgup'` `'pgdn'` `'ins'` `'del'` `'f1'` ...
+    `'f12'`; other such keys (Shift, Ctrl, Alt, CapsLock ...) are not seen. If the input is not a
+    console, it reads the next byte; the empty string at the end of the input.
+  - `<<_1` does not wait: it gives the key that `<<1` would give now, and the key stays; the empty
+    string if no key is waiting, and always if the input is not a console. So `if <<_1: k = <<1`
+    takes a key only if there is one.
+  - Examples: `!!':',<<1,':'` -- prints ':', waits for a key, prints the key, prints ':'.
+    `p=''; until c=='^r' {c = <<1; p+=c}` -- reads a password. Pressing ^c aborts the program.
 - **Round, floor, ceiling.** Result a float (the same type as `x`): `~~x` round, `<<x` floor,
   `>>x` ceiling of a float. Result an int: `~x` round, `<x` floor, `>x` ceiling of a float. Round:
   the nearest whole number, a tie goes to the even one (`~~2.5` is `2.0`, `~~3.5` is `4.0`, `~~-2.5`

@@ -1,0 +1,6 @@
+-- stdin is not a console here: <<_1 sees no key, <<1 reads bytes
+assert <<_1==''
+assert <<1=='a' && <<_1=='' && <<1=='b'
+assert <<1=='' && <<_1==''
+
+print 'ok'

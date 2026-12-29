@@ -2,6 +2,12 @@
 
 *Kota is not yet stable.*
 
+## Version 126
+- **Keys:** `<<1` reads arrows and other keys too (`'up'`, `'left'`, `'f1'` ...); a character is UTF-8.
+- **`<<_1`:** the key that is waiting, or `''`; it does not wait and does not take the key.
+- Total **894** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 125
 - **`delete a[]`** empties an array, dictionary or set and frees its old memory.
 - **`\98(ms)`** sleeps for `ms` milliseconds.
@@ -9,8 +15,6 @@
 - **Messages:** `exit` without a code and calls of unknown functions are reported as such; clearer
   texts for a stray `;` and for `{}`.
 - **`kota.vim`:** only the `#` of `#[` `#{` `#(` `#:` is highlighted, in cyan.
-- Total **893** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 124
 - **Spread `*a`:** in calls of functions with fixed parameters, in `[..]`, on both sides of a multiple

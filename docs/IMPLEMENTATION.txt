@@ -2568,3 +2568,16 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - `--` is cut off before argparse; the arguments go to the program through subprocess, whose quoting
   is the one that `\\90` reads.
 - "undefined function": the checker looks up the name of a callee first, with what="function".
+
+102. Version 126: keys (<<1, <<_1)
+----------------------------------
+- Owner: arrows could not be read with `<<1` (ReadFile gives no bytes for them); he gave kbhit /
+  getch examples over ReadConsoleInputW and left the numbers to Claude.
+- `<<1` waits, `<<_1` only looks (PeekConsoleInputW). Both are handle numbers that no file can have,
+  so no change of the parser or the checker: the result is a str as for every `<<h`.
+- Chosen by Claude, the owner may change: `<<_1` gives the key itself (not 1 / 0), which is as good
+  as a flag; keys without a character have names, which cannot be mixed up with a character; a
+  character is UTF-8 (before: a byte of the console's code page).
+- A release of Alt with a character is taken (Alt+digits). A surrogate pair is read as one
+  character; `<<_1` sees only its first half.
+- tools/emu.py: `keys=` makes stdin a fake console; tools/test_keys.py.

@@ -55,7 +55,8 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   <<e     expr: f floor -> f
   <<e     expr: s read file -> b
   <<0     expr: read a line of stdin -> b
-  <<1     expr: read a char of stdin (no echo) -> b
+  <<1     expr: read a key / a char of stdin (no echo) -> b
+  <<_1    expr: the key that is waiting, or '' -> b
   <<i     expr: i read the rest of the file with handle -> b
   <*e     expr: s open a file to read -> i (handle)
   e<e     expr: n,n s,s less -> 0/1

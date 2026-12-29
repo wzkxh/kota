@@ -18,7 +18,7 @@ import struct
 import sys
 
 
-def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None, console=False):
+def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdline=None, console=False, keys=None):
   import pefile
   from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE, UcError
   from unicorn.x86_const import (UC_X86_REG_RSP, UC_X86_REG_RIP, UC_X86_REG_RAX, UC_X86_REG_RCX,
@@ -44,6 +44,8 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       apis[addr] = imp.name.decode()
       mu.mem_write(imp.address, struct.pack("<Q", addr))
   out, inp, code, problems = bytearray(), bytearray(stdin), [None], []
+  # keys (not None: stdin is a console): the events of the keyboard, (event type, key down, virtual key, UTF-16 unit)
+  events = list(keys or [])
   files, next_handle = {}, [1000]                # open files: handle -> file object
 
   start_dir = os.getcwd()                         # SetCurrentDirectoryW moves the host process: it is put back at the end
@@ -129,8 +131,21 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       rax = console_call(uc, name, rcx, rdx, r8, r9, rsp)
     elif name == "GetStdHandle":
       rax = rcx & 0xffffffff
-    elif name == "GetConsoleMode":                 # stdin is not a console here
-      rax = 0
+    elif name == "GetConsoleMode":                 # stdin is a console only with `keys`
+      rax = 1 if keys is not None and rcx & 0xffffffff == 0xfffffff6 else 0
+      if rax:
+        uc.mem_write(rdx, struct.pack("<I", 7))
+    elif name in ("PeekConsoleInputW", "ReadConsoleInputW"):
+      if not events and name == "ReadConsoleInputW":   # Windows would wait for ever
+        problems.append("ReadConsoleInputW: no more keys")
+        uc.emu_stop()
+        return
+      if events:
+        kind, down, vk, char = events[0]
+        uc.mem_write(rdx, struct.pack("<HHIHHHHI", kind, 0, down, 1, vk, 0, char, 0))
+        if name == "ReadConsoleInputW":
+          events.pop(0)
+      uc.mem_write(r9, struct.pack("<I", 1 if events or name == "ReadConsoleInputW" else 0))
     elif name == "SetConsoleMode":
       rax = 1
     elif name == "WriteFile" and rcx in files:

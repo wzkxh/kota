@@ -56,6 +56,7 @@ rt.py --emu          # Linux/macOS: run tests in an emulator (pip install unicor
   `tools/file_rt.asm`,
   `tools/build_float_rt.py`: source of the float, time, integer, dictionary and file runtime machine code
   embedded in `kota.py`; the script rebuilds it (dev only, needs `keystone-engine`)
+- `tools/test_keys.py`: test of `<<1` `<<_1` on a fake console
 - `tools/test_cli.py`: test of the command line options `-e -k -c`, the switches and `-d` with the
   emulator in place of Windows (dev only)
 - `tools/fuzz_float.py`, `tools/fuzz_time.py`, `tools/fuzz_prime.py`: fuzz tests of the float,

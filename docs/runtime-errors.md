@@ -53,7 +53,7 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 | source | error / abort condition |
 | :--- | :--- |
 | `assert cond` *(switch `-a` / `%-a`)* | `assertion failed (line N): ...` (exit code 1) |
-| `<<0` (`rt_readline`), `<<1` (`rt_getch`) | `Ctrl+C` (`^C`) — `ENABLE_PROCESSED_INPUT` (`0x1`) stays enabled in console mode (`SetConsoleMode` in `rt_getch` clears only `ENABLE_LINE_INPUT` and `ENABLE_ECHO_INPUT` with `0xfffffff9`), so Windows terminates the process (`STATUS_CONTROL_C_EXIT`, `0xC000013A`) |
+| `<<0` (`rt_readline`), `<<1` (`rt_getch`) | `Ctrl+C` (`^C`) — `ENABLE_PROCESSED_INPUT` (`0x1`) stays enabled in console mode (`rt_key` does not change the console mode), so Windows terminates the process (`STATUS_CONTROL_C_EXIT`, `0xC000013A`) |
 | deep recursion | stack overflow of the 1 MB Windows thread stack (OS crash / `STATUS_STACK_OVERFLOW`) |
 | `exit code[, msg]` | explicit user-triggered process termination with the given exit code |
 
@@ -70,4 +70,4 @@ in the expression the call is made once; a comparison with the function literal 
   1. **31 shared runtime stubs** (`rt_divzero` .. `rt_manyfiles`, string table indices `1..32`, skipping `7`) — easiest to route through a shared error handler / `guard_err` flag.
   2. **Per-variable `uninit` stubs** (`stub_label`, lines 5830–5844) — emitted separately per variable name.
   3. **`KOTA_LIB` calls to `exit 1, 'runtime error: ...'`** in `\70` ... `\74` and `\95` — these currently invoke `exit` directly in Kota library code.
-* **OS-level aborts** (`^C` on `<<0`/`<<1` and 1 MB stack overflow) cannot be caught by a simple `guard_err` flag alone; catching `^C` would require either clearing `ENABLE_PROCESSED_INPUT` in `rt_getch` or registering a Windows `SetConsoleCtrlHandler`.
+* **OS-level aborts** (`^C` on `<<0`/`<<1` and 1 MB stack overflow) cannot be caught by a simple `guard_err` flag alone; catching `^C` would require either clearing `ENABLE_PROCESSED_INPUT` in `rt_key` or registering a Windows `SetConsoleCtrlHandler`.

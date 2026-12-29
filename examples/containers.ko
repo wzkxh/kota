@@ -1,0 +1,7 @@
+a = 1 2 3 4 5 2 3 4 5 3 4 5 4 5 5
+! $a
+! [x for x::a if x!=3] -- remove all 3
+! (r=_1; i for i=..$a if r<0 && a[i]==3) -- first position, _1 if none
+! (r=_1; i for i=..$a if r<0 && a[i]==6)
+! [i for i=..$a if a[i]==3]              -- all positions
+! [i for i=..$a if a[i]==6]

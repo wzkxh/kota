@@ -326,8 +326,7 @@ Highest first. Binary operators are left-associative unless noted.
 
 | level | operators | kind | associativity |
 |---:|---|---|---|
-| 13 | lit, v, (e), [e,…], [e `for` …], (v=e; e `for` …), #[e:e,…], #{e,…}, \…
-| primary | not ops |
+| 13 | lit, v, (e), [e,…], [e `for` …], (v=e; e `for` …), #[e:e,…], #{e,…}, \… | primary | not ops |
 | 12 | `f(args)` `a[i]` `a[i..j]` `d[k;w]` `k#:v` | call, index, slice, empty dictionary | `#:` does not chain |
 | 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `~~` `++` `::` `*` `$` `^x` `@x` `%V` | unary | right to left |
 | 10 | `^` `$` `@` | power, reshape/format, code/date part | right |

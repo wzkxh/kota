@@ -302,14 +302,14 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
                    <code>&lt;=</code> <code>&gt;=</code> <code><<</code> <code>>></code>
                    <code>&lt;&#0042;</code> <code>&#0042;&gt;</code> <code>+></code>
                    <code>&amp;</code> <code>~&#0126;</code> <code>++</code> <code>::</code>
-                   <code>&#0042;</code> <code>$</code></td></tr>
+                   <code>&#0042;</code> <code>$</code> <code>//</code></td></tr>
 <tr><td>10</td><td><code>^</code> power, <code>$</code> reshape/format, <code>@</code> ord
                    (all right-associative)</td></tr>
 <tr><td> 9</td><td><code>&#0042;</code> <code>/</code> <code>&#0092;</code> <code>%</code>
                    <code><<</code> <code>>></code> <code>+></code> <code><&#0042;</code>
                    <code>&#0042;></code> <code>&amp;</code></td></tr>
 <tr><td> 8</td><td><code>+</code> <code>-</code> <code>~</code> <code>|</code></td></tr>
-<tr><td> 7</td><td><code>++</code> append and pair (left to right)</td></tr>
+<tr><td> 7</td><td><code>++</code> append and pair, <code>//</code> remove (left to right)</td></tr>
 <tr><td> 6</td><td><code><</code> <code><=</code> <code>></code> <code>>=</code> (chained)</td></tr>
 <tr><td> 5</td><td><code>==</code> <code>!=</code> (chained), <code>===</code> <code>::</code>
                    (not chained)</td></tr>
@@ -461,6 +461,13 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   the result is an array); it appends to the array of the variable when nobody else holds it (a
   shared array is copied first, as for `a[i] = v`). `++` is one token: `2++3` is an error, write
   `2 + +3`.
+- **Remove**, binary `a // x`, for an array or a set `a`: `x` an item: `a` without every item equal
+  to `x`; `x` an array (for a set `a`: a set): `a` without every item that is in `x`
+  (`5 7 9 7 // 7` is `5 9`, `5 7 9 7 // 5 9` is `7 7`). The order stays, items are compared as `::`
+  compares, and it is no error if there is nothing to remove. A new value; `a //= x` is
+  `a = a // x`. It has the level of `++`, left to right (`a // x+1` removes `x+1`). Not for arrays of
+  arrays or dictionaries yet, not for strings (their characters are removed by `-`). `//` is one
+  token; before a value, `//x` is `/ /x`, and `a / /x` needs the blank.
 - **Date and timestamp components**, `d@k` with an int `d`: for a date (`0 ... 5_373_484`) `k` is
   `1` year, `2` month, `3` day of the month, `_3` day of the year, `7` day of the week (1 Monday ...
   7 Sunday). For a timestamp `k` may also be `4` hour, `5` minute, `6` second, `_6` seconds of day
@@ -681,10 +688,11 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   bounds of a `for` (outside of brackets) `::` after the first bound is the end of the range, as in
   `for i=m::`. A negation is written `!(x::c)`.
 - **Sets** (`s`, `t` sets, `e` an item):
-  - `s ++ e` with `e` added, `s - e` without it (no error if it is not there);
-  - `s ++ t` and `s | t` union, `s & t` intersection, `s - t` difference, `s ~ t` symmetric
+  - `s ++ e` with `e` added, `s // e` without it (no error if it is not there);
+  - `s ++ t` and `s | t` union, `s & t` intersection, `s // t` difference, `s ~ t` symmetric
     difference;
-  - `++=` `-=` `|=` `&=` `~=` change the variable (`++=` and `-=` take an item or a set);
+  - `++=` `//=` `|=` `&=` `~=` change the variable (`++=` and `//=` take an item or a set);
+  - `-` is not defined for sets;
   - `e::s` is `e` in the set, `t::s` is `t` a subset of `s`, `s === t` the same items (in any order);
   - `$s` the number of items, `<=s` `>=s` the sorted array of the items;
   - `for e::s`, `for i,e::s` (`i` counts from 0): the loop goes over the items that the set had at

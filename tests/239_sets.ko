@@ -1,13 +1,13 @@
 -- sets: #{...}, items in the order of adding
 s = #{3,1,2,3}
 assert $s == 3 && s === #{1,2,3} && 2::s && !(4::s)
-s ++= 5; s -= 1; s -= 99    -- removing what is not there is fine
+s ++= 5; s //= 1; s //= 99    -- removing what is not there is fine
 assert s === #{2,3,5}
 t = s++7
-assert t === #{2,3,5,7} && s-3 === #{2,5} && $s == 3
-assert s&t === s && s|#{9} === #{2,3,5,9} && t-s === #{7} && t~#{2,10} === #{3,5,7,10}
+assert t === #{2,3,5,7} && s//3 === #{2,5} && $s == 3
+assert s&t === s && s|#{9} === #{2,3,5,9} && t//s === #{7} && t~#{2,10} === #{3,5,7,10}
 assert s::t && !(t::s) && s::s && #{}::s
-t &= s; t |= #{8}; t ~= #{8,11}; t -= #{5}
+t &= s; t |= #{8}; t ~= #{8,11}; t //= #{5}
 assert t === #{2,3,11}
 t ++= t; assert $t == 3
 t ~= t; assert !t && t === #{}
@@ -45,7 +45,7 @@ assert "ab"::w
 f = #{0.0}
 f ++= _0.0; f ++= 1.5
 assert $f == 2 && _0.0::f
-f -= _0.0
+f //= _0.0
 assert f === #{1.5}
 
 -- print and \30

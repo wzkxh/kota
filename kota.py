@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "126"            # see RELEASE_NOTES.md
+VERSION = "127"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.29"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -173,7 +173,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:{])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
-  | (?P<op>\#\[|\#\{|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#\{|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|//=|//|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::",
@@ -188,12 +188,12 @@ HEX = "0123456789abcdefABCDEF"
 FLOAT_NAMES = {"#inf": math.inf, "#nan": math.nan, "#pi": math.pi, "#tau": math.tau}
 
 # compound assignment:  x op= e   means   x = x op e
-COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "^=": "^", "&=": "&", "|=": "|", "~=": "~",
+COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "//=": "//", "%=": "%", "^=": "^", "&=": "&", "|=": "|", "~=": "~",
             "&&=": "&&", "||=": "||", "<<=": "<<", ">>=": ">>", "++=": "++", "+>=": "+>", "<*=": "<*", "*>=": "*>", "\\=": "\\", "?!=": "?!"}
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
-CONT_OPS = {"++", "+", "-", "*", "/", "%", "~~", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
+CONT_OPS = {"++", "//", "+", "-", "*", "/", "%", "~~", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
@@ -649,7 +649,7 @@ def render_tokens(toks):
     else:
       t = v
     operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]", "}"))
-    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
+    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "//", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
     if out and not prefix and t not in (")", "]", "}", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[", "#[", "#{")):
       out.append(" ")
     out.append(t)
@@ -2353,11 +2353,11 @@ class Parser:
   def cmp(self):
     return self.chain(("<", "<=", ">", ">="), self.mk)
 
-  def mk(self):                                         # the level of ++ (append and pair)
+  def mk(self):                                         # the level of ++ (append and pair) and // (remove)
     l = self.add()
-    while self.peek()[0] == "op" and self.peek()[1] == "++":
-      tok = self.next()
-      l = ("bin", "++", l, self.add())
+    while self.peek()[0] == "op" and self.peek()[1] in ("++", "//"):
+      op = self.next()[1]
+      l = ("bin", op, l, self.add())
     return l
 
   def add(self):                                      # the additive level: + - ~ (xor) | (or)
@@ -2440,6 +2440,8 @@ class Parser:
         return (kind, self.unary(), line)
     if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text
       return ("sqrt", self.unary())
+    if self.accept("//"):                           # //x before a value is / /x (between two values `//` removes, see mk)
+      return ("sqrt", ("sqrt", self.unary()))
     if self.accept("<<"):                           # <<x: read the file named x (str, text), floor of a float (a float), 0: a line of stdin, 1: a character, else read all by a handle (int)
       return ("lo", self.unary())
     if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float
@@ -3369,7 +3371,7 @@ def set_lib(what, code, t):
   s, x = code_empty(t), REPR_ZERO[t[1][0]]
   name = repr_function(f"{what}!{code}")
   if what in "AM":
-    op = "++=" if what == "A" else "-="
+    op = "++=" if what == "A" else "//="
     return ((), f"function {name}(a, x):\n  if 0: {{ a = {s}; x = {x} }}\n  a {op} x\n  return a\n")
   if what == "S":
     body = {"str": "  return [k for k::a]/' '\n", "text": "  return ''$([k for k::a]/\" \")\n"}.get(t[1][0], "  return [''+k for k::a]/' '\n")
@@ -3380,8 +3382,8 @@ def set_lib(what, code, t):
     return ((t[1][0],), f"function {name}(a):\n  if 0: a = {s}\n  if !$a: return '#{{}}'\n  return '#{{'+[kota_repr_{t[1][0]}(k) for k::a]/','+'}}'\n")
   body = {"U": "  for k::b: a ++= k\n  return a\n",
           "I": "  r = #{}\n  for k::a:\n    if k::b: r ++= k\n  return r\n",
-          "D": "  for k::b: a -= k\n  return a\n",
-          "X": "  r = a\n  for k::b:\n    if k::a: r -= k\n    else: r ++= k\n  return r\n",
+          "D": "  for k::b: a //= k\n  return a\n",
+          "X": "  r = a\n  for k::b:\n    if k::a: r //= k\n    else: r ++= k\n  return r\n",
           "C": "  for k::a:\n    if !(k::b): return 0\n  return 1\n",
           "E": "  if $a != $b: return 0\n  for k::a:\n    if !(k::b): return 0\n  return 1\n"}[what]
   return ((), f"function {name}(a, b):\n  if 0: {{ a = {s}; b = {s} }}\n{body}")
@@ -3825,14 +3827,16 @@ class Checker(Resolver):
       self.pending.append(("setlib", what, e, args, ts, sc, line))
 
   def set_op(self, e, sc, line, ta, tb):
-    """a set op b (a is a set): `++ | & - ~` with a set, `++ -` with an item"""
+    """a set op b (a is a set): `++ | & // ~` with a set, `++ //` with an item"""
     op, ta, tb = e[1], prune(ta), prune(tb)
+    if op == "-":
+      self.err(line, "'-' is not defined for sets: items are removed by '//'")
     if tb.kind == "var":                # an item or a set: the calls decide (an item if nothing says)
       self.pending.append(("setop", e, sc, line, ta, tb))
     elif tb.kind == "set":
       self.unify(ta, tb, line, f"in '{op}' (both sets must have items of the same type)")
-      self.set_call({"++": "U", "|": "U", "&": "I", "-": "D", "~": "X"}[op], e, [e[2], e[3]], ta, sc, line)
-    elif op in ("++", "-"):
+      self.set_call({"++": "U", "|": "U", "&": "I", "//": "D", "~": "X"}[op], e, [e[2], e[3]], ta, sc, line)
+    elif op in ("++", "//"):
       self.unify(ta.params[0], tb, line, f"in right operand of '{op}' (an item of the set, or a set)")
       self.set_call("A" if op == "++" else "M", e, [e[2], e[3]], ta, sc, line)
     else:
@@ -3840,9 +3844,9 @@ class Checker(Resolver):
     return ta
 
   def set_inplace(self, st, sc, v, tx):
-    """`s ++= x`, `s -= x`, `s |= t`, `s ~= t` of a set variable: the items are added / removed in place"""
+    """`s ++= x`, `s //= x`, `s |= t`, `s ~= t` of a set variable: the items are added / removed in place"""
     line, op, av = st[3], v[1], v[2]
-    if op not in ("++", "|", "-", "~") or op in ("|", "~") and tx.kind != "set":
+    if op not in ("++", "|", "//", "~") or op in ("|", "~") and tx.kind != "set":
       return
     def hv(name):
       return ("var", name, line, None)
@@ -3850,7 +3854,7 @@ class Checker(Resolver):
       add, drop = ("exprstmt", ("sadd", av, x, line), line), ("exprstmt", ("sdel", av, x, line), line)
       if op == "~":
         return ("if", ("in", x, av, line), [drop], [add], line)
-      return drop if op == "-" else add
+      return drop if op == "//" else add
     if tx.kind == "set":
       t, n, c, x = (self.hidden_var(sc) for _ in range(4))
       stmts = [("assign", t, ("typed", v[3]), line, None), ("assign", n, ("size", hv(t), line, ""), line, None), ("assign", c, ("num", 0), line, None),
@@ -3926,6 +3930,19 @@ class Checker(Resolver):
         return False
       self.cat_lift(e, sc, line, res, pa, pb)
       return True
+    if kind == "rem":                   # a // b: a comprehension for an array, a function of the library for a set
+      _, e, sc, line, ta, tb, res = c
+      pa, pb = prune(ta), prune(tb)
+      if pa.kind == "set":
+        self.set_op(e, sc, line, pa, pb)
+        return True
+      if pa.kind in ("str", "text"):
+        self.err(line, f"'//' removes from an array or a set: the characters of a {pa.kind} are removed by '-'")
+      if pa.kind == "var" or pb.kind == "var":
+        return False
+      self.need_array(pa, line, "in left operand of '//'")
+      self.rem_lift(e, sc, line, pa, pb)
+      return True
     if kind == "inplace":               # a = a op x with an array a: a loop that changes the items of a (version 9.6)
       _, st, sc = c
       v = st[2]
@@ -3937,9 +3954,11 @@ class Checker(Resolver):
         self.set_inplace(st, sc, v, tx)
         return True
       if ("lifted", id(v)) not in self.types:
-        return v[1] != "++" and prune(self.types[id(v)]).kind != "var"   # not an operation on arrays (or not known yet: `++` waits for `cat`)
+        return v[1] not in ("++", "//") and prune(self.types[id(v)]).kind != "var"   # not an operation on arrays (or not known yet: `++` waits for `cat`)
       ta = prune(self.var_ty(st[1], sc, st[3], st[4]))
       tx = prune(self.types[id(v[3])])
+      if v[1] == "//":                                        # a //= x: a new array is assigned
+        return True
       if v[1] == "++":                                        # a ++= x: append in place
         if ta.kind == "array":
           self.inplace_cat(st, sc, v, tx.kind == "array" and type_rank(tx) >= type_rank(ta), prune(ta.params[0]).kind if tx.kind in ("int", "float") else None)
@@ -4438,7 +4457,7 @@ class Checker(Resolver):
         self.unify(tb.params[0], ti, line, "in the key of a dictionary")
         return True
       if tb.kind == "set":
-        self.err(line, "an item of a set is removed by s -= e (a set has no indexes)")
+        self.err(line, "an item of a set is removed by s //= e (a set has no indexes)")
       if tb.kind in ("str", "text"):
         self.err(line, "a character of a string cannot be deleted (a string is an immutable value; build a new one)")
       self.need_array(tb, line, "in 'delete'")
@@ -4674,9 +4693,9 @@ class Checker(Resolver):
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
-      cats = [c for c in self.pending if c[0] == "cat"]
+      cats = [c for c in self.pending if c[0] in ("cat", "rem")]
       if cats:                                                # `a ++ b` with a type that stayed unknown: the default is an array on the left (an append), two items when the left side is an item
-        self.pending = [c for c in self.pending if c[0] != "cat"]
+        self.pending = [c for c in self.pending if c[0] not in ("cat", "rem")]
         for c in cats:
           _, e, sc, line, ta, tb, res = c
           pa, pb = prune(ta), prune(tb)
@@ -4950,7 +4969,7 @@ class Checker(Resolver):
         that exists already (`array % sep`: join, `s % sep`: split, `%s`: the words)"""
     k = e[0]
     op = e[1] if k == "bin" else e[1][0] if k == "cmp" else None
-    if op == "++":
+    if op in ("++", "//"):
       return "normal"
     if k == "bin" and op == "/" and ps[1].kind in ("str", "text") and ps[0].kind in ("str", "text", "array"):   # s1 / s2: split; array / s: join
       return "normal"
@@ -5030,6 +5049,29 @@ class Checker(Resolver):
     comp = ("comp", init, hv(n), [loop], line)
     self.types[("lifted", id(e))] = comp
     self.result(res, self.expr(comp, sc, line), line, "++")
+
+  def rem_lift(self, e, sc, line, pa, pb):
+    """a // b of an array a: [x for x::a if !(x::b)], an item b as [b]"""
+    item = prune(pa.params[0])
+    if item.kind in ("array", "dict", "set"):
+      self.err(line, "'//' on an array of arrays or dictionaries is not implemented yet")
+    if pb.kind == "array":
+      self.unify(pa, pb, line, "in right operand of '//' (both arrays must have items of the same type)")
+      drop = ("typed", e[3])
+    else:
+      self.unify(item, pb, line, "in right operand of '//' (an item of the array, or an array of items)")
+      drop = ("alit", [("typed", e[3])], line)
+    def hv(name):
+      return ("var", name, line, None)
+    a, b, n, c, x = (self.hidden_var(sc) for _ in range(5))
+    init = [("assign", a, ("typed", e[2]), line, None), ("assign", b, drop, line, None),
+            ("assign", n, ("size", hv(a), line, ""), line, None), ("assign", c, ("num", 0), line, None)]
+    body = [("assign", x, ("index", hv(a), hv(c), line), line, None),
+            ("if", ("not", ("in", hv(x), hv(b), line)), [("cpush", hv(x), line)], [], line)]
+    loop = ("loop", [], ("bin", "<", hv(c), hv(n)), body, [("assign", c, ("bin", "+", hv(c), ("num", 1)), line, None)], line)
+    comp = ("comp", init, hv(n), [loop], line)
+    self.types[("lifted", id(e))] = comp
+    self.expr(comp, sc, line)
 
   def inplace_cat(self, st, sc, v, x_array, conv=None):
     """`a ++= x` (a = a ++ x): the items are appended to the array of the variable (the statement `append`: a shared array is copied first, a full
@@ -5413,7 +5455,7 @@ class Checker(Resolver):
       r = self.lift_hook(e, sc, line)
       if r is not None:
         return r
-    if k == "bin" and e[1] in ("++", "|", "&", "-", "~"):     # a set on the left: an operation of sets
+    if k == "bin" and e[1] in ("++", "|", "&", "-", "~"):     # a set on the left: an operation of sets (`-`: an error)
       ta = prune(self.expr(e[2], sc, line))
       if ta.kind == "set":
         return self.set_op(e, sc, line, ta, self.expr(e[3], sc, line))
@@ -5423,11 +5465,15 @@ class Checker(Resolver):
       return Ty("set", [t])
     if k == "enew":                     # []: an empty array
       return Ty("array", [Ty("var")])
-    if k in ("sadd", "sdel"):           # s ++= e, s -= e of a set variable
+    if k in ("sadd", "sdel"):           # s ++= e, s //= e of a set variable
       ts = prune(self.expr(e[1], sc, e[3]))
       ti = self.expr(e[2], sc, e[3])
       self.unify(ts.params[0], ti, e[3], "in an item of a set (all items of a set have the same type)")
       return VOID
+    if k == "bin" and e[1] == "//":     # a // b: the array or set a without the item b, or without the items of b
+      ta = self.expr(e[2], sc, line)
+      self.constrain(("rem", e, sc, line, ta, self.expr(e[3], sc, line), ta))
+      return ta
     if k == "bin" and e[1] == "++":     # a ++ b: append two arrays of the same type or an item, or pair two items (version 9.7)
       ta = self.expr(e[2], sc, line)
       tb = self.expr(e[3], sc, line)
@@ -7835,7 +7881,7 @@ class CodeGen(Resolver):
         a.emit(0x48, 0x89, 0x90, struct.pack("<i", 24 + 8 * i))   # mov [rax+24+8i],rdx
     elif k == "enew":                                    # []
       self.new_array(0, self.elem_kind(e) in PTR_KINDS)
-    elif k == "sdel":                                    # s -= e: remove the item if it is there
+    elif k == "sdel":                                    # s //= e: remove the item if it is there
       base = e[1]
       self.expr(e[2])
       self.zero_key(e[2])

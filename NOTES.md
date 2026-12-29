@@ -500,8 +500,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 ## Sets (121; IMPLEMENTATION.txt section 97)
 - Asked by the owner: `#{}` with the type inferred, the operators, `for`, proposals for clear / from
   array / to array. Chosen by Claude, the owner may change: `s::t` subset, `~`, `/s[:]` `/s[..]` (`/s[]`
-  too since 125), `#{*a}`, `[*s]`; `#{1,2.5}` is an error (arrays give floats); no functions as items; no
-  set comprehension.
+  too since 125; `//` `//=` remove from arrays and sets since 127, `-` is not a set operator),
+  `#{*a}`, `[*s]`; `#{1,2.5}` is an error (arrays give floats); no functions as items; no set comprehension.
 - 122: the owner asked for int/float literals as in arrays, set comprehensions, and one `.0` per float
   row in `print`. Dictionaries with float values and \30 were left as they were.
 

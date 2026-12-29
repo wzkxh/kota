@@ -23,6 +23,9 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   e/e     expr: s,i cut/pad to |i| chars -> s
   v/=e    stmt: f,n float division
   v/=e    stmt: s,i cut/pad
+  e//e    expr: []T,T []T,[]T {}T,T {}T,{}T remove the item / the items -> []T, {}T
+  v//=e   stmt: remove from the array or set v
+  //e     expr: n the square root twice -> f
 % e%e     expr: n,n modulo, floored -> n (i,i -> i; otherwise f)
   e%e     expr: s,s find s2 in s1 -> i
   e%e     expr: s,i center in the width i (a longer s stays) -> s
@@ -98,7 +101,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   =e      stmt: return e
   v=e     stmt: assignment
   v,…=e,… stmt: group assignment
-  v◇=e    stmt: `+=` `-=` `*=` `/=` `\=` `%=` `^=` `++=` `&=` `|=` `~=` `&&=` `||=` `?!=`
+  v◇=e    stmt: `+=` `-=` `*=` `/=` `\=` `%=` `^=` `++=` `//=` `&=` `|=` `~=` `&&=` `||=` `?!=`
 + +e      expr: n identity -> n
   +e      expr: s parse int -> i
   e+e     expr: n,n add -> n (i,i->i; else f)

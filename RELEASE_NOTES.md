@@ -2,11 +2,15 @@
 
 *Kota is not yet stable.*
 
+## Version 127
+- **`a // x`, `a //= x`:** remove an item, or all items of another array or set, from an array or a set.
+- **Sets:** `-` and `-=` are removed; use `//` and `//=` (also for the difference of two sets).
+- Total **897** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 126
 - **Keys:** `<<1` reads arrows and other keys too (`'up'`, `'left'`, `'f1'` ...); a character is UTF-8.
 - **`<<_1`:** the key that is waiting, or `''`; it does not wait and does not take the key.
-- Total **894** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 125
 - **`delete a[]`** empties an array, dictionary or set and frees its old memory.

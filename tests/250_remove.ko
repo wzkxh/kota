@@ -1,0 +1,65 @@
+-- a//x: an array or a set without the item x, or without the items of x
+
+a = 5 7 9 7
+assert a//7===5 9 && a===5 7 9 7    -- a new array, the order stays
+assert a//9 5===7 7
+assert a//8===a
+assert $(a//a)==0
+
+a //= 7
+assert a===5 9
+a //= 5 9
+assert $a==0
+
+e = []
+e ++= 1
+assert $((e//1)//2)==0
+
+w = ['a','bb','a']
+assert w//'a'===['bb'] && $(w//['a','bb'])==0
+
+t = ["ы","z"]
+assert t//"z"===["ы"]
+
+f = 1.5 2.0 1.5
+assert f//1.5===[2.0]
+assert 1 2++1 2 3//2===1 1 3        -- ++ and // go from left to right
+assert 1 2 3 4//1+1===1 3 4         -- + binds tighter
+assert 1 2 3//
+  2===1 3
+
+m = [1 2 3,4 5]
+m[0] //= 2
+assert m[0]===1 3 && m[0]//3===[1]
+
+d = #['k':1 2 1]
+d['k'] //= 1
+assert d['k']===[2]
+d['n';1 2] //= 1
+assert d['n']===[2]
+
+s = #{1,2,3,4}
+assert s//2===#{1,3,4}
+assert s//#{1,4}===#{2,3}
+assert $s==4
+assert s//9===s
+assert s++5//1===#{2,3,4,5}
+s //= 1
+s //= #{3,9}
+assert s===#{2,4}
+
+function drop(x,y): return x//y
+assert drop(1 2 3,2)===1 3
+
+c = 1 2 3
+function g():
+  ^c //= 2
+g()
+assert c===1 3
+
+x = 16.0
+assert 8.0 / /x == 2.0              -- with a blank: divided by the square root
+assert //x == 2.0                   -- before a value: the square root twice
+assert $('ab'/ /'a b') == 2
+
+print 'ok'

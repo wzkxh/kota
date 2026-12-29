@@ -1,11 +1,11 @@
 -- sets as parameters, results, global variables and items of arrays / dictionaries
 function add(s,x): = s++x
-function both(a,b): = a&b, a|b, a-b, a~b
+function both(a,b): = a&b, a|b, a//b, a~b
 function grow(s,x):
   s ++= x
   return s
 function drop(s,x):
-  s -= x
+  s //= x
   return s
 a = #{'ab','c'}
 assert add(a,'d') === #{'ab','c','d'}
@@ -22,7 +22,7 @@ assert $g == 300 && 299::g && !(300::g) && !G
 
 m = [#{1},#{2,3}]
 m[0] ++= 5
-m[1] -= 2
+m[1] //= 2
 m ++= #{9}
 assert m[0] === #{1,5} && m === [#{5,1},#{3},#{9}]
 d = #['a':#{1}]

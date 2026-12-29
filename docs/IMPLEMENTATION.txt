@@ -2581,3 +2581,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - A release of Alt with a character is taken (Alt+digits). A surrogate pair is read as one
   character; `<<_1` sees only its first half.
 - tools/emu.py: `keys=` makes stdin a fake console; tools/test_keys.py.
+
+103. Version 127: a // x
+------------------------
+- Owner: there was no "remove a value" for arrays. `-` is the subtraction of arrays, and for sets
+  `++` to add with `-` to remove looked odd: `//` `//=` remove from arrays and sets, `-` means
+  nothing for sets. Strings are scalars and keep `-`. No "find" yet (the owner will think).
+- The token `//`: between two values it is remove; before a value it is kept as `/ /x`.
+- The level is that of `++` (mk). No item-by-item lifting (lift_decision).
+- Arrays: rem_lift makes the comprehension [x for x::a if !(x::b)], an item b as [b]; so the
+  comparison is that of `::`. Sets: the functions "D" and "M" of set_lib.
+- `a //= x` assigns a new array (no in-place form); a set variable is changed in place.

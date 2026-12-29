@@ -98,7 +98,10 @@ files (`.warn` for warnings).
   a float, a str or a text`, `in an item of a set (all items of a set have the same type)`,
   `in right operand of '++' (an item of the set, or a set)`, `in right operand of '&': expected a set`
   (also `|` `~`), `both sets must have items of the same type`, `sets are compared with ===`,
-  `an item of a set is removed by s -= e (a set has no indexes)`.
+  `an item of a set is removed by s //= e (a set has no indexes)`, `'-' is not defined for sets:
+  items are removed by '//'`.
+- *remove:* `'//' removes from an array or a set: the characters of a str are removed by '-'`,
+  `'//' on an array of arrays or dictionaries is not implemented yet`.
 - *types:* `type mismatch <where>: expected T, found U` (`in assignment to 'x'`,
   `in argument 2 of the call`, `in left operand of '+'`, `in the condition of 'if'`, `in 'print'
   (only numbers, str, text, arrays and dictionaries can be printed)`,

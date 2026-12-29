@@ -1,1 +1,1 @@
-line 1: an item of a set is removed by s -= e (a set has no indexes)
+line 1: an item of a set is removed by s //= e (a set has no indexes)

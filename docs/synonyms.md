@@ -19,8 +19,5 @@
 - `=` is `return`, and `/` is `delete`, only where a statement starts; `!` and `!!` likewise.
 - `∧=` `∨=` are `&&=` `||=`; `_∞` is `_#inf`.
 
-<small>
-The term is _synonym_.
-_alias_ is also used for module names in `kota.py`.
-</small>
+The term is *synonym*. *alias* is also used for module names in `kota.py`.
 

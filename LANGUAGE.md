@@ -3,8 +3,10 @@
 Kota is a small imperative language with 64-bit integers and floats, byte strings and unicode
 strings, first-class functions and closures, checked by static types. `kota.py` compiles a `.ko`
 source file into a Windows x64 console `.exe`. This file defines the language; the reasons
-behind the decisions are in IMPLEMENTATION.txt, the history in RELEASE_NOTES.md. The library
-functions `\NN` are listed at the end, in [section 9](#9-library-functions).
+behind the decisions are in [IMPLEMENTATION.txt](docs/IMPLEMENTATION.txt), the history in
+[RELEASE_NOTES.md](RELEASE_NOTES.md). The library functions `\nn` are listed in
+[library.md](docs/library.md) and described at the end, in [section 9](#9-library-functions).
+See additional documents in [docs/](docs/).
 
 ## 1. Lexical structure
 - Source is UTF-8 text. Line endings `LF` or `CR LF`.
@@ -24,7 +26,7 @@ functions `\NN` are listed at the end, in [section 9](#9-library-functions).
 - **Keywords:** `if elif else while until for break continue print function return skip assert
   case when exit delete`. `\` (read: `λ`) is a synonym of `function` where an operand or statement is
   expected. `=` is a synonym of `return`. `!` is a synonym of `print`, `!!` of `print!`, and `/` of
-  `delete` (both only at the start of a statement).
+  `delete` (both only at the start of a statement). See [synonyms.md](docs/synonyms.md).
 
 ### Integer literals
 - **Integer literals** (64-bit): decimal digits, -9223372036854775808 ... 9223372036854775807. `_`
@@ -285,50 +287,13 @@ the dedent. An `else`/`elif` belongs to the nearest `if` that can take one, also
 Blocks do not create scopes.
 
 ## 5. Expressions
-Precedence (priority), highest to lowest; binary operators are left-associative except `^` `$` `@`:
-
-<table>
-<tr><th>level</th><th align=left>operators</th></tr>
-<tr><td valign=top>
-        12</td><td>call <code>f(args)</code>, index/slice <code>a[i]</code> <code>a[i..j]</code>,
-                   <code>d[k;w]</code>,<code>k#:v</code> (empty dictionary, not chained;
-                   <code>v</code> is a primary); primary: number, variable, <code>(expr)</code>,
-                   <code>[expr,...]</code>, <code>[expr for header]</code>,
-                   <code>(v=start; expr for header)</code>, <code>#[k:v,...]</code>,
-                   <code>#{expr,...}</code>,
-                   function literal</td></tr>
-<tr><td>11</td><td>unary <code>+</code> <code>-</code> <code>~</code> <code>!</code> <code>?</code>
-                   <code>|</code> <code>/</code> <code>&lt;</code> <code>&gt;</code>
-                   <code>&lt;=</code> <code>&gt;=</code> <code><<</code> <code>>></code>
-                   <code>&lt;&#0042;</code> <code>&#0042;&gt;</code> <code>+></code>
-                   <code>&amp;</code> <code>~&#0126;</code> <code>++</code> <code>::</code>
-                   <code>&#0042;</code> <code>$</code> <code>//</code></td></tr>
-<tr><td>10</td><td><code>^</code> power, <code>$</code> reshape/format, <code>@</code> ord
-                   (all right-associative)</td></tr>
-<tr><td> 9</td><td><code>&#0042;</code> <code>/</code> <code>&#0092;</code> <code>%</code>
-                   <code><<</code> <code>>></code> <code>+></code> <code><&#0042;</code>
-                   <code>&#0042;></code> <code>&amp;</code></td></tr>
-<tr><td> 8</td><td><code>+</code> <code>-</code> <code>~</code> <code>|</code></td></tr>
-<tr><td> 7</td><td><code>++</code> append and pair, <code>//</code> remove (left to right)</td></tr>
-<tr><td> 6</td><td><code><</code> <code><=</code> <code>></code> <code>>=</code> (chained)</td></tr>
-<tr><td> 5</td><td><code>==</code> <code>!=</code> (chained), <code>===</code> <code>::</code>
-                   (not chained)</td></tr>
-<tr><td> 4</td><td><code>&&</code> logical and</td></tr>
-<tr><td> 3</td><td><code>||</code> logical or</td></tr>
-<tr><td> 2</td><td><code>c ? a ! b</code> conditional, <code>x ?! y</code> first true
-                   (right-associative)</td></tr>
-<tr><td> 1</td><td><code>..n</code> <code>...n</code> <code>m..n</code> <code>m...n</code>
-                   range (arrays of ints)</td></tr>
-</table>
-
-
-Highest first. Binary operators are left-associative unless noted.
+Precedence (priority), highest to lowest; binary operators are left-associative unless noted.
 
 | level | operators | associativity |
 |---:|---|---|
 | 13 | literal v `^v` `@v` `%V` (e) \[e,…] \[e `for` …] (v=e; e `for` …) #[e:e,…] #{e,…} | primary |
 | 12 | `f(args)` `a[i]` `a[i..j]` `d[k;w]` `k#:v` | `#:` does not chain |
-| 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `//` `::` | unary |
+| 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `::` | unary |
 | 10 | `^` `$` `@` | right |
 | 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` | left |
 | 8 | `+` `-` `~` `\|` | left |

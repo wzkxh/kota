@@ -17,7 +17,6 @@
 (the compiler says "unexpected character").
 
 - `=` is `return`, and `/` is `delete`, only where a statement starts; `!` and `!!` likewise.
-- `√` is better used for the square root of numbers and `/` as a deletion statement start.
 - `∧=` `∨=` are `&&=` `||=`; `_∞` is `_#inf`.
 
 <small>

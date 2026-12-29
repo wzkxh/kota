@@ -1,0 +1,46 @@
+-- delete x[]: empties x and gives it a new object, the old one is released
+
+a = 1 2 3
+b = a
+/a[]
+assert $a==0 && b===1 2 3 -- a copy held elsewhere stays
+a ++= 5
+assert a===[5]
+
+s = ['x','y']
+delete s[]
+s ++= 'z'
+assert s===['z']
+
+m = [1 2,3 4]
+/m[0][]
+assert $m[0]==0 && $m==2
+/m[]
+assert $m==0
+
+d = #['a':1]
+/d[]
+assert $d==0
+d['b'] = 2
+assert d['b']==2
+
+t = #{1,2}
+/t[]
+assert $t==0
+
+n = #['k':1 2]
+/n['k'][]
+assert $n['k']==0
+
+function f():
+  ^a ++= 1
+  /^a[]
+  return $^a
+assert f()==0
+
+u = []
+/u[]
+u ++= 1
+assert $u==1
+
+print 'ok'

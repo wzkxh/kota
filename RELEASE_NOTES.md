@@ -2,14 +2,22 @@
 
 *Kota is not yet stable.*
 
+## Version 125
+- **`delete a[]`** empties an array, dictionary or set and frees its old memory.
+- **`\98(ms)`** sleeps for `ms` milliseconds.
+- **Arguments:** `kota.py -e prog.ko -- a b c` (also with `-c`).
+- **Messages:** `exit` without a code and calls of unknown functions are reported as such; clearer
+  texts for a stray `;` and for `{}`.
+- **`kota.vim`:** only the `#` of `#[` `#{` `#(` `#:` is highlighted, in cyan.
+- Total **893** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
+  emulator and on real Windows 10 & 11.
+
 ## Version 124
 - **Spread `*a`:** in calls of functions with fixed parameters, in `[..]`, on both sides of a multiple
   assignment (`h,*m,z = x`).
 - **`;`** only ends a statement; alone it is an error, as is `{}`. Write `skip`.
 - **`\30` of float arrays** keeps `.0` on the first number, as `print` does: `1.0 2 3`.
 - The console tests run on Windows: `rt.py --emu` defines `%EMU`.
-- Total **889** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 123
 - **Console:** `\60` title, `\61` colors, `\62` cursor, `\63` window size, `\64` clear.

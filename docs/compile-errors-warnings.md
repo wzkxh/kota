@@ -63,8 +63,9 @@ files (`.warn` for warnings).
   defined`, `'x' is imported from both 'a' and 'b'`, `'m.x': no module 'm' is imported here`, `the
   module 'm' does not export 'x'`, `inside a function write '^m.x'`, `constant 'm.X' is already
   defined`.
-- *layout / syntax:* `';' only ends a statement (to do nothing write 'skip')`, `an empty block {} is
-  not allowed`, `unexpected indentation`, `inconsistent indentation`,
+- *layout / syntax:* `';' separates statements: to do nothing use the 'skip' statement`,
+  `an empty block {} is not allowed (use 'skip' as an empty statement)`,
+  `'exit' needs an exit code: exit rc[, message]`, `unexpected indentation`, `inconsistent indentation`,
   `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
   `unexpected end of line in expression`, `unexpected 'else'`,
@@ -75,7 +76,8 @@ files (`.warn` for warnings).
   `a range in 'when' needs a 'case' value`, `unexpected 'when'`, `'break' outside of a loop`,
   `'return' outside of a function`, `'=' (return) needs a value`, `duplicate parameter 'a'`,
   `too many parameters (at most 20)`, `function 'f' is already defined in this scope`.
-- *names:* `undefined variable 'x'`, `undefined global variable 'x'`,
+- *names:* `undefined variable 'x'`, `undefined global variable 'x'`, `undefined function 'f'`,
+  `undefined global function 'f'` (the unknown name is called),
   `variable 'x' used before assignment`, `variable 'x' is local to function 'f' and used before
   assignment (use '^x' ...)`, `'x' is already local to 'f', it cannot also be used as '^x'`, `'x' is
   used as '^x' in 'f', so it cannot also be a local variable there`,

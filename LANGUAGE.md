@@ -683,7 +683,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   - `$s` the number of items, `<=s` `>=s` the sorted array of the items;
   - `for e::s`, `for i,e::s` (`i` counts from 0): the loop goes over the items that the set had at
     its start;
-  - `/s[..]` or `/s[:]` removes everything (also of an array or a dictionary);
+  - `/s[..]`, `/s[:]` or `/s[]` removes everything (also of an array or a dictionary);
   - `print` gives the items separated by blanks, `\30` the form `#{1,2}`.
   - A set has no indexes; `==` and `+` are not defined.
   - **Comprehension:** `#{e for header clauses}`, as a list comprehension: the set of the values of
@@ -871,7 +871,7 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
   `print >>h,x` is a print of two items, the expression `>>h` and `x`. The items are
   evaluated before they are written, so output of a function that is called in an item goes to the
   screen. A runtime error is written to the screen.
-- `delete a[i]`, `delete a[ii]`, `delete a[i..j]`, `delete d[k]`: removes items of an array or an
+- `delete a[i]`, `delete a[ii]`, `delete a[i..j]`, `delete a[]`, `delete d[k]`: removes items of an array or an
   entry of a dictionary; `/a[i]` is the same (`/` at the start of a statement). `a` / `d` must be a
   variable (`a`, `^a`, `@a`), one target in a statement. The items behind the deleted ones move
   down and the array gets shorter. The array or dictionary is a value: a copy held elsewhere does
@@ -881,6 +881,9 @@ Precedence, highest to lowest; binary operators are left-associative except `^` 
     before the deletion, in any order; a repeated index counts once (`/a[4 2 8 2]` removes three).
   - `a[i..j]`, with all the forms of a slice (`a[..j]`, `a[i..]`, `a[i...j]`, `a[:]`, `a[..]`): the
     bounds are those of a slice assignment (checked, see 5); `a[:]` empties the array.
+  - `a[]`: all of it, and `a` starts anew: an array, dictionary or set as small as a new one, the
+    old memory is freed. (`a[..]` and `a[:]` of an array keep its memory for new items; of a
+    dictionary or a set they are the same as `[]`.) `[]` with nothing inside is only for `delete`.
   - `d[k]`: the entry with the key `k`; the other entries keep their order; a key that is added
     again goes to the end. No default form `d[k;w]`, and no array of keys.
 
@@ -1261,6 +1264,7 @@ they do nothing and the value is 0 (positions and sizes: `_1,_1`).
   type. A variable that does not exist, or is empty, gives the default, `''` (`""`) without one; more
   than one default ends the program; written in Kota
 - `\96()` (-> str): the full path of the running program (the `.exe`, not the `.ko` source);
+- `\98(ms)` (int -> int): sleeps for `ms` milliseconds and gives 0; 0 or less does not wait;
 - `\99(prog[,args[,wait]])` (str[,[]str[,int]] -> int; text[,[]text[,int]] -> int): starts the program
   `prog` with the arguments `args`. Without `wait` (or `wait` 0) it does not wait: 1 if the program is
   started, else 0. With `wait` not 0 it waits for the end and gives the exit code (not negative),

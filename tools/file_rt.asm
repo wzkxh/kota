@@ -977,3 +977,23 @@ end:
   mov rsp, rbp
   pop rbp
   ret
+
+;;; rt_sleep
+; \98: rax = milliseconds (negative: 0; at most 0xfffffffe, as 0xffffffff is "for ever")   out: rax = 0
+  push rbp
+  mov rbp, rsp
+  and rsp, -16
+  sub rsp, 32
+  xor ecx, ecx
+  test rax, rax
+  js sleep_now
+  mov ecx, 0xfffffffe
+  cmp rax, rcx
+  ja sleep_now
+  mov rcx, rax
+sleep_now:
+  call qword ptr [rip + Sleep]
+  xor eax, eax
+  mov rsp, rbp
+  pop rbp
+  ret

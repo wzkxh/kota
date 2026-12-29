@@ -9,7 +9,9 @@ function idx(r, c): = r * NC + c
 DR = _1 _1 _1 0 0 1 1 1 -- not makes all faster though
 DC = _1 0 1 _1 1 _1 0 1
 
-function count_neighbors(b, r, c):
+--[[ original
+
+function count_neighbors(b,r,c):
   cnt = 0
   for i,dr::DR:
     nr = (r + dr) % NR
@@ -23,35 +25,51 @@ function one_step(b):
     base = r * NC
     for c = ..NC:
       i = base + c
-      nb = count_neighbors(b, r, c)
+      nb = count_neighbors(b,r,c)
       nxt[i] = nb == 3 || b[i] && nb == 2 -- not helps either
   return nxt
 
-function draw_diff(prev, cur, gen):
+--]]
+
+function one_step(b):
+  nxt = CELLS$0
+  for r=..NR:
+    u = (r+NR-1)%NR*NC; m = r*NC; d = (r+1)%NR*NC
+    for c=..NC:
+      l = c==0 ? NC-1 ! c-1
+      e = c==NC-1 ? 0 ! c+1
+      nb = b[u+l]+b[u+c]+b[u+e]+b[m+l]+b[m+e]+b[d+l]+b[d+c]+b[d+e]
+      nxt[m+c] = nb==3 || nb==2 && b[m+c]
+  return nxt
+
+function draw_diff(prev,cur,gen):
   alive = born = died = changed = 0
   for r = ..NR:
     base = r*NC
+    dirty = 0
     for c = ..NC:
-      i = base + c
-      old = prev[i]
-      val = cur[i]
-      if val == 1:   alive += 1
+      old = prev[base+c]
+      val = cur[base+c]
+      alive += val
       if old != val:
+        dirty = 1
         changed += 1
-        if val == 1: born += 1
-        else:        died += 1
-        \62(r+1, c*2)
-        if val == 1: \61('B'); !! '██', ...
-        else:        \61('k'); !! '. ', ...
+        born += val
+        died += !val
+    if dirty:
+      \62(r+1, 0)
+      !! [v ? '██' ! '  ' for v::cur[base..base+NC]]/'', ...
   if NC<=80:
     \62(0,0)
     \61('W')
     print '<gen >4d'$gen, '< alive >5d'$alive,
-      '< +>4d'$born, '< ->4d'$died, '< diff >5d  '$changed
+          '< +>4d'$born, '< ->4d'$died, '< diff >5d  '$changed
+    \61('B')
 
 \60('Life')
 \61('wk')
 \64()
+\61('B')
 
 ?-|START
 board = [?2 for i = ..CELLS]
@@ -76,13 +94,15 @@ per_cell_ns = ((t1 - t0) * 1000.0) / (gens * CELLS)
 
 \62(NR + 2, 0)
 \61('w')
-print NR,'x',NC,'('+START+') done at gen ', gens - 1, ' | elapsed ', ('.3f'$elapsed_s),
-  's | per gen ', ('.1f'$per_gen_us), 'µs | per cell ', ('.1f'$per_cell_ns), 'ns'
+print NR,'x',NC,'('+START+') done at gen', gens-1, '| elapsed', '.3f'$elapsed_s,
+      's | per gen', '.1f'$per_gen_us, 'µs | per cell', '.1f'$per_cell_ns, 'ns'
 
--- 40x60
--- done at gen  493  | elapsed  2.860 s | per gen  5789.0 µs | per cell  2412.1 ns
+-- old:             done at gen 493 | elapsed 2.860 s | per gen  5789.0 µs | per cell 2412.1 ns
+-- 40 x 60 (123456) done at gen 493 | elapsed 0.670 s | per gen  1356.2 µs | per cell  565.1 ns
 -- font 5
--- done at gen  493  | elapsed  2.703 s | per gen  5472.2 µs | per cell  2280.1 ns
+-- old              done at gen 493 | elapsed 2.703 s | per gen  5472.2 µs | per cell 2280.1 ns
+-- 40 x 60 (123456) done at gen 493 | elapsed 0.633 s | per gen  1280.7 µs | per cell  533.6 ns
 -- 100x200 font5 not showing line 0
--- done at gen  3641  | elapsed  127.859 s | per gen  35106.9 µs | per cell  1755.3 ns
-
+-- old                done at gen 3641 | elapsed 127.859 s | per gen 35106.9 µs | per cell 1755.3 ns
+-- 100 x 200 (123456) done at gen 3641 | elapsed  48.440 s | per gen 13300.5 µs | per cell  665.0 ns
+-- 100 x 200 (123456) done at gen 3641 | elapsed  26.689 s | per gen  7328.0 µs | per cell  366.4 ns ???

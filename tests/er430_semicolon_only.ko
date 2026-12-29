@@ -1,1 +1,1 @@
-if 1: ;  -- ERROR: line 1: ';' only ends a statement (to do nothing write 'skip')
+if 1: ;  -- ERROR: line 1: ';' separates statements: to do nothing use the 'skip' statement

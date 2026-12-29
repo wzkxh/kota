@@ -1,0 +1,10 @@
+-- \\98(ms) sleeps and gives 0; 0 and a negative time do not wait
+
+t = ?1
+\98(60)
+assert ?1-t >= 30_000 -- the timer of Windows is coarse
+
+\98(0)
+assert \98(_5)==0
+
+print 'ok'

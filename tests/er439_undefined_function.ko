@@ -1,0 +1,2 @@
+b = 1 2
+nb = count_neighbors(b,0,0)  -- ERROR: line 2: undefined function 'count_neighbors'

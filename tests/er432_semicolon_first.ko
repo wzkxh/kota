@@ -1,2 +1,2 @@
 x = 1
-;x = 2  -- ERROR: line 2: ';' only ends a statement (to do nothing write 'skip')
+;x = 2  -- ERROR: line 2: ';' separates statements: to do nothing use the 'skip' statement

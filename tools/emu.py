@@ -340,6 +340,9 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       rax = heap[0]
       heap[0] += (len(raw) + 15) // 16 * 16
       uc.mem_write(rax, raw)
+    elif name == "Sleep":                        # milliseconds (waits at most 2 s here)
+      import time
+      time.sleep(min(rcx & 0xffffffff, 2000) / 1000)
     elif name == "GetProcessHeap":
       rax = 1
     elif name == "HeapAlloc":

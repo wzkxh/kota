@@ -1,1 +1,1 @@
-n = input()  -- ERROR: undefined variable 'input'
+n = input()  -- ERROR: undefined function 'input'

@@ -1030,3 +1030,6 @@ int64_t rt_con_query(int what);       // \3: 0 row, 1 column (in the window), 2 
 int rt_con_set(int64_t v);            // \2: v >= 0: cursor to row v>>16, column v&0xffff of the window; v < 0: colors -v-1
 int rt_con_clear(void);               // \64: fills the window with blanks of the current colors
 
+// sleep (version 125; tools/file_rt.asm)
+int rt_sleep(int64_t ms);             // \98: Sleep(ms), ms < 0 -> 0, at most 0xfffffffe; returns 0
+

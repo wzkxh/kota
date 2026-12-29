@@ -43,7 +43,8 @@
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
 - optimization: maybe string literals in one table;
 - print -0.0 as 0.0; unclear if needed; probably not;
-- tuples; records; structures; classes;
+- tuples; records; structures; classes; #();
+- json and csv library fns;
 - enums;
 - bool?; #true, #false or 0# 1#;
 - many int and float types (other sizes);

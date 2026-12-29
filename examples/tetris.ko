@@ -10,17 +10,17 @@ ROT_STRIDE = N_CELLS * COORDS
 PIECE_STRIDE = N_ROTS * ROT_STRIDE
 
 -- 0 = empty, 1..7 = pieces, 8 = wall
-FG = ' CYMGRBWw'
+FG = ' CyMbRBWw'
 
 -- 7 tetrominoes, each 4 rotations of 4 (dr, dc) pairs
 SHAPES = [
   -- I (cyan)
   1,0, 1,1, 1,2, 1,3,  0,2, 1,2, 2,2, 3,2,  2,0, 2,1, 2,2, 2,3,  0,1, 1,1, 2,1, 3,1,
-  -- O (yellow)
+  -- O (dark yellow)
   0,1, 0,2, 1,1, 1,2,  0,1, 0,2, 1,1, 1,2,  0,1, 0,2, 1,1, 1,2,  0,1, 0,2, 1,1, 1,2,
   -- T (magenta)
   0,1, 1,0, 1,1, 1,2,  0,1, 1,1, 1,2, 2,1,  1,0, 1,1, 1,2, 2,1,  0,1, 1,0, 1,1, 2,1,
-  -- S (green)
+  -- S (dark blue)
   0,1, 0,2, 1,0, 1,1,  0,1, 1,1, 1,2, 2,2,  1,1, 1,2, 2,0, 2,1,  0,0, 1,0, 1,1, 2,1,
   -- Z (red)
   0,0, 0,1, 1,1, 1,2,  0,2, 1,1, 1,2, 2,1,  1,0, 1,1, 2,1, 2,2,  0,1, 1,0, 1,1, 2,0,
@@ -75,9 +75,7 @@ function clear_lines(board):
   return board, lines
 
 function draw_frame(board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over):
-  vis = CELLS $ 0
-  for i = ..CELLS:
-    vis[i] = board[i]
+  vis = board
   if !game_over:
     for k = ..N_CELLS:
       r = pr + p_cell(pid, rot, k, 0)
@@ -135,7 +133,7 @@ for c = ..(W + 2):
   \62(H + 1, c * 2)
   !! '██', ...
 
-?_12345
+?_12345 -- ?-(?1)
 board = CELLS $ 0
 prev_vis = CELLS $ _1
 
@@ -163,18 +161,19 @@ for step = ..10000000:
   if dt > 250000:
     dt = 250000
 
-  k = <<1
+  k = ''
+  if <<_1: k = <<1
   if k != '':
     if k == '^03' || k == 'q' || k == 'Q':
       break
     if k == 'p':
       paused = !paused
     elif !paused && !game_over:
-      if k == 't' && can_place(board, pid, rot, pr, pc - 1):
+      if (k == 't' || k == 'left') && can_place(board, pid, rot, pr, pc - 1):
         pc -= 1
-      elif k == 'n' && can_place(board, pid, rot, pr, pc + 1):
+      elif (k == 'n' || k == 'right') && can_place(board, pid, rot, pr, pc + 1):
         pc += 1
-      elif k == 'r':
+      elif k == 'r' || k == 'up':
         nrot = (rot + N_ROTS - 1) % N_ROTS
         if can_place(board, pid, nrot, pr, pc):
           rot = nrot
@@ -184,7 +183,7 @@ for step = ..10000000:
         elif can_place(board, pid, nrot, pr, pc + 1):
           pc += 1
           rot = nrot
-      elif k == 'h' || k == 'j':
+      elif k == 'h' || k == 'j' || k == 'down':
         if can_place(board, pid, rot, pr + 1, pc):
           pr += 1
           score += 1
@@ -194,6 +193,7 @@ for step = ..10000000:
           score += 2
         drop_accum = 999999999
 
+  changed = k != ''
   if !paused && !game_over:
     drop_delay = 700000 - (lvl - 1) * 50000
     if drop_delay < 100000:
@@ -202,6 +202,7 @@ for step = ..10000000:
 
     if drop_accum >= drop_delay:
       drop_accum = 0
+      changed = 1
       if can_place(board, pid, rot, pr + 1, pc):
         pr += 1
       else:
@@ -219,7 +220,8 @@ for step = ..10000000:
         if !can_place(board, pid, rot, pr, pc):
           game_over = 1
 
-  prev_vis = draw_frame(board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over)
+  if changed: prev_vis = draw_frame(board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over)
+  \98(10)
 
 \62(H + 3, 0)
 \61('w', 'k')

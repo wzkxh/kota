@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dev test of the kota.py command line (-e, -k, -c) without Windows: run_exe is replaced by the emulator.
 Needs `pip install unicorn pefile`. Usage: python tools/test_cli.py"""
-import contextlib, io, os, sys, tempfile
+import contextlib, io, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
@@ -10,8 +10,8 @@ import kota, emu
 ran = []
 
 
-def fake_run_exe(path):
-  out, code, err = emu.run_pe(path)
+def fake_run_exe(path, args=()):
+  out, code, err = emu.run_pe(path, cmdline=subprocess.list2cmdline([path, *args]))
   ran.append((path, os.path.exists(path)))
   sys.stdout.write(out.decode("utf-8"))
   return code
@@ -146,10 +146,23 @@ with tempfile.TemporaryDirectory() as d:
   code, o, e = run(["-c", "print sin(0.0)"])
   check("the built-in prelude: sin", code == 0 and o == "0.0\n")
   code, o, e = run(["-c", "print sin(0.0)", "-pOFF"])
-  check("-pOFF: no prelude", code == 1 and "undefined variable 'sin'" in e)
+  check("-pOFF: no prelude", code == 1 and "undefined function 'sin'" in e)
   code, o, e = run(["-c", "print zed(0.0)", "-p", "pre.ko"])
   check("-p FILE: the prelude of the file", code == 0 and o == "1.0\n")
   code, o, e = run(["-c", "print sin(0.0)", "-p", "pre.ko"])
   check("-p FILE: the built-in names are gone", code == 1)
+  # arguments of the program
+  show = "for a::\\90(): print! '<', a, '>', ..\nprint"
+  given = ["a b", "-n", "--", 'q"q', ""]
+  want = "<a b><-n><--><q\"q><>\n"
+  open("args.ko", "w").write(show)
+  code, o, e = run(["-e", "args.ko", "--"] + given)
+  check("-e file -- args: the program gets them", code == 0 and o == want)
+  code, o, e = run(["-c", show, "--"] + given)
+  check("-c text -- args", code == 0 and o == want)
+  code, o, e = run(["-e", "args.ko", "--"])
+  check("nothing after --: no arguments", code == 0 and o == "\n")
+  code, o, e = run(["args.ko", "--", "x"])
+  check("arguments without -e or -c are a usage error", code == 2 and not ran)
 print("all fine" if not failures else f"{failures} failed")
 sys.exit(1 if failures else 0)

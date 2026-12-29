@@ -2557,3 +2557,14 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - `[..,*a,..]` is the pieces joined by `++`; a multiple assignment with `*` is a parser rewrite into
   hidden variables, indexes and a slice (`spread_values`; `unpackchk` with -m-1 = at least m).
 
+101. Version 125: delete x[], sleep, arguments after '--'
+---------------------------------------------------------
+- `/x[]`: a `[]` that ends the target of `delete` (Parser.postfix, `del_depth`); the statement gets a
+  4th item `fresh`. An array variable is given a new empty array and the old one is released;
+  dictionaries and sets already did that for `[..]`. `[..]` of an array still moves the length only,
+  so its memory is there for new items.
+- `\\98`: rt_sleep calls Sleep; a negative time is 0; 0xffffffff would be "for ever", so the time
+  is cut to 0xfffffffe. tools/emu.py waits (at most 2 s).
+- `--` is cut off before argparse; the arguments go to the program through subprocess, whose quoting
+  is the one that `\\90` reads.
+- "undefined function": the checker looks up the name of a callee first, with what="function".

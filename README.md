@@ -7,6 +7,7 @@ kota.py program.ko           # -> program.exe
 kota.py program.ko -o p.exe  # -> p.exe
 kota.py -e program.ko        # compile, run the .exe, delete it (Windows); -e -k keeps the .exe
 kota.py -c "print 1+2"       # compile the text, run & delete .exe; -c … -k keeps yyyymmdd_HHMMSS.exe
+kota.py -e prog.ko -- a b c  # what follows '--' are the program's arguments (\90), also with -c
 kota.py -n +b -dDEBUG=2 p.ko # switches -𝘹 off, +𝘹 on; -d: a preprocessor variable
 
 options:

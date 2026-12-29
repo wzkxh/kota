@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
 
 
-VERSION = "124"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.27"
+VERSION = "125"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.29"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -715,6 +715,7 @@ class Parser:
     self.nblock = 0                     # how many blocks are open in the current scope (a function body is one block)
     self.when_line = None               # the line of `when` while its one-line body is parsed: an `if` there takes `else` / `elif` on that line only
     self.ctx = []                       # open '(' / '{' (innermost last)
+    self.del_depth = self.del_all = None   # in the target of 'delete' (delete_stmt)
     self.warnings = []
     self.defines = {}                   # the preprocessor variables (-dV=X): name -> str
     self.dropping = 0                   # > 0: parsing the code of an `if %V:` that is not compiled (what it defines does not exist)
@@ -1049,7 +1050,7 @@ class Parser:
     while True:
       self.skip_seps()
       if self.is_("}") and not stmts:
-        self.err("an empty block {} is not allowed (to do nothing write 'skip')")
+        self.err("an empty block {} is not allowed (use 'skip' as an empty statement)")
       if self.accept("}"):
         self.ctx.pop()
         self.nblock -= 1
@@ -1940,7 +1941,9 @@ class Parser:
     return ("expr", self.expr())
 
   def delete_stmt(self, line):            # after 'delete' or the '/' at the start of a statement: one item, slice or index array of a variable
+    self.del_depth, self.del_all = len(self.ctx), None       # a `[]` at the end of the target: see postfix
     e = self.expr()
+    self.del_depth, fresh = None, e is self.del_all          # fresh: `x[]`, the variable gets a new empty object
     if e[0] == "dget":
       raise CompileError(f"line {line}: 'delete' takes d[k], without a default value")
     if e[0] not in ("index", "slice"):
@@ -1948,19 +1951,19 @@ class Parser:
     t = self.target_of(e, line)         # the base is a variable or an item of one, not a constant
     self.end_stmt()
     if e[1][0] == "var":
-      return ("delete", e, line)
+      return ("delete", e, line, fresh)
     pre = []
     ref = self.item_ref(t, pre)
     last = ref[2]
     def delete(cont):
       node = ("index", cont, last, line) if e[0] == "index" else ("slice", cont, last[0], last[1], line, e[5])
-      return [("delete", node, line)]
+      return [("delete", node, line, fresh)]
     return ("block", pre + self.through(self.split_path(e[1])[0], ref[1], delete, line))
 
   def stmt(self):
     k, v, line = self.peek()
     if k == "op" and v == ";":
-      self.err("';' only ends a statement (to do nothing write 'skip')")
+      self.err("';' separates statements: to do nothing use the 'skip' statement")
     if (k == "kw" and v == "delete") or (k == "op" and v == "/"):
       self.next()
       return self.delete_stmt(line)
@@ -2056,6 +2059,8 @@ class Parser:
         return (v,)
       if v == "exit":                                 # exit rc[, message]
         self.next()
+        if self.at_end():
+          raise CompileError(f"line {line}: 'exit' needs an exit code: exit rc[, message]")
         e, item = self.expr(), None
         if (not self.ctx or self.ctx[-1] == "{") and self.accept(","):     # (as in `return`)
           item = self.print_item()
@@ -2446,6 +2451,10 @@ class Parser:
     while self.is_("(") or self.is_("["):
       if self.is_("["):                               # a[i]  a[idx]: items; a[i..j] a[i...j] a[i:j] a[..] a[:]: slices (of an array or a string)
         line = self.next()[2]
+        if self.del_depth == len(self.ctx) and self.is_("]") and not (self.t[self.i + 1][0] == "op" and self.t[self.i + 1][1] in ("[", "(")):
+          self.next()                                   # delete x[]
+          e = self.del_all = ("slice", e, None, None, line, False)
+          continue
         self.ctx.append("(")
         lo, hi, sep = None, None, None
         def is_sep():
@@ -2669,11 +2678,11 @@ class Resolver:
       e = e.parent
     return None
 
-  def lookup(self, name, sc, line, mode=None):
+  def lookup(self, name, sc, line, mode=None, what="variable"):      # what: how the name is used, for the messages
     """-> ("g", name) | ("l", scope, name) own local | ("f", owner, name) variable of an enclosing function"""
     if mode == "^" or (mode is None and sc.parent is not None and name in sc.globals_decl):
       if name not in self.g.slots:
-        self.err(line, f"undefined global variable '{name}'")
+        self.err(line, f"undefined global {what} '{name}'")
       return ("g", name)
     if mode == "@" or (mode is None and name in sc.nonlocal_decl):
       e = self.find_enclosing(name, sc)
@@ -2682,7 +2691,7 @@ class Resolver:
       return ("f", e, name)
     if sc.parent is None:
       if name not in sc.slots:
-        self.err(line, f"undefined variable '{name}'")
+        self.err(line, f"undefined {what} '{name}'")
       return ("g", name)
     if name in sc.slots:
       return ("l", sc, name)
@@ -2691,7 +2700,7 @@ class Resolver:
       return ("f", e, name)
     if name in self.g.slots:
       return ("g", name)
-    self.err(line, f"undefined variable '{name}'")
+    self.err(line, f"undefined {what} '{name}'")
 
 
 # ----------------------------------------------------------------------------
@@ -2756,6 +2765,7 @@ LIB = {
   62: ("console cursor", [((), "int", ("kfn", "kota_lib62_get")), (("int", "int"), "int", ("kfn", "kota_lib62_set"))]),
   63: ("console size", [((), "int", ("kfn", "kota_lib63"))]),
   64: ("console clear", [((), "int", ("zop", "rt_con_clear"))]),
+  98: ("sleep", [(("int",), "int", ("iop", "rt_sleep"))]),         # milliseconds -> 0 (tools/file_rt.asm)
   96: ("program path", [((), "str", ("zop", "rt_exe_path"))]),
   8: ("start", [(("str",), "int", ("fop", "rt_start")), (("text",), "int", ("fop", "rt_start"))]),       # only for \\99: a command line -> 1 / 0
   9: ("run", [(("str",), "int", ("fop", "rt_run")), (("text",), "int", ("fop", "rt_run"))]),               # only for \\99: a command line -> the exit code, -1
@@ -5665,6 +5675,8 @@ class Checker(Resolver):
       return self.fn_ty(e[1])
     if k == "call":
       _, callee, args, cl = e
+      if callee[0] == "var":
+        self.lookup(callee[1], sc, cl, callee[3], "function")          # (an unknown name that is called: an undefined function)
       ct = prune(self.expr(callee, sc, cl))
       if ct.kind == "var" and callee[0] == "var" and callee[3] is None:       # a function defined further on: its type is known (a rest parameter changes the call)
         f = self.named_fn(callee[1], sc)
@@ -6953,6 +6965,10 @@ FILE_RT = {
     "4de8488d45e04889442420ff1500000000488b4df80fb7542438448b45f0448b4de8488d45e04889442420ff150000000048"
     "8b4df88b55e8ff1500000000b801000000e90200000031c04889ec5dc3"
   ), [(19, 'GetStdHandle'), (37, 'GetConsoleScreenBufferInfo'), (113, 'FillConsoleOutputCharacterW'), (145, 'FillConsoleOutputAttribute'), (158, 'SetConsoleCursorPosition')]),
+  "rt_sleep": (bytes.fromhex(
+    "554889e54883e4f04883ec2031c94885c00f8811000000b9feffffff4839c80f87030000004889c1ff150000000031c04889"
+    "ec5dc3"
+  ), [(42, 'Sleep')]),
 }
 # ---- END FILE_RT
 
@@ -7388,12 +7404,16 @@ class CodeGen(Resolver):
     self.release_slot(8)                                 # the indexes
     a.emit(0x48, 0x83, 0xC4, 0x10)                       # add rsp,16
 
-  def delete(self, e):
+  def delete(self, e, fresh=False):
     """delete a[i], a[idx], a[i..j], d[k] (e is the index or slice node): the array or dictionary of the variable is changed in place
     (a shared one is copied first), the items after the deleted ones move down"""
     a = self.a
     base = e[1]
     check = id(base) in self.check_reads
+    if fresh and self.tk(base) == "array":              # /a[]: the old array is released (a[..] keeps its memory)
+      self.new_array(0, self.elem_kind(base) in PTR_KINDS)
+      self.var_store(base[1], base[2], base[3], "array")
+      return
     if self.tk(base) == "dict" and e[0] == "slice":       # /d[..] /s[..]: a new empty one
       kk, vk = self.dict_kinds(base)
       a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
@@ -9121,7 +9141,7 @@ class CodeGen(Resolver):
     elif k == "put":
       self.put(s[1][1])
     elif k == "delete":
-      self.delete(s[1])
+      self.delete(s[1], s[3])
     elif k == "exprstmt":
       self.expr(s[1])
       tt = prune(self.types.get(id(s[1]), INT))
@@ -11252,7 +11272,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute", "Sleep"]
 
 
 def align(x, a):
@@ -11419,12 +11439,12 @@ def compile_parsed(parser, warnings):
   return build_pe(asm, parser.vars, parser.strings, parser.byte_strings, parser.text_strings)
 
 
-def run_exe(path):
-  """run a compiled program (Windows only) and return its exit code"""
+def run_exe(path, args=()):
+  """run a compiled program with the arguments args (Windows only) and return its exit code"""
   if os.name != "nt":
     print("kota: cannot run a Windows .exe on this system", file=sys.stderr)
     return 1
-  return subprocess.call([os.path.abspath(path)])
+  return subprocess.call([os.path.abspath(path), *args])
 
 
 DEFAULTS = {n: globals()[n] for n in ("CHECK_INIT", "CHECK_BOUNDS", "CHECK_OVERFLOW", "CHECK_ASSERTS", "WARN_UNUSED_VALUE", "ROUND_HALF_UP", "DEBUG_HEAP")}
@@ -11447,7 +11467,8 @@ class OnOff(argparse.Action):             # -x: off, +x: on
 
 def main():
   ap = argparse.ArgumentParser(description="Compile a Kota program to a Windows x64 .exe (and run it with -e or -c)",
-                               prefix_chars="-+", formatter_class=Help)
+                               prefix_chars="-+", formatter_class=Help,
+                               epilog="with -e or -c, what follows '--' is passed to the program as its arguments")
   ap.add_argument("source", nargs="?", help="the Kota source file (.ko)")
   ap.add_argument("-o", "--output", help="the name of the .exe")
   ap.add_argument( "-e", "--execute", action="store_true",
@@ -11465,7 +11486,11 @@ def main():
     ap.add_argument("-" + letter, "+" + letter, dest=dest, action=OnOff, help=f"-{letter}: off, +{letter}: on ({what} [{default}])")
   ap.add_argument("-d", "--define", action="append", default=[], metavar="V[=X]", help="define the preprocessor variable V (as '1', or as the str X)")
   ap.add_argument("-p", "--prelude", metavar="FILE|OFF", help="the prelude (names of library functions): the text of FILE instead of the built-in one, OFF: none")
-  args = ap.parse_args()
+  argv, prog_args = sys.argv[1:], []
+  if "--" in argv:                                       # what follows is for the program
+    n = argv.index("--")
+    argv, prog_args = argv[:n], argv[n + 1:]
+  args = ap.parse_args(argv)
   if args.command is not None and args.source:
     ap.error("a source file and -c cannot be used together")
   if args.command is None and not args.source:
@@ -11498,6 +11523,8 @@ def main():
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
       ap.error(f"-d: bad name of a preprocessor variable: '{name}'")
     defines[name] = value if "=" in d else "1"
+  if prog_args and not run:
+    ap.error("arguments after '--' are used together with -e or -c")
   if args.keep and not run:
     ap.error("-k is used together with -e or -c")
   name = args.source if args.command is None else "<command>"
@@ -11531,7 +11558,7 @@ def main():
     print(f"wrote {out} ({len(exe)} bytes)")
     return 0
   try:
-    code = run_exe(out)
+    code = run_exe(out, prog_args)
   finally:
     if args.keep:
       print(f"kept {out}", file=sys.stderr)

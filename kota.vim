@@ -90,14 +90,15 @@ syn match   kotaOperator    "[…≡∈≤≥≠√∧∨]"
 syn match   kotaNumber      "_\=[∞πτ]"
 syn match   kotaStatement   "‼"
 
-" Dictionaries: #[ k:v, ... ] (literal and comprehension) and keys#:values; sets: #{ e, ... }
-syn match   kotaOperator    "#\[\|#:\|#{"
 " Multi-char operators first
 syn match   kotaOperator    "[?]!\|[+][+]\|[~][~]\|[+]>\|<\*\|\*>\|<<\|>>\|===\|&&\|||\|==\|!=\|<=\|>="
 " Standalone '=' and compound assignments like '+=', '-=', etc. (excluding '==' and '--')
 syn match   kotaOperator    "\%(==\)\@!\%([+\-*/\\%^&|~?!$]\)\@<!="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$]="
 syn match   kotaOperator    "\%(--\)\@![-+*/\\%^&|~?!$<>=]"
+
+" The '#' of #[ ... ] (dictionaries), #{ ... } (sets), #( and keys#:values; not of #ff, 2#101 or a '# ' comment
+syn match   kotaHash        "#[(\[{:]\@="
 
 " '!' at the start of a statement is a short 'print', '!!' prints without the blanks between the items
 syn match   kotaStatement   "\%(^\s*\|[;:{}]\s*\)\@<=!!\="
@@ -151,6 +152,7 @@ if version >= 508 || !exists("did_kota_syn_inits")
   HiLink kotaEscapeError Error
   HiLink kotaNumber      Number
   HiLink kotaOperator    Operator
+  HiLink kotaHash        Special
   HiLink kotaPreProc     PreProc
 
   " Distinct red-on-yellow hues per escape group
@@ -159,6 +161,8 @@ if version >= 508 || !exists("did_kota_syn_inits")
   hi kotaEscapeHex2  guifg=#c000ff guibg=#fff080 ctermfg=125 ctermbg=221
   hi kotaEscapeHex4  guifg=#e000ff guibg=#fff080 ctermfg=161 ctermbg=220
   hi kotaEscapeHex6  guifg=#f000ff guibg=#fff080 ctermfg=88  ctermbg=214
+  " '#' of #[ #{ #( #: in cyan
+  hi kotaHash        guifg=#00ccee ctermfg=37
   " and make constants more blue
   hi kotaConstant    guifg=#8000FF ctermfg=214 cterm=bold gui=bold
 

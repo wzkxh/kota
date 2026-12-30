@@ -2,11 +2,20 @@
 
 *Kota is not yet stable.*
 
+## Version 128
+- **Functions with several types:** a top-level `function` may be called with different argument
+  types; there is one version of it for each.
+- **No hints needed:** a function that nothing calls is checked as far as its types are known, and
+  is not compiled.
+- **Fix:** `==` and `!=` with an operand whose type is not known yet no longer stop with
+  `type mismatch`.
+- **Tests:** 14 error tests of a second argument type are removed, as such calls are now allowed.
+- Total **891** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 127
 - **`a // x`, `a //= x`:** remove an item, or all items of another array or set, from an array or a set.
 - **Sets:** `-` and `-=` are removed; use `//` and `//=` (also for the difference of two sets).
-- Total **897** programs in `tests/`, expected results in `tests/results/`. All tests passed on the Linux
-  emulator and on real Windows 10 & 11.
 
 ## Version 126
 - **Keys:** `<<1` reads arrows and other keys too (`'up'`, `'left'`, `'f1'` ...); a character is UTF-8.

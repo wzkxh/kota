@@ -1,0 +1,3 @@
+function half(a): return a^2  -- ERROR: the str version does not check
+print half(3)
+print half('x')

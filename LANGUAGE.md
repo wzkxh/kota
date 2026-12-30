@@ -172,8 +172,17 @@ Seven types, and `void` for a function without a result:
     with them (`s = #{}` then `s ++= 'a'`: a set of str); if nothing says, they are ints. For an
     array of arrays write the type out: `a = []` then `a ++= [1,2]` appends two ints (`0$[0]` is an
     empty array of arrays).
-  - A parameter gets its type from its use in the body and from the calls; a function has one
-    signature. `function f(a): print "x"` called as `f(1)` is `f(int)`; `f(f)` is then an error.
+  - A parameter gets its type from its use in the body and from the calls. A function defined with
+    `function` at the top level of a program or a module may be called with different types: there
+    is one version of it for each combination of argument types (`function add(a,b): = a+b` serves
+    `add(1,2)`, `add(1.5,2.5)` and `add('a','b')`), and each version must be correct. A recursion
+    that needs more than 50 versions of a function is an error.
+  - One signature only: a function literal, a function inside a function, a function without
+    parameters or with a rest parameter `*c`. A function used as a value (`g = f`, `apply(f,x)`)
+    has, as that value, the one signature that its use gives.
+  - A function that nothing calls (and that is not used as a value) is not compiled. Its syntax,
+    names, numbers of arguments and the types that are definite are checked; nothing is guessed,
+    so it needs no hints about its parameters.
   - A function's result type is the type of its `return` expressions, which must agree. A function
     with no `return expr` at all is void: `fn(int)->void`. A function has either a value on all its
     `return`s or on none: `return 5` and a bare `return` in one function is an error. That a
@@ -486,7 +495,7 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
   right of `/`, or an array of ints, floats or strings with a str on the right, is a split or a
   join). A comparison chain `a < b <= c` is for scalars only. Operands of unknown type (a parameter
   of a function) are decided by the calls: `function f(x): return x * 2` works for ints, floats and
-  arrays, one type for each function.
+  arrays.
 - **Read a file**, unary `<<s` of a `str` or a `text`, a
   file name: the `str` of all the bytes of the file, without any decoding or conversion (CRLF
   stays); an empty file gives the empty string. The name is relative to the current directory, at

@@ -1,0 +1,4 @@
+function bad():
+  n = 5
+  return n[0]  -- ERROR: a definite type is wrong
+print 1

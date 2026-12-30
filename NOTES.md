@@ -4,6 +4,11 @@ Read this first in every new session, then LANGUAGE.md (the language), then skim
 behind decisions: docs/IMPLEMENTATION.txt. History: RELEASE_NOTES.md. The next tasks are given in the
 chat.
 
+## Functions without hints (done in 128; IMPLEMENTATION.txt section 104)
+- Uncalled functions are only checked; top-level functions get one version per argument types.
+- Open, if the owner wants them: versions for nested functions, literals and `*c` functions; the
+  hints in `examples/security.ko` can be removed (tried on a copy: it compiles and runs).
+
 ## Where the files are (owner, version 109)
 - **Root:** `kota.py`, `rt.py`, `README.md`, `LANGUAGE.md` (its operator table is HTML, to stay within
   the width), `NOTES.md`, `RELEASE_NOTES.md`, `kota.vim`, `kota.ico`, `kota.reg`.
@@ -501,7 +506,8 @@ constants `CHECK_INIT`, `WARN_UNUSED_VALUE`, `CHECK_ASSERTS` are at the top of k
 - Asked by the owner: `#{}` with the type inferred, the operators, `for`, proposals for clear / from
   array / to array. Chosen by Claude, the owner may change: `s::t` subset, `~`, `/s[:]` `/s[..]` (`/s[]`
   too since 125; `//` `//=` remove from arrays and sets since 127, `-` is not a set operator),
-  `#{*a}`, `[*s]`; `#{1,2.5}` is an error (arrays give floats); no functions as items; no set comprehension.
+  `#{*a}`, `[*s]`; `#{1,2.5}` is an error (arrays give floats); no functions as items; no
+  set comprehension.
 - 122: the owner asked for int/float literals as in arrays, set comprehensions, and one `.0` per float
   row in `print`. Dictionaries with float values and \30 were left as they were.
 

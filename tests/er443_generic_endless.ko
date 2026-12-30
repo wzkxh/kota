@@ -1,0 +1,4 @@
+function f(x,n):
+  if n==0: return 0
+  return f([x],n-1)  -- ERROR: a new type at every level
+print f(1,3), f('a',2)

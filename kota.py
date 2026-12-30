@@ -15,11 +15,11 @@ The language is described in LANGUAGE.md. Pipeline:
     -> type check (static inference) -> x86-64 code -> PE image
 """
 
-import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time
+import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "127"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.29"
+VERSION = "128"            # see RELEASE_NOTES.md
+VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -657,6 +657,86 @@ def render_tokens(toks):
     prev = (k, t)
   text = "".join(out)
   return text if len(text) <= 120 else text[:117] + "..."
+
+
+def split_uncalled(ast):
+  """-> (what is compiled, the top-level functions that nothing reaches from the statements of the program and the modules)"""
+  fns = {s[1].name: s for s in ast if s[0] == "fn"}
+  seen, done, todo = set(), set(), [s for s in ast if s[0] != "fn"]
+  while todo:
+    x = todo.pop()
+    if isinstance(x, Scope):
+      if id(x) not in done:
+        done.add(id(x))
+        todo.append(x.body)
+    elif isinstance(x, (tuple, list)):
+      todo.extend(x)
+    elif isinstance(x, dict):
+      todo.extend(x.values())
+    elif isinstance(x, str) and x in fns and x not in seen:
+      seen.add(x)
+      todo.append(fns[x][1])
+  dead = [s for s in ast if s[0] == "fn" and s[1].name not in seen]
+  return [s for s in ast if not (s[0] == "fn" and s[1].name not in seen)], dead
+
+
+def copy_function(root, suffix):
+  """a copy of a function that the checker has not seen yet: new nodes and new scopes, also of the functions inside it (the checker keeps its facts
+  by the identity of a node and of a scope)"""
+  memo, ids = {}, {}
+  def inside(sc):
+    while sc is not None:
+      if sc is root:
+        return True
+      sc = sc.parent
+    return False
+  def walk(x):
+    if isinstance(x, Scope):
+      if not inside(x):
+        return x
+      if x not in memo:
+        new = memo[x] = Scope.__new__(Scope)
+        if x is not root:
+          walk(x.parent)
+        for k, v in x.__dict__.items():
+          new.__dict__[k] = memo.get(v, v) if k == "parent" else walk(v) if k in ("body", "named_fns") else copy.copy(v)
+        new.label = x.label + suffix
+      return memo[x]
+    if isinstance(x, list):
+      return [walk(y) for y in x]
+    if isinstance(x, tuple):
+      if id(x) not in memo:
+        items = [walk(y) for y in x]
+        if len(items) == 3 and items[0] == "rest":          # (e[2] is the id of a call node)
+          items[2] = ids.get(items[2], items[2])
+        new = memo[id(x)] = type(x)(items)
+        ids[id(x)] = id(new)
+      return memo[id(x)]
+    if isinstance(x, dict):
+      return {k: walk(v) for k, v in x.items()}
+    return x
+  return walk(root)
+
+
+def type_sig(t, seen=()):
+  """a key of a fully known type, None if a part of it is not known"""
+  t = prune(t)
+  if t.kind == "var":
+    return None
+  if id(t) in seen:
+    return "@"
+  if t.kind in ("array", "set", "dict", "fn", "tuple"):
+    seen = seen + (id(t),)
+    parts = [type_sig(x, seen) for x in (t.params or [])]
+    if t.kind == "fn":
+      parts.append(type_sig(t.ret, seen))
+    if None in parts:
+      return None
+    return f"{t.kind}{'*' if t.rest else ''}({','.join(parts)})"
+  return f"{t.kind}{t.ret}" if t.kind == "lib" else t.kind
+
+
+MAX_COPIES = 50                           # versions of one function (a recursion that changes the types of its arguments never ends)
 
 
 class Parser:
@@ -3655,6 +3735,96 @@ class Checker(Resolver):
     self.no_pack = set()                # ids of the calls whose rest arguments are an array already (see packed_call)
     self.repr_names, self.repr_missing = set(), set()     # \\30: the functions of REPR_LIB that are in the program, that are not
     self.print_checks = []              # (type, line) of the arrays that are printed: an array of functions cannot be
+    # functions with one copy per types of the arguments (only in the second pass, see compile_parsed)
+    self.templates = {}                 # function -> (the untouched copy of it, [its copies])
+    self.value_used = set()             # templates that are used as values: the function itself is compiled too
+    self.direct = set()                 # ids of the callee nodes of the calls of templates (InitCheck: the copy is called, not the name)
+    self.chain = ()                     # (template, copy) of the copies whose bodies are being checked
+    self.in_dead = False                # checking the functions that nothing calls
+
+  # -- generic functions
+  def template(self, callee, sc):
+    if callee[0] != "var" or callee[3] is not None or not self.templates:
+      return None
+    f = self.named_fn(callee[1], sc)
+    return f if f in self.templates else None
+
+  def result_shape(self, f):
+    return VOID if f.ret_value_line is None else Ty("tuple", [Ty("var") for _ in range(f.ret_arity)]) if f.ret_arity > 1 else Ty("var")
+
+  def generic_call(self, e, f, ats, sc, line):
+    if len(f.params) != len(ats):
+      self.err(line, f"wrong number of arguments: the function takes {len(f.params)}, called with {len(ats)}")
+    self.direct.add(id(e[1]))
+    res = self.result_shape(f)
+    if self.in_dead:                    # not compiled: no copy is made
+      return res
+    c = ("inst", res, f, ats, e, line, self.chain)
+    self.constrain(c)
+    return res
+
+  def find_copy(self, f, ats):
+    key = [type_sig(a) for a in ats]
+    if None in key:
+      return None
+    return next((c for c in self.templates[f][1] if [type_sig(p) for p in c.ty.params] == key), None)
+
+  def instantiate(self, inst, force=False):
+    """the call gets its copy of the function; False: the types of the arguments are not known yet (force: the body of a new copy decides them)"""
+    _, res, f, ats, e, line, chain = inst
+    if not force and any(type_sig(a) is None for a in ats):
+      return False
+    types = [show(a) for a in ats]
+    what = f"'{f.name}' called in line {line} with ({', '.join(t if len(t) <= 40 else t[:37] + '...' for t in types)})"
+    copy_ = self.find_copy(f, ats)
+    if copy_ is None and force:         # a recursion whose argument types nothing says: the copy that it is in
+      copy_ = next((c for g, c in reversed(chain) if g is f), None)
+    new = copy_ is None
+    if new:
+      pristine, copies = self.templates[f]
+      if len(copies) >= MAX_COPIES:
+        self.err(line, f"more than {MAX_COPIES} versions of '{f.name}' are needed (a recursion that changes the types of its arguments?)")
+      copy_ = copy_function(pristine, f"_{len(copies) + 1}")
+      copy_.name = f"{f.name}#{len(copies) + 1}"
+      copies.append(copy_)              # before its body: a recursive call finds it
+      self.g.slots[copy_.name] = len(self.g.slots)
+    ct = self.fn_ty(copy_)
+    for i, (p, a) in enumerate(zip(ct.params, ats), 1):
+      self.unify(p, a, line, f"in argument {i} of the call")
+    self.unify(res, ct.ret, line, f"in the result of {what}")
+    if new:
+      saved, before = self.chain, len(self.pending)
+      self.chain = chain + ((f, copy_),)
+      try:
+        self.check_body(copy_)
+      except CompileError as err:
+        if " (in '" in str(err):
+          raise
+        raise CompileError(f"{err} (in {what})") from None
+      finally:
+        self.chain = saved
+      for c in self.pending[before:]:
+        self.notes.setdefault(id(c), (c, what))
+    callee = ("var", copy_.name, line, None)
+    call = ("call", callee, e[2], line)
+    self.types[id(callee)], self.types[id(call)] = ct, ct.ret
+    self.types[("lifted", id(e))] = call
+    return True
+
+  def linked(self, ast):
+    """the statements with every template replaced by its copies (and itself, if it is used as a value)"""
+    out = []
+    for s in ast:
+      if s[0] == "fn" and s[1] in self.templates:
+        f = s[1]
+        copies = self.templates[f][1]
+        out += [("fn", c) for c in copies]
+        self.g.named_fns.extend(copies)
+        if f not in self.value_used:
+          self.g.named_fns.remove(f)
+          continue
+      out.append(s)
+    return out
 
   def named_fn(self, name, sc):
     """the function `name` (defined with `function`) that the name means in the scope sc, else None (a variable)"""
@@ -3785,8 +3955,21 @@ class Checker(Resolver):
     self.stmts(f.body, f)
     self.fns.pop()
 
-  def run(self, ast):
+  def run(self, ast, dead=(), generic=False, library=()):
+    self.notes = {}                     # id(constraint) -> (constraint, the call whose copy made it)
+    if generic:
+      for s in list(ast) + list(dead):
+        if s[0] == "fn" and s[1].params and not s[1].rest and s[1] not in library:
+          self.templates[s[1]] = (copy_function(s[1], ""), [])
     self.stmts(ast, self.g)
+    if dead:                            # functions that nothing calls: what has definite types is checked, nothing is guessed
+      self.solve()
+      waiting, prints, self.pending = self.pending, list(self.print_checks), []
+      self.in_dead = True
+      self.stmts(list(dead), self.g)
+      self.solve()
+      self.in_dead = False
+      self.pending, self.print_checks = waiting, prints
     self.finish()
 
   # -- numeric constraints
@@ -3920,6 +4103,8 @@ class Checker(Resolver):
   def step(self, c):
     """try to settle one constraint; False if its operand types are still unknown"""
     kind = c[0]
+    if kind == "inst":                  # a call of a function with one copy per argument types
+      return self.instantiate(c)
     if kind == "cat":                   # a ++ b (see expr_): the types decide: two arrays are appended, an item on either side is put at that end, two items make a pair
       _, e, sc, line, ta, tb, res = c
       pa, pb = prune(ta), prune(tb)
@@ -4668,13 +4853,27 @@ class Checker(Resolver):
       return True
     raise AssertionError(kind)
 
+  def step_noted(self, c):
+    note = self.notes.get(id(c))
+    before = len(self.pending)
+    try:
+      done = self.step(c)
+    except CompileError as err:
+      if note is None or " (in '" in str(err):
+        raise
+      raise CompileError(f"{err} (in {note[1]})") from None
+    if note is not None:
+      for d in self.pending[before:]:
+        self.notes.setdefault(id(d), (d, note[1]))
+    return done
+
   def solve(self):
     progress = True
     while progress and self.pending:
       progress = False
       batch, self.pending = self.pending, []
       for c in batch:
-        if self.step(c):
+        if self.step_noted(c):
           progress = True
         else:
           self.pending.append(c)
@@ -4693,6 +4892,11 @@ class Checker(Resolver):
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
                                f"(a function that returns several values can only be used in `a, b = f()` or as a statement)")
         return
+      inst = next((c for c in self.pending if c[0] == "inst"), None)
+      if inst is not None:                                    # a call whose argument types nothing has said: the body of the function decides
+        self.pending = [c for c in self.pending if c is not inst]
+        self.instantiate(inst, force=True)
+        continue
       cats = [c for c in self.pending if c[0] in ("cat", "rem")]
       if cats:                                                # `a ++ b` with a type that stayed unknown: the default is an array on the left (an append), two items when the left side is an item
         self.pending = [c for c in self.pending if c[0] not in ("cat", "rem")]
@@ -4936,7 +5140,8 @@ class Checker(Resolver):
     elif k == "fn":
       f = s[1]
       self.unify(self.var_ty(f.name, sc, f.line, None), self.fn_ty(f), f.line, f"in definition of '{f.name}'")
-      self.check_body(f)
+      if f not in self.templates or self.in_dead:     # (a template: its copies are checked at the calls)
+        self.check_body(f)
 
   # -- expressions
   def index_type(self, ti, is_string, line):
@@ -4980,7 +5185,7 @@ class Checker(Resolver):
       return "normal"
     if any(p.kind == "array" for p in ps):
       return "wait" if var else "lift"
-    if var and op not in ("==", "!="):         # == and != settle the type of an unknown operand at once
+    if var:                                    # (also == and !=: the result is an array if the operand turns out to be one)
       return "wait"
     return "normal"
 
@@ -5715,6 +5920,12 @@ class Checker(Resolver):
     if k == "btext":
       return TEXT
     if k == "var":
+      f = self.template(e, sc)
+      if f is not None and not self.in_dead:          # used as a value: the function itself is compiled too, with the types of that use
+        self.value_used.add(f)
+        t = self.var_ty(e[1], sc, e[2], e[3])
+        self.check_body(f)
+        return t
       return self.var_ty(e[1], sc, e[2], e[3])
     if k == "fnlit":
       self.check_body(e[1])
@@ -5723,7 +5934,8 @@ class Checker(Resolver):
       _, callee, args, cl = e
       if callee[0] == "var":
         self.lookup(callee[1], sc, cl, callee[3], "function")          # (an unknown name that is called: an undefined function)
-      ct = prune(self.expr(callee, sc, cl))
+      tmpl = self.template(callee, sc)
+      ct = self.fn_ty(tmpl) if tmpl is not None else prune(self.expr(callee, sc, cl))
       if ct.kind == "var" and callee[0] == "var" and callee[3] is None:       # a function defined further on: its type is known (a rest parameter changes the call)
         f = self.named_fn(callee[1], sc)
         if f is not None and f.rest:
@@ -5756,6 +5968,8 @@ class Checker(Resolver):
         return self.packed_call(e, ct, ats, scat, sc, cl)
       if any(scat):
         self.err(cl, "'*a' (the items of an array as arguments) can only stand in a call of a function with a rest parameter '*c'")
+      if tmpl is not None:
+        return self.generic_call(e, tmpl, ats, sc, cl)
       if ct.kind == "fn":
         if len(ct.params) != len(ats):
           self.err(cl, f"wrong number of arguments: the function takes {len(ct.params)}, "
@@ -6064,6 +6278,7 @@ class InitCheck(Resolver):
     self.deferred = []                    # (node, key): reads of variables of another scope
     self.check_reads = set()              # id(var node) of the reads that need a runtime check
     self.flagged = set()                  # keys of the variables that need a hidden flag
+    self.direct = set()                   # Checker.direct
 
   def key_of(self,r):                     # the same keys as Checker.key
     return ("g",r[1]) if r[0] == "g" else (r[1],r[2])
@@ -6310,6 +6525,8 @@ class InitCheck(Resolver):
       self.expr(e[1],st)
 
   def read(self,e,st):
+    if id(e) in self.direct:              # the name of a template: a copy of it is called
+      return
     name,line,mode = e[1],e[2],e[3]
     key = self.key_of(self.lookup(name,self.cur,line,mode))
     if key in st.must:
@@ -11416,6 +11633,7 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
 # ----------------------------------------------------------------------------
 def compile_source(src, warnings=None, path=None, defines=None, fixed=()):       # fixed: the switches (letters) that the command line gave: pragmas do not change them       # path: the file of src, if it is one: includes are searched in its directory
   names = set()                         # the functions of \\30 (REPR_LIB): known only after a pass of the checker
+  first_error = None                    # the program does not check with one type per function: the second try makes copies (generic functions)
   while True:
     parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
     parser.set_source(path)
@@ -11423,14 +11641,22 @@ def compile_source(src, warnings=None, path=None, defines=None, fixed=()):      
     parser.defines.setdefault("MAIN", "1")                   # %MAIN: '1' in the main file, empty in the modules (-dMAIN=x sets it for the main file)
     parser.fixed = set(fixed)
     parser.repr_names = names
+    parser.generic = first_error is not None
+    parser.first_error = first_error
     try:
       return compile_parsed(parser, warnings)
     except MissingRepr as e:
       names = names | e.names
+    except NeedGeneric as e:
+      first_error = e.error
     except CompileError as e:
-      if len(parser.files) == 1:
-        raise
-      raise CompileError(localize(str(e), parser.files)) from None
+      msg = re.sub(r"'([^'\s]+?)#\d+'", r"'\1'", str(e))                    # (the names of the copies)
+      raise CompileError(msg if len(parser.files) == 1 else localize(msg, parser.files)) from None
+
+
+class NeedGeneric(Exception):
+  def __init__(self, error):
+    self.error = error
 
 
 class MissingRepr(Exception):
@@ -11440,18 +11666,32 @@ class MissingRepr(Exception):
 
 def compile_parsed(parser, warnings):
   ast = parser.unit()
-  ast += parser.library()
+  ast, dead = split_uncalled(ast)       # (before the library: its functions are not split)
+  library = parser.library()
+  ast += library
   parser.global_scope.init_any = any(sc.flags["i"] for sc in parser.scopes)      # a function with the init check on needs the hidden flags of the variables
   checker = Checker(parser.global_scope)
   checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
   checker.repr_names = parser.repr_names
-  checker.run(ast)
+  try:
+    checker.run(ast, dead, parser.generic, {s[1] for s in library if s[0] == "fn"})
+  except CompileError as e:
+    if not parser.generic:
+      raise NeedGeneric(e) from None
+    first = str(parser.first_error)
+    if " of the call" not in first and all(len(copies) < 2 for _, copies in checker.templates.values()):
+      raise CompileError(first) from None   # no function is needed twice: the message of the first try
+    raise
   if checker.repr_missing:
     raise MissingRepr(checker.repr_missing)
   if warnings is not None:
     warnings.extend(localize(w, parser.files) for w in parser.warnings)
+  ast = checker.linked(ast)
   init = InitCheck(parser.global_scope)
-  init.run(ast)
+  init.direct = checker.direct
+  init.run(ast + dead)                  # (use before assignment is also checked in the functions that nothing calls)
+  for s in dead:
+    parser.global_scope.named_fns.remove(s[1])
   asm = CodeGen(parser.global_scope, parser.strings, parser.byte_strings, parser.text_strings, parser.fn_globals,
                 checker.types, checker.env, init, console=61 in parser.kota_libs).program(ast)
   return build_pe(asm, parser.vars, parser.strings, parser.byte_strings, parser.text_strings)

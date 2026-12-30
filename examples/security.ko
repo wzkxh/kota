@@ -80,10 +80,8 @@ MD5_S = [7, 12, 17, 22,  7, 12, 17, 22,  7, 12, 17, 22,  7, 12, 17, 22,
          6, 10, 15, 21,  6, 10, 15, 21,  6, 10, 15, 21,  6, 10, 15, 21]
 
 function md5(msg):
-  str = ''             -- (tells that msg is a str, also if nothing calls md5)
-  str = msg
-  n = |str
-  buf = [str@i for i=..n]
+  n = |msg
+  buf = [msg@i for i=..n]
   buf ++= 128
   while $buf % 64 != 56: buf ++= 0
   bits = n*8
@@ -245,12 +243,10 @@ function chacha20_permute(blk):
 -- Key rule: append byte length formatted as DDD (3 decimal digits),
 -- repeat the resulting byte string, and slice to `need` bytes (KEY_SIZE for a key).
 function stretch_str_to_len(s,need):
-  str = ''      -- (tells that s is a str, also if nothing calls the function)
-  str = s
   assert need >= 0, 'target length must be non-negative'
   if need == 0:
     return ''
-  seed = str + '03d'$|str
+  seed = s + '03d'$|s
   reps = (need + |seed - 1) \ |seed
   return (seed * reps)[:need]
 
@@ -285,14 +281,12 @@ function chacha20_block(key32,counter,nonce12):
 
 -- the key stream: `length` bytes from the block `counter` on
 function keystream(key32,nonce24,length,counter):
-  nonce = '' -- (tells that the nonce is a str, also if nothing calls the function)
-  nonce = nonce24
   assert |key32 == KEY_SIZE, 'xchacha20 requires a '+KEY_SIZE+'-byte key'
-  assert |nonce == XNONCE_SIZE, 'xchacha20 requires a '+XNONCE_SIZE+'-byte nonce'
+  assert |nonce24 == XNONCE_SIZE, 'xchacha20 requires a '+XNONCE_SIZE+'-byte nonce'
   if length <= 0:
     return ''
-  subkey = hchacha20(key32,nonce[0:HNONCE_SIZE])
-  chacha_nonce = '^00^00^00^00' + nonce[HNONCE_SIZE:XNONCE_SIZE]
+  subkey = hchacha20(key32,nonce24[0:HNONCE_SIZE])
+  chacha_nonce = '^00^00^00^00' + nonce24[HNONCE_SIZE:XNONCE_SIZE]
   out = ''
   num_blocks = (length + BLOCK_SIZE - 1) \ BLOCK_SIZE
   for blk=..num_blocks:
@@ -328,7 +322,6 @@ function seal(plain,key,nonce24):
   return nonce24 + xchacha20_encrypt(key,nonce24,plain+sum)
 
 function unseal(sealed,key):
-  box = ''  -- (tells that sealed is a str, also if nothing calls the function)
   box = sealed
   if |box < XNONCE_SIZE + CHECKSUM_SIZE:
     return 0, ''
@@ -340,9 +333,7 @@ function unseal(sealed,key):
   return 0, ''
 
 function read_all(name):
-  file = '' -- (the hint tells that the name is a str, also if nothing calls the function)
-  file = name
-  return <<file
+  return <<name
 
 function encrypt_file(name,out,key):
   return seal(read_all(name),key,new_nonce()) *> out

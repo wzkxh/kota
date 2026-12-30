@@ -1,1 +1,1 @@
-in argument 2 of the call: expected str, found text
+type mismatch in right operand of '+': expected str, found text (in 'join' called in line 3 with (str, text))

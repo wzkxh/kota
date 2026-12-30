@@ -1,0 +1,63 @@
+-- a function called with different types has one version for each of them
+
+function add(a,b): = a+b
+assert add(1,2)==3
+assert add(1.5,2.5)==4.0
+assert add('a','b')=='ab'
+assert add("c","d")=="cd"
+assert add(1 2,10) === 11 12
+assert add(10,0.5 1.5) === 10.5 11.5
+
+function size(c): = $c
+assert size(1 2 3)==3 && size(#['a':1])==1 && size(#{4,5})==2
+
+function two(a): return a,a+a
+x,y = two(1)
+p,q = two('s')
+assert x==1 && y==2 && p=='s' && q=='ss'
+
+function sum3(a,b,c): = a+b+c
+assert sum3(*1 2 3)==6
+assert sum3(*['a','b','c'])=='abc'
+
+function wrap(x):
+  function inner(y): = y+x
+  return inner(x)
+assert wrap(2)==4 && wrap('k')=='kk'
+
+function lit(x):
+  h = \(a): = a+x
+  return h(x)
+assert lit(3)==6 && lit("t")=="tt"
+
+function push(a,x):
+  a ++= x
+  return a
+assert push(0$0,1) === [1]
+assert push(0$'','q')[0]=='q'
+assert push([],2.5) === [2.5]
+
+function dbl(x): = x+x
+g = dbl                     -- as a value it has one type: that of its use
+assert g(4)==8
+assert dbl('ab')=='abab' && dbl(1.5)==3.0
+
+function apply(f,x): = f(x)
+function inc(x): = x+1
+function up(s): = s+'!'
+assert apply(inc,1)==2
+assert apply(up,'hey')=='hey!'
+
+function mx(a,b): = a>b ? a ! b
+assert mx(1,2)==2 && mx('a','b')=='b' && mx(2.5,1.0)==2.5
+assert [mx(i,2) for i::..4] === 2 2 2 3
+
+n = 0
+function count(v):
+  ^n += 1
+  return v
+a = count(1)
+b = count('a')
+assert a==1 && b=='a' && n==2
+
+print 'ok'

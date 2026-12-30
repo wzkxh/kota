@@ -1,0 +1,9 @@
+-- used by 252: `tail` and `never` are not called there
+
+function twice(x): = x+x
+function total(a):
+  s = a[0]
+  for i::1..$a: s += a[i]
+  return s
+function tail(s): return s[1..]
+function never(a,b): = a[b]*2

@@ -2117,7 +2117,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   calls). So the exported functions of security.ko have a hint where the use of a parameter does
   not tell its type (`str = ''` then `str = msg`): without it `md5` was a compile error in a program
   that imports the module but does not call `md5`. Each exported function was compiled alone in
-  a program that calls only it.
+  a program that calls only it. (Since 128 the hints are not needed, section 104.)
 - **Pitfall in the demo:** `a + b *> name` writes only b (`*>` binds tighter than `+`).
 
 72. Version 85: print with separators, redirects, `<<0` `<<1`, symbols
@@ -2592,3 +2592,28 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - Arrays: rem_lift makes the comprehension [x for x::a if !(x::b)], an item b as [b]; so the
   comparison is that of `::`. Sets: the functions "D" and "M" of set_lib.
 - `a //= x` assigns a new array (no in-place form); a set variable is changed in place.
+
+104. Version 128: uncalled functions, versions per argument types
+-----------------------------------------------------------------
+- **Owner:** functions should work without hints; no declarations of types. Check what is possible,
+  leave the rest.
+- **`==` `!=`** of an operand of unknown type now wait like the other operators (lift_decision): the
+  operand may turn out to be an array.
+- **Uncalled functions** (split_uncalled): the top-level functions that no statement reaches, by
+  name, are not compiled. Checker.run checks them after the rest: constraints that stay open are
+  dropped, nothing is defaulted. The library's functions are not split. InitCheck still sees them.
+  Limit: two conditions on unknown types that contradict each other may pass until a call.
+- **Two passes.** The first is the old one (one type per function), so every program that compiled
+  before is typed as before. Only if the checker reports an error (NeedGeneric) the source is parsed
+  again and checked with templates. The error of the first pass is kept if no function needed two
+  versions and the error was not about an argument of a call.
+- **Templates:** top-level functions with parameters and without `*c`. An untouched copy is made
+  before checking (copy_function: new tuples and Scopes, since the facts are keyed by id). A direct
+  call is a constraint "inst": when the argument types are known it takes the version with that
+  signature or makes `f#2` (registered before its body is checked, for recursion). The call node is
+  replaced through `types[("lifted", id(e))]`. When nothing else can progress, a version is made
+  with open types and its body decides; inside a recursion the enclosing version is used instead.
+- **Values:** a template used as a value is also compiled itself, with its own single type.
+- MAX_COPIES = 50 stops `f(x)` calling `f([x])`.
+- **Not done:** versions for nested functions and literals; an error of a constraint that is solved
+  later may lack the "(in 'f' called ...)" part.

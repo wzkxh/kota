@@ -121,6 +121,10 @@ files (`.warn` for warnings).
   `in 'c ? a ! b' (both branches must have the same type, or both be numbers)`,
   `in '?!' (both sides must have the same type, or both be numbers)`, `in the condition of '?'`.
 
+- *functions with several types:* an error inside a version of a function ends with
+  `(in 'f' called in line N with (str, int))`; `more than 50 versions of 'f' are needed (a
+  recursion that changes the types of its arguments?)`.
+
 ### Warnings
 
 - the value of this expression is not used

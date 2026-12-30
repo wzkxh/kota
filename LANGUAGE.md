@@ -106,6 +106,7 @@ See additional documents in [docs/](docs/).
   keys.
 - **Empty dictionary:** (expression too) `e#:e`. `#:` is one token, the operator that makes an empty
   dictionary from two examples of types (see 5); `0#:0` is `0`, `#:`, `0`.
+- **Empty set:** `#:e`, an empty set of items of the type of `e` (see 5).
 
 ### Set literals
 - `#{e,...}`, items separated by commas; `#{}` is the empty set. `#{` is one token. `#{*x}` adds all
@@ -301,9 +302,9 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
 | level | operators | associativity |
 |---:|---|---|
 | 13 | literal v `^v` `@v` `%V` (e) \[e,…] \[e `for` …] (v=e; e `for` …) #[e:e,…] #{e,…} | primary |
-| 12 | `f(args)` `a[i]` `a[i..j]` `d[k;w]` `k#:v` | `#:` does not chain |
-| 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `::` | unary |
-| 10 | `^` `$` `@` | right |
+| 12 | `f(args)` `a[i]` `a[i..j]` `d[k;w]` | |
+| 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `::` `#:` | unary |
+| 10 | `^` `$` `@` `#:` | right |
 | 9 | `*` `/` `\` `%` `<<` `>>` `+>` `<*` `*>` `&` | left |
 | 8 | `+` `-` `~` `\|` | left |
 | 7 | `++` `//` | left |
@@ -646,16 +647,17 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
   comprehension (see above); a key that comes again keeps its place and gets the later value;
   without any pair the result is an empty dictionary, of the types of `k` and `v`. A function
   literal as `v` needs parentheses: `#[i:(\x:=x*2) for i=1...3]`.
-- **Empty dictionary**, `k#:v` (level 12, the tightest: `a ++ b #: c` is `a ++ (b #: c)`;
-  both operands are literals (to be precise, zeros of base types); `#:` after a `#:` is an error):
-  the operands only
-  give the types of the keys and of the values, they are not computed, and the result is an EMPTY
-  dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`, `""`
-  or `\0` (a function: its type comes from what is stored in the dictionary or called); for arrays and
-  dictionaries as values it is `0$x`, `[x]` or a parenthesized `k#:v` of such examples (`''#:0$0` is
-  `[str][]int`, `''#:0$[0$0]` `[str][][]int`, `''#:(0#:'')` `[str][int]str`):
+- **Empty dictionary**, `k#:v` (level 10, right to left: `0#:0#:0` is `0#:(0#:0)`): the operands
+  only give the types of the keys and of the values, they are not computed, and the result is an
+  EMPTY dictionary. The key is `0` (int), `''` (str) or `""` (text), the value is `0`, `0.0`, `''`,
+  `""` or `\0` (a function: its type comes from what is stored in the dictionary or called); for
+  arrays, dictionaries and sets as values it is `0$x`, `[x]`, `k#:v` or `#:x` of such examples
+  (`''#:0$0` is `[str][]int`, `''#:0$[0$0]` `[str][][]int`, `''#:0#:''` `[str][int]str`):
   `0#:0.0` is `[int]float`, `''#:""` is `[str]text`, `0#:\0` has functions as values. Any other
   operand (`1#:2`, a variable, another array, a function literal) is a compile error.
+- **Empty set**, unary `#:x`: `#:0` is an empty `{}int`, `#:0.0` `{}float`, `#:''` `{}str`, `#:""`
+  `{}text`. Any other operand is a compile error. (`#{}` is an empty set whose type comes from what
+  is done with it.)
 - **Nested values:** the items of an array and the values of a dictionary can be arrays and
   dictionaries, to any depth. Types stay static: all items of one array have one type, so
   `[1,[2]]` is an error. Everything is a value: a change of `b` after `b = a` does not change `a`,

@@ -2617,3 +2617,10 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - MAX_COPIES = 50 stops `f(x)` calling `f([x])`.
 - **Not done:** versions for nested functions and literals; an error of a constraint that is solved
   later may lack the "(in 'f' called ...)" part.
+
+105. Version 129: #: as an operator
+------------------------------------
+- **Owner:** `#:` is an ordinary binary operator (level 10), and unary it makes an empty set.
+- Binary: parsed in power() with `^ $ @`, right to left (before: a part of postfix(), not chained,
+  parentheses refused). Unary: in unary(), node `mkset`, code as for `#{}`.
+- The operands are still zero examples, checked by the Checker (they are not computed).

@@ -1,9 +1,7 @@
 <mod_generic
-
 assert mod_generic.twice(21)==42
 assert mod_generic.twice('ab')=='abab'
 assert mod_generic.total(1 2 3)==6
 assert mod_generic.total(1.5 2.5)==4.0
 assert mod_generic.total(['a','b'])=='ab'
-
 print 'ok'

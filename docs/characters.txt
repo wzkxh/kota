@@ -199,6 +199,7 @@ _  _ddd   term: negative sign
   e::e         expr: s,s T,[]T K,[K]V e1 in e2 -> i
   ::e          expr: i prime test -> 0/1
   z#:z         expr: empty dictionary; z: 0 0.0 '' "" \0
+  #:z          expr: empty set; z: 0 0.0 '' "" -> {}T
 ( f(...s)      expr: fn def/call
   (v=e;...)    expr: fold
 , f(...,...)   expr: fn def/call

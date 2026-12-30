@@ -1,12 +1,9 @@
 -- functions that nothing calls need no hints: they are checked, not compiled
-
 function tail(s): return s[1..]
 function pick(c,k): return c[k]
 function twice(a): = a+a
 function chain(a): = twice(tail(a))
 function user(): = twice(1), twice('a'), pick(1 2,0)
 function id(x): = x
-
 assert id(3)==3
-
 print 'ok'

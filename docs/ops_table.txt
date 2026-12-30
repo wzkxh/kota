@@ -48,4 +48,4 @@ Differences to ops.png (checked by compiling every operator with every pair of t
     (a timestamp is an int, so the float column has none); `'@...'$x` formats a day number or a timestamp.
  7. New in 94: library function \88(f) (delete file) is not an operator; the list of the \NN functions is in LANGUAGE.md.
  8. `//` (new in 127) removes an item or items from an array or a set; `-` is no longer an operator of sets.
-Not in the table: `..` `...` (ranges), `#[` `#:` (dictionaries), `<` `>` between two names at the top of a file are import/export statements, `!!` and `‼`, `,` `;` `:`, and the Unicode forms.
+Not in the table: `..` `...` (ranges), `#[` (dictionaries), `#:` (empty dictionary, level 10; empty set, unary), `<` `>` between two names at the top of a file are import/export statements, `!!` and `‼`, `,` `;` `:`, and the Unicode forms.

@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "128"            # see RELEASE_NOTES.md
+VERSION = "129"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -193,7 +193,7 @@ COMPOUND = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "//=": "//", "%=": "%", 
 SHIFT_OPS = ("<<", ">>", "+>", "<*", "*>")
 
 # a line ending with one of these is not finished: the statement continues (`!` only as the second half of `c ? a ! b`, see tokenize)
-CONT_OPS = {"++", "//", "+", "-", "*", "/", "%", "~~", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
+CONT_OPS = {"#:", "++", "//", "+", "-", "*", "/", "%", "~~", "===", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "=", ",",
             "&", "|", "~", "^", "?", "?!", "\\"} | set(COMPOUND) | set(SHIFT_OPS)
 
 
@@ -596,14 +596,14 @@ def is_assert_const(node):
     return all(is_assert_const(a) and is_assert_const(b) for a, b in node[1])
   if k in ("reshape", "mkdict"):
     return is_assert_const(node[1]) and is_assert_const(node[2])
-  if k in ("neg", "pos"):
+  if k in ("neg", "pos", "mkset"):
     return is_assert_const(node[1])
   return False
 
 
 ZERO_LITERALS = ("num", "flt", "bstr", "btext", "nullfn")   # the nodes that can be an operand of `#:` (the checker looks at the value: it must be zero)
 PURE_KINDS = {"var", "num", "flt", "bstr", "btext", "arr", "alit", "dlit", "nullfn", "pos", "neg", "not", "bnot", "bin", "and", "cond", "elvis",
-              "aeq", "in", "size", "index", "slice", "reshape", "sqrt", "ifloor", "iceil", "fround", "prime", "amp", "range", "mkdict"}
+              "aeq", "in", "size", "index", "slice", "reshape", "sqrt", "ifloor", "iceil", "fround", "prime", "amp", "range", "mkdict", "mkset"}
 
 
 def is_pure(node):
@@ -649,7 +649,7 @@ def render_tokens(toks):
     else:
       t = v
     operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]", "}"))
-    unary = k == "op" and t in ("-", "!", "~", "?", "\\", "^", "@", "/", "//", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
+    unary = k == "op" and t in ("#:", "-", "!", "~", "?", "\\", "^", "@", "/", "//", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
     if out and not prefix and t not in (")", "]", "}", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[", "#[", "#{")):
       out.append(" ")
     out.append(t)
@@ -2457,6 +2457,9 @@ class Parser:
     if self.is_("@"):                               # s@i: the code of the character number i of a str or a text, s@ii: the array of codes (the level of ^ and $; the prefix @x is a variable)
       line = self.next()[2]
       return ("code", e, self.power(), line)
+    if self.is_("#:"):                              # k#:v: an empty dictionary of the types of k and v (they are not computed), right to left
+      line = self.next()[2]
+      return ("mkdict", e, self.power(), line)
     return e
 
   def unary(self):
@@ -2485,6 +2488,9 @@ class Parser:
     if self.accept("~~"):                           # ~~x: the float x rounded, a float
       self.use("r", self.t[self.i - 1][2])
       return ("fround", self.unary())
+    if self.is_("#:"):                              # #:x: an empty set of items of the type of x (x is not computed)
+      line = self.next()[2]
+      return ("mkset", self.unary(), line)
     if self.accept("?"):                            # a random number
       return ("rand", self.unary())
     if self.accept("|"):                            # |x: the absolute value of a number, the length of a str or a text
@@ -2528,7 +2534,7 @@ class Parser:
       return ("hi", self.unary())
     return self.postfix()
 
-  def postfix(self, dict_ok=True):                    # calls:  f(x)  f(x)(y)  (\\a: =a)(1);  at the top level (12) also keys#:values (see below)
+  def postfix(self):                    # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
     e = self.primary()
     while self.is_("(") or self.is_("["):
       if self.is_("["):                               # a[i]  a[idx]: items; a[i..j] a[i...j] a[i:j] a[..] a[:]: slices (of an array or a string)
@@ -2588,20 +2594,6 @@ class Parser:
       if len(args) > MAX_PARAMS:
         raise CompileError(f"line {line}: too many arguments (at most {MAX_PARAMS})")
       e = ("call", e, args, line)
-    if dict_ok and self.is_("#:"):                    # keys#:values: a dictionary made of two arrays, or an empty one from two examples of the types (not chained)
-      tok = self.next()
-      before = self.t[self.i - 2]                       # the token before `#:`: a `)` means a parenthesized operand
-      if e[0] not in ZERO_LITERALS or before[1] == ")" and before[0] == "op":   # only a literal is an operand of `#:` (the checker looks at its value: it must be a zero)
-        raise CompileError(f"line {tok[2]}: type mismatch in '#:': an operand that only gives the type of the keys must be 0, '' or \"\" (it is not computed)")
-      paren = self.peek()[0] == "op" and self.peek()[1] == "("
-      value = self.primary()
-      if not paren and value == ("num", 0) and self.accept("$"):    # ''#:0$0: the values are arrays
-        value = ("reshape", value, self.primary(), tok[2])
-      e = ("mkdict", e, value, tok[2])
-      if value[0] not in ZERO_LITERALS + ("reshape", "mkdict") or paren and value[0] in ZERO_LITERALS:
-        raise CompileError(f"line {tok[2]}: type mismatch in '#:': an operand that only gives the type of the values must be 0, 0.0, '', \"\" or \\0 (it is not computed)")
-      if self.is_("#:"):
-        raise CompileError(f"line {tok[2]}: '#:' is not chained: use parentheses")
     return e
 
   def primary(self):
@@ -5380,7 +5372,7 @@ class Checker(Resolver):
       return x[1] == ("num", 0) and self.is_example(x[2])
     if x[0] == "alit":
       return len(x[1]) == 1 and self.is_example(x[1][0])
-    if x[0] == "mkdict":
+    if x[0] in ("mkdict", "mkset"):
       return True                                   # (checked on its own)
     return x[0] == "num" and x[1] == 0 or x[0] == "flt" and x[1] == 0 or x[0] == "bstr" and self.byte_strings[x[1]] == b"" \
            or x[0] == "btext" and not self.text_strings[x[1]] or x[0] == "nullfn"
@@ -5726,13 +5718,20 @@ class Checker(Resolver):
       res = Ty("var")
       self.constrain(("nullfn", res, e[1]))
       return res
+    if k == "mkset":                    # #:x: an empty set; the operand only gives the type of the items: 0 0.0 '' ""
+      t = self.expr(e[1], sc, e[2])
+      x = e[1]
+      if not (x[0] in ("num", "flt") and x[1] == 0 or x[0] == "bstr" and self.byte_strings[x[1]] == b"" or x[0] == "btext" and not self.text_strings[x[1]]):
+        allowed = "0, 0.0, '' or \"\""
+        self.err(e[2], f"type mismatch in '#:': an operand that only gives the type of the items must be {allowed} (it is not computed)")
+      return Ty("set", [t])
     if k == "mkdict":                   # kx#:vx: an empty dictionary; the operands only give the types (they are not computed): keys 0 '' "", values 0 0.0 '' "" \0
       tk_, tv_ = self.expr(e[1], sc, e[3]), self.expr(e[2], sc, e[3])
       line = e[3]
       for x, is_key in ((e[1], True), (e[2], False)):
         ok = (x[0] == "num" and x[1] == 0) or (x[0] == "flt" and x[1] == 0 and not is_key) or (x[0] == "bstr" and self.byte_strings[x[1]] == b"") \
              or (x[0] == "btext" and not self.text_strings[x[1]]) or (x[0] == "nullfn" and not is_key)
-        if not is_key and x[0] in ("reshape", "mkdict", "alit"):
+        if not is_key and x[0] in ("reshape", "mkdict", "mkset", "alit"):
           ok = self.is_example(x)
         if not ok:
           what = "keys" if is_key else "values"
@@ -7347,7 +7346,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
+    elif k in ("pos", "neg", "mkset", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -8111,7 +8110,7 @@ class CodeGen(Resolver):
       if self.tk(e[2]) in PTR_KINDS:
         self.release_slot(0)
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
-    elif k == "dnew" or k == "mkdict" or k == "snew":                   # an empty dictionary (for `#:` the operands only give the types: they are not computed)
+    elif k == "dnew" or k == "mkdict" or k == "snew" or k == "mkset":                   # an empty dictionary (for `#:` the operands only give the types: they are not computed)
       kk, vk = self.dict_kinds(e)
       a.emit(0xB9, struct.pack("<I", kk))                # mov ecx,key kind
       a.emit(0xBA, struct.pack("<I", 1 if vk in PTR_KINDS else 0))   # mov edx,values are objects

@@ -3,7 +3,6 @@ function fact(n):
   return n*fact(n-1)
 assert fact(5)==120
 assert fact(5.0)==120.0
-
 function ev(n,x):
   if n==0: return x
   return od(n-1,x)
@@ -13,12 +12,10 @@ function od(n,x):
 assert ev(3,1)==2
 assert ev(3,'a')=='aa'
 assert od(2,1.5)==3.0
-
 function g(a): = a
 function f(a): = g(a)
 x = []
-y = f(x)        -- nothing says what the items are: ints
+y = f(x)                    -- nothing says what the items are: ints
 assert $y==0
 assert f(1)==1 && f('s')=='s'
-
 print 'ok'

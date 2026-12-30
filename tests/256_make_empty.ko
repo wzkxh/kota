@@ -1,0 +1,31 @@
+-- k#:v: an empty dictionary, a binary operator of level 10 (right to left);
+-- #:x: an empty set
+
+a = #:0; b = #:""; c = #:''; d = #:0.0
+assert $a==0 && $b==0 && $c==0 && $d==0
+a ++= 3; b ++= "x"; c ++= 'y'; d ++= 2.5
+assert 3::a && "x"::b && 'y'::c && 2.5::d
+assert a === #{3}
+
+e = 0#:0#:0   -- 0#:(0#:0)
+e[1] = #[2:3]
+assert e[1][2]==3
+
+f = (0)#:(0)
+f[1] = 2
+assert f[1]==2
+
+g = 0#:#:''
+g[1] = c
+assert 'y'::g[1]
+
+h = ''#:0$0
+h['k'] = 1 2
+assert h['k'] === 1 2
+
+assert $(0$(0#:0))==0
+
+function empty(x): = #:''
+assert $empty(1)==0
+
+print 'ok'

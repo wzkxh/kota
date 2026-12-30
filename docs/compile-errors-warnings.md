@@ -36,7 +36,7 @@ files (`.warn` for warnings).
   precision for an int, a width above 2000).
 - *dictionaries, folds, `for`:* `an item of a dictionary with a default value cannot be assigned:
   write d[k] = v`, `a comma in an index is not supported (...)`, `expected ':' after the key of ...`, `a dictionary comprehension needs an end: ...`,
-  `'#:' is not chained: use parentheses`, `a fold is written with parentheses, ...`, `a fold needs
+  `a fold is written with parentheses, ...`, `a fold needs
   an end: ...`, `a fold needs 'for': ...`, `a fold needs ';' after the start value: ...`, `the
   variable 'x' of the fold is also a variable of its 'for'`, `constant 'N' cannot be the variable of
   'for'`, `expected '=' or '::' after the variable of 'for', found ':'`.

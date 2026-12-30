@@ -1,0 +1,2 @@
+x = 0
+s = #:x  -- ERROR: the operand is a zero literal

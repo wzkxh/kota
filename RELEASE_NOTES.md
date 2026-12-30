@@ -2,6 +2,13 @@
 
 *Kota is not yet stable.*
 
+## Version 129
+- **`#:x`:** an empty set (`#:0` of ints, `#:""` of texts).
+- **`k#:v`:** an ordinary operator of level 10, right to left: `0#:0#:0` and `(0)#:0` are allowed now
+  (3 error tests are removed).
+- Total **891** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 128
 - **Functions with several types:** a top-level `function` may be called with different argument
   types; there is one version of it for each.
@@ -10,8 +17,6 @@
 - **Fix:** `==` and `!=` with an operand whose type is not known yet no longer stop with
   `type mismatch`.
 - **Tests:** 14 error tests of a second argument type are removed, as such calls are now allowed.
-- Total **891** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
 
 ## Version 127
 - **`a // x`, `a //= x`:** remove an item, or all items of another array or set, from an array or a set.

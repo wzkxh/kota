@@ -1,13 +1,10 @@
 -- == and != of an operand whose type is not known yet
-
 function eq(b,i):
   n = b[i]+b[i]
   return n==3
 assert eq(1 2 3,0 1) === 0 0
-
 function ne(b,i):
   n = b[i]+b[i]
   return n!='aa'
 assert ne(['a','b'],0 1) === 0 1
-
 print 'ok'

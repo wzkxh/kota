@@ -59,8 +59,8 @@ assert c===1 3
 
 x = 16.0
 assert 8.0 / /x == 2.0              -- with a blank: divided by the square root
-assert / /x == 2.0                   -- / / before a value: the square root twice
-assert //8.0 == 2.0                  -- //  before a value: the cube root
+assert / /x == 2.0                  -- / / before a value: the square root twice
+assert //8.0 == 2.0                 -- //  before a value: the cube root
 assert $('ab'/ /'a b') == 2
 
 print 'ok'

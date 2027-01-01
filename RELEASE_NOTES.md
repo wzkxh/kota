@@ -2,12 +2,16 @@
 
 *Kota is not yet stable.*
 
+## Version 130
+- **`\30`:** an empty set keeps its type: `#:0`, `#:""` instead of `#{}`; also empty arrays and
+  dictionaries of sets (`0$#:0` instead of `[]`).
+- Total **892** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 129
 - **`#:x`:** an empty set (`#:0` of ints, `#:""` of texts).
 - **`k#:v`:** an ordinary operator of level 10, right to left: `0#:0#:0` and `(0)#:0` are allowed now
   (3 error tests are removed).
-- Total **891** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
 
 ## Version 128
 - **Functions with several types:** a top-level `function` may be called with different argument

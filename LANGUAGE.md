@@ -697,7 +697,8 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
   - `for e::s`, `for i,e::s` (`i` counts from 0): the loop goes over the items that the set had at
     its start;
   - `/s[..]`, `/s[:]` or `/s[]` removes everything (also of an array or a dictionary);
-  - `print` gives the items separated by blanks, `\30` the form `#{1,2}`.
+  - `print` gives the items separated by blanks, `\30` the form `#{1,2}` (an empty set is
+    written with the type of its items: `#:0`, `#:0.0`, `#:''`, `#:""`).
   - A set has no indexes; `==` and `+` are not defined.
   - **Comprehension:** `#{e for header clauses}`, as a list comprehension: the set of the values of
     `e` (`#{x%3 for x=..10 if x>0}`).

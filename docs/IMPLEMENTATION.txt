@@ -2624,3 +2624,10 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - Binary: parsed in power() with `^ $ @`, right to left (before: a part of postfix(), not chained,
   parentheses refused). Unary: in unary(), node `mkset`, code as for `#{}`.
 - The operands are still zero examples, checked by the Checker (they are not computed).
+
+106. Version 130: \30 keeps the type of an empty value
+-----------------------------------------------------
+- **Owner:** `\30` should save the type if possible.
+- An empty set is written `#:x` (was `#{}`). Now that empty sets have a source form, code_empty needs
+  no placeholder item for types with sets, and empty arrays and dictionaries of such types are
+  written in full too (`0$#:0`, `0#:#:''`; were `[]`, `#[]`).

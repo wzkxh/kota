@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "129"            # see RELEASE_NOTES.md
+VERSION = "130"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -3402,15 +3402,9 @@ def code_parse(words):                # the reverse of type_code: -> (kind, part
   return (w,)
 
 
-def has_set(t):
-  return t[0] == "T" or any(has_set(x) for x in t[1:])
-
-
 def code_empty(t):                    # the source of an empty value (a zero) of a type
-  if has_set(t):                      # (with a set inside: a value with one zero item, it only gives the type in dead code)
-    if t[0] == "D":
-      return f"#[{code_empty(t[1])}:{code_empty(t[2])}]"
-    return ("#{" if t[0] == "T" else "[") + code_empty(t[1]) + ("}" if t[0] == "T" else "]")
+  if t[0] == "T":
+    return "#:" + REPR_ZERO[t[1][0]]
   if t[0] == "A":
     x = code_empty(t[1])
     return "0$" + (f"[{x}]" if t[1][0] == "A" else f"({x})" if t[1][0] == "D" else x)
@@ -3451,7 +3445,7 @@ def set_lib(what, code, t):
       body = float_row("[''+k for k::a]")
     return ((), f"function {name}(a):\n  if 0: a = {s}\n{body}")
   if what == "R":
-    return ((t[1][0],), f"function {name}(a):\n  if 0: a = {s}\n  if !$a: return '#{{}}'\n  return '#{{'+[kota_repr_{t[1][0]}(k) for k::a]/','+'}}'\n")
+    return ((t[1][0],), f"function {name}(a):\n  if 0: a = {s}\n  if !$a: return '{s.replace("'", "^'")}'\n  return '#{{'+[kota_repr_{t[1][0]}(k) for k::a]/','+'}}'\n")
   body = {"U": "  for k::b: a ++= k\n  return a\n",
           "I": "  r = #{}\n  for k::a:\n    if k::b: r ++= k\n  return r\n",
           "D": "  for k::b: a //= k\n  return a\n",
@@ -3474,7 +3468,7 @@ def nested_lib(name):
     return ((), f"function kota_eq_{code}(a, b):\n  if 0: {{ a = {empty}; b = {empty} }}\n{body}  return 1\n")
   head = f"function kota_{'show' if what == 'S' else 'repr_n'}_{code}(a):\n  if 0: a = {empty}\n"
   if what == "R":
-    lit = ("[]" if t[0] == "A" else "#[]") if has_set(t) else empty.replace("'", "^'")
+    lit = empty.replace("'", "^'")
     seq = "[\\30(x) for x::a]" if t[0] == "A" else "[\\30(k)+':'+\\30(v) for k,v::a]"
     return ((), head + f"  if !$a: return '{lit}'\n  return '{'[' if t[0] == 'A' else '#['}'+{seq}/','+']'\n")
   def conv(x, v):

@@ -1,0 +1,65 @@
+-- expressions of integers, + - * / and parentheses: build a tree, show it, calculate it
+
+record Node: op, val, left, right  -- op: 'n' a number, '~' a minus sign, or + - * /
+
+src = ''
+pos = 0
+
+function peek(): = pos<|src ? src[pos] ! ''
+function take():
+  c = peek()
+  ^pos += 1
+  return c
+function digit(c): = '0'<=c && c<='9'
+
+function sum():
+  n = product()
+  while peek()=='+' || peek()=='-':
+    op = take()
+    n = Node(op,0,n,product())
+  return n
+function product():
+  n = factor()
+  while peek()=='*' || peek()=='/':
+    op = take()
+    n = Node(op,0,n,factor())
+  return n
+function factor():
+  if peek()=='(':
+    take()
+    n = sum()
+    assert take()==')'
+    return n
+  if peek()=='-':
+    take()
+    return Node('~',0,factor(),^0)
+  assert digit(peek())
+  v = 0
+  while digit(peek()): v = v*10+(take()@0-#30)
+  return Node('n',v,^0,^0)
+
+function parse(text):
+  ^src = text-' '    -- without the blanks
+  ^pos = 0
+  tree = sum()
+  assert pos==|src   -- nothing is left over
+  return tree
+
+function show(n):    -- show as prefix form
+  if n.op=='n': return ''+n.val
+  if n.op=='~': return '(~ '+show(n.left)+')'
+  return '('+n.op+' '+show(n.left)+' '+show(n.right)+')'
+
+function calc(n):
+  case n.op:
+    when 'n': return n.val
+    when '~': return -calc(n.left)
+    when '+': return calc(n.left)+calc(n.right)
+    when '-': return calc(n.left)-calc(n.right)
+    when '*': return calc(n.left)*calc(n.right)
+    else: return calc(n.left) \ calc(n.right)
+
+for text::/'1+2*3  (1+2)*3  100/7-2  -(4-9)*(2+2)  2*(3+4*(5-1))/2':
+  t = parse(text)
+  print text, '=>', show(t), '=', calc(t)
+

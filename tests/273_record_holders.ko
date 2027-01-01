@@ -1,0 +1,69 @@
+-- records held only by fields, arrays and dictionaries (no variable keeps them alive),
+-- used in functions again and again: a lost reference would free one that is still in use
+
+%+m
+
+record N: v, a, d, list, sets, f
+
+function mk(v): = N(v,^0,#['':^0],0$^0,#['':#{0}],\(x): = x)
+function put(r,k,v): r.d[k] = mk(v)
+function build():
+  r = mk(1)
+  r.a = mk(2)
+  r.a.a = mk(3)
+  put(r,'k',4)
+  r.d['k'].a = mk(5)
+  r.list ++= mk(6)
+  r.list ++= [mk(7),mk(8)]
+  r.sets['s';#{}] ++= 9
+  return r
+function reads(r):
+  x = r.a.v+r.a.a.v+r.d['k'].v+r.d['k'].a.v+r.list[0].v+r.list[1..][1].v
+  e = r.d['k']
+  g = r.d['k';r]
+  h = r.list[2]
+  x += e.v+g.a.v+h.v+r.d['no';r.a].v+r.d[''+'k'].v
+  for i::r.list: x += i.v
+  for k,val::r.d:
+    if val: x += val.v
+  c = [q.v for q::r.list]
+  s = #[i.v:i for i::r.list]
+  assert (r.d['k']==e) && e::[r.d['k']] && [r.a] === [r.a] && s[6]==r.list[0]
+  copy = r.d
+  arr = r.list
+  assert r.f(x)==x && $c==3 && copy['k']==e && arr[0].v==6
+  return x
+function writes(r):
+  r.d['k'].v += 10
+  r.d['k'].v -= 10
+  r.list[0].v = r.list[0].v
+  r.d['k'] = r.d['k']
+  r.list[1] = r.list[1]
+  r.a = r.a
+  r.d['t'] = r.list[0]
+  r.d['t'].a = r.d['k']
+  r.d['t'].a = ^0
+  delete r.d['t']
+  r.list ++= r.d['k']
+  r.list[3], r.list[0] = r.list[0], r.list[3]
+  r.list[3], r.list[0] = r.list[0], r.list[3]
+  delete r.list[3]
+  m = [r.list,r.list]
+  m[0][1].v += 100
+  assert r.list[1].v==107 && m[1][1].v==107
+  m[1][1].v -= 100
+  d = #[1:r.d]
+  d[1]['k'].a.v += 100
+  assert r.d['k'].a.v==105
+  d[1]['k'].a.v -= 100
+function run():
+  r = build()
+  first = reads(r)
+  for i::..20:
+    writes(r)
+    junk = [mk(j) for j::..5]
+    assert reads(r)==first
+  assert r.a.v==2 && r.d['k'].v==4 && r.list[2].v==8 && $r.list==3 && 9::r.sets['s']
+for i::..30: run()
+
+print 'ok'

@@ -2683,3 +2683,16 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Lexer:** `.` before a letter is a token; in the renaming of modules a dotted name whose first
   part is not a module is a variable and its field (it must occur as a plain name in the file).
 - `record` is now a keyword.
+
+111. Version 135: synonyms, record examples, two record bugs
+-----------------------------------------------------------
+- **Owner:** the synonyms of the list, and `::` for `record`; examples with records.
+- `::` is `record` only as the first token of a statement (after a new line, indent or `;`),
+  decided in the lexer; elsewhere it is membership. TODO: replace by `§`,
+- **Bug of 134:** dict_kinds (and two other mappings) gave a record value the kind "int": reading a
+  record from a dictionary added no reference, so it could be freed while in use. The tests of 134
+  mostly kept a second holder in a variable. Now code_kind() is the only mapping of kinds, and
+  test 273 holds records by containers only.
+- **Bug of 134:** `===` on nested arrays or dictionaries of records crashed the compiler: a record
+  now has the type code `rN`, and `^0` is an example value (`0#:^0`).
+- An unused set among the values of a multiple return is released (it was not).

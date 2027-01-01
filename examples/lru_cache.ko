@@ -1,0 +1,45 @@
+-- a cache that keeps the most recently used entries: a dictionary finds a record,
+-- a list orders them
+
+record Entry: key, value, prev, next
+record Cache: size, map, first, last  -- first: used last
+
+function unlink(c,e):
+  if e.prev: e.prev.next = e.next
+  else: c.first = e.next
+  if e.next: e.next.prev = e.prev
+  else: c.last = e.prev
+  e.prev = e.next = ^0
+function front(c,e):
+  e.next = c.first
+  if c.first: c.first.prev = e
+  else: c.last = e
+  c.first = e
+function get(c,key):
+  if !(key::c.map): return _1
+  e = c.map[key]
+  unlink(c,e)
+  front(c,e)
+  return e.value
+function put(c,key,value):
+  if key::c.map:
+    c.map[key].value = value
+    get(c,key)
+    return
+  if $c.map==c.size:
+    old = c.last
+    unlink(c,old)
+    delete c.map[old.key]
+  e = Entry(key,value,^0,^0)
+  front(c,e)
+  c.map[key] = e
+
+c = Cache(2,#['':^0],^0,^0)
+delete c.map['']
+put(c,'one',1)
+put(c,'two',2)
+print get(c,'one')  -- 1
+put(c,'three',3)    -- 'two' was used longest ago and goes
+print get(c,'two'), get(c,'three'), get(c,'one')
+while c.first: unlink(c,c.first)  -- break the cycles of the list
+

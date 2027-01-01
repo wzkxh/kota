@@ -2,12 +2,19 @@
 
 *Kota is not yet stable.*
 
+## Version 135
+- **Synonyms:** `←` return, `⇐` exit, `→` skip, `◊` elif, `▸` case, `•` when, `⊥` print, and `::`
+  record (will be `§`).
+- **Fix:** a record read from a dictionary could be freed while still in use.
+- **Fix:** `===` on nested arrays or dictionaries of records stopped the compiler.
+- **Examples:** linked list, doubly linked list, tree, expression calculator, LRU cache.
+- Total **932** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 134
 - **Records:** `record Node: data, next`; `n = Node(1,^0)`, `n.data`, `n.next = n2`. Counted
   references; fields of any type; arrays and dictionaries of records.
 - `record` is now a keyword.
-- Total **929** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
 
 ## Version 133
 - **Changing strings:** `s@i = n`, `s@ii = nn` and `s@p = t` write into a `str` or a `text`; other

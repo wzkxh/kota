@@ -82,9 +82,11 @@ syn match   kotaOperator    "::"
 " Unicode forms: ∀ for   ω while     ∞ #inf  ⊢ assert  ≠ !=  ≡ ===  ‼ !!
 "                ∃ if    ↓ break     π #pi   ∧ &&      ≤ <=  … ...  λ \
 "                ∄ else  ↑ continue  τ #tau  ∨ ||      ≥ >=  ∈ ::   √ /
+"                ← return  ⇐ exit  → skip  ◊ elif  ▸ case  • when  ⊥ print  § record (at the start)
 syn match   kotaRepeat      "[∀ω]"
-syn match   kotaConditional "[∃∄]"
-syn match   kotaStatement   "[⊢↑↓]"
+syn match   kotaConditional "[∃∄◊▸•]"
+syn match   kotaStatement   "[⊢↑↓←⇐→⊥]"
+syn match   kotaStatement   "^\s*\zs§"
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
 syn match   kotaOperator    "[…≡∈≤≥≠√∧∨]"
 syn match   kotaNumber      "_\=[∞πτ]"

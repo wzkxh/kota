@@ -1,6 +1,6 @@
 i int, f float, n i|f, b str (bytes), c 1-char-str, t text, s b|t,
 a array, d dictionary, v variable (can be name[idxexpr]), e any expression, z zero literal
-x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict type
+x,y any type, Txy general type of x,y, T scalar type, []T array, [K]V dict, {}T set
 
 \ \name block        expr: 1-arg function literal
   \(...) block       expr: function literal
@@ -210,7 +210,6 @@ _  _ddd   term: negative sign
   = e,e,...    stmt: return
   v,...=...    stmt: assignment
   when e,e,... stmt: when-cases
-λ ∀ ω … ≡ ∈ ∃ ∄ ↑ ↓ ⊢ ∧ ∨ ≤ ≥ ≠ ‼ √ ∞ π τ
-  Unicode forms of \ for while ... === :: if else continue break assert && || <= >= != !! / #inf #pi #tau
+§ Name: f,...  stmt: record
 ` nothing yet
 

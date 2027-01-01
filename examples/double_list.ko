@@ -1,0 +1,48 @@
+-- a doubly linked list: a node knows both neighbours, so it is removed without a search
+
+record Node: data, prev, next
+record List: first, last
+
+function append(l,x):
+  n = Node(x,l.last,^0)
+  if l.last: l.last.next = n
+  else: l.first = n
+  l.last = n
+  return n
+function remove(l,n):
+  if n.prev: n.prev.next = n.next
+  else: l.first = n.next
+  if n.next: n.next.prev = n.prev
+  else: l.last = n.prev
+  n.prev = n.next = ^0
+function forward(l):
+  s = ''
+  p = l.first
+  while p:
+    s += ' '+p.data
+    p = p.next
+  return &s -- strip leading blank
+function backward(l):
+  s = ''
+  p = l.last
+  while p:
+    s += ' '+p.data
+    p = p.prev
+  return &s -- strip leading blank
+
+l = List(^0,^0)
+three = ^0
+for x::1..7:
+  n = append(l,x)
+  if x==3: three = n
+
+print forward(l)
+print backward(l)
+remove(l,three)
+remove(l,l.first)
+print forward(l)
+
+-- `a.next = b` and `b.prev = a` make a cycle, which reference counting never frees:
+-- removing the nodes one by one breaks the links
+while l.first: remove(l,l.first)
+print 'empty:', !l.last?'yes'!'no'

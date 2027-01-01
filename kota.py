@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "134"            # see RELEASE_NOTES.md
+VERSION = "135"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -180,7 +180,8 @@ UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "==
                  "\u2203": "if", "\u2204": "else", "\u2264": "<=", "\u2265": ">=", "\u2260": "!=", "\u203c": "!!",
                  "\u221a": "/", "\u221e": "#inf", "\u03c0": "#pi", "\u03c4": "#tau",
                  "\u2227": "&&", "\u2228": "||", "\u03c9": "while", "\u22a2": "assert", "\u2191": "continue",
-                 "\u2193": "break"}     # ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ ∧ ∨ ω ⊢ ↑ ↓
+                 "\u2193": "break", "\u2190": "return", "\u21d0": "exit", "\u2192": "skip", "\u25ca": "elif",
+                 "\u25b8": "case", "\u2022": "when", "\u22a5": "print"}     # ← ⇐ → ◊ ▸ • ⊥ and ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ ∧ ∨ ω ⊢ ↑ ↓
 
 SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
@@ -342,6 +343,8 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
         raise CompileError(f"line {line}: unexpected character '{show_char(src[pos])}'")
       kind, text = m.lastgroup, m.group()
       pos = m.end()
+    if text == "::" and kind == "op" and src[pos - 1] == ":" and (not toks or toks[-1][0] in ("nl", "indent", "dedent") or toks[-1][:2] == ("op", ";")):
+      text, kind = "record", "id"                        # `::` where a statement starts is `record` (between two values it is membership)
     ntok = len(toks)
     try:
       if kind == "nl":
@@ -741,7 +744,8 @@ MAX_COPIES = 50                           # versions of one function (a recursio
 
 class RecDecl:
   """`record Name: a, b`: the fields and (for the Checker) one type for each of them in the whole program"""
-  def __init__(self, name):
+  def __init__(self, name, num=-1):
+    self.num = num                      # its number in type codes (see type_code)
     self.name, self.fields, self.types, self.ty, self.line = name, [], [], None, 0
 
 
@@ -962,7 +966,7 @@ class Parser:
     self.t = self.t[:self.i] + self.rename(self.t[self.i:])
     for j in range(self.i, len(self.t) - 1):            # the records of this file are known before any use of them
       if self.t[j][:2] == ("kw", "record") and self.t[j + 1][0] == "id":
-        self.records.setdefault(self.t[j + 1][1], RecDecl(self.t[j + 1][1]))
+        self.records.setdefault(self.t[j + 1][1], RecDecl(self.t[j + 1][1], len(self.records)))
     body = self.program()
     stmts += self.prelude() + body
     prefix = self.ns.prefix + "." if self.ns.prefix else ""
@@ -2191,7 +2195,7 @@ class Parser:
       raise CompileError(f"line {line}: expected the name of the record after 'record'")
     if self.nblock or self.scope.parent is not None:
       raise CompileError(f"line {line}: a record can only be declared at the top level of a program or a module")
-    decl = self.records.setdefault(name, RecDecl(name))
+    decl = self.records.setdefault(name, RecDecl(name, len(self.records)))
     short = name.rpartition(".")[2]
     if decl.fields:
       raise CompileError(f"line {line}: the record '{short}' is declared twice")
@@ -3684,6 +3688,8 @@ def type_code(t):                     # a part of a name: A_A_int is [][]int, D_
     return "T_" + type_code(t.params[0])
   if t.kind == "dict":
     return f"D_{type_code(t.params[0])}_{type_code(t.params[1])}"
+  if t.kind == "record":              # (each record type has its own library functions)
+    return f"r{t.ret.num}"
   return t.kind
 
 
@@ -3706,7 +3712,7 @@ def code_empty(t):                    # the source of an empty value (a zero) of
   if t[0] == "D":
     v = code_empty(t[2])
     return code_empty(t[1]) + "#:" + (f"({v})" if t[2][0] == "D" else v)
-  return REPR_ZERO[t[0]]
+  return "^0" if t[0][0] == "r" and t[0][1:].isdigit() else REPR_ZERO[t[0]]       # r3: a record type (its empty value is ^0)
 
 
 def code_depth(t):
@@ -5283,6 +5289,13 @@ class Checker(Resolver):
         self.pending = [c for c in self.pending if not any(c is u for u in undecided)]
         continue
       nils = [c for c in self.pending if c[0] == "isrec" and prune(c[1]).kind == "var"]
+      shaped = [(prune(c[1]), prune(c[2])) for c in self.pending if c[0] == "reshape"]
+      shaped = [(r, x) for r, x in shaped if r.kind == "array" and any(x is prune(n[1]) for n in nils)]
+      if shaped:                                              # 0$^0: ^0 is no array, so it is the item
+        for r, x in shaped:
+          self.pending = [c for c in self.pending if not (c[0] == "reshape" and prune(c[2]) is x)]
+          unify_raw(r.params[0], x)
+        continue
       if nils:                                                # only ever ^0 (nothing else will name a record): a record of no particular kind
         for c in nils:
           if prune(c[1]).kind == "var":
@@ -5745,7 +5758,7 @@ class Checker(Resolver):
     if x[0] in ("mkdict", "mkset"):
       return True                                   # (checked on its own)
     return x[0] == "num" and x[1] == 0 or x[0] == "flt" and x[1] == 0 or x[0] == "bstr" and self.byte_strings[x[1]] == b"" \
-           or x[0] == "btext" and not self.text_strings[x[1]] or x[0] == "nullfn"
+           or x[0] == "btext" and not self.text_strings[x[1]] or x[0] in ("nullfn", "nil")
 
   def lib_call(self, name, node, args, key, sc, line):
     """the node is computed by the library function `name` of the arguments: the call is kept in types[key]"""
@@ -6100,7 +6113,7 @@ class Checker(Resolver):
       line = e[3]
       for x, is_key in ((e[1], True), (e[2], False)):
         ok = (x[0] == "num" and x[1] == 0) or (x[0] == "flt" and x[1] == 0 and not is_key) or (x[0] == "bstr" and self.byte_strings[x[1]] == b"") \
-             or (x[0] == "btext" and not self.text_strings[x[1]]) or (x[0] == "nullfn" and not is_key)
+             or (x[0] == "btext" and not self.text_strings[x[1]]) or (x[0] in ("nullfn", "nil") and not is_key)
         if not is_key and x[0] in ("reshape", "mkdict", "mkset", "alit"):
           ok = self.is_example(x)
         if not ok:
@@ -6639,6 +6652,13 @@ class Asm:
 
 FAIL_CC = {"==": 5, "!=": 4, "<": 0x0D, "<=": 0x0F, ">": 0x0E, ">=": 0x0C}   # jump if the comparison is false
 PTR_KINDS = ("str", "text", "fn", "array", "dict", "record")                       # values that are reference-counted objects (0 = empty str / text / unset fn)
+
+
+def code_kind(kind):
+  """the kind of a type for the code generator: 'int', 'float', 'str', 'text', 'fn', 'array' or 'dict'. This is the only place that says it: a set is a
+  dictionary, a record is like a function (a counted object compared by identity). A kind missed here loses references."""
+  kind = {"set": "dict", "record": "fn"}.get(kind, kind)
+  return kind if kind in ("float", "fn", "str", "text", "array", "dict") else "int"
 CMP_SETCC = {"==": 0x94, "!=": 0x95, "<": 0x9C, "<=": 0x9E, ">": 0x9F, ">=": 0x9D}
 
 
@@ -8019,8 +8039,7 @@ class CodeGen(Resolver):
 
   # -- types in the generated code: values are always 64 bits; a float is the bit pattern of a double
   def field_kind(self, decl, i):
-    t = prune(decl.types[i])
-    return "dict" if t.kind == "set" else "fn" if t.kind == "record" else t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
+    return code_kind(prune(decl.types[i]).kind)
 
   def record_layout(self, decl):
     """-> (the offset of each field, the number of objects): the objects first, those that are records last (the last one is released without
@@ -8035,21 +8054,11 @@ class CodeGen(Resolver):
 
   def tk(self, e):
     """'int', 'float', 'str', 'text' or 'fn' (a type that was never determined counts as int)"""
-    t = prune(self.types.get(id(e), INT))
-    if t.kind == "set":                 # a set is a dictionary whose values are not used
-      return "dict"
-    if t.kind == "record":              # for the code a record is like a function: a counted object, compared by identity
-      return "fn"
-    return t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
+    return code_kind(prune(self.types.get(id(e), INT)).kind)
 
   def var_kind(self, owner, name):
     """the kind of a variable (see tk) from the type the Checker found"""
-    t = prune(self.env.get((owner, name), INT))
-    if t.kind == "set":
-      return "dict"
-    if t.kind == "record":
-      return "fn"
-    return t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
+    return code_kind(prune(self.env.get((owner, name), INT)).kind)
 
   def new_array(self, n, objects):
     """rax = a new array of n items (n is known at compile time): the length and capacity are n, the items are inside; clobbers rcx, rdx"""
@@ -8326,9 +8335,7 @@ class CodeGen(Resolver):
     t = prune(self.types.get(id(e), INT))
     if t.kind != "array":
       return "int"
-    k = prune(t.params[0]).kind
-    k = "dict" if k == "set" else k
-    return "fn" if k == "record" else k if k in ("float", "str", "text", "fn", "array", "dict") else "int"
+    return code_kind(prune(t.params[0]).kind)
 
   def round_rax(self, mode):
     """rax = a float: rax = the float rounded: 'near' (the nearest whole number, a tie to the even one; ROUND_HALF_UP: a tie up), 'floor' or 'ceil'"""
@@ -8372,8 +8379,7 @@ class CodeGen(Resolver):
     if t.kind not in ("dict", "set"):
       return 0, "int"
     kk, vk = prune(t.params[0]).kind, prune(t.params[1]).kind if t.kind == "dict" else "int"
-    vk = "dict" if vk == "set" else vk
-    return {"str": 1, "text": 2}.get(kk, 0), (vk if vk in ("float", "str", "text", "fn", "array", "dict") else "int")
+    return {"str": 1, "text": 2}.get(kk, 0), code_kind(vk)
 
   def cow_dict(self, base):
     """the dictionary of the variable `base` is changed: if someone else holds it, the variable gets its own copy first"""
@@ -10055,7 +10061,7 @@ class CodeGen(Resolver):
       tt = prune(self.types.get(id(s[1]), INT))
       if tt.kind == "tuple":                           # a call that returns several values, not used: release all of them
         for j, pt in enumerate(tt.params):
-          if prune(pt).kind in PTR_KINDS:
+          if code_kind(prune(pt).kind) in PTR_KINDS:
             if j:
               a.rip([0x48, 0x8B, 0x05], f"ret:{j - 1}")   # mov rax,[ret:j-1]
             self.release()

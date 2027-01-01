@@ -204,7 +204,8 @@ int rt_fmt_float(double x, char *out)                // rax = bits of x, rdx = o
   if(x == 0) return copy(o, "0.0");
   int e10 = ((exponent_bits(x) - 1023) * 1233) >> 12;     // a first guess of floor(log10 x)
   uint64_t n;
-  for(;;) {                                         // n = round(x * 10^(14 - e10)) must have 15 digits
+  for(;;)                                           // n = round(x * 10^(14 - e10)) must have 15 digits
+  {
     int k = 14 - e10;
     long double p = pow10_by_squaring((unsigned)abs(k));  // extended precision
     n = llrintl(k >= 0 ? x * p : x / p);             // round to nearest even
@@ -444,19 +445,21 @@ str  *rt_fmt_datetime_str(str *fmt, int64_t v);
 -----------------------------------------------------------------
 int64_t rt_isprime(int64_t n)                        // rax = n  ->  rax = 1 if n is prime, else 0
 {
-  if(n < 66) {                                      // the primes 2..65 as bits: bit (n - 2) of
+  if(n < 66)                                        // the primes 2..65 as bits: bit (n - 2) of
+  {
                                                      // 0x0A08228828228A2B
     if(n < 2) return 0;                             // (this is also the answer for every negative n)
     return (0x0A08228828228A2BULL >> (n - 2)) & 1;
   }
   if((n & 1) == 0 || n % 3 == 0) return 0;
-  for(int64_t i = 5; ; i += 6) {                    // trial division by 5 7 | 11 13 | 17 19 ...
+  for(int64_t i = 5; ; i += 6)                      // trial division by 5 7 | 11 13 | 17 19 ...
+  {
     int64_t sq;
     if(__builtin_mul_overflow(i, i, &sq) || sq > n) return 1;    // the overflow check matters near
-                                                                  // INT64_MAX: the square of the
-                                                                  // first i
+                                                                 // INT64_MAX: the square of the
+                                                                 // first i
     if(n % i == 0 || n % (i + 2) == 0) return 0;                 // above the root does not fit and
-                                                                  // would wrap to a negative number
+                                                                 // would wrap to a negative number
   }
 }                                                    // about sqrt(n) / 3 divisions: n near 2^63
                                                      // takes some 10^9 of them (several seconds)

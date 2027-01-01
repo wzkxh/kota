@@ -1,0 +1,46 @@
+-- a binary search tree: insert, walk in order, height, delete
+
+record Tree: key, count, left, right
+
+function add(t,k):
+  if !t: return Tree(k,1,^0,^0)
+  if k<t.key: t.left = add(t.left,k)
+  elif k>t.key: t.right = add(t.right,k)
+  else: t.count += 1
+  return t
+function height(t): = t ? 1+max(height(t.left),height(t.right)) ! 0
+function max(a,b): = a>b ? a ! b
+function smallest(t):
+  while t.left: t = t.left
+  return t
+function remove(t,k):
+  if !t: return t
+  if k<t.key: t.left = remove(t.left,k)
+  elif k>t.key: t.right = remove(t.right,k)
+  else:
+    if !t.left: return t.right
+    if !t.right: return t.left
+    m = smallest(t.right)
+    t.key, t.count = m.key, m.count
+    t.right = remove(t.right,m.key)
+  return t
+function walk(t,depth):
+  if t:
+    walk(t.left,depth+1)
+    pad = ''
+    for i::..depth: pad += '    '
+    print pad+t.key+(t.count>1 ? ' x'+t.count ! '')
+    walk(t.right,depth+1)
+
+root = ^0
+fruits = 'pear fig apple plum fig cherry mango fig'
+\61('B');print 'add:',fruits;\61('W')
+for word::/fruits: root = add(root,word)
+walk(root,0)
+\61('B');print 'height';\61('W')
+print height(root)
+\61('B');print 'remove:';\61('W')
+print 'pear'
+root = remove(root,'pear')
+\61('B');print 'fruits:';\61('W')
+walk(root,0)

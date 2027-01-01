@@ -1016,6 +1016,8 @@ In a printed array or set of floats (each row of nested arrays) the whole number
 A record is an object with named fields, like a struct of C or a record of Pascal, handled by
 reference. It is declared at the top level of a program or a module, in any of these forms:
 
+`record` may be written `::` (`:: Point: x, y`). TODO replace with `§`!
+
 ```
 record Point {x,y}
 record Point: x, y

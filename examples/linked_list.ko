@@ -1,0 +1,40 @@
+-- a linked list of records: push, walk, find, insert, remove, reverse
+
+record Node: data, next
+
+function push(head,x): = Node(x,head)
+function length(p): = p ? 1+length(p.next) ! 0
+function show(p):
+  s = ''
+  while p:
+    s += ' '+p.data
+    p = p.next
+  print &s -- strip leading blank
+function find(p,x):
+  while p && p.data!=x: p = p.next
+  return p
+function insert_sorted(head,x):
+  if !head || x<head.data: return Node(x,head)
+  p = head
+  while p.next && p.next.data<=x: p = p.next
+  p.next = Node(x,p.next)
+  return head
+function remove(head,x):
+  if !head: return head
+  if head.data==x: return head.next
+  head.next = remove(head.next,x)
+  return head
+function reverse(p):
+  r = ^0
+  while p: p.next, r, p = r, p, p.next
+  return r
+
+head = ^0
+for x::[5,2,8,1,9,3]: head = insert_sorted(head,x)
+show(head)
+print 'length', length(head)
+find(head,8).data = 7       -- the node itself is changed
+head = remove(head,1)
+show(head)
+head = reverse(head)
+show(head)

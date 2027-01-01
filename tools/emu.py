@@ -364,6 +364,23 @@ def run_pe(path, stdin=b"", max_insns=400_000_000, now=None, unix_us=None, cmdli
       rax = heap[0]
       heap[0] += (r8 + 15) // 16 * 16
       blocks[rax] = r8
+    elif name == "HeapSize":
+      if r8 not in blocks:
+        problems.append(f"HeapSize of an invalid block {r8:#x}")
+        uc.emu_stop()
+        return
+      rax = blocks[r8]
+    elif name == "HeapReAlloc":                 # always moves, so that a stale pointer is seen: the old block is poisoned
+      if r8 not in blocks:
+        problems.append(f"HeapReAlloc of an invalid block {r8:#x}")
+        uc.emu_stop()
+        return
+      size, old = uc.reg_read(UC_X86_REG_R9), blocks.pop(r8)
+      rax = heap[0]
+      heap[0] += (size + 15) // 16 * 16
+      blocks[rax] = size
+      uc.mem_write(rax, bytes(uc.mem_read(r8, min(old, size))))
+      uc.mem_write(r8, b"\xDD" * old)
     elif name == "HeapFree":                    # checks: the block is live (no double free, no invalid pointer); its memory is poisoned
       if r8 not in blocks:
         problems.append(f"HeapFree of an invalid or already freed block {r8:#x}")

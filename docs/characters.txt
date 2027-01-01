@@ -26,6 +26,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   e//e    expr: []T,T []T,[]T {}T,T {}T,{}T remove the item / the items -> []T, {}T
   v//=e   stmt: remove from the array or set v
   //e     expr: n cube root -> f; s,x lines -> []T
+  s@i = v     stmt: write codes into a str or a text (v: code, codes, or a string from i)
 % e%e     expr: n,n modulo, floored -> n (i,i -> i; otherwise f)
   e%e     expr: s,s find s2 in s1 -> i
   e%e     expr: s,i center in the width i (a longer s stays) -> s

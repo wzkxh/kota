@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "132"            # see RELEASE_NOTES.md
+VERSION = "133"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -1765,6 +1765,8 @@ class Parser:
       base, last = self.base_of(t, ref, line)
       cur = ("slice", base, last[0], last[1], line, e[5])
       return ("block", pre + [self.store_node(t, ref, self.compound(op, cur, v, line), line)])
+    if e[0] == "code" and self.peek()[0] == "op" and (self.peek()[1] == "=" or self.peek()[1] in COMPOUND):    # s@i = v: characters of a str or a text are changed
+      return self.character_assignment(e, line)
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in ("=", ","):
       raise CompileError(f"line {line}: an item of a dictionary with a default value cannot be assigned: write d[k] = v")
     if e[0] == "dget" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # d[k;w] op= v  ->  k' = k; d[k'] = d[k';w] op v
@@ -1798,6 +1800,23 @@ class Parser:
     if self.scope.flags["w"] and e[0] != "call":               # off by default
       self.warnings.append(f"line {line}: the value of this expression is not used")
     return ("exprstmt", e, line)
+
+  def character_assignment(self, e, line):
+    """s@i = v, s@i op= v (the index is computed once) -> ("exprstmt", ("spatch", s, i, v, line), line)"""
+    var, index = e[1], e[2]
+    if var[0] != "var":
+      raise CompileError(f"line {line}: characters are assigned in a variable: s@i = v")
+    if is_const_name(var[1]):
+      raise CompileError(f"line {line}: constant '{var[1]}' cannot be changed")
+    op = self.next()[1]
+    v = self.expr()
+    self.end_stmt()
+    pre = []
+    if op != "=":
+      index = self.item_ref(("item", var, index, line), pre)
+      v = self.compound(COMPOUND[op], ("code", var, index, line), v, line)
+    node = ("exprstmt", ("spatch", var, index, v, line), line)
+    return ("block", pre + [node]) if pre else node
 
   def target_of(self, e, line):
     """an assignment target written as an expression: a variable (`x`, `^x`, `@x`) or an item `a[i]` of a variable -> ("name", name, mode, line) or ("item", base, index, line)"""
@@ -4599,7 +4618,7 @@ class Checker(Resolver):
         self.unify(tb.params[1], tv, line, "in assignment to an item of a dictionary")
         return True
       if tb.kind in ("str", "text"):
-        self.err(line, "a character of a string cannot be assigned (a string is an immutable value; build a new one)")
+        self.err(line, "a character of a string cannot be assigned with [ ]: use s@i = code")
       ta = self.need_array(tb, line, "in the assignment to an array item")
       self.index_type(ti, False, line)
       if prune(ti).kind == "int":
@@ -4626,6 +4645,32 @@ class Checker(Resolver):
       bad = ("float", "fn", "array", "dict", "set", "void", "tuple") if is_key else ("void", "tuple")
       if t.kind in bad:
         self.err(line, f"type mismatch {what}: {'a key of a dictionary must be an int, a str or a text' if is_key else 'a value of a dictionary cannot be a value of this kind'}, found {show(t)}")
+      return True
+    if kind == "spatch":                # s@i = v: i an int or an array of ints, v the code(s); or v a string written from i
+      _, ts, ti, tv, line = c
+      ts, ti, tv = prune(ts), prune(ti), prune(tv)
+      what = "in assignment to a character"
+      if ts.kind == "var":
+        if tv.kind not in ("str", "text"):
+          return False
+        self.unify(ts, tv, line, what)
+        ts = prune(ts)
+      if ts.kind not in ("str", "text"):
+        self.err(line, f"type mismatch {what}: '@' changes a str or a text, found {show(ts)}")
+      if ti.kind == "var" or tv.kind == "var":
+        return False
+      if ti.kind == "array":
+        self.unify(INT, ti.params[0], line, what)
+        if tv.kind == "array":
+          self.unify(INT, tv.params[0], line, what)
+        else:
+          self.unify(INT, tv, line, what)
+      elif tv.kind in ("str", "text"):
+        self.unify(INT, ti, line, what)
+        self.unify(ts, tv, line, what)
+      else:
+        self.unify(INT, ti, line, what)
+        self.unify(INT, tv, line, what)
       return True
     if kind == "istore":                # a[idx] = v, a[i..j] = v: ta the array, ti the type of the index (an int or an array of ints), tv the value (an item, or an array of items)
       _, ta, ti, tv, line = c
@@ -5064,6 +5109,14 @@ class Checker(Resolver):
             unify_raw(prune(c[1]), Ty("array", [Ty("var")]))
           elif prune(c[2]).kind == "var" and prune(c[1]).kind == "array":
             unify_raw(prune(c[2]), INT)
+          continue
+        if c[0] == "spatch":
+          _, ts, ti, tv, _ = c
+          unify_raw(prune(ti), INT) if prune(ti).kind == "var" else None
+          if prune(ts).kind == "var":
+            unify_raw(prune(ts), STR)
+          elif prune(tv).kind == "var":
+            unify_raw(prune(tv), INT)
           continue
         if c[0] == "istore":
           if prune(c[2]).kind == "var":
@@ -5888,11 +5941,17 @@ class Checker(Resolver):
       res = Ty("var")
       self.constrain(("dollar", res, tl, tx, e[3]))
       return res
+    if k == "spatch":                   # s@i = v
+      ts = self.expr(e[1], sc, e[4])
+      ti, tv = self.expr(e[2], sc, e[4]), self.expr(e[3], sc, e[4])
+      self.need_value(tv, e[4], "in assignment to a character")
+      self.constrain(("spatch", ts, ti, tv, e[4]))
+      return VOID
     if k == "istore":                   # a[i] = v, d[k] = v
       _, a_, i_, v_, line = e
       tb = prune(self.expr(a_, sc, line))
       if tb.kind in ("str", "text"):
-        self.err(line, "a character of a string cannot be assigned (a string is an immutable value; build a new one)")
+        self.err(line, "a character of a string cannot be assigned with [ ]: use s@i = code")
       ti = self.expr(i_, sc, line)
       if tb.kind == "var" and prune(ti).kind in ("str", "text"):             # a key that is a string: a dictionary
         unify_raw(tb, Ty("dict", [Ty("var"), Ty("var")]))
@@ -6544,7 +6603,7 @@ class InitCheck(Resolver):
       for x in e[1:3]:
         if x is not None:
           self.expr(x,st)
-    elif k == "istore":
+    elif k in ("istore", "spatch"):
       for x in e[1:4]:
         self.expr(x,st)
     elif k == "fold":                     # (v=init; e for header): the start value and the header, then the loop
@@ -7416,7 +7475,7 @@ class CodeGen(Resolver):
       for x in e[1:3]:
         if x is not None:
           self.a_expr(x, sc)
-    elif k == "istore":
+    elif k in ("istore", "spatch"):
       for x in e[1:4]:
         self.a_expr(x, sc)
     elif k == "fnlit":
@@ -7490,6 +7549,41 @@ class CodeGen(Resolver):
         a.emit(0x48,0x8B,0x42,0x08)                      # mov rax,[rdx+8]    (flag)
         self.flag_test(name)
       a.emit(0x48,0x8B,0x02)                             # mov rax,[rdx]
+
+  def append_string(self, s, v):
+    """s = s + x (s += x) of a str or a text: in place when only the variable holds the string, else a new one as for any +"""
+    a, kind = self.a, self.tk(v)
+    self.expr(v[2])
+    a.emit(0x50)                                         # push rax   (left)
+    self.expr(v[3])
+    a.emit(0x50)                                         # push rax   (right)
+    slow, done = a.new_label("append_new"), a.new_label("append_done")
+    self.var_load(s[1], s[3], s[4], False)
+    a.emit(0x48, 0x3B, 0x44, 0x24, 0x08)                 # cmp rax,[rsp+8]   (computing x may have changed s)
+    a.jcc(5, slow)
+    a.emit(0x48, 0x85, 0xC0)                             # test rax,rax
+    a.jcc(4, slow)
+    a.emit(0x48, 0x83, 0x78, 0xF8, 0x10)                 # cmp qword [rax-8],16   (two holders: the variable and `left`)
+    a.jcc(5, slow)
+    a.emit(0x48, 0x8B, 0x14, 0x24)                       # mov rdx,[rsp]
+    a.emit(0x41, 0xB8, struct.pack("<I", 4 if kind == "text" else 1))   # mov r8d,size
+    a.call("rt_sm_append")
+    a.emit(0x48, 0x83, 0x68, 0xF8, 0x08)                 # sub qword [rax-8],8   (`left` is gone)
+    self.var_store(s[1], s[3], s[4], None)               # (it may have moved: stored without a release)
+    self.release_slot(0)
+    a.emit(0x48, 0x83, 0xC4, 0x10)                       # add rsp,16
+    a.jmp(done)
+    a.label(slow)
+    a.emit(0x48, 0x8B, 0x0C, 0x24)                       # mov rcx,[rsp]
+    a.emit(0x48, 0x8B, 0x44, 0x24, 0x08)                 # mov rax,[rsp+8]
+    a.call("rt_textcat" if kind == "text" else "rt_strcat")
+    a.emit(0x50)                                         # push rax
+    self.release_slot(8)
+    self.release_slot(16)
+    a.emit(0x58)                                         # pop rax
+    a.emit(0x48, 0x83, 0xC4, 0x10)                       # add rsp,16
+    self.var_store(s[1], s[3], s[4], kind)
+    a.label(done)
 
   def var_store(self, name, line, mode=None, kind=None):   # value in rax (an owned reference when kind is an object kind)
     a, sc = self.a, self.scope
@@ -8566,6 +8660,38 @@ class CodeGen(Resolver):
       self.release_slot(8)                               # the array
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "spatch":                                  # s@i = v: the string is a value: if someone else holds it, the variable gets its own copy first
+      base, size = e[1], 4 if self.tk(e[1]) == "text" else 1
+      self.expr(e[2])
+      a.emit(0x50)                                       # push rax   (the index or indexes)
+      self.expr(e[3])
+      a.emit(0x50)                                       # push rax   (the value)
+      self.var_load(base[1], base[2], base[3], id(base) in self.check_reads)
+      own = a.new_label("own_done")
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.jcc(4, own)
+      a.emit(0x48, 0x83, 0x78, 0xF8, 0x0F)               # cmp qword [rax-8],15   (only this variable holds it; a literal is above)
+      a.jcc(6, own)
+      a.emit(0x41, 0xB8, struct.pack("<I", size))        # mov r8d,size
+      a.call("rt_sm_own")
+      self.var_store(base[1], base[2], base[3], self.tk(e[1]))   # (releases the shared one)
+      a.label(own)
+      self.var_load(base[1], base[2], base[3], False)
+      a.emit(0x48, 0x8B, 0x4C, 0x24, 0x08)               # mov rcx,[rsp+8]
+      a.emit(0x48, 0x8B, 0x14, 0x24)                     # mov rdx,[rsp]
+      a.emit(0x41, 0xB8, struct.pack("<I", size))        # mov r8d,size
+      ti, tv = self.tk(e[2]), self.tk(e[3])
+      if ti == "array":
+        a.emit(0x41, 0xB9, struct.pack("<I", 0 if tv == "array" else 1))   # mov r9d,one code for all
+        a.call("rt_sm_putn")
+      else:
+        a.call("rt_sm_putrun" if tv in ("str", "text") else "rt_sm_put")
+      if tv in PTR_KINDS:
+        self.release_slot(0)
+      if ti in PTR_KINDS:
+        self.release_slot(8)
+      a.emit(0x48, 0x83, 0xC4, 0x10)                     # add rsp,16
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
     elif k == "istore" and self.tk(e[2]) == "array":     # a[idx] = v: v is an array of items, or one item for all
       self.expr(e[2])
       a.emit(0x50)                                       # push rax   (the indexes)
@@ -9492,8 +9618,13 @@ class CodeGen(Resolver):
       a.emit(0x48, 0x89, 0x0A)                           # mov [rdx],rcx
     elif k == "assign":
       inplace = self.types.get(("inplace", id(s)))        # a = a op x on an array of numbers: a loop on the items (the checker made it)
+      v = s[2]
       if inplace is not None:
         self.stmts(inplace)
+      elif (v[0] == "bin" and v[1] == "+" and v[2][0] == "var" and v[2][1] == s[1] and v[2][3] == s[4]
+            and self.tk(v) in ("str", "text") and self.tk(v[3]) == self.tk(v) and self.tk(v[2]) == self.tk(v)
+            and ("lifted", id(v)) not in self.types):
+        self.append_string(s, v)
       else:
         self.expr(s[2])
         self.var_store(s[1], s[3], s[4], self.tk(s[2]))
@@ -11104,6 +11235,185 @@ class CodeGen(Resolver):
     a.emit(0x5D)                                         # pop rbp
     a.emit(0xC3)                                         # ret
 
+    L_sp_fits, L_sp_done, L_sp_from_start, L_sp_wide, L_sp_empty_target, L_sp_run_from_start, L_sp_no_source, L_sp_written, L_sp_counted, L_sp_compare, L_sp_start, L_sp_next, L_sp_have_code, L_sp_finished = (a.new_label("l_sp_fits"), a.new_label("l_sp_done"), a.new_label("l_sp_from_start"), a.new_label("l_sp_wide"), a.new_label("l_sp_empty_target"), a.new_label("l_sp_run_from_start"), a.new_label("l_sp_no_source"), a.new_label("l_sp_written"), a.new_label("l_sp_counted"), a.new_label("l_sp_compare"), a.new_label("l_sp_start"), a.new_label("l_sp_next"), a.new_label("l_sp_have_code"), a.new_label("l_sp_finished"),)
+    # ---- version 13.3: a str or a text changed in place. All take r8d = size of a character (1 or 4).
+    # rt_sm_own: rax = the object (not 0) -> rax = a copy of its own
+    a.label("rt_sm_own")
+    a.emit(0x55)                                         # push rbp
+    a.emit(0x48, 0x89, 0xE5)                             # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x40)                       # sub rsp, 0x40
+    a.emit(0x48, 0x83, 0xE4, 0xF0)                       # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)                       # mov [rbp-8], rax
+    a.emit(0x4C, 0x89, 0x45, 0xF0)                       # mov [rbp-16], r8
+    a.emit(0x48, 0x8B, 0x08)                             # mov rcx, [rax]
+    a.emit(0x49, 0x0F, 0xAF, 0xC8)                       # imul rcx, r8
+    a.emit(0x48, 0x83, 0xC1, 0x08)                       # add rcx, 8
+    a.call("rt_alloc")
+    a.emit(0x48, 0x8B, 0x75, 0xF8)                       # mov rsi, [rbp-8]
+    a.emit(0x48, 0x8B, 0x0E)                             # mov rcx, [rsi]
+    a.emit(0x48, 0x0F, 0xAF, 0x4D, 0xF0)                 # imul rcx, [rbp-16]
+    a.emit(0x48, 0x83, 0xC1, 0x08)                       # add rcx, 8
+    a.emit(0x48, 0x89, 0xC7)                             # mov rdi, rax
+    a.emit(0xF3, 0xA4)                                   # rep movsb
+    a.emit(0x48, 0x89, 0xEC)                             # mov rsp, rbp
+    a.emit(0x5D)                                         # pop rbp
+    a.emit(0xC3)                                         # ret
+    # rt_sm_append: rax = a string that only its variable (and the caller) holds, rdx = the string to append (0 = empty) -> rax = the string, perhaps moved.
+    # The room is what HeapSize says; when it is too small the block grows to twice what is needed.
+    a.label("rt_sm_append")
+    a.emit(0x55)                                         # push rbp
+    a.emit(0x48, 0x89, 0xE5)                             # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x60)                       # sub rsp, 0x60
+    a.emit(0x48, 0x83, 0xE4, 0xF0)                       # and rsp, -16
+    a.emit(0x48, 0x85, 0xD2)                             # test rdx, rdx
+    a.jcc(4, L_sp_done)
+    a.emit(0x48, 0x89, 0x45, 0xF8)                       # mov [rbp-8], rax
+    a.emit(0x48, 0x89, 0x55, 0xF0)                       # mov [rbp-16], rdx
+    a.emit(0x4C, 0x89, 0x45, 0xE8)                       # mov [rbp-24], r8
+    a.emit(0x48, 0x8B, 0x08)                             # mov rcx, [rax]
+    a.emit(0x48, 0x03, 0x0A)                             # add rcx, [rdx]
+    a.emit(0x48, 0x89, 0x4D, 0xE0)                       # mov [rbp-32], rcx
+    a.emit(0x49, 0x0F, 0xAF, 0xC8)                       # imul rcx, r8
+    a.emit(0x48, 0x83, 0xC1, 0x10)                       # add rcx, 16
+    a.emit(0x48, 0x89, 0x4D, 0xD8)                       # mov [rbp-40], rcx
+    a.rip([0x48, 0x8B, 0x0D], "heap")                    # mov rcx,[heap]
+    a.emit(0x31, 0xD2)                                   # xor edx, edx
+    a.emit(0x4C, 0x8B, 0x45, 0xF8)                       # mov r8, [rbp-8]
+    a.emit(0x49, 0x83, 0xE8, 0x08)                       # sub r8, 8
+    a.rip([0xFF, 0x15], "HeapSize")
+    a.emit(0x48, 0x3B, 0x45, 0xD8)                       # cmp rax, [rbp-40]
+    a.jcc(3, L_sp_fits)
+    a.rip([0x48, 0x8B, 0x0D], "heap")                    # mov rcx,[heap]
+    a.emit(0x31, 0xD2)                                   # xor edx, edx
+    a.emit(0x4C, 0x8B, 0x45, 0xF8)                       # mov r8, [rbp-8]
+    a.emit(0x49, 0x83, 0xE8, 0x08)                       # sub r8, 8
+    a.emit(0x4C, 0x8B, 0x4D, 0xD8)                       # mov r9, [rbp-40]
+    a.emit(0x4D, 0x01, 0xC9)                             # add r9, r9
+    a.rip([0xFF, 0x15], "HeapReAlloc")
+    a.emit(0x48, 0x85, 0xC0)                             # test rax, rax
+    a.jcc(4, "rt_nomem")
+    a.emit(0x48, 0x83, 0xC0, 0x08)                       # add rax, 8
+    a.emit(0x48, 0x89, 0x45, 0xF8)                       # mov [rbp-8], rax
+    a.label(L_sp_fits)
+    a.emit(0x48, 0x8B, 0x45, 0xF8)                       # mov rax, [rbp-8]
+    a.emit(0x48, 0x8B, 0x08)                             # mov rcx, [rax]
+    a.emit(0x48, 0x0F, 0xAF, 0x4D, 0xE8)                 # imul rcx, [rbp-24]
+    a.emit(0x48, 0x8D, 0x7C, 0x08, 0x08)                 # lea rdi, [rax+rcx+8]
+    a.emit(0x48, 0x8B, 0x75, 0xF0)                       # mov rsi, [rbp-16]
+    a.emit(0x48, 0x8B, 0x0E)                             # mov rcx, [rsi]
+    a.emit(0x48, 0x0F, 0xAF, 0x4D, 0xE8)                 # imul rcx, [rbp-24]
+    a.emit(0x48, 0x83, 0xC6, 0x08)                       # add rsi, 8
+    a.emit(0xF3, 0xA4)                                   # rep movsb
+    a.emit(0x48, 0x8B, 0x4D, 0xE0)                       # mov rcx, [rbp-32]
+    a.emit(0x48, 0x89, 0x08)                             # mov [rax], rcx
+    a.label(L_sp_done)
+    a.emit(0x48, 0x89, 0xEC)                             # mov rsp, rbp
+    a.emit(0x5D)                                         # pop rbp
+    a.emit(0xC3)                                         # ret
+    # rt_sm_put: rax = the string (of its own), rcx = index (negative: from the end), rdx = the code
+    a.label("rt_sm_put")
+    a.emit(0x48, 0x85, 0xC0)                             # test rax, rax
+    a.jcc(4, "rt_badstrindex")
+    a.emit(0x4C, 0x8B, 0x08)                             # mov r9, [rax]
+    a.emit(0x48, 0x85, 0xC9)                             # test rcx, rcx
+    a.jcc(9, L_sp_from_start)
+    a.emit(0x4C, 0x01, 0xC9)                             # add rcx, r9
+    a.label(L_sp_from_start)
+    a.emit(0x4C, 0x39, 0xC9)                             # cmp rcx, r9
+    a.jcc(3, "rt_badstrindex")
+    a.emit(0x49, 0x83, 0xF8, 0x04)                       # cmp r8, 4
+    a.jcc(4, L_sp_wide)
+    a.emit(0x48, 0x81, 0xFA, 0xFF, 0x00, 0x00, 0x00)     # cmp rdx, 255
+    a.jcc(7, "rt_badbyte")
+    a.emit(0x88, 0x54, 0x08, 0x08)                       # mov byte ptr [rax+rcx+8], dl
+    a.emit(0xC3)                                         # ret
+    a.label(L_sp_wide)
+    a.emit(0x48, 0x81, 0xFA, 0xFF, 0xFF, 0x10, 0x00)     # cmp rdx, 0x10FFFF
+    a.jcc(7, "rt_badchar")
+    a.emit(0x89, 0x54, 0x88, 0x08)                       # mov dword ptr [rax+rcx*4+8], edx
+    a.emit(0xC3)                                         # ret
+    # rt_sm_putrun: rax = the string, rcx = position, rdx = a string of the same type written there (it must fit)
+    a.label("rt_sm_putrun")
+    a.emit(0x45, 0x31, 0xC9)                             # xor r9d, r9d
+    a.emit(0x48, 0x85, 0xC0)                             # test rax, rax
+    a.jcc(4, L_sp_empty_target)
+    a.emit(0x4C, 0x8B, 0x08)                             # mov r9, [rax]
+    a.label(L_sp_empty_target)
+    a.emit(0x48, 0x85, 0xC9)                             # test rcx, rcx
+    a.jcc(9, L_sp_run_from_start)
+    a.emit(0x4C, 0x01, 0xC9)                             # add rcx, r9
+    a.label(L_sp_run_from_start)
+    a.emit(0x4C, 0x39, 0xC9)                             # cmp rcx, r9
+    a.jcc(7, "rt_badstrindex")
+    a.emit(0x45, 0x31, 0xD2)                             # xor r10d, r10d
+    a.emit(0x48, 0x85, 0xD2)                             # test rdx, rdx
+    a.jcc(4, L_sp_no_source)
+    a.emit(0x4C, 0x8B, 0x12)                             # mov r10, [rdx]
+    a.label(L_sp_no_source)
+    a.emit(0x49, 0x29, 0xC9)                             # sub r9, rcx
+    a.emit(0x4D, 0x39, 0xCA)                             # cmp r10, r9
+    a.jcc(7, "rt_badstrindex")
+    a.emit(0x4D, 0x85, 0xD2)                             # test r10, r10
+    a.jcc(4, L_sp_written)
+    a.emit(0x49, 0x0F, 0xAF, 0xC8)                       # imul rcx, r8
+    a.emit(0x48, 0x8D, 0x7C, 0x08, 0x08)                 # lea rdi, [rax+rcx+8]
+    a.emit(0x48, 0x8D, 0x72, 0x08)                       # lea rsi, [rdx+8]
+    a.emit(0x4C, 0x89, 0xD1)                             # mov rcx, r10
+    a.emit(0x49, 0x0F, 0xAF, 0xC8)                       # imul rcx, r8
+    a.emit(0xF3, 0xA4)                                   # rep movsb
+    a.label(L_sp_written)
+    a.emit(0xC3)                                         # ret
+    # rt_sm_putn: rax = the string, rcx = an array of indexes, rdx = an array of codes of the same length, or one code when r9d = 1
+    a.label("rt_sm_putn")
+    a.emit(0x55)                                         # push rbp
+    a.emit(0x48, 0x89, 0xE5)                             # mov rbp, rsp
+    a.emit(0x48, 0x83, 0xEC, 0x60)                       # sub rsp, 0x60
+    a.emit(0x48, 0x83, 0xE4, 0xF0)                       # and rsp, -16
+    a.emit(0x48, 0x89, 0x45, 0xF8)                       # mov [rbp-8], rax
+    a.emit(0x48, 0x89, 0x4D, 0xF0)                       # mov [rbp-16], rcx
+    a.emit(0x48, 0x89, 0x55, 0xE8)                       # mov [rbp-24], rdx
+    a.emit(0x4C, 0x89, 0x45, 0xE0)                       # mov [rbp-32], r8
+    a.emit(0x4C, 0x89, 0x4D, 0xD8)                       # mov [rbp-40], r9
+    a.emit(0x45, 0x31, 0xD2)                             # xor r10d, r10d
+    a.emit(0x48, 0x85, 0xC9)                             # test rcx, rcx
+    a.jcc(4, L_sp_counted)
+    a.emit(0x4C, 0x8B, 0x11)                             # mov r10, [rcx]
+    a.label(L_sp_counted)
+    a.emit(0x4C, 0x89, 0x55, 0xD0)                       # mov [rbp-48], r10
+    a.emit(0x4D, 0x85, 0xC9)                             # test r9, r9
+    a.jcc(5, L_sp_start)
+    a.emit(0x45, 0x31, 0xDB)                             # xor r11d, r11d
+    a.emit(0x48, 0x85, 0xD2)                             # test rdx, rdx
+    a.jcc(4, L_sp_compare)
+    a.emit(0x4C, 0x8B, 0x1A)                             # mov r11, [rdx]
+    a.label(L_sp_compare)
+    a.emit(0x4D, 0x39, 0xDA)                             # cmp r10, r11
+    a.jcc(5, "rt_badlen")
+    a.label(L_sp_start)
+    a.emit(0x48, 0xC7, 0x45, 0xC8, 0x00, 0x00, 0x00, 0x00) # mov qword ptr [rbp-56], 0
+    a.label(L_sp_next)
+    a.emit(0x4C, 0x8B, 0x55, 0xC8)                       # mov r10, [rbp-56]
+    a.emit(0x4C, 0x3B, 0x55, 0xD0)                       # cmp r10, [rbp-48]
+    a.jcc(3, L_sp_finished)
+    a.emit(0x48, 0x8B, 0x55, 0xE8)                       # mov rdx, [rbp-24]
+    a.emit(0x48, 0x83, 0x7D, 0xD8, 0x00)                 # cmp qword ptr [rbp-40], 0
+    a.jcc(5, L_sp_have_code)
+    a.emit(0x48, 0x8B, 0x52, 0x10)                       # mov rdx, [rdx+16]
+    a.emit(0x4A, 0x8B, 0x14, 0xD2)                       # mov rdx, [rdx+r10*8]
+    a.label(L_sp_have_code)
+    a.emit(0x48, 0x8B, 0x4D, 0xF0)                       # mov rcx, [rbp-16]
+    a.emit(0x48, 0x8B, 0x49, 0x10)                       # mov rcx, [rcx+16]
+    a.emit(0x4A, 0x8B, 0x0C, 0xD1)                       # mov rcx, [rcx+r10*8]
+    a.emit(0x48, 0x8B, 0x45, 0xF8)                       # mov rax, [rbp-8]
+    a.emit(0x4C, 0x8B, 0x45, 0xE0)                       # mov r8, [rbp-32]
+    a.call("rt_sm_put")
+    a.emit(0x48, 0xFF, 0x45, 0xC8)                       # inc qword ptr [rbp-56]
+    a.jmp(L_sp_next)
+    a.label(L_sp_finished)
+    a.emit(0x48, 0x89, 0xEC)                             # mov rsp, rbp
+    a.emit(0x5D)                                         # pop rbp
+    a.emit(0xC3)                                         # ret
+
     # ---- version 9.4: rt_split_sep: rax = a str or a text (0 = empty), rdx = the separator (a str or a text, 0 = empty), r8d = size of a character (1 or 4) -> rax = a new array of the pieces (str or text objects; an empty piece is 0).
     # The empty separator splits into characters (the empty string gives no pieces). Two passes: count the pieces, then make them (like rt_split). Locals: [rbp-8] the string, -16 size, -24 count, -32 the array, -40 position, -48 remaining, -56 index, -64 start of the piece, -72 its length, -80 the separator.
     a.label("rt_split_sep")
@@ -11725,7 +12035,7 @@ IMMORTAL = 1 << 62                      # header of the static objects (referenc
 IMAGE_BASE = 0x140000000
 SECT_ALIGN = 0x1000
 FILE_ALIGN = 0x200
-IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute", "Sleep", "PeekConsoleInputW", "ReadConsoleInputW"]
+IMPORTS = ["GetStdHandle", "WriteFile", "CreateFileW", "GetFileSizeEx", "ReadFile", "CloseHandle", "SetConsoleOutputCP", "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "HeapSize", "HeapReAlloc", "GetSystemTimePreciseAsFileTime", "GetLocalTime", "GetCommandLineW", "GetConsoleMode", "SetConsoleMode", "DeleteFileW", "GetFileAttributesW", "GetFileAttributesExW", "CreateDirectoryW", "RemoveDirectoryW", "MoveFileW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetEnvironmentVariableW", "FileTimeToLocalFileTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime", "SystemTimeToFileTime", "GetFullPathNameW", "SetCurrentDirectoryW", "GetModuleFileNameW", "CreateProcessW", "WaitForSingleObject", "GetExitCodeProcess", "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleTextAttribute", "SetConsoleCursorPosition", "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute", "Sleep", "PeekConsoleInputW", "ReadConsoleInputW"]
 
 
 def align(x, a):

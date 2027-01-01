@@ -2,4 +2,4 @@
 4400
 54
 end
-heap: allocs=850 frees=849 live=1
+heap: allocs=801 frees=800 live=1

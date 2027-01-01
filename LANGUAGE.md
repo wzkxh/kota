@@ -82,8 +82,8 @@ See additional documents in [docs/](docs/).
     joined with `+` (`'abc' + 'def'`) are one literal made by the compiler at compile time.
   - A hex string `#'01020304 05ff'`: the `str` of these bytes (two hex digits make a byte, blanks
     are ignored; an odd number of digits is an error). No hex form of a `text`.
-  - A literal is an immutable value: `s = 'abc'`, `NAME = "text"`, `f('x')`. That is, you can't
-    write s[2] = 'x'. `''` and `""` are the empty string.
+  - A literal never changes: after `s = 'abc'; s@0 = #41` the literal is still `'abc'` (see
+    "Changing a string"). `''` and `""` are the empty string.
   - Output is UTF-8: a `str` is written as it is, a `text` is encoded before printing.
 
 ### Array literals and the general array form
@@ -138,9 +138,9 @@ Seven types, and `void` for a function without a result:
   - **int** - 64-bit signed integer (two's complement); a result that does not fit is a runtime
     error;
   - **float** - 64-bit IEEE 754 number;
-  - **str** - immutable byte string (a sequence of bytes, a zero byte is allowed); its length counts
+  - **str** - byte string, a value (a sequence of bytes, a zero byte is allowed); its length counts
     bytes;
-  - **text** - immutable Unicode string (a sequence of characters, code points); its length counts
+  - **text** - Unicode string, a value (a sequence of characters, code points); its length counts
     characters;
   - **function** - a closure; written `fn(T1,T2)->R` in compiler messages.
   - **array** - a one-dimensional sequence of values of one type (length 0 or more); written `[]T`
@@ -569,10 +569,22 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
 - **Strings: character and slice.** `s[i]` is the character number `i` of a str or a text (the first
   is 0, a negative `i` counts from the end: `s[-1]` is the last) as a string of one character of the
   same type (a byte for `str`, a code point for `text`); an `i` outside the string is the runtime
-  error `string index out of range` (removed with `CHECK_BOUNDS = False`). A string is an immutable
-  value: a character or a slice of it cannot be assigned (`s[0] = 'x'` is a compile error). `s[ii]`
+  error `string index out of range` (removed with `CHECK_BOUNDS = False`). A character or a
+  slice of a string cannot be assigned with `[]` (`s[0] = 'x'` is a compile error). `s[ii]`
   with an array of ints `ii` is the string of the picked characters (`'hello'[4 0 0]` is `ohh`); an
   empty `ii` gives the empty string. Slices: see the next item.
+- **Changing a string:** `s@i` reads a code, and these write codes into a `str` or a `text` that
+  is in a variable. Its length does not change.
+  - `s@i = n` sets the code at `i` (negative: from the end); `s@i += n` and the other `op=` work.
+  - `s@ii = nn` sets the codes at the indexes `ii` to the array `nn` of the same length, or all of
+    them to one int: `s@2 3 = #61 #62`, `s@(p..p+4) = 0`.
+  - `s@p = t` writes the string `t` (of the same type) from position `p`; it must fit:
+    `code@p = #'deadbeef'`.
+  - A code is from 0 to 255 in a `str`, to `#10ffff` in a `text`. A code or an index outside is a
+    runtime error.
+  - A string is still a value: after `t = s`, changing `s` leaves `t` as it was.
+  - `s += t` appends in place when only `s` holds the string, keeping spare room, so building a
+    long string in a loop is fast.
 - **Slices**, `a[i..j]`, `a[i...j]`, `a[i:j]` of an array, a str or a text give a new array or
   string of the same type. `a[i..j]` and `a[i:j]` are from `i` up to `j`, `j` not included;
   `a[i...j]` includes `j`; `a[i..]` `a[i:]` `a[i...]` go to the end; `a[..j]` `a[:j]` start at the

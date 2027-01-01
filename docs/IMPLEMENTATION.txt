@@ -2650,3 +2650,16 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   empty item after a final LF).
 - **Cube root:** inline code: a guess from the bits (a third of the exponent), six Newton steps,
   subnormals scaled first; within 2 ulp, exact for exact cubes. `/ /x` is still the fourth root.
+
+109. Version 133: changing a str or a text
+------------------------------------------
+- **Owner:** strings that change, for code generation as in kota.py; `s@2 3=#61 #62`, `s@p=str`;
+  `text` too if nearly free.
+- **Values:** as with arrays, a shared string or a literal is copied before the first change.
+- **`s@i = v`** (statement "spatch"): the variable's string is made its own (header above 15:
+  rt_sm_own), then written.
+- **`s += t`** (append_string): in place when the string is held by the variable and the loaded left
+  operand only (header 16). The room is the block's size by HeapSize; HeapReAlloc to twice the need
+  when too small. The string object is unchanged: its length word only. Any other `+` is as before.
+  `s = s + a + b` and items (`a[i] += t`, `d[k] += t`) are not done in place.
+- The emulator has HeapSize and HeapReAlloc; HeapReAlloc always moves and poisons the old block.

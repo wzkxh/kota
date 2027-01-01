@@ -1,0 +1,76 @@
+-- s@i = v changes a str or a text in place; every other holder keeps the old value
+code = #'000000'
+code@0 = #90
+code@2 = 255
+assert code==#'9000ff'
+code@0 1 = #61 #62
+assert code@0==97 && code@1==98
+code@_1 = 0
+assert code@2==0
+code@(0..2) = 0
+assert code==#'000000'
+s = 'abcdef'
+t = s
+s@0 = #58
+assert s=='Xbcdef' && t=='abcdef'
+s@1 = 'YZ'
+assert s=='XYZdef'
+s@(4 5) = s@(0..2)          -- codes of its own
+assert s=='XYZdXY'
+s@0 = ''; s@6 = ''
+assert s=='XYZdXY'
+u = 'ab'+'cd'
+u@(2 3) = u@(0..2)
+assert u=='abab'
+u@0 1 += 1
+assert u=='bcab'
+u@0 += 1; u@1 -= 2
+assert u=='caab'
+x = "ыы"
+y = x
+x@0 = #44f
+assert x=="яы" && y=="ыы"
+x@1 = "ю"
+assert x=="яю"
+function patch(c):
+  c@0 = #21
+  return c
+w = 'abc'
+assert patch(w)=='!bc' && w=='abc'
+g = 'abc'
+function set(i,v): ^g@i = v
+set(1,#3f)
+assert g=='a?c'
+a = ['ab','cd']
+for k::a:
+  k@0 = #2a
+  assert k@0==42
+assert a === ['ab','cd']
+-- s += x grows in the block it has
+b = ''
+for i::..20000: b += 'x'
+assert $(//b)==1 && |b==20000
+b = 'n'
+for i::..100: b += ''+i
+assert b@0==#6e && |b==191
+c = b
+c += '!'
+b += '?'
+assert c@_1==#21 && b@_1==#3f && |c==|b
+d = 'ab'
+d += d
+d += d
+assert d=='abababab'
+e = "ы"
+for i::..1000: e += "ю"
+assert |e==1001 && e@1000==#44e
+h = 'a'
+function more():
+  ^h += 'b'
+  return 'c'
+h += more()                 -- the old h, then what more() returns
+assert h=='ac'
+m = #''
+m += #'90'; m += #''; m += #'c3'
+assert m==#'90c3'
+print 'ok'

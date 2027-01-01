@@ -2,11 +2,16 @@
 
 *Kota is not yet stable.*
 
+## Version 133
+- **Changing strings:** `s@i = n`, `s@ii = nn` and `s@p = t` write into a `str` or a `text`; other
+  holders of the string keep the old value.
+- **Faster `s += t`:** appends in place, with spare room.
+- Total **899** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 132
 - **`//s`:** the lines of a `str` or a `text`.
 - **`//x`:** the cube root of a number (was `/ /x`, the square root twice).
-- Total **897** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
 
 ## Version 131
 - **Paths in imports:** `<lib/m`, `<../m`, `<'my dir/m'`, relative to the importing file.

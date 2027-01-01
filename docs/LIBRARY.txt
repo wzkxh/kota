@@ -935,6 +935,17 @@ array *rt_lines(string *s, int size)
   return a;
 }
 
+// 13.3, a str or a text changed in place (size = bytes of a character: 1 or 4). The compiled code calls rt_sm_own
+// first when someone else holds the string.
+string *rt_sm_own(string *s, int size);                  // a copy
+string *rt_sm_append(string *s, string *t, int size) {   // s += t, s held by the variable only
+  if(HeapSize(s) < needed) s = HeapReAlloc(s, 2 * needed);
+  copy t after s; s->length += t->length; return s;
+}
+void rt_sm_put(string *s, long i, long code, int size);          // s@i = code, checked
+void rt_sm_putrun(string *s, long p, string *t, int size);       // s@p = t, must fit
+void rt_sm_putn(string *s, array *ii, long v, int size, int one); // s@ii = v: an array, or one code
+
 array *rt_split_sep(string *s, string *sep, int size)  // s % sep: an array of pieces (the empty
                                                        // string with a non-empty separator has one
                                                        // empty piece, with the empty separator

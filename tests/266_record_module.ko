@@ -1,0 +1,16 @@
+-- a record of a module, and fields that have the names of other things
+<mod_record
+record Odd: x, add, origin, mod_record
+a = mod_record.Vec(1,2)
+b = mod_record.add(a,mod_record.Vec(10,20))
+assert b.x==11 && b.y==22
+mod_record.origin.x = 5
+assert mod_record.origin.x==5 && mod_record.add(a,mod_record.origin).x==6
+x = 1
+o = Odd(2,3,a,4)
+o.x += x
+assert o.x==3 && o.add==3 && o.origin.y==2 && o.mod_record==4 && x==1
+record Other: y, z
+function ys(r): = r.y        -- two records have a field y: one version of the function for each
+assert ys(a)==2 && ys(Other('why',0))=='why'
+print 'ok'

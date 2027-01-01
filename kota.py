@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "133"            # see RELEASE_NOTES.md
+VERSION = "134"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -158,7 +158,7 @@ def strip_comments(src, base=0):
 # ----------------------------------------------------------------------------
 # Lexer  (produces NEWLINE / INDENT / DEDENT tokens as well)
 # ----------------------------------------------------------------------------
-KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert", "case", "when", "delete"}
+KEYWORDS = {"if", "elif", "else", "while", "until", "for", "break", "continue", "print", "exit", "function", "return", "skip", "assert", "case", "when", "delete", "record"}
 STMT_KW = {"if", "while", "until", "for", "break", "continue", "print", "exit", "return", "skip", "assert", "case", "delete"}
 
 TOKEN_RE = re.compile(r"""
@@ -173,7 +173,7 @@ TOKEN_RE = re.compile(r"""
   | (?P<flt>\d+(?:_\d+)*(?:\.\d+(?:_\d+)*(?:[eE][-+_]?\d+(?:_\d+)*)?|[eE][-+_]?\d+(?:_\d+)*))
   | (?P<num>\d\w*(?:\#(?![\[:{])\w*)?)
   | (?P<id>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)   # m.x: a name of the module m
-  | (?P<op>\#\[|\#\{|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|//=|//|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
+  | (?P<op>\#\[|\#\{|\#:|\?!=|\?!|&&=|\|\|=|<<=|>>=|\+\+=|\+>=|<\*=|\*>=|\\=|===|==|!=|<=|>=|~~|&&|\|\||<<|>>|\+\+|\+>|<\*|\*>|\+=|-=|//=|//|\*=|/=|%=|\^=|&=|\|=|~=|\.\.\.|\.\.|\.(?=[A-Za-z_])|::|[-+*/%<>=!(){}\[\];,:&|~^\\?@$])
 """, re.X | re.A)
 
 UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "===", "\u2208": "::",
@@ -588,7 +588,7 @@ class Scope:
 def is_assert_const(node):
   """True for a literal or fully constant container in `assert expr op const`."""
   k = node[0]
-  if k in ("num", "flt", "bstr", "btext", "arr", "nullfn"):
+  if k in ("num", "flt", "bstr", "btext", "arr", "nullfn", "nil"):
     return True
   if k == "alit":
     return all(is_assert_const(x) for x in node[1])
@@ -602,7 +602,7 @@ def is_assert_const(node):
 
 
 ZERO_LITERALS = ("num", "flt", "bstr", "btext", "nullfn")   # the nodes that can be an operand of `#:` (the checker looks at the value: it must be zero)
-PURE_KINDS = {"var", "num", "flt", "bstr", "btext", "arr", "alit", "dlit", "nullfn", "pos", "neg", "not", "bnot", "bin", "and", "cond", "elvis",
+PURE_KINDS = {"var", "num", "flt", "bstr", "btext", "arr", "alit", "dlit", "nullfn", "nil", "pos", "neg", "not", "bnot", "bin", "and", "cond", "elvis",
               "aeq", "in", "size", "index", "slice", "reshape", "sqrt", "cbrt", "ifloor", "iceil", "fround", "prime", "amp", "range", "mkdict", "mkset"}
 
 
@@ -650,7 +650,7 @@ def render_tokens(toks):
       t = v
     operand_before = prev is not None and (prev[0] in ("num", "hex", "flt", "str", "id") or prev[1] in (")", "]", "}"))
     unary = k == "op" and t in ("#:", "-", "!", "~", "?", "\\", "^", "@", "/", "//", "<<", ">>", ">", "&", "~~", "++", "*", "<", "<=", ">=") and not operand_before
-    if out and not prefix and t not in (")", "]", "}", ",", ";") and not (t in ("(", "[") and operand_before) and not (out[-1] in ("(", "[", "#[", "#{")):
+    if out and not prefix and t not in (")", "]", "}", ",", ";", ".") and not (t in ("(", "[") and operand_before) and out[-1] != "." and not (out[-1] in ("(", "[", "#[", "#{")):
       out.append(" ")
     out.append(t)
     prefix = unary
@@ -733,10 +733,19 @@ def type_sig(t, seen=()):
     if None in parts:
       return None
     return f"{t.kind}{'*' if t.rest else ''}({','.join(parts)})"
-  return f"{t.kind}{t.ret}" if t.kind == "lib" else t.kind
+  return f"{t.kind}{t.ret}" if t.kind == "lib" else f"record {t.ret.name}" if t.kind == "record" else t.kind
 
 
 MAX_COPIES = 50                           # versions of one function (a recursion that changes the types of its arguments never ends)
+
+
+class RecDecl:
+  """`record Name: a, b`: the fields and (for the Checker) one type for each of them in the whole program"""
+  def __init__(self, name):
+    self.name, self.fields, self.types, self.ty, self.line = name, [], [], None, 0
+
+
+NO_RECORD = RecDecl("?")                # the type of a value that is only ever ^0
 
 
 class Parser:
@@ -786,6 +795,7 @@ class Parser:
                     b"runtime error: bad file handle\n",
                     b"runtime error: too many open files\n",
                     b"runtime error: '*' gives a wrong number of values\n",
+                    b"runtime error: the record is ^0 (no record)\n",
 ]
     self.byte_strings = []              # str literals (bytes), stored in .data as [u64 length][bytes]
     self.text_strings = []              # text literals (lists of code points), stored as [u64 count][u32 ...]
@@ -801,6 +811,7 @@ class Parser:
     self.dropping = 0                   # > 0: parsing the code of an `if %V:` that is not compiled (what it defines does not exist)
     self.in_library = False             # parsing the source of a library function written in Kota: it may use the internal functions \1 ...
     self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
+    self.records = {}                   # name -> RecDecl
     self.repr_names = set()             # the entries of REPR_LIB to add (the second pass: see compile_source)
     self.ns = Names(None)               # the names of the file being parsed
     self.modules = {}                   # the loaded modules: name -> (real path, exported names)
@@ -949,11 +960,14 @@ class Parser:
         A module is entered into self.modules."""
     stmts, exports = self.header()
     self.t = self.t[:self.i] + self.rename(self.t[self.i:])
+    for j in range(self.i, len(self.t) - 1):            # the records of this file are known before any use of them
+      if self.t[j][:2] == ("kw", "record") and self.t[j + 1][0] == "id":
+        self.records.setdefault(self.t[j + 1][1], RecDecl(self.t[j + 1][1]))
     body = self.program()
     stmts += self.prelude() + body
     prefix = self.ns.prefix + "." if self.ns.prefix else ""
     sc = self.global_scope
-    top = set(sc.slots) | set(sc.consts) | {f.name for f in sc.named_fns}
+    top = set(sc.slots) | set(sc.consts) | {f.name for f in sc.named_fns} | set(self.records)
     for name, line in exports:
       if prefix + name not in top:
         raise CompileError(f"line {line}: '{name}' is exported but not defined at the top level of this file")
@@ -1109,22 +1123,35 @@ class Parser:
   def rename(self, toks):
     """the tokens of a file with every name replaced by the internal one (self.ns)"""
     ns, out = self.ns, []
+    plain = {v for k, v, _ in toks if k == "id" and "." not in v}
+    def own(v):                                         # a name of this file (or one that a `<*m` gave)
+      ns.used.add(f"{ns.prefix}.{v}" if ns.prefix else v)
+      return ns.star[v] if v in ns.star else f"{ns.prefix}.{v}" if ns.prefix else v
+    def field(names, line):                             # `.x` or `.x.y` after a value: the names of fields stay as they are
+      for i, x in enumerate(names.split(".")):
+        if i:
+          out.append(("op", ".", line))
+        out.append(("id", x, line))
     for tok in toks:
       k, v, line = tok
+      if k == "id" and out and out[-1][:2] == ("op", "."):
+        field(v, line)
+        continue
       if k == "id" and v != "_":
-        if "." not in v:
-          ns.used.add(f"{ns.prefix}.{v}" if ns.prefix else v)
         if "." in v:
           module, _, x = v.partition(".")
           if module not in ns.aliases:
-            raise CompileError(f"line {line}: '{v}': no module '{module}' is imported here (write <{module} at the top)")
+            if module not in plain:
+              raise CompileError(f"line {line}: '{v}': no module '{module}' is imported here (write <{module} at the top)")
+            out.append(("id", own(module), line))       # r.x: a field of the record in the variable r
+            out.append(("op", ".", line))
+            field(x, line)
+            continue
           if x not in self.modules[module][1]:
             raise CompileError(f"line {line}: the module '{module}' does not export '{x}'")
           v = Qualified(v)
-        elif v in ns.star:
-          v = ns.star[v]
-        elif ns.prefix:
-          v = f"{ns.prefix}.{v}"
+        else:
+          v = own(v)
         tok = (k, v, line)
       out.append(tok)
     return out
@@ -1652,7 +1679,7 @@ class Parser:
     if len(targets) > MAX_MULTI:
       raise CompileError(f"line {line}: too many variables in a multiple assignment (at most {MAX_MULTI})")
     pre = []
-    refs = [self.item_ref(t, pre) if t[0] in ("item", "slice") else None for t in targets]
+    refs = [self.item_ref(t, pre) if t[0] in ("item", "slice", "field") else None for t in targets]
     self.ctx.append("(")                     # as in the arguments of a call: a `,` ends a one-line function body
     exprs = [self.expr()]
     while self.accept(","):
@@ -1753,7 +1780,10 @@ class Parser:
   def expr_stmt(self):
     line = self.peek()[2]
     e = self.expr()
-    if (e[0] in ("index", "slice") and self.peek()[0] == "op" and self.peek()[1] in ("=", ",")) or (e[0] == "var" and self.is_(",")):
+    fld, (k, v, _) = self.field_under(e), self.peek()
+    if fld is not None and k == "op" and (v in COMPOUND or v == "=" and fld is not e):
+      return self.field_assignment(e, fld, line)
+    if (e[0] in ("index", "slice", "field") and self.peek()[0] == "op" and self.peek()[1] in ("=", ",")) or (e[0] == "var" and self.is_(",")):
       return self.item_assignment(e, line)
     if e[0] == "slice" and self.peek()[0] == "op" and self.peek()[1] in COMPOUND:     # a[i..j] op= v  ->  i' = i; j' = j; a[i'..j'] = a[i'..j'] op v   (the bounds are computed once)
       t = self.target_of(e, line)
@@ -1824,6 +1854,8 @@ class Parser:
       if is_const_name(e[1]):
         raise CompileError(f"line {line}: constant '{e[1]}' cannot be changed")
       return ("name", e[1], e[3], e[2])
+    if e[0] == "field":
+      return ("field", e[1], e[2], line)
     if e[0] in ("index", "slice"):
       root = self.split_path(e[1])[0]
       if root[0] == "var":
@@ -1871,6 +1903,8 @@ class Parser:
       name = self.hidden(line)
       pre.append(("assign", name, x, line, None))
       return ("var", name, line, None)
+    if t[0] == "field":                                  # r.f: the record is computed now
+      return self.hold(t[1], pre, t[3])
     if t[1][0] != "var":                                 # m[i][j]: the outer indexes first
       path = [one(i, line) for i, line in self.split_path(t[1])[1]]
       root = self.split_path(t[1])[0]
@@ -1882,6 +1916,8 @@ class Parser:
   def store_node(self, t, ref, e, line):
     if t[0] == "name":
       return self.assign_node(t[1], t[2], t[3], e)
+    if t[0] == "field":
+      return ("exprstmt", ("setfield", ref, t[2], e, line), line)
     if t[1][0] != "var":                                 # the value is computed before anything is moved out
       name = self.hidden(line)
       value = ("var", name, line, None)
@@ -1894,31 +1930,68 @@ class Parser:
 
   def item_assignment(self, e, line):
     """a[i] = v, a[i] = b[j] = v, a[1], x, a[2] = 7, 8, 9 (the statement started with an item): the indexes are computed first, then the values, then the stores"""
-    targets = [self.target_of(e, line)]
+    written = [e]                                          # the targets as they are written
+    def through_field(x):
+      return self.field_under(x) not in (None, x)
+    targets = [None if through_field(e) else self.target_of(e, line)]
     try:
       while self.accept(","):
-        targets.append(self.target_of(self.expr(), line))
+        x = self.expr()
+        written.append(x)
+        targets.append(None if through_field(x) else self.target_of(x, line))
     except CompileError:
       if e[0] == "var":                                  # not an assignment of items: the old message
         raise CompileError(f"line {line}: expected end of statement, found ','")
       raise
-    if len(targets) > 1 and not any(t[0] in ("item", "slice") for t in targets) or (len(targets) == 1 and e[0] == "var"):
+    if None in targets:
+      self.expect("=")
+      return self.multi_through_fields(written, targets, line)
+    if len(targets) > 1 and not any(t[0] in ("item", "slice", "field") for t in targets) or (len(targets) == 1 and e[0] == "var"):
       raise CompileError(f"line {line}: expected end of statement, found ','")
     self.expect("=")
     if len(targets) > 1:
       return self.multi_values(targets, line)
     return self.chain_rest([targets[0]], self.expr(), line)
 
+  def multi_through_fields(self, written, targets, line):
+    """a multiple assignment with items of fields among the targets (r.a[i], x = r.a[j], 1): records and indexes are computed first, then the values
+    go into hidden variables as in any multiple assignment, then they are stored one after the other"""
+    pre, stores, temps = [], [], []
+    for x, t in zip(written, targets):
+      temps.append(self.hidden(line))
+      value = ("var", temps[-1], line, None)
+      if t is None:
+        fld = self.field_under(x)
+        rec = self.hold(fld[1], pre, line)
+        cont = ("var", self.hidden(line), line, None)
+        target = self.replace_base(x, fld, cont)
+        if target[0] not in ("index", "slice"):
+          raise CompileError(f"line {line}: this cannot be assigned in a multiple assignment")
+        inner = self.target_of(target, line)
+        ref = self.item_ref(inner, pre)
+        stores += [("assign", cont[1], ("takefield", rec, fld[2], line), line, None), self.store_node(inner, ref, value, line),
+                   ("exprstmt", ("setfield", rec, fld[2], cont, line), line)]
+      else:
+        ref = self.item_ref(t, pre) if t[0] in ("item", "slice", "field") else None
+        stores.append(self.store_node(t, ref, value, line))
+    if len(temps) == 1:
+      v = self.expr()
+      self.end_stmt()
+      values = ("assign", temps[0], v, line, None)
+    else:
+      values = self.multi_values([("name", n, None, line) for n in temps], line)
+    return ("block", pre + [values] + stores)
+
   def chain_rest(self, chain, v, line):
     """a chain of targets (variables or items) after the first `=`: `chain` holds the targets read so far, `v` is the expression read last;
     if `=` follows, `v` was one more target. The indexes are computed first, then the value (once), then the stores, the last target first."""
-    while self.is_("=") and v[0] in ("index", "slice", "var"):
+    while self.is_("=") and v[0] in ("index", "slice", "var", "field"):
       chain.append(self.target_of(v, line))
       self.next()
       v = self.expr()
     self.end_stmt()
     pre = []
-    refs = [self.item_ref(t, pre) if t[0] in ("item", "slice") else None for t in chain]
+    refs = [self.item_ref(t, pre) if t[0] in ("item", "slice", "field") else None for t in chain]
     if len(chain) == 1:
       node = self.store_node(chain[0], refs[0], v, line)
       return node if not pre else ("block", pre + [node])
@@ -2084,6 +2157,19 @@ class Parser:
     self.del_depth, fresh = None, e is self.del_all          # fresh: `x[]`, the variable gets a new empty object
     if e[0] == "dget":
       raise CompileError(f"line {line}: 'delete' takes d[k], without a default value")
+    fld = self.field_under(e)
+    if fld is not None and fld is not e:                    # delete r.f[i]: in a hidden variable, like an assignment
+      self.end_stmt()
+      pre = []
+      rec = self.hold(fld[1], pre, line)
+      cont = ("var", self.hidden(line), line, None)
+      target = self.replace_base(e, fld, cont)
+      if target[0] not in ("index", "slice") or target[1] is not cont:
+        raise CompileError(f"line {line}: 'delete' takes an item or a slice of a field: delete r.f[i]")
+      ref = self.item_ref(self.target_of(target, line), pre)
+      node = ("index", cont, ref, line) if target[0] == "index" else ("slice", cont, ref[0], ref[1], line, target[5])
+      return ("block", pre + [("assign", cont[1], ("takefield", rec, fld[2], line), line, None), ("delete", node, line, False),
+                              ("exprstmt", ("setfield", rec, fld[2], cont, line), line)])
     if e[0] not in ("index", "slice"):
       raise CompileError(f"line {line}: 'delete' needs an item or a slice of a variable: delete a[i] (or /a[i])")
     t = self.target_of(e, line)         # the base is a variable or an item of one, not a constant
@@ -2098,8 +2184,135 @@ class Parser:
       return [("delete", node, line, fresh)]
     return ("block", pre + self.through(self.split_path(e[1])[0], ref[1], delete, line))
 
+  def record_decl(self, line):
+    """after `record`: Name {a, b}  Name: a, b  Name: and an indented block of names"""
+    k, name, _ = self.next()
+    if k != "id":
+      raise CompileError(f"line {line}: expected the name of the record after 'record'")
+    if self.nblock or self.scope.parent is not None:
+      raise CompileError(f"line {line}: a record can only be declared at the top level of a program or a module")
+    decl = self.records.setdefault(name, RecDecl(name))
+    short = name.rpartition(".")[2]
+    if decl.fields:
+      raise CompileError(f"line {line}: the record '{short}' is declared twice")
+    decl.line = line
+    def field():
+      k, v, at = self.next()
+      if k != "id":
+        raise CompileError(f"line {at}: expected the name of a field of the record '{short}'")
+      v = v.rpartition(".")[2]
+      if v in decl.fields:
+        raise CompileError(f"line {at}: the record '{short}' has two fields '{v}'")
+      decl.fields.append(v)
+      decl.types.append(Ty("var"))
+    def blank():
+      return self.peek()[0] in ("nl", "indent", "dedent") or self.peek()[:2] in (("op", ","), ("op", ";"))
+    self.skip_nl() if self.peek()[0] == "nl" and self.t[self.i + 1][:2] == ("op", "{") else None
+    if self.accept("{"):
+      while True:
+        while blank():
+          self.next()
+        if self.accept("}"):
+          break
+        field()
+    else:
+      self.expect(":")
+      if self.peek()[0] != "nl":                          # record P: x, y
+        field()
+        while self.accept(","):
+          field()
+        self.end_stmt()
+      else:                                               # record P:  and the names in a block
+        self.next()
+        while self.peek()[0] == "nl":
+          self.next()
+        if self.next()[0] != "indent":
+          raise CompileError(f"line {line}: expected the fields of the record '{short}' in an indented block")
+        while self.peek()[0] not in ("dedent", "eof"):
+          if blank():
+            self.next()
+          else:
+            field()
+        if self.peek()[0] == "dedent":
+          self.next()
+    if not decl.fields:
+      raise CompileError(f"line {line}: the record '{short}' has no fields")
+    decl.ty = Ty("record", [], decl)
+    return ("skip",)
+
+  def field_under(self, e):
+    """the field access that a target of an assignment goes through (r.a, r.a[i], r.a[i].b[j] -> the last `.`), or None"""
+    while e[0] in ("index", "slice", "code", "dget"):
+      e = e[1]
+    return e if e[0] == "field" else None
+
+  def replace_base(self, e, old, new):
+    return new if e is old else (e[0], self.replace_base(e[1], old, new)) + tuple(e[2:])
+
+  def hold(self, value, pre, line):                       # the value is computed now, into a hidden variable
+    name = self.hidden(line)
+    pre.append(("assign", name, value, line, None))
+    return ("var", name, line, None)
+
+  def field_assignment(self, e, fld, line):
+    """r.f op= v, r.f[i] = v, r.f[i] op= v, r.f@i = v. The record, the indexes and v are computed first; then the value of the field is moved out into a
+    hidden variable (nothing else holds it, so it is not copied), changed there and moved back."""
+    op = self.next()[1]
+    op = COMPOUND[op] if op != "=" else None
+    v = self.expr()
+    self.end_stmt()
+    obj, name, pre = fld[1], fld[2], []
+    rec = self.hold(obj, pre, line)
+    if e is fld and op in ("&&", "||", "?!"):             # the right side is computed only if it is needed
+      return ("block", pre + [("exprstmt", ("setfield", rec, name, self.compound(op, ("field", rec, name, line), v, line), line), line)])
+    cont = ("var", self.hidden(line), line, None)
+    take = ("assign", cont[1], ("takefield", rec, name, line), line, None)
+    put = ("exprstmt", ("setfield", rec, name, cont, line), line)
+    if e is fld:
+      value = self.hold(v, pre, line)
+      return ("block", pre + [take, ("assign", cont[1], self.compound(op, cont, value, line), line, None), put])
+    target = self.replace_base(e, fld, cont)
+    if target[0] == "code":
+      if target[1] is not cont:
+        raise CompileError(f"line {line}: characters are assigned in a variable or a field: s@i = v")
+      index = self.item_ref(("item", cont, target[2], line), pre)
+      value = self.hold(v, pre, line)
+      if op is not None:
+        value = self.compound(op, ("code", cont, index, line), value, line)
+      node = ("exprstmt", ("spatch", cont, index, value, line), line)
+    else:
+      dflt = target[3] if target[0] == "dget" else None
+      if dflt is not None:
+        if op is None:
+          raise CompileError(f"line {line}: an item of a dictionary with a default value cannot be assigned: write d[k] = v")
+        target = ("index", target[1], target[2], target[4])
+      t = self.target_of(target, line)
+      ref = self.item_ref(t, pre)
+      value = self.hold(v, pre, line)
+      if op is None:
+        node = self.store_node(t, ref, value, line)
+      elif op == "++" and target[0] == "index" and dflt is None:
+        root = self.split_path(target[1])[0]
+        indexes = ref[1] + [ref[2]] if target[1][0] != "var" else [ref]
+        def append(c):
+          return [("assign", c[1], self.compound(op, c, value, line), line, None)]
+        node = ("block", self.through(root, indexes, append, line, True))
+      else:
+        base, last = self.base_of(t, ref, line)
+        if target[0] == "slice":
+          cur = ("slice", base, last[0], last[1], line, target[5])
+        elif dflt is not None:
+          cur = ("dget", base, last, dflt, line)
+        else:
+          cur = ("index", base, last, line)
+        node = self.store_node(t, ref, self.compound(op, cur, value, line), line)
+    return ("block", pre + [take, node, put])
+
   def stmt(self):
     k, v, line = self.peek()
+    if k == "kw" and v == "record":
+      self.next()
+      return self.record_decl(line)
     if k == "op" and v == ";":
       self.err("';' separates statements: to do nothing use the 'skip' statement")
     if (k == "kw" and v == "delete") or (k == "op" and v == "/"):
@@ -2594,7 +2807,14 @@ class Parser:
 
   def postfix(self):                    # calls:  f(x)  f(x)(y)  (\\a: =a)(1)
     e = self.primary()
-    while self.is_("(") or self.is_("["):
+    while self.is_("(") or self.is_("[") or self.is_("."):
+      if self.is_("."):                                # r.f: a field of a record
+        line = self.next()[2]
+        k, v, _ = self.next()
+        if k != "id":
+          raise CompileError(f"line {line}: expected the name of a field after '.'")
+        e = ("field", e, v, line)
+        continue
       if self.is_("["):                               # a[i]  a[idx]: items; a[i..j] a[i...j] a[i:j] a[..] a[:]: slices (of an array or a string)
         line = self.next()[2]
         if self.del_depth == len(self.ctx) and self.is_("]") and not (self.t[self.i + 1][0] == "op" and self.t[self.i + 1][1] in ("[", "(")):
@@ -2671,12 +2891,29 @@ class Parser:
       if any(isinstance(x, float) for x in items):      # one float makes them all floats
         return ("arr", "float", [float(x) for x in items])
       return ("arr", "int", items)
+    if k == "id" and v in self.records:                 # Name(a, b): a new record
+      decl = self.records[v]
+      if not self.is_("("):
+        raise CompileError(f"line {line}: '{v.rpartition('.')[2]}' is a record: create one with {v.rpartition('.')[2]}(...)")
+      self.next()
+      self.ctx.append("(")
+      args = []
+      while not self.accept(")"):
+        args.append(self.cond())
+        if not self.accept(","):
+          self.expect(")")
+          break
+      self.ctx.pop()
+      return ("new", decl, args, line)
     if k == "id":
       self.use("i", line)
       for names in reversed(self.renames):
         if v in names:
           return ("var", names[v], line, None)
       return ("var", v, line, None)
+    if k == "op" and v == "^" and self.peek()[0] == "num" and self.peek()[1] == 0:     # ^0: no record (nil)
+      self.next()
+      return ("nil", line)
     if k == "op" and v in ("^", "@"):
       k2, name, _ = self.next()
       if k2 != "id":
@@ -3436,7 +3673,7 @@ def type_default(t):                  # the parts that nothing decided are ints
 
 def type_has_fn(t):
   t = prune(t)
-  return t.kind in ("fn", "lib") or t.kind in ("array", "dict", "set") and any(type_has_fn(p) for p in t.params)
+  return t.kind in ("fn", "lib", "record") or t.kind in ("array", "dict", "set") and any(type_has_fn(p) for p in t.params)
 
 
 def type_code(t):                     # a part of a name: A_A_int is [][]int, D_str_A_int is a dictionary str -> []int
@@ -3662,6 +3899,8 @@ def show(t, seen=()):
     return "?"
   if t.kind == "lib":
     return "\\" + str(t.ret)
+  if t.kind == "record":
+    return "record " + t.ret.name.rpartition(".")[2]
   if t.kind == "array":
     return "[]" + show(t.params[0], seen)
   if t.kind == "set":
@@ -3695,7 +3934,7 @@ def unify_raw(a, b, seen=None):
     v.ref = o
   elif a.kind != b.kind or (a.kind in ("fn", "tuple") and len(a.params) != len(b.params)) or (a.kind == "fn" and a.rest != b.rest):
     raise Mismatch()
-  elif a.kind == "lib":
+  elif a.kind in ("lib", "record"):
     if a.ret != b.ret:
       raise Mismatch()
   elif a.kind in ("array", "set"):
@@ -3762,6 +4001,9 @@ def format_error(spec, kind):
   if kind == "float" and typ in ("d", "u", "x", "X", "b"):
     return f"the type '{typ}' is for ints"
   return None
+
+
+NO_RECORD.ty = Ty("record", [], NO_RECORD)
 
 
 class Checker(Resolver):
@@ -4021,7 +4263,7 @@ class Checker(Resolver):
     """t must be a number (int or float); with strings=True also a str or a text (`?`, unary + and -); with strings="print" also an array;
     with strings="truth" also a function, an array or a dictionary (a truth value: a function is true, only an unset function is false; an array or a dictionary is true if it is not empty)"""
     t = prune(t)
-    if (t.kind == "fn" and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple", "lib") \
+    if (t.kind in ("fn", "record") and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple", "lib") \
        or (t.kind in ("array", "dict", "set") and strings not in ("truth", "print")):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
@@ -4236,7 +4478,7 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      if t.kind in ("fn", "void", "array", "dict", "set", "tuple"):
+      if t.kind in ("fn", "record", "void", "array", "dict", "set", "tuple"):
         self.err(line, f"type mismatch in operand of '{op}': expected a number or a string, found {show(t)}")
       self.unify(res, FLOAT if t.kind == "float" else INT, line, "")
       return True
@@ -4642,9 +4884,39 @@ class Checker(Resolver):
       t = prune(t)
       if t.kind == "var":
         return False
-      bad = ("float", "fn", "array", "dict", "set", "void", "tuple") if is_key else ("void", "tuple")
+      bad = ("float", "fn", "record", "array", "dict", "set", "void", "tuple") if is_key else ("void", "tuple")
       if t.kind in bad:
         self.err(line, f"type mismatch {what}: {'a key of a dictionary must be an int, a str or a text' if is_key else 'a value of a dictionary cannot be a value of this kind'}, found {show(t)}")
+      return True
+    if kind == "isrec":                 # ^0 is a record
+      _, t, line = c
+      t = prune(t)
+      if t.kind == "var":
+        if len(self.records) != 1:
+          return False
+        self.unify(t, self.records[0].ty, line, "")           # (there is only one record)
+      elif t.kind != "record":
+        self.err(line, f"type mismatch: '^0' is no record, but a value of type {show(t)} is expected here")
+      return True
+    if kind == "field":                 # r.name (res: the value read or written)
+      _, res, t, name, line = c
+      t = prune(t)
+      having = [d for d in self.records if name in d.fields]
+      if t.kind == "var":
+        if not having:
+          self.err(line, f"no record has a field '{name}'")
+        if len(having) > 1:
+          return False
+        self.unify(t, having[0].ty, line, "")                  # (only one record has this field)
+        t = prune(t)
+      if t.kind != "record":
+        self.err(line, f"type mismatch in '.{name}': only a record has fields, found {show(t)}")
+      decl = t.ret
+      if decl is NO_RECORD:
+        self.err(line, f"nothing says which record '.{name}' belongs to")
+      if name not in decl.fields:
+        self.err(line, f"the record '{decl.name.rpartition('.')[2]}' has no field '{name}'")
+      self.unify(res, decl.types[decl.fields.index(name)], line, f"in field '{name}'")
       return True
     if kind == "spatch":                # s@i = v: i an int or an array of ints, v the code(s); or v a string written from i
       _, ts, ti, tv, line = c
@@ -4747,7 +5019,7 @@ class Checker(Resolver):
       if tl.kind in ("str", "text"):
         at = prune(tx)
         self.need_value(at, line, "in the right operand of '$'")
-        if at.kind in ("fn", "array", "dict", "set"):
+        if at.kind in ("fn", "record", "array", "dict", "set"):
           self.err(line, f"type mismatch in the right operand of a format: expected a number or a string, found {show(at)}")
         self.unify(res, tl, line, "in a format")
         return True
@@ -4771,7 +5043,7 @@ class Checker(Resolver):
         self.same_string(a, b, line, lambda k, t: f"type mismatch in '{op}': cannot compare {k} and {show(t)}")
         return True
       for side, t in (("left", a), ("right", b)):
-        if t.kind in ("fn", "void", "array", "dict", "set", "tuple"):
+        if t.kind in ("fn", "record", "void", "array", "dict", "set", "tuple"):
           self.err(line, f"type mismatch in {side} operand of '{op}': expected a number, found {show(t)}")
       if a.kind == "var" and b.kind == "var":
         return False
@@ -4820,9 +5092,9 @@ class Checker(Resolver):
           self.err(line, f"type mismatch in {'right' if n_ is b else 'left'} operand of '*': expected an int (the number of repeats), found {show(n_)}")
         self.result(res, s_, line, op)
         return True
-      if a.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple"):
+      if a.kind in ("fn", "record", "str", "text", "void", "array", "dict", "set", "tuple"):
         self.err(line, f"type mismatch in left operand of '{op}': expected a number, found {show(a)}")
-      if b.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple"):
+      if b.kind in ("fn", "record", "str", "text", "void", "array", "dict", "set", "tuple"):
         self.err(line, f"type mismatch in right operand of '{op}': expected a number, found {show(b)}")
       if a.kind == "float" or b.kind == "float":
         self.result(res, FLOAT, line, op)
@@ -4849,7 +5121,7 @@ class Checker(Resolver):
           self.err(line, f"type mismatch {what}: dictionaries cannot be compared yet, found {show(t)}")
         if t.kind == "set":
           self.err(line, f"type mismatch {what}: sets are compared with ===, found {show(t)}")
-      if a.kind == "fn" or b.kind == "fn":
+      if a.kind in ("fn", "record") or b.kind in ("fn", "record"):
         self.unify(a, b, line, what)
         return True
       if a.kind != "var" and b.kind != "var":
@@ -4861,7 +5133,7 @@ class Checker(Resolver):
     if kind == "cond":                  # c ? a ! b : numbers mix like in an operator, functions must agree
       _, res, a, b, line, what = c
       a, b = prune(a), prune(b)
-      if a.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple") or b.kind in ("fn", "str", "text", "void", "array", "dict", "set", "tuple"):     # (void branches: `c ? f() ! g()` as a statement)
+      if a.kind in ("fn", "record", "str", "text", "void", "array", "dict", "set", "tuple") or b.kind in ("fn", "record", "str", "text", "void", "array", "dict", "set", "tuple"):     # (void branches: `c ? f() ! g()` as a statement)
         self.unify(a, b, line, what)
         self.unify(res, a, line, what)
         return True
@@ -4957,7 +5229,7 @@ class Checker(Resolver):
         for t, line in self.print_checks:
           t = prune(t)
           if type_has_fn(t):
-            raise CompileError(f"line {line}: type mismatch in 'print': {'an array' if t.kind == 'array' else 'a dictionary'} of functions cannot be printed")
+            raise CompileError(f"line {line}: type mismatch in 'print': {'an array' if t.kind == 'array' else 'a dictionary'} of {'records' if 'record ' in show(t) else 'functions'} cannot be printed")
         for key, t in self.env.items():
           if prune(t).kind == "tuple":
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
@@ -5010,6 +5282,15 @@ class Checker(Resolver):
           unify_raw(prune(u[1]), FLOAT if u[5] == "/" else INT)
         self.pending = [c for c in self.pending if not any(c is u for u in undecided)]
         continue
+      nils = [c for c in self.pending if c[0] == "isrec" and prune(c[1]).kind == "var"]
+      if nils:                                                # only ever ^0 (nothing else will name a record): a record of no particular kind
+        for c in nils:
+          if prune(c[1]).kind == "var":
+            unify_raw(prune(c[1]), NO_RECORD.ty)
+        continue
+      if all(c[0] == "field" for c in self.pending):
+        c = self.pending[0]
+        self.err(c[4], f"nothing says which record '.{c[3]}' belongs to")
       for c in self.pending:
         if c[0] in ("index", "slice") and prune(c[2]).kind == "var":       # an index of something unknown: an array (as long as nothing says it is a string)
           unify_raw(prune(c[2]), Ty("array", [Ty("var")]))
@@ -5109,6 +5390,8 @@ class Checker(Resolver):
             unify_raw(prune(c[1]), Ty("array", [Ty("var")]))
           elif prune(c[2]).kind == "var" and prune(c[1]).kind == "array":
             unify_raw(prune(c[2]), INT)
+          continue
+        if c[0] in ("isrec", "field"):
           continue
         if c[0] == "spatch":
           _, ts, ti, tv, _ = c
@@ -5442,7 +5725,7 @@ class Checker(Resolver):
     if any(p.kind == "var" for p in parts):
       return False
     if any(p.kind not in scalar for p in parts):
-      what = "a function" if any(p.kind in ("fn", "lib") for p in parts) else show(t)
+      what = "a function" if any(p.kind in ("fn", "lib") for p in parts) else "a record" if any(p.kind == "record" for p in parts) else show(t)
       self.err(line, f"type mismatch in the call of \\30 (repr): {what} has no literal form")
     name = "[]" + parts[0].kind if t.kind == "array" else parts[0].kind + ":" + parts[1].kind if t.kind == "dict" else t.kind
     if name in self.repr_names:
@@ -5930,7 +6213,7 @@ class Checker(Resolver):
           self.unify(INT, at.params[0], e[3], "in the codes of 'c'$ii")
           self.codes_to_string(e, sc, tl)
           return tl
-        if at.kind in ("fn", "array", "dict", "set"):
+        if at.kind in ("fn", "record", "array", "dict", "set"):
           self.err(e[3], f"type mismatch in the right operand of a format: expected a number or a string, found {show(at)}")
         lit = self.format_literal(e[1])
         if lit is not None and at.kind in ("int", "float", "str", "text"):
@@ -5941,6 +6224,31 @@ class Checker(Resolver):
       res = Ty("var")
       self.constrain(("dollar", res, tl, tx, e[3]))
       return res
+    if k == "new":                      # Name(a, b)
+      decl, args, line = e[1], e[2], e[3]
+      short = decl.name.rpartition(".")[2]
+      if len(args) != len(decl.fields):
+        self.err(line, f"the record '{short}' has {len(decl.fields)} fields, {len(args)} values given")
+      for name, t, x in zip(decl.fields, decl.types, args):
+        tx = self.expr(x, sc, line)
+        self.need_value(tx, line, f"in field '{name}'")
+        self.unify(t, tx, line, f"in field '{name}' of the record '{short}'")
+      return decl.ty
+    if k == "nil":                      # ^0: no record, of whatever record type
+      t = Ty("var")
+      self.constrain(("isrec", t, e[1]))
+      return t
+    if k in ("field", "takefield"):
+      t = self.expr(e[1], sc, e[3])
+      res = Ty("var")
+      self.constrain(("field", res, t, e[2], e[3]))
+      return res
+    if k == "setfield":
+      t = self.expr(e[1], sc, e[4])
+      tv = self.expr(e[3], sc, e[4])
+      self.need_value(tv, e[4], "in assignment to a field")
+      self.constrain(("field", tv, t, e[2], e[4]))
+      return VOID
     if k == "spatch":                   # s@i = v
       ts = self.expr(e[1], sc, e[4])
       ti, tv = self.expr(e[2], sc, e[4]), self.expr(e[3], sc, e[4])
@@ -6330,7 +6638,7 @@ class Asm:
 
 
 FAIL_CC = {"==": 5, "!=": 4, "<": 0x0D, "<=": 0x0F, ">": 0x0E, ">=": 0x0C}   # jump if the comparison is false
-PTR_KINDS = ("str", "text", "fn", "array", "dict")                       # values that are reference-counted objects (0 = empty str / text / unset fn)
+PTR_KINDS = ("str", "text", "fn", "array", "dict", "record")                       # values that are reference-counted objects (0 = empty str / text / unset fn)
 CMP_SETCC = {"==": 0x94, "!=": 0x95, "<": 0x9C, "<=": 0x9E, ">": 0x9F, ">=": 0x9D}
 
 
@@ -6560,7 +6868,7 @@ class InitCheck(Resolver):
 
   def expr(self,e,st):
     k = e[0]
-    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","snew","enew","nullfn","libfn","readline"):
+    if k in ("num","flt","arr","fnlit","bstr","btext","dnew","snew","enew","nullfn","nil","libfn","readline"):
       return
     if k == "var":
       self.read(e,st)
@@ -6605,6 +6913,14 @@ class InitCheck(Resolver):
           self.expr(x,st)
     elif k in ("istore", "spatch"):
       for x in e[1:4]:
+        self.expr(x,st)
+    elif k in ("field", "takefield"):
+      self.expr(e[1],st)
+    elif k == "setfield":
+      self.expr(e[1],st)
+      self.expr(e[3],st)
+    elif k == "new":
+      for x in e[2]:
         self.expr(x,st)
     elif k == "fold":                     # (v=init; e for header): the start value and the header, then the loop
       self.stmts(e[1],st)
@@ -7478,6 +7794,14 @@ class CodeGen(Resolver):
     elif k in ("istore", "spatch"):
       for x in e[1:4]:
         self.a_expr(x, sc)
+    elif k in ("field", "takefield"):
+      self.a_expr(e[1], sc)
+    elif k == "setfield":
+      self.a_expr(e[1], sc)
+      self.a_expr(e[3], sc)
+    elif k == "new":
+      for x in e[2]:
+        self.a_expr(x, sc)
     elif k == "fnlit":
       self.analyze(e[1].body, e[1])
 
@@ -7694,11 +8018,28 @@ class CodeGen(Resolver):
     self.epilogue()
 
   # -- types in the generated code: values are always 64 bits; a float is the bit pattern of a double
+  def field_kind(self, decl, i):
+    t = prune(decl.types[i])
+    return "dict" if t.kind == "set" else "fn" if t.kind == "record" else t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
+
+  def record_layout(self, decl):
+    """-> (the offset of each field, the number of objects): the objects first, those that are records last (the last one is released without
+    recursion, see rt_free_obj, so a long list does not need a deep stack)"""
+    def rank(i):
+      return 2 if self.field_kind(decl, i) not in PTR_KINDS else 1 if prune(decl.types[i]).kind == "record" else 0
+    order = sorted(range(len(decl.fields)), key=rank)
+    off = [0] * len(order)
+    for pos, i in enumerate(order):
+      off[i] = 16 + 8 * pos
+    return off, sum(rank(i) < 2 for i in order)
+
   def tk(self, e):
     """'int', 'float', 'str', 'text' or 'fn' (a type that was never determined counts as int)"""
     t = prune(self.types.get(id(e), INT))
     if t.kind == "set":                 # a set is a dictionary whose values are not used
       return "dict"
+    if t.kind == "record":              # for the code a record is like a function: a counted object, compared by identity
+      return "fn"
     return t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
 
   def var_kind(self, owner, name):
@@ -7706,6 +8047,8 @@ class CodeGen(Resolver):
     t = prune(self.env.get((owner, name), INT))
     if t.kind == "set":
       return "dict"
+    if t.kind == "record":
+      return "fn"
     return t.kind if t.kind in ("float", "fn", "str", "text", "array", "dict") else "int"
 
   def new_array(self, n, objects):
@@ -7985,7 +8328,7 @@ class CodeGen(Resolver):
       return "int"
     k = prune(t.params[0]).kind
     k = "dict" if k == "set" else k
-    return k if k in ("float", "str", "text", "fn", "array", "dict") else "int"
+    return "fn" if k == "record" else k if k in ("float", "str", "text", "fn", "array", "dict") else "int"
 
   def round_rax(self, mode):
     """rax = a float: rax = the float rounded: 'near' (the nearest whole number, a tie to the even one; ROUND_HALF_UP: a tie up), 'floor' or 'ceil'"""
@@ -8660,6 +9003,60 @@ class CodeGen(Resolver):
       self.release_slot(8)                               # the array
       a.emit(0x58)                                       # pop rax
       a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
+    elif k == "new":                                     # a record: laid out like a closure [0, count of objects, the objects..., the numbers...]
+      decl, args = e[1], e[2]
+      off, objects = self.record_layout(decl)
+      for x in args:
+        self.expr(x)
+        a.emit(0x50)                                     # push rax
+      a.emit(0xB9, struct.pack("<I", 16 + 8 * len(args)))          # mov ecx,size
+      a.call("rt_alloc")
+      a.emit(0x48, 0xC7, 0x40, 0xF8, struct.pack("<I", 9))         # mov qword [rax-8],9   (held once, kind 1: the objects are released)
+      a.emit(0x48, 0xC7, 0x00, struct.pack("<I", 0))               # mov qword [rax],0
+      a.emit(0x48, 0xC7, 0x40, 0x08, struct.pack("<I", objects))   # mov qword [rax+8],count of objects
+      for i in reversed(range(len(args))):
+        a.emit(0x59)                                     # pop rcx
+        a.emit(0x48, 0x89, 0x88, struct.pack("<I", off[i]))        # mov [rax+off],rcx
+    elif k == "nil":
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
+    elif k in ("field", "takefield"):                    # r.f; takefield moves the value out (see field_assignment)
+      decl = prune(self.types[id(e[1])]).ret
+      i = decl.fields.index(e[2])
+      off = self.record_layout(decl)[0][i]
+      self.expr(e[1])
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.jcc(4, "rt_badnil")
+      a.emit(0x48, 0x8B, 0x88, struct.pack("<I", off))   # mov rcx,[rax+off]
+      if k == "takefield":
+        a.emit(0x48, 0xC7, 0x80, struct.pack("<I", off), struct.pack("<I", 0))     # mov qword [rax+off],0
+      elif self.field_kind(decl, i) in PTR_KINDS:
+        keep = a.new_label("field_empty")
+        a.emit(0x48, 0x85, 0xC9)                         # test rcx,rcx
+        a.jcc(4, keep)
+        a.emit(0x48, 0x83, 0x41, 0xF8, 0x08)             # add qword [rcx-8],8   (the caller holds it too)
+        a.label(keep)
+      a.emit(0x51)                                       # push rcx
+      a.call("rt_release")                               # the record
+      a.emit(0x58)                                       # pop rax
+    elif k == "setfield":                                # r.f = v
+      decl = prune(self.types[id(e[1])]).ret
+      i = decl.fields.index(e[2])
+      off = self.record_layout(decl)[0][i]
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the record)
+      self.expr(e[3])
+      a.emit(0x48, 0x89, 0xC1)                           # mov rcx,rax
+      a.emit(0x48, 0x8B, 0x04, 0x24)                     # mov rax,[rsp]
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.jcc(4, "rt_badnil")
+      a.emit(0x48, 0x8B, 0x90, struct.pack("<I", off))   # mov rdx,[rax+off]   (the old value)
+      a.emit(0x48, 0x89, 0x88, struct.pack("<I", off))   # mov [rax+off],rcx
+      if self.field_kind(decl, i) in PTR_KINDS:
+        a.emit(0x48, 0x89, 0xD0)                         # mov rax,rdx
+        a.call("rt_release")
+      a.emit(0x58)                                       # pop rax
+      a.call("rt_release")
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
     elif k == "spatch":                                  # s@i = v: the string is a value: if someone else holds it, the variable gets its own copy first
       base, size = e[1], 4 if self.tk(e[1]) == "text" else 1
       self.expr(e[2])
@@ -10054,7 +10451,7 @@ class CodeGen(Resolver):
     a.emit(0xC3)                                         # ret
 
     # runtime errors: print message, exit code 1
-    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32), ("rt_badspread", 33)):
+    for label, idx in (("rt_divzero", 1), ("rt_notfn", 2), ("rt_negexp", 3), ("rt_badpow", 4), ("rt_badrand", 5), ("rt_nomem", 6), ("rt_badsqrt", 8), ("rt_badnum", 9), ("rt_badfmt", 10), ("rt_badindex", 11), ("rt_badsize", 12), ("rt_emptyext", 13), ("rt_badrepeat", 14), ("rt_badstrindex", 15), ("rt_badslice", 16), ("rt_badlen", 17), ("rt_badfile", 18), ("rt_badchar", 19), ("rt_badbyte", 20), ("rt_badbitlen", 21), ("rt_badelemlen", 22), ("rt_nokey", 23), ("rt_badf2i", 24), ("rt_baddate", 25), ("rt_badlog", 26), ("rt_overflow", 27), ("rt_inexact", 28), ("rt_badunpack", 29), ("rt_badwrite", 30), ("rt_badhandle", 31), ("rt_manyfiles", 32), ("rt_badspread", 33), ("rt_badnil", 34)):
       a.label(label)
       a.rip([0x48, 0x8B, 0x05], "stdout_real")         # mov rax,[stdout_real]   (an error in a `print >>h` goes to the screen)
       a.rip([0x48, 0x89, 0x05], "stdout")              # mov [stdout],rax
@@ -11834,6 +12231,22 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x8B, 0x02)  # mov rax, [rdx]
     a.emit(0x48, 0x83, 0xC2, 0x08)  # add rdx, 8
     a.emit(0x48, 0x89, 0x55, 0xE8)  # mov [rbp-24], rdx
+    L_fo_more = a.new_label("fo_more")
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x00)                 # cmp qword [rbp-16],0
+    a.jcc(5, L_fo_more)
+    a.emit(0x48, 0x89, 0x45, 0xF0)                       # mov [rbp-16],rax   (the last one: the block is freed first, then the object is released
+    a.emit(0x48, 0x8B, 0x45, 0xF8)                       # mov rax,[rbp-8]     by a jump: a long list takes no stack)
+    a.emit(0x4C, 0x8D, 0x40, 0xF8)                       # lea r8,[rax-8]
+    a.rip([0x48, 0x8B, 0x0D], "heap")                    # mov rcx,[heap]
+    a.emit(0x31, 0xD2)                                   # xor edx,edx
+    a.rip([0xFF, 0x15], "HeapFree")
+    if self.g.flags["m"]:
+      a.rip([0x48, 0xFF, 0x05], "frees")                 # inc qword [frees]
+    a.emit(0x48, 0x8B, 0x45, 0xF0)                       # mov rax,[rbp-16]
+    a.emit(0x48, 0x89, 0xEC)                             # mov rsp,rbp
+    a.emit(0x5D)                                         # pop rbp
+    a.jmp("rt_release")
+    a.label(L_fo_more)
     a.call("rt_release")  # call rt_release
     a.jmp(L_fo_cl_loop)  # jmp fo_cl_loop
     a.label(L_fo_box)
@@ -12194,6 +12607,11 @@ class MissingRepr(Exception):
 
 def compile_parsed(parser, warnings):
   ast = parser.unit()
+  for sc in parser.scopes:                # the name of a record is not also a variable or a function
+    for name in list(sc.slots) + [f.name for f in sc.named_fns] + list(sc.consts) + list(sc.params):
+      name = name if isinstance(name, str) else name[0]
+      if name in parser.records:
+        raise CompileError(f"line {parser.records[name].line}: '{name.rpartition('.')[2]}' is a record, it cannot also be the name of a variable or a function")
   ast, dead = split_uncalled(ast)       # (before the library: its functions are not split)
   library = parser.library()
   ast += library
@@ -12201,6 +12619,7 @@ def compile_parsed(parser, warnings):
   checker = Checker(parser.global_scope)
   checker.byte_strings, checker.text_strings = parser.byte_strings, parser.text_strings
   checker.repr_names = parser.repr_names
+  checker.records = list(parser.records.values())
   try:
     checker.run(ast, dead, parser.generic, {s[1] for s in library if s[0] == "fn"})
   except CompileError as e:

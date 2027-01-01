@@ -1,0 +1,2 @@
+record P: x, y
+record P: z  -- ERROR

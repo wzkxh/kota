@@ -1,0 +1,2 @@
+record P: x, y
+p = P(1)  -- ERROR: two fields

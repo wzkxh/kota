@@ -9,6 +9,10 @@ chat.
 - Open, if the owner wants them: versions for nested functions, literals and `*c` functions; the
   hints in `examples/security.ko` can be removed (tried on a copy: it compiles and runs).
 
+## Records (134; IMPLEMENTATION.txt section 110)
+- Left for later by the owner: inheritance, records of several types, cycles. Mutable strings
+  (`@<`, `@>` for 1,2,4,8 bytes) were discussed and postponed.
+
 ## Where the files are (owner, version 109)
 - **Root:** `kota.py`, `rt.py`, `README.md`, `LANGUAGE.md` (its operator table is HTML, to stay within
   the width), `NOTES.md`, `RELEASE_NOTES.md`, `kota.vim`, `kota.ico`, `kota.reg`.

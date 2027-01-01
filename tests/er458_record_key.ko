@@ -1,0 +1,2 @@
+record P: x, y
+d = #[P(1,2):1]  -- ERROR: not a key

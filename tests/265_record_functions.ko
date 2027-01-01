@@ -1,0 +1,68 @@
+-- functions in records, records in functions, lists and trees
+record Op: name, f
+function twice(x): = x+x
+ops = [Op('twice',twice), Op('inc',\(x): = x+1)]
+assert ops[0].f(21)==42 && ops[1].f(21)==22
+ops[1].f = twice
+assert ops[1].f(3)==6
+assert [o.f(5) for o::ops] === 10 10
+record Node: data, next
+function push(head,x): = Node(x,head)
+function length(p): = p ? 1+length(p.next) ! 0
+function sum(p):
+  s = 0
+  while p:
+    s += p.data
+    p = p.next
+  return s
+function reverse(p):
+  r = ^0
+  while p:
+    p.next, r, p = r, p, p.next
+  return r
+head = ^0
+for i::1..10: head = push(head,i)
+assert length(head)==9 && sum(head)==45 && head.data==9
+head = reverse(head)
+assert head.data==1 && head.next.data==2 && sum(head)==45
+assert head.next.next.next.data==4
+function bump(p): p.data += 1000   -- the caller sees it
+bump(head)
+assert head.data==1001
+function replace(p): p = ^0        -- but not this: only the parameter changes
+replace(head)
+assert head
+record Tree: key, left, right
+function add(t,k):
+  if !t: return Tree(k,^0,^0)
+  if k<t.key: t.left = add(t.left,k)
+  elif k>t.key: t.right = add(t.right,k)
+  return t
+function count(t): = t ? 1+count(t.left)+count(t.right) ! 0
+function walk(t):
+  out = 0$0
+  function go(n):
+    if n:
+      go(n.left)
+      @out ++= n.key
+      go(n.right)
+  go(t)
+  return out
+root = ^0
+for k::[50,30,70,20,40,60,80,30]: root = add(root,k)
+assert walk(root) === [20,30,40,50,60,70,80]
+assert root.left.right.key==40 && count(root)==7
+function ends(p):
+  a = p
+  while p.next: p = p.next
+  return a,p
+x,y = ends(head)
+assert x==head && y.data==9
+function mk(n): = Node(n,^0)
+assert mk(5).data==5 && !mk(5).next
+record Acc: add, total
+acc = Acc(\0,0)
+acc.add = \(v): acc.total += v
+acc.add(3); acc.add(4)
+assert acc.total==7
+print 'ok'

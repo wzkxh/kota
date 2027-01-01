@@ -1,0 +1,2 @@
+record P: x, y
+print P(1,2)  -- ERROR: a record cannot be printed

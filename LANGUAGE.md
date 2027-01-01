@@ -1011,6 +1011,38 @@ In a printed array or set of floats (each row of nested arrays) the whole number
 (`1.5 2 3`); if all of them are whole and nothing else shows floats (a fraction, an exponent, `inf`,
 `nan`, `-0.0`), the first one keeps it: `1.0 2 3`.
 
+### Records
+
+A record is an object with named fields, like a struct of C or a record of Pascal, handled by
+reference. It is declared at the top level of a program or a module, in any of these forms:
+
+```
+record Point {x,y}
+record Point: x, y
+record Point:
+  x
+  y
+```
+
+- `Point(1,2)` creates a record; a value is given for every field. `p.x` reads a field, `p.x = v`
+  and `p.x op= v` assign it.
+- A field has one type in the whole program, found from its use; any type (numbers, strings,
+  arrays, dictionaries, sets, functions, records). `record Node: data, next` with
+  `l = Node(10,Node(20,^0))` gives `data` an int and `next` a `Node`.
+- `^0` is "no record". Reading or assigning a field of it is a runtime error. A record is false
+  when it is `^0`: `while p: p = p.next`.
+- **References:** assignment, passing and returning give the same record, not a copy: after `q = p`,
+  `q.x = 5` changes `p.x`. `==` and `!=` tell whether two values are the same record. Records
+  cannot be ordered, printed, written by `\30`, or be keys of dictionaries or items of sets.
+- **Containers** stay values. In a field, an array, dictionary, set or string belongs to the
+  record: `p.items ++= x`, `p.d[k] += 1`, `p.name@0 = #41`, `delete p.items[0]` change it for all
+  who hold `p`; `a = p.items` takes its value. In arrays and dictionaries records are references:
+  `a[i].x = 9` changes the record, the array is not copied.
+- A function in a field is an ordinary value: `p.f(1)` calls it (there is no `self`).
+- A module's records are exported like its other names: `m.Point(1,2)`.
+- Records are freed when nothing holds them. A **cycle** (`a.next = b; b.next = a`, or a function
+  in a field that keeps its own record) is never freed: set a link to `^0` to break it.
+
 ## 7. Functions and scope
 ```
 function f1(a,b) { print a, b }

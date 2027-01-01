@@ -1,0 +1,31 @@
+-- fields changed in place, at any depth; copies taken before stay as they were
+record A: m, s, t
+a = A([[1],[2]],#['k':#{1}],"ы")
+a.m[0] ++= 3
+a.m[1][0] += 5
+assert a.m === [[1,3],[7]]
+a.s['k'] ++= 2
+a.s['k'] //= 1
+assert a.s['k'] === #{2}
+a.t += "ю"; a.t@0 = #44f
+assert a.t=="яю"
+u = a.m
+a.m[0][0] = 100
+assert u[0][0]==1
+function g(r): r.m[0][1] *= 10
+g(a)
+assert a.m[0] === 100 30 && a.m[0][1..]===[30] && $a.m[0]==2
+w = [a,a]
+w[1].m[1] ++= w[0].m[0]
+assert a.m[1] === 7 100 30
+a.m = a.m[..1]
+assert a.m === [[100,30]]
+record P: items
+p = P([3,1,2])
+p.items[0], p.items[1] = p.items[1], p.items[0]
+assert p.items === 1 3 2
+for i::..3:
+  for j::..2-i:
+    if p.items[j]>p.items[j+1]: p.items[j], p.items[j+1] = p.items[j+1], p.items[j]
+assert p.items === 1 2 3
+print 'ok'

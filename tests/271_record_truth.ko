@@ -1,0 +1,18 @@
+-- ! && ?: and while on a field before anything has said which record it holds
+record L: next, v
+record M: next
+function f(r):
+  if r.next: return 1
+  return 0
+function g(r): = !r.next
+a = L(^0,1)
+x = !a.next && !a.next && (a.next ? 0 ! 1)
+while a.next: a = a.next
+if a.next && a.next: print 'no'
+b = L(a,2)
+assert x && f(a)==0 && f(b)==1 && g(a) && !g(b)
+m = M(^0)
+assert !m.next
+m.next = M(m)
+assert m.next.next==m
+print 'ok'

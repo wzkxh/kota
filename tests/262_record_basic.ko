@@ -1,0 +1,42 @@
+-- records: the header forms, create, read and assign fields, references, ^0
+record Point {x,y}
+record Pair: first, second
+record Person:
+  name
+  age, tags
+
+p = Point(1,2)
+assert p.x==1 && p.y==2
+q = p                       -- the same record
+q.x = 10
+assert p.x==10 && p==q
+r = Point(10,2)
+assert r!=p                 -- == compares the records, not their fields
+p.x += 5; p.y *= 7; p.y -= 4
+assert q.x==15 && q.y==10
+p.x, p.y = p.y, p.x
+assert p.x==10 && p.y==15
+p.x = p.y = 0
+assert q.x==0 && q.y==0
+
+a = Pair('a',2.5)
+a.first += 'bc'; a.second /= 2.0
+assert a.first=='abc' && a.second==1.25
+
+m = Person("Анна",30,['x','y'])
+m.age += 1
+m.name += "!"
+assert m.name=="Анна!" && m.age==31 && $m.tags==2
+
+n = ^0
+assert !n && n==^0
+n = p
+assert n && n!=^0 && n==p
+n = ^0
+assert p.x==0 && !n
+assert (p ?! r)==p && (n ?! r)==r
+assert (p.x==0 ? p ! r)==p
+assert Point(3,4).y==4
+u = p; u.x = 1; u = r; u.x = 2
+assert p.x==1 && r.x==2
+print 'ok'

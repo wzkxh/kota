@@ -1,0 +1,2 @@
+record P: x, y
+p = P  -- ERROR: needs values

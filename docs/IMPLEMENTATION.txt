@@ -2663,3 +2663,23 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   when too small. The string object is unchanged: its length word only. Any other `+` is as before.
   `s = s + a + b` and items (`a[i] += t`, `d[k] += t`) are not done in place.
 - The emulator has HeapSize and HeapReAlloc; HeapReAlloc always moves and poisons the old block.
+
+110. Version 134: records
+-------------------------
+- **Owner:** as simple as a C struct: `record Name` with fields in the usual block forms; counted
+  references, no copy on write; `^0`; fields of any type, one type each; records in containers and
+  containers in records must behave; dictionary keys and set items cannot be records; inheritance,
+  mixed types and cycle collection are left for later.
+- **Types:** a record type is its declaration (Ty "record", no parameters), so recursive types need
+  nothing special. A field access waits for the type of its value; if only one record has that field
+  name it is that record at once. A value that is only ever `^0` gets NO_RECORD.
+- **Code:** for the generator a record is like a function (tk gives "fn"): a counted object compared
+  by identity. It has the layout of a closure [0, count, objects..., numbers...], so it is released
+  by the same code. Records are placed last among the objects, and the release of the last object is
+  now a jump, so a long list is freed without stack.
+- **Changing a field in place** (field_assignment): the value is moved out of the record into a
+  hidden variable ("takefield"), changed as a variable is, and moved back. Indexes and the right
+  side are computed before the move. So `p.items[i] = v` does not copy the array.
+- **Lexer:** `.` before a letter is a token; in the renaming of modules a dotted name whose first
+  part is not a module is a variable and its field (it must occur as a plain name in the file).
+- `record` is now a keyword.

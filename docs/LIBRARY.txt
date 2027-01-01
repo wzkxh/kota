@@ -283,7 +283,7 @@ double rt_fpow(double x, double y, int *err)         // xmm0 = x, xmm1 = y, resu
   *err = 0;
   if(y == 0) return 1.0;
   int64_t n = (int64_t)y;                            // cvttsd2si
-  if((double)n == y)                                // an integer that fits in 64 bits: any base
+  if((double)n == y)                                 // an integer that fits in 64 bits: any base
   {
     long double r = 1, b = x; uint64_t k = n < 0 ? 0 - (uint64_t)n : (uint64_t)n;
     for(; k; k >>= 1) { if(k & 1) r *= b; b *= b; }     // extended precision, rounded once at the end
@@ -391,14 +391,16 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)
   {
     if(n >= 2 && f[1] >= '1' && f[1] <= '4' && is_code(f[0], f[1]))
     {
-      // y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3
+    // y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3
       char text[4];  int len = format_code(f[0], f[1], st, text);
       // y2: year % 100 with 2 digits; F1: ms / 100; F2: ms / 10 with 2 digits;
       if(k + len > 64) break;
       // F3: ms with 3 digits; w1: Monday 1 .. Sunday 7; w2, w3: names
       for(int i = 0; i < len; ++i) out[k++] = text[i];
       f += 2;  n -= 2;
-    } else {
+    }
+    else
+    {
       out[k++] = *f++;  n--;     // any other character is copied
     }
   }
@@ -486,7 +488,8 @@ void *rt_textupper(void *s)                          // the same for a text: 4 b
 }
 void rt_upper_text(const uint32_t *src, uint32_t *dst, uint64_t n)    // rsi, rdi, rcx
 {
-  for(; n; n--, src++, dst++) {
+  for(; n; --n, ++src, ++dst)
+  {
     uint32_t c = *src;
     if(c >= 'a')
       for(const struct { uint32_t lo, hi; int32_t delta; uint32_t step; } *e = upper_table; e->lo; e++)

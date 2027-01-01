@@ -1,0 +1,51 @@
+-- records in arrays and dicts: the containers are values, the records in them are shared
+record C: n, list
+p = C(1,0$0)
+a = [p,C(2,[5])]
+b = a                        -- a copy of the array, of the same records
+b[0].n = 9
+assert a[0].n==9 && p.n==9
+b[0] = C(0,0$0)
+assert a[0]==p && b[0]!=p && b[1]==a[1]
+a[1].list[0] += 1
+a[1].list ++= 7
+assert b[1].list === 6 7
+d = #['x':p]
+e = d
+e['x'].n += 1
+assert p.n==10 && d['x']==p
+e['y'] = C(3,1 2)
+assert !('y'::d)
+e['y'].list[1] = 8
+assert e['y'].list === 1 8
+x = 3$p                      -- three references to one record
+x[2].n = 4
+assert x[0].n==4 && p.n==4
+a ++= p
+assert $a==3 && a[2]==p && p::a
+s = (t=0; t+r.n for r::a)
+assert s==10
+for r::a: r.n += 100
+assert p.n==204 && a[1].n==102       -- p is in the array twice
+v = [r.n for r::a]
+assert v === 204 102 204
+m = [a,b]                    -- arrays of arrays of records
+m[0][1].n = 50
+assert a[1].n==50
+none = 0$p
+assert $none==0
+none ++= p
+assert none[0]==p
+delete a[0]
+assert $a==2 && p.n==204
+record D: by, deep
+w = D(#['k':[p]],[#['j':1 2 3]])
+w.by['k'][0].n = 1
+w.deep[0]['j'][2] += 10
+keep = w.deep
+w.deep[0]['j'][0] = 100
+assert p.n==1 && w.deep[0]['j'] === 100 2 13 && keep[0]['j'] === 1 2 13
+list = [w,w]
+list[1].deep[0]['j'] ++= 4
+assert w.deep[0]['j'] === 100 2 13 4
+print 'ok'

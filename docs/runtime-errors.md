@@ -52,6 +52,7 @@ All built-in stubs print to real `stdout` (bypassing `print >>h` redirection) an
 
 | source | error / abort condition |
 | :--- | :--- |
+| `p.f` where `p` is `^0` | `runtime error: the record is ^0 (no record)` |
 | `assert cond` *(switch `-a` / `%-a`)* | `assertion failed (line N): ...` (exit code 1) |
 | `<<0` (`rt_readline`), `<<1` (`rt_getch`) | `Ctrl+C` (`^C`) — `ENABLE_PROCESSED_INPUT` (`0x1`) stays enabled in console mode (`rt_key` does not change the console mode), so Windows terminates the process (`STATUS_CONTROL_C_EXIT`, `0xC000013A`) |
 | deep recursion | stack overflow of the 1 MB Windows thread stack (OS crash / `STATUS_STACK_OVERFLOW`) |

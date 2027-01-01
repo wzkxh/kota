@@ -1,0 +1,4 @@
+record P: x, y
+function f():
+  record Q: a  -- ERROR: top level only
+  return 1

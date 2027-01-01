@@ -129,6 +129,10 @@ files (`.warn` for warnings).
   the name of a module`, `the last part of the path 'p' must be the name of a module`, `the
   directories of a module path are separated by '/'`.
 
+- *records:* `the record 'R' has no field 'f'`, `the record 'R' has N fields, M values given`,
+  `'R' is a record: create one with R(...)`, `the record 'R' is declared twice`, `nothing says
+  which record '.f' belongs to`, type mismatches that name `record R`.
+
 ### Warnings
 
 - the value of this expression is not used

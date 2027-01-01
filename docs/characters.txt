@@ -26,7 +26,6 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   e//e    expr: []T,T []T,[]T {}T,T {}T,{}T remove the item / the items -> []T, {}T
   v//=e   stmt: remove from the array or set v
   //e     expr: n cube root -> f; s,x lines -> []T
-  s@i = v     stmt: write codes into a str or a text (v: code, codes, or a string from i)
 % e%e     expr: n,n modulo, floored -> n (i,i -> i; otherwise f)
   e%e     expr: s,s find s2 in s1 -> i
   e%e     expr: s,i center in the width i (a longer s stays) -> s
@@ -142,6 +141,7 @@ x,y any type, Txy general type of x,y, T scalar type, []T array type, [K]V dict 
   v^=e    expr: f,n power
   ^name   expr/lval: variable of the top level
   ^x      in strings: escape (^n ^t ^r ^^ ^' ^" ^@ ^XX ^uXXXX)
+  ^0      term: no record (nil)
 $ $e      expr: a d shape -- number of items / entries -> i
   e$e     expr: i,e reshape -- array of i items of x -> a
   e$e     expr: s,e format (incl. t s c) e -> s
@@ -151,6 +151,7 @@ $ $e      expr: a d shape -- number of items / entries -> i
   e@e     expr: s,i code of the char at position i -> i
   e@e     expr: s,[]i codes of the chars at positions a -> []i
   e@e     expr: i,i i,[]i part of a date (CJD) or of a timestamp -> i/[]i
+  s@i = v stmt: write codes into a str or a text (v: code, codes, or a string from i)
 # #hhh    term: hexadecimal int literal -> i (also 0xhhh)
   2#bbb   term: binary int literal -> i
   #+space syntax: comment
@@ -171,7 +172,8 @@ _  _ddd   term: negative sign
 ; ...;...      stmt: separate statements
   d[e;e]       expr: [K]V,K,V get from dictionary with default -> V
   (v=e;...)    expr: fold
-. ddd.ddd      term: floating-point number -> f
+. r.f          term: a field of a record (record Name: f, g)
+  ddd.ddd      term: floating-point number -> f
   ddd.dddE±ddd term: floating-point number -> f
   i=e.. in for hdr: e..∞         .. in for    hdr: 0..∞
   i=e... in for hdr: e...∞       ... in for   hdr: 1..∞

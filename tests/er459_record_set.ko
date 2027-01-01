@@ -1,0 +1,2 @@
+record P: x, y
+s = #{P(1,2)}  -- ERROR: not an item of a set

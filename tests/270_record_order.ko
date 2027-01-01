@@ -1,0 +1,21 @@
+-- records used before their declaration, records that refer to each other, fields in other constructs
+function area(r): = r.w*r.h
+function mk(): = Rect(2,3)
+record Rect {
+  w,
+  h }
+record A: b, n
+record B: a, m
+x = A(B(^0,2),1)
+assert area(mk())==6 && x.b.m==2
+rs = [mk(),Rect(4,5)]
+assert (s=0; s+area(r) for r::rs)==26
+for r::rs: r.w += 1
+assert rs[0].w==3 && rs[1].w==5 && rs[0].w $ '03'=='003'
+case rs[0].w:
+  when 3: rs[0].h = 0
+assert rs[0].h==0
+k = rs[0].w>1 ? rs[0] ! ^0
+assert k==rs[0] && (k.w..k.w+2) === 3 4
+assert rs[1].h*2==10
+print 'ok'

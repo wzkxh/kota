@@ -1,0 +1,4 @@
+record A: x
+record B: x, y
+p = ^0
+print p.x  -- ERROR: two records have x, nothing says which

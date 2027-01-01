@@ -22,7 +22,7 @@ syn case match
 syn keyword kotaConditional if elif else case when
 syn keyword kotaRepeat      while until for
 syn keyword kotaStatement   skip break continue return exit
-syn keyword kotaStatement   print assert delete
+syn keyword kotaStatement   print assert delete record
 syn match   kotaStatement   "\%(print\)\@<=!"
 
 syn keyword kotaKeyword     function nextgroup=kotaFunction skipwhite

@@ -1,0 +1,2 @@
+record P: x, y
+q = P(1,2)+1  -- ERROR

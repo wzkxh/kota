@@ -1,0 +1,5 @@
+-- reading a field of ^0 is a runtime error
+record Node: data, next
+a = Node(1,^0)
+print a.data
+print a.next.data

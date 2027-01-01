@@ -1,0 +1,4 @@
+-- used by 266
+record Vec: x, y
+function add(a,b): = Vec(a.x+b.x,a.y+b.y)
+origin = Vec(0,0)

@@ -1,0 +1,4 @@
+record P: x, y
+record Q: z
+p = P(1,2)
+p = Q(1)  -- ERROR: another record

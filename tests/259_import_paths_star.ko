@@ -1,0 +1,5 @@
+< *modules/../modules/mod_base, *"my modules/mod_total"
+
+assert base==40 && total==42
+
+print 'ok'

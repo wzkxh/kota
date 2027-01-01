@@ -2631,3 +2631,12 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - An empty set is written `#:x` (was `#{}`). Now that empty sets have a source form, code_empty needs
   no placeholder item for types with sets, and empty arrays and dictionaries of such types are
   written in full too (`0$#:0`, `0#:#:''`; were `[]`, `#[]`).
+
+107. Version 131: paths in imports
+---------------------------------
+- **Owner:** `<../name`, `<path/to/name`: names, `..` and slashes; `''` or `""` for directories with
+  blanks.
+- Parser.module_path reads the tokens (name, `..`, `/`) or one string. The path is relative to the
+  importing file's directory; the module's name is its last part, so the rule that two different
+  files cannot have one name now matters across directories.
+- A backslash in a string path is refused (it would work only on Windows).

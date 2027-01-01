@@ -125,6 +125,10 @@ files (`.warn` for warnings).
   `(in 'f' called in line N with (str, int))`; `more than 50 versions of 'f' are needed (a
   recursion that changes the types of its arguments?)`.
 
+- *module paths:* `a module path is made of names, '..' and '/' (...)`, `the path 'p' must end with
+  the name of a module`, `the last part of the path 'p' must be the name of a module`, `the
+  directories of a module path are separated by '/'`.
+
 ### Warnings
 
 - the value of this expression is not used

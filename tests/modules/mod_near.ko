@@ -1,0 +1,2 @@
+<../mod_generic
+x = mod_generic.twice(21)

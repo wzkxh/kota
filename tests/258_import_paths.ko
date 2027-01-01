@@ -1,0 +1,10 @@
+-- paths in imports: names, '..' and '/'; a path with other characters is a string
+
+< modules/mod_near, 'my modules/mod_blank'
+< modules/../mod_generic
+
+assert mod_near.x==42
+assert mod_blank.y=='blank'
+assert mod_generic.twice('a')=='aa'
+
+print 'ok'

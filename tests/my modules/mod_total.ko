@@ -1,0 +1,3 @@
+-- used by 258: a path is relative to the directory of the importing file
+<../modules/mod_base
+total = mod_base.base+2

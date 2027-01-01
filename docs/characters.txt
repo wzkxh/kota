@@ -158,7 +158,8 @@ $ $e      expr: a d shape -- number of items / entries -> i
   #[...]  term: dictionary literal `#[k:v,...]`
   #[...for...]  term: dictionary comprehension
   #(...)  term: tuple, struct                        NYI
-  #{...}  term: set                                  NYI
+  #{...}  term: set literal #{x,y,...}; #{} empty
+  #{...for...}  term: set comprehension
 ' '...'   term: ascii/byte string `str`
   #'...'  term: hexadecimal string -> str
 " "..."   term: unicode string `text` -> text

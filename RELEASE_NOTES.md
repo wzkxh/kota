@@ -2,11 +2,15 @@
 
 *Kota is not yet stable.*
 
+## Version 131
+- **Paths in imports:** `<lib/m`, `<../m`, `<'my dir/m'`, relative to the importing file.
+- **Docs:** sets and set comprehensions are no longer marked as not implemented.
+- Total **896** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 130
 - **`\30`:** an empty set keeps its type: `#:0`, `#:""` instead of `#{}`; also empty arrays and
   dictionaries of sets (`0$#:0` instead of `[]`).
-- Total **892** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
 
 ## Version 129
 - **`#:x`:** an empty set (`#:0` of ints, `#:""` of texts).

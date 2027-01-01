@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "130"            # see RELEASE_NOTES.md
+VERSION = "131"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -992,14 +992,15 @@ class Parser:
           if self.peek()[2] != comma[2]:
             cont = comma[2]
         self.end_list(cont)
-      elif k == "op" and (v == "<*" and k2 == "id" or v == "<" and (k2 == "id" or k2 == "op" and v2 == "*" and k3 == "id")):     # < m, *m2: items `m` or `*m`
+      elif k == "op" and (v == "<*" and self.starts_path(1) or v == "<" and (self.starts_path(1) or v2 == "*" and self.starts_path(2))):
+                                                                    # < m, *../n, 'a dir/m': items `path` or `*path`
         star = self.next()[1] == "<*"            # (the lexer makes `<*` of `<*m`: it is `<` and `*m` here)
         star = self.accept("*") or star
         cont, first = None, True
         while True:
-          name = self.plain_name("of a module" if first else AFTER_COMMA, line)
+          path, name = self.module_path("of a module" if first else AFTER_COMMA, line)
           try:
-            stmts += self.load(name, star, line)
+            stmts += self.load(path, name, star, line)
           except CompileError as e:
             if cont is None:
               raise
@@ -1032,10 +1033,48 @@ class Parser:
       raise CompileError(f"line {line}: expected a name {what}")
     return v
 
-  def load(self, name, star, line):
-    """`<name` / `<*name`: parses the file name.ko (once) and makes its exports visible -> its statements
+  def starts_path(self, n):
+    k, v, _ = self.t[min(self.i + n, len(self.t) - 1)]
+    return k in ("id", "kw", "str") or k == "op" and v == ".."
+
+  def module_path(self, what, line):
+    """the path of an import -> (path without '.ko', name of the module). Names, '..' and '/': `lib/m`, `../m`; other characters
+    (blanks) need a string: `'my dir/m'`"""
+    if self.peek()[0] == "str":
+      data = self.next()[1][0]
+      path = data.decode("utf-8", "replace")
+      name = path.rsplit("/", 1)[-1]
+      if "\\" in path:
+        raise CompileError(f"line {line}: the directories of a module path are separated by '/'")
+      if not re.fullmatch(r"(?!\d)\w+", name) or name == "_":
+        raise CompileError(f"line {line}: the last part of the path '{path}' must be the name of a module")
+    else:
+      parts = []
+      while True:
+        k, v, _ = self.peek()
+        if k == "op" and v == "..":
+          self.next()
+          parts.append(v)
+        elif k == "kw" and self.t[self.i + 1][1] == "/":
+          parts.append(self.next()[1])                      # (a directory may have the name of a keyword)
+        else:
+          parts.append(self.plain_name(what if not parts else "after '/'", line))
+        if not self.accept("/"):
+          break
+        if self.peek()[2] != line and self.peek()[0] != "eof":
+          raise CompileError(f"line {line}: expected a name after '/'")
+      path, name = "/".join(parts), parts[-1]
+      if name == "..":
+        raise CompileError(f"line {line}: the path '{path}' must end with the name of a module")
+    k, v, at = self.peek()
+    if k not in ("nl", "eof") and v not in (",", ";") and at == line:
+      raise CompileError(f"line {line}: a module path is made of names, '..' and '/' (other paths are written as strings: <'my dir/m')")
+    return path, name
+
+  def load(self, source, name, star, line):
+    """`<path` / `<*path`: parses the file path.ko (once) and makes its exports visible -> its statements
         ([] if it was loaded before)"""
-    path = os.path.join(self.cur_dir, name + ".ko")
+    path = os.path.join(self.cur_dir, source + ".ko")
     key = os.path.normcase(os.path.realpath(path))
     keys = [k for k, _ in self.loading]
     if key in keys:
@@ -1047,11 +1086,11 @@ class Parser:
         with open(path, encoding="utf-8") as f:
           text = f.read()
       except (OSError, UnicodeDecodeError) as e:
-        raise CompileError(f"line {line}: cannot read the module '{name}' ({name}.ko): {getattr(e, 'strerror', None) or e}") from None
+        raise CompileError(f"line {line}: cannot read the module '{name}' ({source}.ko): {getattr(e, 'strerror', None) or e}") from None
       self.loading.append((key, name))
       main = self.defines.pop("MAIN", None)                       # %MAIN is empty in a module
       try:
-        stmts = self.parse_text(text, name + ".ko", os.path.dirname(path), module=name)
+        stmts = self.parse_text(text, source + ".ko", os.path.dirname(path), module=name)
       finally:
         if main is not None:
           self.defines["MAIN"] = main

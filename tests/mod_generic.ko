@@ -1,5 +1,4 @@
 -- used by 252: `tail` and `never` are not called there
-
 function twice(x): = x+x
 function total(a):
   s = a[0]

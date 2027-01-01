@@ -1,0 +1,2 @@
+<modules/..  -- ERROR: a path ends with the name of a module
+print 1

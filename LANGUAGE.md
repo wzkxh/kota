@@ -301,7 +301,7 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
 
 | level | operators | associativity |
 |---:|---|---|
-| 13 | literal v `^v` `@v` `%V` (e) \[e,…] \[e `for` …] (v=e; e `for` …) #[e:e,…] #{e,…} | primary |
+| 13 | literal v `^v` `@v` `%V` (e) \[e,…] \[e `for` …] (v=e; e `for` …) #[e:e,…] #[e:e `for` …] #{e,…} #{e `for` …} | primary |
 | 12 | `f(args)` `a[i]` `a[i..j]` `d[k;w]` | |
 | 11 | `+` `-` `~` `!` `?` `\|` `/` `<` `>` `<=` `>=` `<<` `>>` `<*` `*>` `+>` `&` `$` `*` `~~` `++` `::` `#:` | unary |
 | 10 | `^` `$` `@` `#:` | right |
@@ -1125,6 +1125,10 @@ imports stand at the top of a file, before every other statement (pragmas may st
   the same file. What a module imports is its own business: it is not exported.
 - `<m`, `< m1,m2`: import the modules `m.ko`, ..., looked for in the directory of the importing file
   (with `-c`: the current directory). The exported `x` of `m` is written `m.x`.
+- A module in another directory is named by its path, relative to the same directory: `<lib/m`,
+  `<../m`, `< *../lib/m`. A path is made of names, `..` and `/`; a path with other characters (blanks,
+  `-`) is a string: `<'my dir/m'` or `<"my dir/m"`. The name of the module is the last part (`m.x`);
+  two different files of the same name cannot both be imported into one program.
 - `< *m`: the exported names of `m` are written `x` (without `m.`), as names of the importing file
   itself. `< *m1,m2,*m3` mixes both forms. There is no way to select single names for the import.
 

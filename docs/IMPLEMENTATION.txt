@@ -2640,3 +2640,13 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   importing file's directory; the module's name is its last part, so the rule that two different
   files cannot have one name now matters across directories.
 - A backslash in a string path is refused (it would work only on Windows).
+
+108. Version 132: unary //, lines and cube root
+----------------------------------------------
+- **Owner:** unary `//` splits lines, faster than `(s-'^r')/'^n'`; for numbers a cube root.
+- **Lines:** rt_lines makes two passes over the string and no temporary one (the old expression
+  builds the string without CR first). Chosen by Claude, the owner may change: a final LF gives no
+  empty line, only the CR of a line end is removed (the expression removes every CR and keeps the
+  empty item after a final LF).
+- **Cube root:** inline code: a guess from the bits (a third of the exponent), six Newton steps,
+  subnormals scaled first; within 2 ulp, exact for exact cubes. `/ /x` is still the fourth root.

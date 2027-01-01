@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "131"            # see RELEASE_NOTES.md
+VERSION = "132"            # see RELEASE_NOTES.md
 VERS_DATE = "2026.12.30"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -516,7 +516,7 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
 #     ("fn", Scope)  ("block", stmts)  ("skip",)  ("break",)  ("continue",)
 #   expressions:
 #     ("num", n) ("flt", x) ("arr", "int"|"float", [items]) ("var", name, line, mode) ("fnlit", Scope) ("call", callee, args, line)
-#     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime"/"sqrt"/"lo"/"hi", e)
+#     ("bin", op, l, r) ("cmp", ops, operands) ("and"/"or", l, r) ("pos"/"neg"/"not"/"bnot"/"rand"/"abs"/"prime"/"sqrt"/"cbrt"/"lo"/"hi", e)
 #   mode: None = plain name, "^" = global (^x), "@" = variable of an enclosing function (@x)
 # ----------------------------------------------------------------------------
 INT_MAX = 2 ** 63 - 1
@@ -603,7 +603,7 @@ def is_assert_const(node):
 
 ZERO_LITERALS = ("num", "flt", "bstr", "btext", "nullfn")   # the nodes that can be an operand of `#:` (the checker looks at the value: it must be zero)
 PURE_KINDS = {"var", "num", "flt", "bstr", "btext", "arr", "alit", "dlit", "nullfn", "pos", "neg", "not", "bnot", "bin", "and", "cond", "elvis",
-              "aeq", "in", "size", "index", "slice", "reshape", "sqrt", "ifloor", "iceil", "fround", "prime", "amp", "range", "mkdict", "mkset"}
+              "aeq", "in", "size", "index", "slice", "reshape", "sqrt", "cbrt", "ifloor", "iceil", "fround", "prime", "amp", "range", "mkdict", "mkset"}
 
 
 def is_pure(node):
@@ -2565,8 +2565,8 @@ class Parser:
         return (kind, self.unary(), line)
     if self.accept("/"):                            # /x: the square root of an int or a float, a float; /s: the words of a str or a text
       return ("sqrt", self.unary())
-    if self.accept("//"):                           # //x before a value is / /x (between two values `//` removes, see mk)
-      return ("sqrt", ("sqrt", self.unary()))
+    if self.accept("//"):                           # //x: the cube root of a number, a float; //s: the lines of a str or a text (between two values `//` removes, see mk)
+      return ("cbrt", self.unary())
     if self.accept("<<"):                           # <<x: read the file named x (str, text), floor of a float (a float), 0: a line of stdin, 1: a character, else read all by a handle (int)
       return ("lo", self.unary())
     if self.accept(">>"):                           # >>x: upper case of a str / text, ceiling of a float
@@ -4339,17 +4339,18 @@ class Checker(Resolver):
       else:
         self.unify(res, t, line, "in '~'")
       return True
-    if kind == "usqrt":                 # /x: a number: the square root (a float); a str or a text: the words (an array of the same type)
+    if kind in ("usqrt", "ucbrt"):      # /x //x: a number: the square or cube root (a float); a str or a text: the words or lines (an array of the same type)
       _, res, t, line = c
+      op = "/" if kind == "usqrt" else "//"
       t = prune(t)
       if t.kind == "var":
         return False
       if t.kind in ("int", "float"):
-        self.unify(res, FLOAT, line, "in '/'")
+        self.unify(res, FLOAT, line, f"in '{op}'")
       elif t.kind in ("str", "text"):
-        self.unify(res, Ty("array", [t]), line, "in '/'")
+        self.unify(res, Ty("array", [t]), line, f"in '{op}'")
       else:
-        self.err(line, f"type mismatch in operand of '/': expected a number or a string, found {show(t)}")
+        self.err(line, f"type mismatch in operand of '{op}': expected a number or a string, found {show(t)}")
       return True
     if kind == "amp":                   # &s: a str or a text, stripped
       _, res, t, line, e, sc = c
@@ -5012,9 +5013,9 @@ class Checker(Resolver):
           if prune(c[2]).kind == "var":
             unify_raw(prune(c[2]), INT)
           continue
-        if c[0] in ("isstr", "tofloat", "isfloat", "usqrt", "amp"):  # an operand of an unknown type: a str, a str, a float, an int, a str
+        if c[0] in ("isstr", "tofloat", "isfloat", "usqrt", "ucbrt", "amp"):  # an operand of an unknown type: a str, a str, a float, an int, a str
           if prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]).kind == "var":      # (another default of this round may have decided it)
-            unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "usqrt": INT, "amp": STR}[c[0]])
+            unify_raw(prune(c[1] if c[0] in ("isstr", "tofloat", "isfloat") else c[2]), {"isstr": STR, "tofloat": STR, "isfloat": FLOAT, "usqrt": INT, "ucbrt": INT, "amp": STR}[c[0]])
           continue
         if c[0] == "lohi":                                      # >>x of an unknown type: a float
           unify_raw(prune(c[1]), FLOAT)
@@ -5189,7 +5190,7 @@ class Checker(Resolver):
 
   # -- operations on arrays (version 9.5): `a + 1`, `1 + a`, `a + b`, `-a`, `a < 3` ... apply the scalar operation to every item and give a new array.
   # The checker rewrites such an operation into a list comprehension over hidden variables (`lift`): the code generator then compiles that.
-  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "rand", "bnot", "prime", "abs", "pfloat", "fround", "amp", "ifloor", "iceil", "oread", "owrite", "oappend")
+  LIFT_KINDS = ("bin", "cmp", "pos", "neg", "lo", "hi", "sqrt", "cbrt", "rand", "bnot", "prime", "abs", "pfloat", "fround", "amp", "ifloor", "iceil", "oread", "owrite", "oappend")
 
   def lift_operands(self, e):
     return [e[2], e[3]] if e[0] == "bin" else e[2] if e[0] == "cmp" else [e[1]]
@@ -5203,7 +5204,7 @@ class Checker(Resolver):
       return "normal"
     if k == "bin" and op == "/" and ps[1].kind in ("str", "text") and ps[0].kind in ("str", "text", "array"):   # s1 / s2: split; array / s: join
       return "normal"
-    if k == "sqrt" and ps[0].kind in ("str", "text"):         # /s: the words
+    if k in ("sqrt", "cbrt") and ps[0].kind in ("str", "text"):   # /s: the words, //s: the lines
       return "normal"
     var = any(p.kind == "var" for p in ps)
     if k == "bin" and ps[0].kind == "set":
@@ -6088,6 +6089,10 @@ class Checker(Resolver):
       self.need_num(t, line, f"in operand of '{'<<' if k == 'lo' else '>>'}'", True)
       self.constrain(("lohi", t, k, line))
       return t
+    if k == "cbrt":                     # //x: the cube root of an int or a float, a float; for a str or a text the lines, an array of the same type
+      res = Ty("var")
+      self.constrain(("ucbrt", res, self.expr(e[1], sc, line), line))
+      return res
     if k == "sqrt":                     # /x: the square root of an int or a float, a float; for a str or a text the words, an array of the same type
       res = Ty("var")
       self.constrain(("usqrt", res, self.expr(e[1], sc, line), line))
@@ -7379,7 +7384,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "mkset", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
+    elif k in ("pos", "neg", "mkset", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "cbrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -8837,6 +8842,65 @@ class CodeGen(Resolver):
       a.jcc(7, "rt_badsqrt")                             # ja
       a.emit(0xF2, 0x0F, 0x51, 0xC0)                     # sqrtsd xmm0,xmm0
       a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)               # movq rax,xmm0
+    elif k == "cbrt" and self.tk(e[1]) in ("int", "float"):   # //x: the cube root of any number (Newton's method from a guess made of the exponent)
+      self.expr(e[1])
+      if self.tk(e[1]) == "float":
+        a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)             # movq xmm0,rax
+      else:
+        a.emit(0xF2, 0x48, 0x0F, 0x2A, 0xC0)             # cvtsi2sd xmm0,rax
+      L_cb_done, L_cb_normal, L_cb_newton, L_cb_positive = (a.new_label(n) for n in ("cb_done", "cb_normal", "cb_newton", "cb_positive"))
+      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)                 # movq rax, xmm0
+      a.emit(0x48, 0x89, 0xC2)                             # mov rdx, rax
+      a.emit(0x48, 0x0F, 0xBA, 0xF0, 0x3F)                 # btr rax, 63
+      a.emit(0x48, 0x85, 0xC0)                             # test rax, rax
+      a.jcc(4, L_cb_done)
+      a.emit(0x48, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F) # movabs rcx, 0x7FF0000000000000
+      a.emit(0x48, 0x39, 0xC8)                             # cmp rax, rcx
+      a.jcc(3, L_cb_done)
+      a.emit(0x49, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F) # movabs r9, 0x3FF0000000000000
+      a.emit(0x48, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00) # movabs rcx, 0x0010000000000000
+      a.emit(0x48, 0x39, 0xC8)                             # cmp rax, rcx
+      a.jcc(3, L_cb_normal)
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)                 # movq xmm0, rax
+      a.emit(0x48, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x50, 0x43) # movabs rcx, 0x4350000000000000
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC9)                 # movq xmm1, rcx
+      a.emit(0xF2, 0x0F, 0x59, 0xC1)                       # mulsd xmm0, xmm1
+      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)                 # movq rax, xmm0
+      a.emit(0x49, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD0, 0x3E) # movabs r9, 0x3ED0000000000000
+      a.label(L_cb_normal)
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xD0)                 # movq xmm2, rax
+      a.emit(0x52)                                         # push rdx
+      a.emit(0x31, 0xD2)                                   # xor edx, edx
+      a.emit(0xB9, 0x03, 0x00, 0x00, 0x00)                 # mov ecx, 3
+      a.emit(0x48, 0xF7, 0xF1)                             # div rcx
+      a.emit(0x5A)                                         # pop rdx
+      a.emit(0x48, 0xB9, 0xCE, 0xA1, 0x2D, 0x78, 0x93, 0x78, 0x9F, 0x2A) # movabs rcx, 0x2A9F7893782DA1CE
+      a.emit(0x48, 0x01, 0xC8)                             # add rax, rcx
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC8)                 # movq xmm1, rax
+      a.emit(0x48, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x40) # movabs rcx, 0x4008000000000000
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xD9)                 # movq xmm3, rcx
+      a.emit(0xB9, 0x06, 0x00, 0x00, 0x00)                 # mov ecx, 6
+      a.label(L_cb_newton)
+      a.emit(0xF2, 0x0F, 0x10, 0xE1)                       # movsd xmm4, xmm1
+      a.emit(0xF2, 0x0F, 0x59, 0xE4)                       # mulsd xmm4, xmm4
+      a.emit(0xF2, 0x0F, 0x10, 0xEA)                       # movsd xmm5, xmm2
+      a.emit(0xF2, 0x0F, 0x5E, 0xEC)                       # divsd xmm5, xmm4
+      a.emit(0xF2, 0x0F, 0x10, 0xE1)                       # movsd xmm4, xmm1
+      a.emit(0xF2, 0x0F, 0x5C, 0xE5)                       # subsd xmm4, xmm5
+      a.emit(0xF2, 0x0F, 0x5E, 0xE3)                       # divsd xmm4, xmm3
+      a.emit(0xF2, 0x0F, 0x5C, 0xCC)                       # subsd xmm1, xmm4
+      a.emit(0xFF, 0xC9)                                   # dec ecx
+      a.jcc(5, L_cb_newton)
+      a.emit(0x66, 0x49, 0x0F, 0x6E, 0xC1)                 # movq xmm0, r9
+      a.emit(0xF2, 0x0F, 0x59, 0xC8)                       # mulsd xmm1, xmm0
+      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC8)                 # movq rax, xmm1
+      a.emit(0x48, 0x85, 0xD2)                             # test rdx, rdx
+      a.jcc(9, L_cb_positive)
+      a.emit(0x48, 0x0F, 0xBA, 0xE8, 0x3F)                 # bts rax, 63
+      a.label(L_cb_positive)
+      a.emit(0x66, 0x48, 0x0F, 0x6E, 0xC0)                 # movq xmm0, rax
+      a.label(L_cb_done)
+      a.emit(0x66, 0x48, 0x0F, 0x7E, 0xC0)               # movq rax,xmm0
     elif k == "neg":
       self.expr(e[1])
       tx = self.tk(e[1])
@@ -8886,11 +8950,11 @@ class CodeGen(Resolver):
       self.expr(e[1])
       self.round_rax({"bnot": "near", "ifloor": "floor", "iceil": "ceil"}[k])
       self.float_to_int_rax()
-    elif k == "sqrt" and self.tk(e[1]) in ("str", "text"):   # /s: the words of s (blanks and control characters separate them), an array of the same type
+    elif k in ("sqrt", "cbrt") and self.tk(e[1]) in ("str", "text"):   # /s: the words of s (blanks and control characters separate them), //s: its lines
       self.expr(e[1])
       a.emit(0x50)                                       # push rax   (the string, owned)
       a.emit(0x41, 0xB8, struct.pack("<I", 4 if self.tk(e[1]) == "text" else 1))   # mov r8d,size of a character
-      a.call("rt_split")
+      a.call("rt_split" if k == "sqrt" else "rt_lines")
       a.emit(0x50)                                       # push rax   (result)
       self.release_slot(8)
       a.emit(0x58)                                       # pop rax
@@ -10917,6 +10981,128 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x89, 0xEC)  # mov rsp, rbp
     a.emit(0x5D)  # pop rbp
     a.emit(0xC3)  # ret
+
+    # ---- rt_lines (//s): rax = a str or a text (0 = empty), r8d = size of a character (1 or 4) -> rax = a new array of its lines, without the LF and a CR
+    # before it; a final LF does not begin another line. Two passes like rt_split. Locals: [rbp-8] position, -16 size, -24 end, -32 the array, -40 index,
+    # -48 start of the line, -56 its bytes, -64 the number of lines.
+    a.label("rt_lines")
+    L_ln_have, L_ln_count, L_ln_count_wide, L_ln_count_got, L_ln_count_next, L_ln_counted, L_ln_sized, L_ln_fill, L_ln_scan, L_ln_scan_wide, L_ln_scan_got, L_ln_eol, L_ln_last_wide, L_ln_last_got, L_ln_keep, L_ln_narrow, L_ln_empty, L_ln_store, L_ln_done = (a.new_label("l_ln_have"), a.new_label("l_ln_count"), a.new_label("l_ln_count_wide"), a.new_label("l_ln_count_got"), a.new_label("l_ln_count_next"), a.new_label("l_ln_counted"), a.new_label("l_ln_sized"), a.new_label("l_ln_fill"), a.new_label("l_ln_scan"), a.new_label("l_ln_scan_wide"), a.new_label("l_ln_scan_got"), a.new_label("l_ln_eol"), a.new_label("l_ln_last_wide"), a.new_label("l_ln_last_got"), a.new_label("l_ln_keep"), a.new_label("l_ln_narrow"), a.new_label("l_ln_empty"), a.new_label("l_ln_store"), a.new_label("l_ln_done"))
+    a.emit(0x55)                                         # push rbp
+    a.emit(0x48, 0x89, 0xE5)                             # mov rbp, rsp
+    a.emit(0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)     # sub rsp, 0x80
+    a.emit(0x48, 0x83, 0xE4, 0xF0)                       # and rsp, -16
+    a.emit(0x4C, 0x89, 0x45, 0xF0)                       # mov [rbp-16], r8
+    a.emit(0x31, 0xC9)                                   # xor ecx, ecx
+    a.emit(0x31, 0xF6)                                   # xor esi, esi
+    a.emit(0x48, 0x85, 0xC0)                             # test rax, rax
+    a.jcc(4, L_ln_have)
+    a.emit(0x48, 0x8B, 0x08)                             # mov rcx, [rax]
+    a.emit(0x48, 0x8D, 0x70, 0x08)                       # lea rsi, [rax+8]
+    a.label(L_ln_have)
+    a.emit(0x48, 0x89, 0x75, 0xF8)                       # mov [rbp-8], rsi
+    a.emit(0x49, 0x0F, 0xAF, 0xC8)                       # imul rcx, r8
+    a.emit(0x48, 0x01, 0xF1)                             # add rcx, rsi
+    a.emit(0x48, 0x89, 0x4D, 0xE8)                       # mov [rbp-24], rcx
+    a.emit(0x31, 0xFF)                                   # xor edi, edi
+    a.emit(0x49, 0x89, 0xF1)                             # mov r9, rsi
+    a.emit(0x45, 0x31, 0xD2)                             # xor r10d, r10d
+    a.label(L_ln_count)
+    a.emit(0x48, 0x3B, 0x75, 0xE8)                       # cmp rsi, [rbp-24]
+    a.jcc(3, L_ln_counted)
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x04)                 # cmp qword ptr [rbp-16], 4
+    a.jcc(4, L_ln_count_wide)
+    a.emit(0x0F, 0xB6, 0x16)                             # movzx edx, byte ptr [rsi]
+    a.jmp(L_ln_count_got)
+    a.label(L_ln_count_wide)
+    a.emit(0x8B, 0x16)                                   # mov edx, dword ptr [rsi]
+    a.label(L_ln_count_got)
+    a.emit(0x41, 0x89, 0xD2)                             # mov r10d, edx
+    a.emit(0x83, 0xFA, 0x0A)                             # cmp edx, 10
+    a.jcc(5, L_ln_count_next)
+    a.emit(0x48, 0xFF, 0xC7)                             # inc rdi
+    a.label(L_ln_count_next)
+    a.emit(0x48, 0x03, 0x75, 0xF0)                       # add rsi, [rbp-16]
+    a.jmp(L_ln_count)
+    a.label(L_ln_counted)
+    a.emit(0x49, 0x39, 0xF1)                             # cmp r9, rsi
+    a.jcc(4, L_ln_sized)
+    a.emit(0x41, 0x83, 0xFA, 0x0A)                       # cmp r10d, 10
+    a.jcc(4, L_ln_sized)
+    a.emit(0x48, 0xFF, 0xC7)                             # inc rdi
+    a.label(L_ln_sized)
+    a.emit(0x48, 0x89, 0x7D, 0xC0)                       # mov [rbp-64], rdi
+    a.emit(0x48, 0x89, 0xF9)                             # mov rcx, rdi
+    self.new_array_n(True)
+    a.emit(0x48, 0x89, 0x45, 0xE0)                       # mov [rbp-32], rax
+    a.emit(0x48, 0xC7, 0x45, 0xD8, 0x00, 0x00, 0x00, 0x00) # mov qword ptr [rbp-40], 0
+    a.label(L_ln_fill)
+    a.emit(0x48, 0x8B, 0x45, 0xD8)                       # mov rax, [rbp-40]
+    a.emit(0x48, 0x3B, 0x45, 0xC0)                       # cmp rax, [rbp-64]
+    a.jcc(3, L_ln_done)
+    a.emit(0x48, 0x8B, 0x75, 0xF8)                       # mov rsi, [rbp-8]
+    a.emit(0x48, 0x89, 0x75, 0xD0)                       # mov [rbp-48], rsi
+    a.label(L_ln_scan)
+    a.emit(0x48, 0x3B, 0x75, 0xE8)                       # cmp rsi, [rbp-24]
+    a.jcc(3, L_ln_eol)
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x04)                 # cmp qword ptr [rbp-16], 4
+    a.jcc(4, L_ln_scan_wide)
+    a.emit(0x0F, 0xB6, 0x16)                             # movzx edx, byte ptr [rsi]
+    a.jmp(L_ln_scan_got)
+    a.label(L_ln_scan_wide)
+    a.emit(0x8B, 0x16)                                   # mov edx, dword ptr [rsi]
+    a.label(L_ln_scan_got)
+    a.emit(0x83, 0xFA, 0x0A)                             # cmp edx, 10
+    a.jcc(4, L_ln_eol)
+    a.emit(0x48, 0x03, 0x75, 0xF0)                       # add rsi, [rbp-16]
+    a.jmp(L_ln_scan)
+    a.label(L_ln_eol)
+    a.emit(0x48, 0x89, 0xF0)                             # mov rax, rsi
+    a.emit(0x48, 0x03, 0x45, 0xF0)                       # add rax, [rbp-16]
+    a.emit(0x48, 0x89, 0x45, 0xF8)                       # mov [rbp-8], rax
+    a.emit(0x48, 0x89, 0xF1)                             # mov rcx, rsi
+    a.emit(0x48, 0x2B, 0x4D, 0xD0)                       # sub rcx, [rbp-48]
+    a.jcc(4, L_ln_empty)
+    a.emit(0x48, 0x2B, 0x75, 0xF0)                       # sub rsi, [rbp-16]
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x04)                 # cmp qword ptr [rbp-16], 4
+    a.jcc(4, L_ln_last_wide)
+    a.emit(0x0F, 0xB6, 0x16)                             # movzx edx, byte ptr [rsi]
+    a.jmp(L_ln_last_got)
+    a.label(L_ln_last_wide)
+    a.emit(0x8B, 0x16)                                   # mov edx, dword ptr [rsi]
+    a.label(L_ln_last_got)
+    a.emit(0x83, 0xFA, 0x0D)                             # cmp edx, 13
+    a.jcc(5, L_ln_keep)
+    a.emit(0x48, 0x2B, 0x4D, 0xF0)                       # sub rcx, [rbp-16]
+    a.jcc(4, L_ln_empty)
+    a.label(L_ln_keep)
+    a.emit(0x48, 0x89, 0x4D, 0xC8)                       # mov [rbp-56], rcx
+    a.emit(0x48, 0x83, 0xC1, 0x08)                       # add rcx, 8
+    a.call("rt_alloc")
+    a.emit(0x48, 0x8B, 0x4D, 0xC8)                       # mov rcx, [rbp-56]
+    a.emit(0x48, 0x89, 0xCA)                             # mov rdx, rcx
+    a.emit(0x48, 0x83, 0x7D, 0xF0, 0x04)                 # cmp qword ptr [rbp-16], 4
+    a.jcc(5, L_ln_narrow)
+    a.emit(0x48, 0xC1, 0xEA, 0x02)                       # shr rdx, 2
+    a.label(L_ln_narrow)
+    a.emit(0x48, 0x89, 0x10)                             # mov [rax], rdx
+    a.emit(0x48, 0x8B, 0x75, 0xD0)                       # mov rsi, [rbp-48]
+    a.emit(0x48, 0x8D, 0x78, 0x08)                       # lea rdi, [rax+8]
+    a.emit(0xF3, 0xA4)                                   # rep movsb
+    a.jmp(L_ln_store)
+    a.label(L_ln_empty)
+    a.emit(0x31, 0xC0)                                   # xor eax, eax
+    a.label(L_ln_store)
+    a.emit(0x48, 0x8B, 0x55, 0xE0)                       # mov rdx, [rbp-32]
+    a.emit(0x48, 0x8B, 0x52, 0x10)                       # mov rdx, [rdx+16]
+    a.emit(0x48, 0x8B, 0x4D, 0xD8)                       # mov rcx, [rbp-40]
+    a.emit(0x48, 0x89, 0x04, 0xCA)                       # mov [rdx+rcx*8], rax
+    a.emit(0x48, 0xFF, 0x45, 0xD8)                       # inc qword ptr [rbp-40]
+    a.jmp(L_ln_fill)
+    a.label(L_ln_done)
+    a.emit(0x48, 0x8B, 0x45, 0xE0)                       # mov rax, [rbp-32]
+    a.emit(0x48, 0x89, 0xEC)                             # mov rsp, rbp
+    a.emit(0x5D)                                         # pop rbp
+    a.emit(0xC3)                                         # ret
 
     # ---- version 9.4: rt_split_sep: rax = a str or a text (0 = empty), rdx = the separator (a str or a text, 0 = empty), r8d = size of a character (1 or 4) -> rax = a new array of the pieces (str or text objects; an empty piece is 0).
     # The empty separator splits into characters (the empty string gives no pieces). Two passes: count the pieces, then make them (like rt_split). Locals: [rbp-8] the string, -16 size, -24 count, -32 the array, -40 position, -48 remaining, -56 index, -64 start of the piece, -72 its length, -80 the separator.

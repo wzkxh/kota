@@ -176,7 +176,8 @@ void rt_print_value_text(text *p)                    // rax = p: the code points
 {
   uint8_t buf[1024], *out = buf;
   if (!p) return;
-  for (uint64_t i = 0; i < p->length; i++) {
+  for (uint64_t i = 0; i < p->length; ++i)
+  {
     if (out > buf + 1020) { rt_print_str(buf, out - buf); out = buf; }
     // room for one more character (4 bytes)
     out = encode_utf8(p->chars[i], out);             // 1 to 4 bytes
@@ -214,8 +215,10 @@ int rt_fmt_float(double x, char *out)                // rax = bits of x, rdx = o
   int digits = 15;
   while (digits > 1 && n % 10 == 0) { n /= 10; digits--; }
   char d[16]; for (int i = digits - 1; i >= 0; i--) { d[i] = '0' + n % 10; n /= 10; }
-  if (-4 <= e10 && e10 <= 14) {
-    if (e10 >= 0) {
+  if(-4 <= e10 && e10 <= 14)
+  {
+    if(e10 >= 0)
+    {
       int before = e10 + 1;                          // digits before the point
       if (digits <= before) { copy d, then (before - digits) zeros, then ".0"; }
       else                  { copy d[0..before), '.', d[before..digits); }
@@ -239,7 +242,8 @@ double rt_fmod(double x, double y)                   // xmm0 = x, xmm1 = y (not 
   if ((ux << 1) < (uy << 1)) return x;               // |x| < |y|
   if ((ux << 1) == (uy << 1)) return sx ? -0.0 : 0.0;
   normalize both mantissas (denormal numbers get a negative exponent), restore the hidden bit;
-  for (; ex > ey; ex--) {
+  for (; ex > ey; ex--)
+  {
     uint64_t i = ux - uy; if ((int64_t)i >= 0) { if (i == 0) return sx ? -0.0 : 0.0; ux = i; } ux <<= 1;
   }
   { uint64_t i = ux - uy; if ((int64_t)i >= 0) { if (i == 0) return sx ? -0.0 : 0.0; ux = i; } }
@@ -361,7 +365,8 @@ str *rt_time_str(str *fmt)
 int rt_utf8_to_text(uint8_t *s, int len, uint32_t *out, int room)   // no allocation
 {
   int n = 0;
-  while (len > 0 && n < room) {
+  while (len > 0 && n < room)
+  {
     // a valid sequence (no overlong form, no surrogate, at most 10FFFF) gives its code point and
     // uses 1..4 bytes;
     // any other byte b gives 0xDC00 + b and uses 1 byte (surrogateescape: rt_text_to_utf8 turns it
@@ -381,9 +386,11 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)
 // out has room for 64; returns how many were written
 {
   int k = 0;
-  while (n > 0 && k < 64) {
-    if (n >= 2 && f[1] >= '1' && f[1] <= '4' && is_code(f[0], f[1])) {
-    // y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3
+  while (n > 0 && k < 64)
+  {
+    if (n >= 2 && f[1] >= '1' && f[1] <= '4' && is_code(f[0], f[1]))
+    {
+      // y2 y4 m1 m2 d1 d2 H1 H2 M1 M2 S1 S2 F1 F2 F3 w1 w2 w3
       char text[4];  int len = format_code(f[0], f[1], st, text);
       // y2: year % 100 with 2 digits; F1: ms / 100; F2: ms / 10 with 2 digits;
       if (k + len > 64) break;
@@ -391,7 +398,7 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)
       for (int i = 0; i < len; i++) out[k++] = text[i];
       f += 2;  n -= 2;
     } else {
-      out[k++] = *f++;  n--;                                             // any other character is copied
+      out[k++] = *f++;  n--;     // any other character is copied
     }
   }
   return k;
@@ -897,12 +904,27 @@ int rt_sep_next(const char **p, uint64_t *n, const char *sep, uint64_t seplen, i
 {
   *start = *p; *len = 0;
   if (seplen == 0) { *len = 1; *p += size; *n -= 1; return *n != 0; }
-  while (*n >= seplen) {
+  while (*n >= seplen)
+  {
     if (memcmp(*p, sep, seplen * size) == 0) { *p += seplen * size; *n -= seplen; return 1; }
     *p += size; *n -= 1; *len += 1;
   }
   *len += *n; *p += *n * size; *n = 0;
   return 0;                                             // the piece is the rest of the string
+}
+
+// 13.2, //s: the lines of a str or a text (size = bytes of a character: 1 or 4)
+array *rt_lines(string *s, int size)
+{
+  int count = number of LF in s + (s is not empty and does not end with LF);
+  array *a = new_array(count);                      // of objects
+  for (int i = 0; i < count; i++)
+  {
+    int len = characters up to the next LF or the end;
+    if (len > 0 && line[len-1] == CR) len--;
+    a->item[i] = len ? new_string(line, len) : 0;   // the empty string is 0
+  }
+  return a;
 }
 
 array *rt_split_sep(string *s, string *sep, int size)  // s % sep: an array of pieces (the empty
@@ -918,10 +940,12 @@ array *rt_split_sep(string *s, string *sep, int size)  // s % sep: an array of p
   array *r = new_array_n(count, /*objects*/ 1);
   // the items start as 0
   p = s ? s->chars : 0; n = slen;
-  for (uint64_t i = 0; i < count; i++) {
+  for (uint64_t i = 0; i < count; i++)
+  {
   // pass 2: make the non-empty pieces
     rt_sep_next(&p, &n, sep ? sep->chars : 0, seplen, size, &start, &len);
-    if (len) {
+    if (len)
+    {
       string *x = rt_alloc(8 + len * size); x->length = len; memcpy(x->chars, start, len * size);
       r->items[i] = x;
     }
@@ -941,8 +965,10 @@ string *rt_join(array *a, string *sep, int size)       // a % sep: the items wit
   if (total > (1ULL << 36)) rt_nomem();
   string *r = rt_alloc(8 + total * size); r->length = total;
   char *d = r->chars;                                    // rt_join_fill
-  for (uint64_t i = 0; i < n; i++) {
-    if (a->items[i]) {
+  for (uint64_t i = 0; i < n; i++)
+  {
+    if (a->items[i])
+    {
       memcpy(d, a->items[i]->chars, a->items[i]->length * size); d += a->items[i]->length * size;
     }
     if (i + 1 < n && seplen) { memcpy(d, sep->chars, seplen * size); d += seplen * size; }

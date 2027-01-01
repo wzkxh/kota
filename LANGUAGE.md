@@ -316,7 +316,7 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
 | 2 | `c ? a ! b` `x ?! y` | right, short-circuit |
 | 1 | `..n` `...n` `m..n` `m...n` | no chain |
 
-- `//x` before a value is `/ /x`, not a separate operator (yet).
+- Before a value `//` is an operator of its own: the cube root of a number, the lines of a string.
 - Assignments (`=`, `op=`) are statements and have no level.
 - `&&` and `||` short-circuit and give 0 or 1.
 
@@ -465,7 +465,7 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
   compares, and it is no error if there is nothing to remove. A new value; `a //= x` is
   `a = a // x`. It has the level of `++`, left to right (`a // x+1` removes `x+1`). Not for arrays of
   arrays or dictionaries yet, not for strings (their characters are removed by `-`). `//` is one
-  token; before a value, `//x` is `/ /x`, and `a / /x` needs the blank.
+  token; before a value it is the unary `//` (cube root, lines), and `a / /x` needs the blank.
 - **Date and timestamp components**, `d@k` with an int `d`: for a date (`0 ... 5_373_484`) `k` is
   `1` year, `2` month, `3` day of the month, `_3` day of the year, `7` day of the week (1 Monday ...
   7 Sunday). For a timestamp `k` may also be `4` hour, `5` minute, `6` second, `_6` seconds of day
@@ -541,6 +541,11 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
   runtime error `the float does not fit into an int`. All of them except `~x` (the bitwise not of an
   int) are errors for an int operand. `~~` is one token: `~ ~x` is two nots. An operand of `~` that
   nothing else decides is an int.
+- **Lines**, unary `//s` of a `str` or a `text`: the array of its lines, of the same type:
+  `//'a^nb^r^n'` is `['a','b']`. A line ends with `^n`; a `^r` before it (or at the end of the
+  string) is removed, another `^r` stays. A final `^n` does not begin another line; empty lines are
+  kept (`//'a^n^n'` is `['a','']`), the empty string has no lines.
+- **Cube root**, unary `//x` of an int or a float, always a float: `//8` is `2.0`, `//_8` is `_2.0`.
 - **Square root**, unary `/x`, also `√x` (`/s` of a string are the
   words): the square root of an int or a float, always a float: `/4` is `2.0`, `/2` is
   `1.4142135623731`. `/-0.0` is `-0.0`, NaN stays NaN, a negative number is a runtime error.

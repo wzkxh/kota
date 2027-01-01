@@ -1,4 +1,5 @@
 -- records in arrays and dicts: the containers are values, the records in them are shared
+
 record C: n, list
 p = C(1,0$0)
 a = [p,C(2,[5])]
@@ -38,6 +39,7 @@ none ++= p
 assert none[0]==p
 delete a[0]
 assert $a==2 && p.n==204
+
 record D: by, deep
 w = D(#['k':[p]],[#['j':1 2 3]])
 w.by['k'][0].n = 1
@@ -48,4 +50,5 @@ assert p.n==1 && w.deep[0]['j'] === 100 2 13 && keep[0]['j'] === 1 2 13
 list = [w,w]
 list[1].deep[0]['j'] ++= 4
 assert w.deep[0]['j'] === 100 2 13 4
+
 print 'ok'

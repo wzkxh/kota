@@ -1,9 +1,12 @@
--- records used before their declaration, records that refer to each other, fields in other constructs
+-- records used before their declaration, records that refer to each other,
+-- fields in other constructs
 function area(r): = r.w*r.h
 function mk(): = Rect(2,3)
-record Rect {
-  w,
-  h }
+record Rect
+{
+  w
+  h
+}
 record A: b, n
 record B: a, m
 x = A(B(^0,2),1)

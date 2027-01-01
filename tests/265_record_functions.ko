@@ -1,4 +1,5 @@
 -- functions in records, records in functions, lists and trees
+
 record Op: name, f
 function twice(x): = x+x
 ops = [Op('twice',twice), Op('inc',\(x): = x+1)]
@@ -65,4 +66,5 @@ acc = Acc(\0,0)
 acc.add = \(v): acc.total += v
 acc.add(3); acc.add(4)
 assert acc.total==7
+
 print 'ok'

@@ -1,4 +1,5 @@
--- changes through records: items, chains, multiple assignment, functions that change what they are given
+-- changes through records:
+-- items, chains, multiple assignment, functions that change what they are given
 record B: name, items, d, next
 record A: b
 p = B('x',[3,1,2],#['k':0$0],^0)
@@ -30,7 +31,7 @@ assert p.items[0]==1 && p.items[1]==11 && p.name=='n' && x === [2]
 n = 0
 for i::..p.items[0]+2: n += 1
 assert n==3 && (p ? p.name ! 'no')=='n' && p.name+p.name=='nn'
-p.next = p           -- a cycle: allowed, it leaks
+p.next = p   -- a cycle: allowed, it leaks
 assert p.next.next.next==p
 p.next = ^0
 q = A(B('s',0$0,#[''+'':0$0],^0))
@@ -40,4 +41,5 @@ q.b.next.items[0] += 1
 assert p.items[0]==2
 func = A(p)
 assert func.b==a.b && func!=a
+
 print 'ok'

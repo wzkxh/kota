@@ -1,4 +1,5 @@
 -- arrays, dicts, sets and strings in the fields of a record
+
 record Box: items, names, seen, text, grid
 b = Box([1,2],#['a':1],#{5},'hi',[1 2,3 4])
 b.items ++= 3
@@ -35,7 +36,7 @@ i[0] = 0; d['a'] = 0; s ++= 100; t@0 = 0
 assert b.items[0]==102 && b.names['a']==11 && !(100::b.seen) && b.text=='Hi therH'
 b.items[0] = 1
 assert i[0]==0
-c = b                        -- but the record itself is shared
+c = b           -- but the record itself is shared
 c.items ++= 1
 c.names['z'] = 1
 assert b.items[$b.items-1]==1 && 'z'::b.names
@@ -43,4 +44,5 @@ b.items = 0$0
 assert $c.items==0
 b.items ++= 4
 assert c.items === [4]
+
 print 'ok'

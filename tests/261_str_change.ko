@@ -1,4 +1,5 @@
 -- s@i = v changes a str or a text in place; every other holder keeps the old value
+
 code = #'000000'
 code@0 = #90
 code@2 = 255
@@ -15,7 +16,7 @@ s@0 = #58
 assert s=='Xbcdef' && t=='abcdef'
 s@1 = 'YZ'
 assert s=='XYZdef'
-s@(4 5) = s@(0..2)          -- codes of its own
+s@(4 5) = s@(0..2)   -- codes of its own
 assert s=='XYZdXY'
 s@0 = ''; s@6 = ''
 assert s=='XYZdXY'
@@ -32,6 +33,7 @@ x@0 = #44f
 assert x=="яы" && y=="ыы"
 x@1 = "ю"
 assert x=="яю"
+
 function patch(c):
   c@0 = #21
   return c
@@ -46,6 +48,7 @@ for k::a:
   k@0 = #2a
   assert k@0==42
 assert a === ['ab','cd']
+
 -- s += x grows in the block it has
 b = ''
 for i::..20000: b += 'x'
@@ -68,9 +71,11 @@ h = 'a'
 function more():
   ^h += 'b'
   return 'c'
-h += more()                 -- the old h, then what more() returns
+h += more()       -- the old h, then what more() returns
 assert h=='ac'
 m = #''
 m += #'90'; m += #''; m += #'c3'
 assert m==#'90c3'
+
 print 'ok'
+

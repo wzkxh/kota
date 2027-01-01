@@ -1,7 +1,7 @@
 # Synonyms
 
 | word | synonym | word | synonym | word | synonym | word | synonym |
-|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|
 | `function` | `\` `λ` | `for`      | `∀` | `if`   | `∃` | `<=`   | `≤` |
 | `return`   | `=` `←` | `while`    | `ω` | `elif` | `◊` | `>=`   | `≥` |
 | `exit`     | `⇐`     | `break`    | `↓` | `else` | `∄` | `!=`   | `≠` |

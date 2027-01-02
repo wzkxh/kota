@@ -13,7 +13,8 @@ PIECE_STRIDE = N_ROTS * ROT_STRIDE
 FG = ' CyMbRBWw'
 
 -- 7 tetrominoes, each 4 rotations of 4 (dr, dc) pairs
-SHAPES = [
+SHAPES =
+[
   -- I (cyan)
   1,0, 1,1, 1,2, 1,3,  0,2, 1,2, 2,2, 3,2,  2,0, 2,1, 2,2, 2,3,  0,1, 1,1, 2,1, 3,1,
   -- O (dark yellow)
@@ -30,107 +31,107 @@ SHAPES = [
   0,2, 1,0, 1,1, 1,2,  0,1, 1,1, 2,1, 2,2,  1,0, 1,1, 1,2, 2,0,  0,0, 0,1, 1,1, 2,1
 ]
 
-function p_cell(pid, rot, k, axis):
+function p_cell( pid, rot, k, axis ):
   = SHAPES[pid * PIECE_STRIDE + rot * ROT_STRIDE + k * COORDS + axis]
 
-function can_place(board, pid, rot, pr, pc):
+function can_place( board, pid, rot, pr, pc ):
   for k = ..N_CELLS:
-    r = pr + p_cell(pid, rot, k, 0)
-    c = pc + p_cell(pid, rot, k, 1)
+    r = pr + p_cell( pid, rot, k, 0 )
+    c = pc + p_cell( pid, rot, k, 1 )
     if c < 0 || c >= W || r >= H:
       return 0
-    if r >= 0 && board[r * W + c] != 0:
+    if r >= 0 && board[r*W + c] != 0:
       return 0
   return 1
 
-function lock_piece(board, pid, rot, pr, pc):
+function lock_piece( board, pid, rot, pr, pc ):
   for k = ..N_CELLS:
-    r = pr + p_cell(pid, rot, k, 0)
-    c = pc + p_cell(pid, rot, k, 1)
+    r = pr + p_cell( pid, rot, k, 0 )
+    c = pc + p_cell( pid, rot, k, 1 )
     if r >= 0 && r < H && c >= 0 && c < W:
-      board[r * W + c] = pid + 1
+      board[r*W + c] = pid + 1
   return board
 
-function clear_lines(board):
+function clear_lines( board ):
   lines = 0
   dst = H - 1
   r = H - 1
   while r >= 0:
     full = 1
     for c = ..W:
-      if board[r * W + c] == 0:
+      if board[r*W + c] == 0:
         full = 0
     if full == 0:
       if dst != r:
         for c = ..W:
-          board[dst * W + c] = board[r * W + c]
+          board[dst*W + c] = board[r*W + c]
       dst -= 1
     else:
       lines += 1
     r -= 1
   while dst >= 0:
     for c = ..W:
-      board[dst * W + c] = 0
+      board[dst*W + c] = 0
     dst -= 1
   return board, lines
 
-function draw_frame(board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over):
+function draw_frame( board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over ):
   vis = board
   if !game_over:
     for k = ..N_CELLS:
-      r = pr + p_cell(pid, rot, k, 0)
-      c = pc + p_cell(pid, rot, k, 1)
+      r = pr + p_cell( pid, rot, k, 0 )
+      c = pc + p_cell( pid, rot, k, 1 )
       if r >= 0 && r < H && c >= 0 && c < W:
-        vis[r * W + c] = pid + 1
+        vis[r*W + c] = pid + 1
 
   for r = ..H:
-    base = r * W
+    base = r*W
     for c = ..W:
       i = base + c
       v = vis[i]
       if v != prev_vis[i]:
-        \62(r + 1, c * 2 + 2)
+        \62( r + 1, c * 2 + 2 )
         if v == 0:
-          \61('k', 'k')
+          \61( 'k', 'k' )
           !! '  ', ...
         else:
-          \61(FG[v], 'k')
+          \61( FG[v], 'k' )
           !! '██', ...
         prev_vis[i] = v
 
-  \62(1, W * 2 + 5)
-  \61('W', 'k')
+  \62( 1, W * 2 + 5 )
+  \61( 'W', 'k' )
   print 'SCORE ', score, '   '
-  \62(2, W * 2 + 5)
+  \62( 2, W * 2 + 5 )
   print 'LINES ', lines, '   '
-  \62(3, W * 2 + 5)
+  \62( 3, W * 2 + 5 )
   print 'LEVEL ', lvl, '   '
-  \62(5, W * 2 + 5)
+  \62( 5, W * 2 + 5 )
   \61('w', 'k')
   print 'r: rot  t/n: move  h: soft'
-  \62(6, W * 2 + 5)
+  \62( 6, W * 2 + 5 )
   print 'SPC: hard  p: pause  q: quit'
   if game_over:
-    \62(9, W * 2 + 5)
-    \61('R', 'k')
+    \62( 9, W * 2 + 5 )
+    \61( 'R', 'k' )
     print 'GAME OVER'
   return prev_vis
 
-\60('Tetris')
-\61('w', 'k')
+\60( 'Tetris' )
+\61( 'w', 'k' )
 \64()
 
 -- Draw border once
-\61('w', 'k')
+\61( 'w', 'k' )
 for r = ..(H + 2):
-  \62(r, 0)
+  \62( r, 0 )
   !! '██', ...
-  \62(r, W * 2 + 2)
+  \62( r, W * 2 + 2 )
   !! '██', ...
 for c = ..(W + 2):
-  \62(0, c * 2)
+  \62( 0, c * 2)
   !! '██', ...
-  \62(H + 1, c * 2)
+  \62( H + 1, c * 2 )
   !! '██', ...
 
 ?_12345 -- ?-(?1)
@@ -150,7 +151,7 @@ game_over = 0
 drop_accum = 0
 last_t = ?1
 
-prev_vis = draw_frame(board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over)
+prev_vis = draw_frame( board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over )
 
 for step = ..10000000:
   now = ?1
@@ -169,26 +170,26 @@ for step = ..10000000:
     if k == 'p':
       paused = !paused
     elif !paused && !game_over:
-      if (k == 't' || k == 'left') && can_place(board, pid, rot, pr, pc - 1):
+      if (k == 't' || k == 'left') && can_place( board, pid, rot, pr, pc - 1 ):
         pc -= 1
-      elif (k == 'n' || k == 'right') && can_place(board, pid, rot, pr, pc + 1):
+      elif (k == 'n' || k == 'right') && can_place( board, pid, rot, pr, pc + 1 ):
         pc += 1
       elif k == 'r' || k == 'up':
         nrot = (rot + N_ROTS - 1) % N_ROTS
-        if can_place(board, pid, nrot, pr, pc):
+        if can_place( board, pid, nrot, pr, pc ):
           rot = nrot
-        elif can_place(board, pid, nrot, pr, pc - 1):
+        elif can_place( board, pid, nrot, pr, pc - 1 ):
           pc -= 1
           rot = nrot
-        elif can_place(board, pid, nrot, pr, pc + 1):
+        elif can_place( board, pid, nrot, pr, pc + 1 ):
           pc += 1
           rot = nrot
       elif k == 'h' || k == 'j' || k == 'down':
-        if can_place(board, pid, rot, pr + 1, pc):
+        if can_place( board, pid, rot, pr + 1, pc ):
           pr += 1
           score += 1
       elif k == ' ':
-        while can_place(board, pid, rot, pr + 1, pc):
+        while can_place( board, pid, rot, pr + 1, pc ):
           pr += 1
           score += 2
         drop_accum = 999999999
@@ -203,11 +204,11 @@ for step = ..10000000:
     if drop_accum >= drop_delay:
       drop_accum = 0
       changed = 1
-      if can_place(board, pid, rot, pr + 1, pc):
+      if can_place( board, pid, rot, pr + 1, pc ):
         pr += 1
       else:
-        board = lock_piece(board, pid, rot, pr, pc)
-        board, cleared = clear_lines(board)
+        board = lock_piece( board, pid, rot, pr, pc )
+        board, cleared = clear_lines( board )
         if cleared > 0:
           lines += cleared
           lvl = 1 + lines \ 10
@@ -217,10 +218,10 @@ for step = ..10000000:
         rot = 0
         pr = 0
         pc = 3
-        if !can_place(board, pid, rot, pr, pc):
+        if !can_place( board, pid, rot, pr, pc ):
           game_over = 1
 
-  if changed: prev_vis = draw_frame(board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over)
+  if changed: prev_vis = draw_frame( board, prev_vis, pid, rot, pr, pc, score, lines, lvl, game_over )
   \98(10)
 
 \62(H + 3, 0)

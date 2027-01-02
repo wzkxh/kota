@@ -28,11 +28,11 @@ assert s==34 && 3::[1,2,3] && (5::#{5}) -- :: between values is membership
 -- the same as above, but shorter
 §Pnt1{x,y}§Pr1{a,b}§Nd1:data,next
 \sign1(n):∃n<0:←_1◊n==0:←0∄:←1
-⊢sign1(_5)==_1&&sign(0)==0&&sign(9)==1
+⊢sign1(_5)==_1∧sign(0)==0∧sign(9)==1
 p1=Pnt1(1,2);q1=Pr1(p1,'s')
-⊢q1.a.y==2&&q1.b=='s'&&!Nd1(1,^0).next
-s=0∀i::..6:∃i==2{→}▸i:•0,1:s+=10∄:s+=i
-⊢s==34&&3::[1,2,3]&&(5::#{5})
+⊢q1.a.y==2∧q1.b=='s'∧!Nd1(1,^0).next
+s=0∀i∈..6:∃i==2{→}▸i:•0,1:s+=10∄:s+=i
+⊢s==34∧3∈[1,2,3]∧(5∈#{5})
 
 ⊥ 'ok'
 ⇐ 0

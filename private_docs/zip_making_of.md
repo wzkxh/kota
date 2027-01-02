@@ -50,15 +50,15 @@ Nice—it compiled cleanly on the first try and Total Commander accepted the 22-
 
 The bug was one classic Kota detail: arrays are values, so entries ++= ... inside collect() only modified its local copy. I've updated collect() to return the updated entries array and reassigned it at both call sites.
 
-> ► zip_store.exe c archive.zip RELEASE_NOTES.md zip_store.ko zip_store.exe
-> packed 3 entries -> archive.zip (136361 bytes)
-> ► zip_store.exe l archive.zip
->      72038 c307b216 m0 RELEASE_NOTES.md
->       6135 7cf185a1 m0 zip_store.ko
->      57856 3b5342b1 m0 zip_store.exe
-> ► zip_store.exe x archive.zip o
-> extracted 3 entries -> o
-> all ok. packed-unpacked. only dates of files inside archive are shown as '?'
+```► zip_store.exe c archive.zip RELEASE_NOTES.md zip_store.ko zip_store.exe
+packed 3 entries -> archive.zip (136361 bytes)
+► zip_store.exe l archive.zip
+     72038 c307b216 m0 RELEASE_NOTES.md
+      6135 7cf185a1 m0 zip_store.ko
+     57856 3b5342b1 m0 zip_store.exe
+► zip_store.exe x archive.zip o
+extracted 3 entries -> o
+all ok. packed-unpacked. only dates of files inside archive are shown as '?'```
 
 Milestone 1 passed cleanly—packed, listed with matching CRC-32s, and extracted back out.
 
@@ -77,7 +77,7 @@ What's new:
 
 Try zip_kota.exe l and zip_kota.exe x against a real deflated .zip (like kota136.zip or zip_kota.zip itself) and let me know how it goes—next up is Milestone 3: DEFLATE pack.
 
-> it works!
+```it works!```
 
 That's awesome—full RFC 1951 inflate working on the first shot in pure Kota!
 
@@ -95,24 +95,24 @@ I verified the exact same LZ77 + fixed-Huffman algorithm in Python against zlib.
 
 Give zip_kota.exe c/l/x a test (and try opening the created archive in Total Commander)! If you ever want to push compression ratio further later, we can add dynamic Huffman block emission on top.
 
-> zip_kota.ko: error: line 19: constant 'BYTE_TBL' cannot be changed
+```zip_kota.ko: error: line 19: constant 'BYTE_TBL' cannot be changed```
 
 Good catch—ALL_CAPS names are constants in Kota, so BYTE_TBL ++= b1 wasn't allowed. Renamed it to byte_tbl in all 4 places.
 
-> ```► kota zip_kota.ko
-> wrote zip_kota.exe (95744 bytes)
-> ► zip_kota.exe c a.zip zip_kota.exe zip_kota.ko
-> packed 2 entries -> a.zip (38816 bytes)
-> ► zip_kota.exe l a.zip
->   95744      32487 2027-01-02 03:45:38 05ac2873 m8 zip_kota.exe
->   16110       6109 2027-01-02 01:44:52 6e5579c2 m8 zip_kota.ko
-> ► zip_kota.exe x a.zip o
-> extracted 2 entries -> o
-> ► diff o/zip_kota.ko zip_kota.ko
-> ► diff o/zip_kota.exe zip_kota.exe
-> ► ls -l o
-> -rwxrwx---+ 1 Administrators None 95744 Jan  2 03:47 zip_kota.exe
-> -rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko```
+```► kota zip_kota.ko
+wrote zip_kota.exe (95744 bytes)
+► zip_kota.exe c a.zip zip_kota.exe zip_kota.ko
+packed 2 entries -> a.zip (38816 bytes)
+► zip_kota.exe l a.zip
+  95744      32487 2027-01-02 03:45:38 05ac2873 m8 zip_kota.exe
+  16110       6109 2027-01-02 01:44:52 6e5579c2 m8 zip_kota.ko
+► zip_kota.exe x a.zip o
+extracted 2 entries -> o
+► diff o/zip_kota.ko zip_kota.ko
+► diff o/zip_kota.exe zip_kota.exe
+► ls -l o
+-rwxrwx---+ 1 Administrators None 95744 Jan  2 03:47 zip_kota.exe
+-rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko```
 
 Zero diff on both files—it literally compressed, listed, and extracted itself byte-for-byte:
 

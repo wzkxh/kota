@@ -1,6 +1,5 @@
 ## Not in the language (yet)
 - Claude:
-- Module paths (\<dir/m, \<../m, a library folder next to kota.py), and move the examples there.
 - standard library (functions and/or operators); map; preamble;
 - preamble as text inside kota.py. -p to ignore it. from home? hmmmm;
 - preamble.ko with base definitions; opt. -p; paths; stdlib/startup;
@@ -29,21 +28,18 @@
 - int literal in float op - convert to float at compile time -- now one command - fast;
 - J-style matrix, tensor, 2 3 4$1;
 - with h=+>fn: work_with_file(h) -- close at the end &h
-- big integers -- see examples;
 - stmt blocks inside expr: \: body | \{ body } -- must have return|=
 - string array indexing a[i..j].[k..l] b.[k..l];
 - each substr: a.[k..m], each fn?: a.fn(...);
 - float literals: ^number @number;
 - negative n cycles from the end: -5$1 2 3 -> 2 3 1 2 3; probably not needed;
 - implicit conversion on assignment (strict now); on calls; rules;
-- multi-value with split (a,b,\*c = x,y,p,q,r);
-- named and optional fn arguments; \*c in arguments;
 - fn(x,...) <=> x.fn(...); Uniform Function Call Syntax (UFCS);
 - fn(x) <=> fn x; statement fn x,y,...;
 - `f(1)` and `f(1.5)` cannot both be called in this order, but the reverse is ok;
 - optimization: maybe string literals in one table;
 - print -0.0 as 0.0; unclear if needed; probably not;
-- tuples; records; structures; classes; #();
+- tuples; #();
 - json and csv library fns;
 - enums;
 - bool?; #true, #false or 0# 1#;

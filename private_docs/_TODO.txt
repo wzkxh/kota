@@ -1,0 +1,98 @@
+[todo]
+
+6) remove "experimental" - not any more
+UNICODE_ALIASES = True     # experimental (10.1.1) ...
+
+
+revise ops \15 \16 float-to-bits bits-to-float  maybe <* *> mayby :: || &&
+also some number to str? instead of ''+x
+
+
+- `a //= x` assigns a new array (no in-place form)
+let's do in-place
+
+
+d ++ d2 silently gives an array of two dictionaries;
+there is no merge, and no d ++= ....
+fix
+
+
+arrays: no find value  -- make or in Kota?
+maybe a~~e a~~=e (match...) or // or else...
+
+
+[2]
+
+- A standard library written in Kota (sum, sort, map), now that rest parameters,
+Kota-written library functions and the prelude exist. Per-type copies would need
+a template mechanism.
+- sum, min, max;
+- overloaded fns: f(1), f(1.5) - how specify w/o types? not sure;
+
+
+[maybe done]
+
+5) \f(a,*b)...; \g(a,b,c)...; f(1,2,3); g(1,*2 3); x,*y = 1 2 3; x,y,z = a,*b
+
+
+f(*[1],2)  -- ERROR: line 2: '*a' can only stand in the place of the rest parameter '*c'
+-- not exactly... i.e. we probably want this feature
+
+f(a,*b) can be called with f(1), f(1,2), f(1,2,3) -- so we assume that it's f(int,*int)->int,
+but can't be called with f(1,2 3) because it's not f(int,[]int)->int. to use array as parameters,
+the values must be scattered like in python (or PLANNER) f(1,*2 3) -- we'll restore '*' to scatter
+arrays. the same can be (not now, in the future) in assignment: a,b,c,d = 1,*[2,3],4 -- *2 3 is
+the same as *[2,3] obviously. and also a,*b = 1 2 3 -- reverse to scatter - gather values in
+array. actually it's already pattern matching, like in python could be a,b,(c,*d),*e,f =
+{1,2,(3,4,5),6,7,8,9]. we'll be there, but not soon.
+
+
+[further plans]
+
+
+3.1) `tmp file` `tmp dir` fns
+
+4) \10 repr
+   \11 args ()
+   \12 min (x_array) (x,y,...)
+   \13 max
+   \19 getenv (n)
+   \20 - \21 sin \22 cos \23 tan \24 atan \25 - \26 - \27 exp \28 log \29 -
+   ... \89
+   \900 ... \909 \910 ... \999 [80+100 fns]
+
+   \77 start process (work dir, args, wait)
+   \78 cwd
+   \79 chdir
+
+
+[types]
+
+⟦𝐅𝐈𝐑𝐒𝐓𝐍𝐕⟧ ⟦𝔽𝕀ℝ𝕊𝕋ℕ𝕍⟧ ℝ
+
+𝐟𝐢𝐫𝐬𝐭𝐧𝐯 𝕗𝕚𝕣𝕤𝕥𝕟𝕧 ᶠ ⁱ ʳ ˢ ᵗ ⁿ ᵛᴵ ᴿ ᵀ ᴺ ⱽᵢ ᵣ ₛ ₜ ₙ ᵥ
+
+function foo(𝐑a,𝐑b)𝐑:
+function foo(𝐈a,𝐈b)𝐈:
+function foo(ℝa,ℝb)ℝ:
+function foo(𝕀a,𝕀b)𝕀:
+function foo(𝐫a,𝐫b)𝐫:
+function foo(𝐢a,𝐢b)𝐢:
+function foo(𝕣a,𝕣b)𝕣:
+function foo(𝕚a,𝕚b)𝕚:
+
+
+6) : .. ... i: i.. i... :j ..j ...j i:j i..j i...j x[]=.. x[*]=.. ..x[].. ..x[*]..
+   for i=... ([... for i=...])  when ...
+
+7) for _=...  assignment _=...
+
+
+startup.ko/prelude.ko:
+On Windows, look up USERPROFILE first (fall back to HOMEDRIVE+HOMEPATH, or HOME if set)
+
+
+15) There may be "manual" (tutorial may be too much) - like for every construction -
+what it is, when used, which cases are there (syntax, types, ranges, limits, etc)
+and many examples if not for all the cases but close to it.
+

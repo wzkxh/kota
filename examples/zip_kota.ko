@@ -1,4 +1,5 @@
--- zip_kota.ko: Milestone 2 - standard ZIP packer (STORE + DOS dates) and unpacker (STORE + DEFLATE)
+-- zip_kota.ko: Milestone 3 - full pure-Kota ZIP packer/lister/unpacker
+-- Supports STORE (method 0) and DEFLATE (method 8: LZ77 + fixed Huffman pack, full RFC 1951 unpack)
 -- Usage:
 --   zip_kota c archive.zip path1 [path2 ...]
 --   zip_kota l archive.zip
@@ -6,8 +7,16 @@
 
 record Entry: path, name, is_dir
 record BR: data, dlen, pos, buf, cnt
+record BW: data, buf, cnt
 record Out: data, pos, cap
 record Huff: count, symbol
+
+-- Prebuilt 256-entry single-byte string table for fast byte appends
+byte_tbl = []
+for i=..256:
+  b1 = #'00'
+  b1@0 = i
+  byte_tbl ++= b1
 
 -- CRC-32 (IEEE 802.3, reflected polynomial #edb88320)
 crc_tbl = 0$0
@@ -104,7 +113,7 @@ function mkdir_p(p):
   return \86(p)
 
 -- =====================================================================
--- RFC 1951 DEFLATE Inflate (decompression)
+-- RFC 1951 DEFLATE shared tables
 -- =====================================================================
 LENS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
 LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
@@ -112,6 +121,115 @@ DISTS = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 51
 DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
 CLORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
+-- =====================================================================
+-- RFC 1951 DEFLATE Deflate (hash-chain LZ77 + fixed Huffman)
+-- =====================================================================
+function bitrev(code, n):
+  r = 0
+  for i=..n:
+    r = (r << 1) | (code & 1)
+    code = code >> 1
+  return r
+
+function bw_bits(bw, val, n):
+  bw.buf = bw.buf | (val << bw.cnt)
+  bw.cnt += n
+  while bw.cnt >= 8:
+    bw.data += byte_tbl[bw.buf & #ff]
+    bw.buf = bw.buf >> 8
+    bw.cnt -= 8
+
+function bw_huff(bw, code, n):
+  bw_bits(bw, bitrev(code, n), n)
+
+function bw_lit(bw, sym):
+  if sym <= 143:
+    bw_huff(bw, #30 + sym, 8)
+  elif sym <= 255:
+    bw_huff(bw, #190 + (sym - 144), 9)
+  elif sym <= 279:
+    bw_huff(bw, sym - 256, 7)
+  else:
+    bw_huff(bw, #c0 + (sym - 280), 8)
+
+function bw_match(bw, mlen, dist):
+  ls = 0
+  i = 28
+  while i >= 0:
+    if LENS[i] <= mlen:
+      ls = i
+      break
+    i -= 1
+  bw_lit(bw, 257 + ls)
+  if LEXT[ls] > 0:
+    bw_bits(bw, mlen - LENS[ls], LEXT[ls])
+  ds = 0
+  i = 29
+  while i >= 0:
+    if DISTS[i] <= dist:
+      ds = i
+      break
+    i -= 1
+  bw_huff(bw, ds, 5)
+  if DEXT[ds] > 0:
+    bw_bits(bw, dist - DISTS[ds], DEXT[ds])
+
+function hash3(data, p):
+  = ((data@p << 5) ~ (data@(p + 1) << 2) ~ data@(p + 2)) & 32767
+
+function deflate(data):
+  bw = BW('', 0, 0)
+  bw_bits(bw, 3, 3)  -- BFINAL=1, BTYPE=01 (fixed Huffman)
+  n = |data
+  head = 32768$0
+  prev = 32768$0
+  p = 0
+  while p < n:
+    best_len = 0
+    best_dist = 0
+    if p + 3 <= n:
+      h = hash3(data, p)
+      limit = p - 32768
+      if limit < 0: limit = 0
+      max_len = n - p
+      if max_len > 258: max_len = 258
+      cur = head[h] - 1
+      chain = 0
+      while cur >= limit && chain < 32:
+        if data@cur == data@p && (best_len == 0 || data@(cur + best_len) == data@(p + best_len)):
+          ml = 0
+          while ml < max_len && data@(cur + ml) == data@(p + ml):
+            ml += 1
+          if ml > best_len:
+            best_len = ml
+            best_dist = p - cur
+            if best_len == max_len: break
+        cur = prev[cur & 32767] - 1
+        chain += 1
+      prev[p & 32767] = head[h]
+      head[h] = p + 1
+    if best_len >= 3:
+      bw_match(bw, best_len, best_dist)
+      end = p + best_len
+      if end > n - 2: end = n - 2
+      k = p + 1
+      while k < end:
+        hk = hash3(data, k)
+        prev[k & 32767] = head[hk]
+        head[hk] = k + 1
+        k += 1
+      p += best_len
+    else:
+      bw_lit(bw, data@p)
+      p += 1
+  bw_lit(bw, 256)
+  if bw.cnt > 0:
+    bw.data += byte_tbl[bw.buf & #ff]
+  return bw.data
+
+-- =====================================================================
+-- RFC 1951 DEFLATE Inflate (decompression)
+-- =====================================================================
 function br_bits(br, n):
   while br.cnt < n:
     if br.pos >= br.dlen:
@@ -302,7 +420,7 @@ function collect(fs_path, arc_name, entries):
     print 'skip missing:', fs_path
   return entries
 
--- Build standard ZIP (method 0 = STORE, UTF-8 flag = #0800, real DOS timestamps)
+-- Build standard ZIP (DEFLATE method 8, auto-fallback to STORE method 0 when smaller)
 function zip_pack(archive, sources):
   entries = []
   for src :: sources:
@@ -314,26 +432,40 @@ function zip_pack(archive, sources):
   n = $entries
   for e :: entries:
     if e.is_dir:
-      data = ''
+      comp = ''
+      method = 0
       crc = 0
+      usz = 0
     else:
-      data = <<e.path
-      crc = crc32(data)
+      raw = <<e.path
+      crc = crc32(raw)
+      usz = |raw
+      if usz > 0:
+        dcomp = deflate(raw)
+        if |dcomp < usz:
+          comp = dcomp
+          method = 8
+        else:
+          comp = raw
+          method = 0
+      else:
+        comp = ''
+        method = 0
     dt = ts_to_dos(\84(e.path))
     dtime = dt[0]
     ddate = dt[1]
     nm = e.name
     off = |body
-    sz = |data
-    -- Local file header (30 bytes + name + data)
-    body += #'504b0304' + put16(20) + put16(#0800) + put16(0)
+    csz = |comp
+    -- Local file header (30 bytes + name + compressed data)
+    body += #'504b0304' + put16(20) + put16(#0800) + put16(method)
     body += put16(dtime) + put16(ddate)
-    body += put32(crc) + put32(sz) + put32(sz)
-    body += put16(|nm) + put16(0) + nm + data
+    body += put32(crc) + put32(csz) + put32(usz)
+    body += put16(|nm) + put16(0) + nm + comp
     -- Central directory file header (46 bytes + name)
-    cd += #'504b0102' + put16(20) + put16(20) + put16(#0800) + put16(0)
+    cd += #'504b0102' + put16(20) + put16(20) + put16(#0800) + put16(method)
     cd += put16(dtime) + put16(ddate)
-    cd += put32(crc) + put32(sz) + put32(sz)
+    cd += put32(crc) + put32(csz) + put32(usz)
     cd += put16(|nm) + put16(0) + put16(0) + put16(0) + put16(0)
     cd += put32(e.is_dir ? #10 ! 0) + put32(off) + nm
 
@@ -372,12 +504,13 @@ function zip_list(archive):
     dtime = u16(z, pos + 12)
     ddate = u16(z, pos + 14)
     crc = u32(z, pos + 16)
+    csz = u32(z, pos + 20)
     usz = u32(z, pos + 24)
     nlen = u16(z, pos + 28)
     elen = u16(z, pos + 30)
     clen = u16(z, pos + 32)
     name = z[pos + 46..pos + 46 + nlen]
-    print '10d'$usz, fmt_dos(dtime, ddate), '08x'$crc, 'm' + method, name
+    print '10d'$usz, '10d'$csz, fmt_dos(dtime, ddate), '08x'$crc, 'm' + method, name
     pos += 46 + nlen + elen + clen
 
 function zip_unpack(archive, outdir):

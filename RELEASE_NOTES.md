@@ -2,14 +2,22 @@
 
 *Kota is not yet stable.*
 
+## Version 136
+- **`§`** is the synonym of `record`; `::` is only membership again.
+- **`print` of records:** the fields separated by a blank; arrays and dictionaries of records too.
+- **`print` of functions:** `\#` and the address in hex.
+- **`r === q`:** compares the contents of records, recursively; `r == q` is the same record.
+- **`{}`** is allowed as a whole function body, `function f() {}`; elsewhere use `skip`.
+- **Style:** C code in `LIBRARY.txt`; `kota.vim` colors record names.
+- Total **936** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 135
 - **Synonyms:** `←` return, `⇐` exit, `→` skip, `◊` elif, `▸` case, `•` when, `⊥` print, and `::`
   record (will be `§`).
 - **Fix:** a record read from a dictionary could be freed while still in use.
 - **Fix:** `===` on nested arrays or dictionaries of records stopped the compiler.
 - **Examples:** linked list, doubly linked list, tree, expression calculator, LRU cache.
-- Total **932** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
-  Linux emulator and on real Windows 10 & 11.
 
 ## Version 134
 - **Records:** `record Node: data, next`; `n = Node(1,^0)`, `n.data`, `n.next = n2`. Counted

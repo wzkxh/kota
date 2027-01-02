@@ -1,0 +1,1 @@
+for i=..3 {}  -- ERROR: line 1: an empty block {} is not allowed (use 'skip' as an empty statement)

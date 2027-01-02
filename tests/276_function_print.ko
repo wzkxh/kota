@@ -1,0 +1,26 @@
+-- a function prints as \# and the address of its code in hex; the address
+-- depends on the compiler, so only its form is checked (in a file)
+
+§ R: f, fs
+
+function inc(x): = x+1
+
+name = 'tmp_test_fn.txt'
+
+print*>name inc
+fa = [inc,inc]; fd = #[1:inc]
+print+>name fa
+print+>name fd
+print+>name R(inc,[inc])
+print+>name \0==inc, R(\0,[inc]).f==inc
+s = <<name
+a = (//s)[0]
+assert a[..2]=='\#' && +a[1..]>0
+assert //s === [a, a+' '+a, '1:'+a, a+' '+a, '0 0']
+z = R(inc,[inc]); z.f = \0
+print*>name z.f
+assert //(<<name) === ['\#0']
+
+\88(name)
+
+print 'ok'

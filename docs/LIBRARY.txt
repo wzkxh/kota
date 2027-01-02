@@ -54,6 +54,15 @@ void rt_print_int(int64_t v)                         // rax = v; the decimal num
   rt_print_str(p, end - p);
 }
 
+void rt_print_fn(closure *f)                         // rax = f (0: no function): `\#` and the address
+{                                                    // of its code in hex
+  uint64_t v = f ? f->code : 0;
+  char buf[24], *end = buf + sizeof buf, *p = end;
+  do { *--p = "0123456789abcdef"[v & 15]; v >>= 4; } while(v);
+  *--p = '#';  *--p = '\\';
+  rt_print_str(p, end - p);
+}
+
 void rt_print_float(double x)                        // rax = bits of x; rt_fmt_float makes the text
 {
   char buf[64];
@@ -61,7 +70,7 @@ void rt_print_float(double x)                        // rax = bits of x; rt_fmt_
   rt_print_str(buf, n);
 }
 
-A `print` statement calls rt_print_str (a literal), rt_print_int, rt_print_float or
+A `print` statement calls rt_print_str (a literal), rt_print_int, rt_print_float, rt_print_fn or
 rt_print_value_str / rt_print_value_text (section 5) for every item, in order, and at the end
 rt_print_str("\n", 1).
 
@@ -209,13 +218,13 @@ int rt_fmt_float(double x, char *out)                // rax = bits of x, rdx = o
     int k = 14 - e10;
     long double p = pow10_by_squaring((unsigned)abs(k));  // extended precision
     n = llrintl(k >= 0 ? x * p : x / p);             // round to nearest even
-    if(n >= 1000000000000000ULL) { e10++; continue; }
-    if(n < 100000000000000ULL)   { e10--; continue; }
+    if(n >= 1000000000000000ULL) { ++e10; continue; }
+    if(n < 100000000000000ULL)   { --e10; continue; }
     break;
   }
   int digits = 15;
-  while(digits > 1 && n % 10 == 0) { n /= 10; digits--; }
-  char d[16]; for(int i = digits - 1; i >= 0; i--) { d[i] = '0' + n % 10; n /= 10; }
+  while(digits > 1 && n % 10 == 0) { n /= 10; --digits; }
+  char d[16]; for(int i = digits - 1; i >= 0; --i) { d[i] = '0' + n % 10; n /= 10; }
   if(-4 <= e10 && e10 <= 14)
   {
     if(e10 >= 0)
@@ -223,10 +232,14 @@ int rt_fmt_float(double x, char *out)                // rax = bits of x, rdx = o
       int before = e10 + 1;                          // digits before the point
       if(digits <= before) { copy d, then (before - digits) zeros, then ".0"; }
       else                  { copy d[0..before), '.', d[before..digits); }
-    } else {                                         // "0." then -e10-1 zeros then the digits
+    }
+    else
+    {                                                // "0." then -e10-1 zeros then the digits
       copy "0.", (-e10 - 1) zeros, d;
     }
-  } else {                                           // d[.ddd]e+XX
+  }
+  else
+  {                                                  // d[.ddd]e+XX
     copy d[0]; if(digits > 1) { '.', d[1..digits) }
     'e', e10 < 0 ? '-' : '+', abs(e10) with at least two digits;
   }
@@ -243,12 +256,12 @@ double rt_fmod(double x, double y)                   // xmm0 = x, xmm1 = y (not 
   if((ux << 1) < (uy << 1)) return x;               // |x| < |y|
   if((ux << 1) == (uy << 1)) return sx ? -0.0 : 0.0;
   normalize both mantissas (denormal numbers get a negative exponent), restore the hidden bit;
-  for(; ex > ey; ex--)
+  for(; ex > ey; --ex)
   {
-    uint64_t i = ux - uy; if((int64_t)i >= 0) { if (i == 0) return sx ? -0.0 : 0.0; ux = i; } ux <<= 1;
+    uint64_t i = ux - uy; if((int64_t)i >= 0) { if(i == 0) return sx ? -0.0 : 0.0; ux = i; } ux <<= 1;
   }
-  { uint64_t i = ux - uy; if((int64_t)i >= 0) { if (i == 0) return sx ? -0.0 : 0.0; ux = i; } }
-  for(; (ux >> 52) == 0; ux <<= 1, ex--) ;
+  { uint64_t i = ux - uy; if((int64_t)i >= 0) { if(i == 0) return sx ? -0.0 : 0.0; ux = i; } }
+  for(; (ux >> 52) == 0; ux <<= 1, --ex) ;
   pack ux and ex back into a double (a denormal result if ex <= 0) and set the sign sx;
 }
 
@@ -288,10 +301,10 @@ double rt_fpow(double x, double y, int *err)         // xmm0 = x, xmm1 = y, resu
   {
     long double r = 1, b = x; uint64_t k = n < 0 ? 0 - (uint64_t)n : (uint64_t)n;
     for(; k; k >>= 1) { if(k & 1) r *= b; b *= b; }     // extended precision, rounded once at the end
-    if(n < 0) { if (x == 0) { *err = 1; return 0; } r = 1 / r; }
+    if(n < 0) { if(x == 0) { *err = 1; return 0; } r = 1 / r; }
     return (double)r;
   }
-  if(x == 0) { if (signbit(y)) { *err = 1; return 0; } return 0.0; }
+  if(x == 0) { if(signbit(y)) { *err = 1; return 0; } return 0.0; }
   if(x < 0)  { *err = 2; return 0; }
   return (double)exp2l(y * log2l(x));                // fyl2x, f2xm1, fscale
 }
@@ -402,7 +415,7 @@ int rt_time_format(uint32_t *f, int n, SYSTEMTIME *st, uint32_t *out)
     }
     else
     {
-      out[k++] = *f++;  n--;     // any other character is copied
+      out[k++] = *f++;  --n;     // any other character is copied
     }
   }
   return k;
@@ -479,7 +492,7 @@ void *rt_strupper(void *s)                           // rax = str object (0 = em
 }
 void rt_upper_str(const uint8_t *src, uint8_t *dst, uint64_t n)       // rsi, rdi, rcx
 {
-  for(; n; n--, src++, dst++) *dst = (*src >= 'a' && *src <= 'z') ? *src - 32 : *src;
+  for(; n; --n, ++src, ++dst) *dst = (*src >= 'a' && *src <= 'z') ? *src - 32 : *src;
 }
 void *rt_textupper(void *s)                          // the same for a text: 4 bytes per code point
 {
@@ -495,7 +508,7 @@ void rt_upper_text(const uint32_t *src, uint32_t *dst, uint64_t n)    // rsi, rd
   {
     uint32_t c = *src;
     if(c >= 'a')
-      for(const struct { uint32_t lo, hi; int32_t delta; uint32_t step; } *e = upper_table; e->lo; e++)
+      for(const struct { uint32_t lo, hi; int32_t delta; uint32_t step; } *e = upper_table; e->lo; ++e)
         if(c >= e->lo && c <= e->hi && (c - e->lo) % e->step == 0) { c += e->delta; break; }
     *dst = c;
   }
@@ -519,13 +532,13 @@ void *rt_strrev(void *s)                             // rax = str object (0 = em
 }
 void rt_reverse_str(const uint8_t *src, uint8_t *dst, uint64_t n)     // rsi, rdi, rcx
 {
-  for(src += n; n; n--) *dst++ = *--src;
+  for(src += n; n; --n) *dst++ = *--src;
 }
 void *rt_textrev(void *s)                            // the same for a text: 4 bytes per code point
                                                      // (rt_alloc(8 + 4 * n))
 void rt_reverse_text(const uint32_t *src, uint32_t *dst, uint64_t n)  // rsi, rdi, rcx
 {
-  for(src += n; n; n--) *dst++ = *--src;
+  for(src += n; n; --n) *dst++ = *--src;
 }
 // Floor and ceiling (<x, >x) have no routine:
 // `movq xmm0,rax; roundsd xmm0,xmm0,9 (floor) / 10 (ceiling); movq rax,xmm0`.
@@ -537,7 +550,7 @@ void rt_reverse_text(const uint32_t *src, uint32_t *dst, uint64_t n)  // rsi, rd
 // (tools/int_rt.asm)
 void rt_lower_str(const uint8_t *src, uint8_t *dst, uint64_t n)       // rsi, rdi, rcx
 {
-  for(; n; n--, src++, dst++) *dst = (*src >= 'A' && *src <= 'Z') ? *src + 32 : *src;
+  for(; n; --n, ++src, ++dst) *dst = (*src >= 'A' && *src <= 'Z') ? *src + 32 : *src;
 }
 // rt_lower_text: as rt_upper_text, with lower_table (22 entries lo, hi, delta, step made from
 // Python's lower(): ASCII A-Z, Latin-1, Latin Extended-A, Greek, Cyrillic)
@@ -746,7 +759,8 @@ void rt_dict_set(dict *d, int64_t key, int64_t value)   // rdi = d (nobody else 
                                                         // and rdx = value (both owned)
 {
   int64_t e = rt_dict_find(d, key);  uint64_t p = slot;
-  if(e >= 0) {                                      // the key exists: the value is replaced, the
+  if(e >= 0)
+  {                                                 // the key exists: the value is replaced, the
                                                      // key of the call is a copy
     int64_t old = d->vals->items[e];  d->vals->items[e] = value;
     if(is_objects(d->vals)) rt_release(old);
@@ -935,7 +949,7 @@ array *rt_lines(string *s, int size)
   for(int i = 0; i < count; ++i)
   {
     int len = characters up to the next LF or the end;
-    if(len > 0 && line[len-1] == CR) len--;
+    if(len > 0 && line[len-1] == CR) --len;
     a->item[i] = len ? new_string(line, len) : 0;   // the empty string is 0
   }
   return a;
@@ -944,7 +958,8 @@ array *rt_lines(string *s, int size)
 // 13.3, a str or a text changed in place (size = bytes of a character: 1 or 4). The compiled code calls rt_sm_own
 // first when someone else holds the string.
 string *rt_sm_own(string *s, int size);                  // a copy
-string *rt_sm_append(string *s, string *t, int size) {   // s += t, s held by the variable only
+string *rt_sm_append(string *s, string *t, int size) // s += t, s held by the variable only
+{
   if(HeapSize(s) < needed) s = HeapReAlloc(s, 2 * needed);
   copy t after s; s->length += t->length; return s;
 }
@@ -960,7 +975,7 @@ array *rt_split_sep(string *s, string *sep, int size)  // s % sep: an array of p
   uint64_t slen = s ? s->length : 0, seplen = sep ? sep->length : 0, count = 0;
   const char *p = s ? s->chars : 0, *start; uint64_t n = slen, len;
   if(seplen != 0 || slen != 0)
-    do count++; while(rt_sep_next(&p, &n, sep ? sep->chars : 0, seplen, size, &start, &len));
+    do ++count; while(rt_sep_next(&p, &n, sep ? sep->chars : 0, seplen, size, &start, &len));
     // pass 1: count the pieces
   array *r = new_array_n(count, /*objects*/ 1);
   // the items start as 0

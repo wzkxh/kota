@@ -28,7 +28,7 @@ function walk(t,depth):
   if t:
     walk(t.left,depth+1)
     pad = ''
-    for i::..depth: pad += '    '
+    for i=..depth: pad += '    '
     print pad+t.key+(t.count>1 ? ' x'+t.count ! '')
     walk(t.right,depth+1)
 

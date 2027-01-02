@@ -1,5 +1,5 @@
--- `===` on arrays and dictionaries that hold records compares which records
--- they are; empty ones: 0$^0, 0#:^0
+-- `===` compares records by their contents, also inside arrays and
+-- dictionaries; `==` tells whether it is the same record
 
 record N: v
 
@@ -7,11 +7,11 @@ record Long_name_x: v
 
 a = [N(1),N(2)]
 b = [a,a]
-assert b===[a,a] && !(b===[a,[N(1),N(2)]]) && a===[a[0],a[1]] && !(a===[N(1),N(2)])
+assert b===[a,a] && b===[a,[N(1),N(2)]] && !(b===[a,[N(1),N(3)]]) && a===[a[0],a[1]] && a===[N(1),N(2)] && !(a===[N(2),N(1)])
 d = #['x':a]
 assert d===#['x':a] && !(d===#['x':[N(9)]])
 l = [[Long_name_x(1)]]
-assert l===[[l[0][0]]] && !(l===[[Long_name_x(1)]])
+assert l===[[l[0][0]]] && l===[[Long_name_x(1)]] && !(l===[[Long_name_x(2)]])
 e = 0#:^0
 e[5] = N(7)
 assert e[5].v==7 && e===#[5:e[5]]

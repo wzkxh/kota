@@ -9,7 +9,7 @@ files (`.warn` for warnings).
 - *lexical:* `unexpected character '^t'`, `'for' needs at least one bound`,
   `expected '...', '..' or ':' after the first bound of 'for'`, `'[...]' is not allowed`,
   `'[...k]' is not allowed`, `a range in an expression needs its end`,
-  `a list comprehension needs an end`, `type mismatch in '===': expected an array`,
+  `a list comprehension needs an end`, `type mismatch in '===': expected an array, a dictionary, a set or a record`,
   `bad format 'c' for a float: the type 'c' is for an int`,
   `a variable of a list comprehension has no ^ or @`, `a slice of a string cannot be assigned`,
   `'+=' on a slice is not supported yet`, `a str is not a function (a format is used as fmt$value)`,
@@ -64,7 +64,7 @@ files (`.warn` for warnings).
   module 'm' does not export 'x'`, `inside a function write '^m.x'`, `constant 'm.X' is already
   defined`.
 - *layout / syntax:* `';' separates statements: to do nothing use the 'skip' statement`,
-  `an empty block {} is not allowed (use 'skip' as an empty statement)`,
+  `an empty block {} is not allowed (use 'skip' as an empty statement)` (a function body may be `{}`),
   `'exit' needs an exit code: exit rc[, message]`, `unexpected indentation`, `inconsistent indentation`,
   `expected an indented block after ':'`, `'(' is never closed`, `'{' is never closed`,
   `unmatched '}'`, `unmatched ')'`, `expected end of statement, found ...`,
@@ -104,7 +104,8 @@ files (`.warn` for warnings).
   `'//' on an array of arrays or dictionaries is not implemented yet`.
 - *types:* `type mismatch <where>: expected T, found U` (`in assignment to 'x'`,
   `in argument 2 of the call`, `in left operand of '+'`, `in the condition of 'if'`, `in 'print'
-  (only numbers, str, text, arrays and dictionaries can be printed)`,
+  (only numbers, str, text, arrays, dictionaries, records and functions
+  can be printed)`,
   `in 'return' (all returns of a function must agree)`, ...), `the result is float, expected int`,
 `wrong number of arguments: the function takes N, called with M`, `an int is not a function` (or
   `a float ...`), `expected a number, found fn()`, `expected int, found float` (the
@@ -114,7 +115,7 @@ files (`.warn` for warnings).
   `in operand of '$' (only an array or a dictionary has a shape)`,
   `in right operand of '/': expected a str or a text (the separator)` /
   `in left operand of '-': expected a str or a text`, `in the left operand of '$' (the size)`,
-  `an array of functions cannot be printed`, 
+  `an array (a dictionary) of arrays or dictionaries of functions cannot be printed`, 
   `in operand of '+'`, `in operand of '|'`, `in operand of '*'`, `in 'assert'`,
   `in 'when' (its value must have the type of the 'case' value, or both be numbers)`,
   `in the condition of 'when'`,

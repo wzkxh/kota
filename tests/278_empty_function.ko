@@ -1,0 +1,12 @@
+-- {} is a whole function body: the only place for an empty block
+
+function f() {}
+
+function g(x)
+{ }
+
+h = \x {}
+\k() {}
+f(); g(1); h(2); k()
+
+print 'ok'

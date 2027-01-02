@@ -18,8 +18,8 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "135"            # see RELEASE_NOTES.md
-VERS_DATE = "2027.01.01"
+VERSION = "136"            # see RELEASE_NOTES.md
+VERS_DATE = "2027.01.02"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,
@@ -181,7 +181,7 @@ UNICODE_FORMS = {"\u2200": "for", "\u2026": "...", "\u03bb": "\\", "\u2261": "==
                  "\u221a": "/", "\u221e": "#inf", "\u03c0": "#pi", "\u03c4": "#tau",
                  "\u2227": "&&", "\u2228": "||", "\u03c9": "while", "\u22a2": "assert", "\u2191": "continue",
                  "\u2193": "break", "\u2190": "return", "\u21d0": "exit", "\u2192": "skip", "\u25ca": "elif",
-                 "\u25b8": "case", "\u2022": "when", "\u22a5": "print"}     # ← ⇐ → ◊ ▸ • ⊥ and ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ ∧ ∨ ω ⊢ ↑ ↓
+                 "\u25b8": "case", "\u2022": "when", "\u22a5": "print", "\u00a7": "record"}     # ← ⇐ → ◊ ▸ • ⊥ § and ∀ … λ ≡ ∈ ∃ ∄ ≤ ≥ ≠ ‼ √ ∞ π τ ∧ ∨ ω ⊢ ↑ ↓
 
 SIMPLE_ESC = {"@": "\0", "n": "\n", "t": "\t", "r": "\r", "^": "^", '"': '"', "'": "'"}
 HEX = "0123456789abcdefABCDEF"
@@ -343,8 +343,6 @@ def tokenize(src, base=0):                 # base: added to the line numbers (a 
         raise CompileError(f"line {line}: unexpected character '{show_char(src[pos])}'")
       kind, text = m.lastgroup, m.group()
       pos = m.end()
-    if text == "::" and kind == "op" and src[pos - 1] == ":" and (not toks or toks[-1][0] in ("nl", "indent", "dedent") or toks[-1][:2] == ("op", ";")):
-      text, kind = "record", "id"                        # `::` where a statement starts is `record` (between two values it is membership)
     ntok = len(toks)
     try:
       if kind == "nl":
@@ -817,6 +815,7 @@ class Parser:
     self.kota_libs = set()              # the numbers of the library functions written in Kota that the program uses
     self.records = {}                   # name -> RecDecl
     self.repr_names = set()             # the entries of REPR_LIB to add (the second pass: see compile_source)
+    self.repr_records = {}              # the fields of the records (for the functions of \\30 that print and compare them)
     self.ns = Names(None)               # the names of the file being parsed
     self.modules = {}                   # the loaded modules: name -> (real path, exported names)
     self.loading = []                   # the files whose imports are being loaded: (real path, name)
@@ -1180,26 +1179,26 @@ class Parser:
     stmts, done = [], set()
     names = set(self.repr_names)                     # the functions of \\30 and those that they call
     while True:
-      more = {d for n in names for d in repr_lib(n)[0]} - names
+      more = {d for n in names for d in repr_lib(n, self.repr_records)[0]} - names
       if not more:
         break
       names |= more
     for n in sorted(names):
-      stmts += self.parse_text(repr_lib(n)[1], "library \\30", self.cur_dir, True)
+      stmts += self.parse_text(repr_lib(n, self.repr_records)[1], "library \\30", self.cur_dir, True)
     while self.kota_libs - done:
       n = min(self.kota_libs - done)
       done.add(n)
       stmts += self.parse_text(KOTA_LIB[n][1], f"library \\{n}", self.cur_dir, True)
     return stmts
 
-  def brace_block(self):
+  def brace_block(self, body_of_fn=False):
     self.expect("{")
     self.ctx.append("{")
     self.nblock += 1
     stmts = []
     while True:
       self.skip_seps()
-      if self.is_("}") and not stmts:
+      if self.is_("}") and not stmts and not body_of_fn:     # `function f() {}`: the whole function
         self.err("an empty block {} is not allowed (use 'skip' as an empty statement)")
       if self.accept("}"):
         self.ctx.pop()
@@ -1217,21 +1216,21 @@ class Parser:
       return True
     return not self.at_end()
 
-  def block(self, allman=True, when=None):          # when: the line of the `when` whose block this is
+  def block(self, allman=True, when=None, body_of_fn=False):          # when: the line of the `when` whose block this is
     self.nblock += 1
     try:
-      return self.block_(allman, when)
+      return self.block_(allman, when, body_of_fn)
     finally:
       self.nblock -= 1
 
-  def block_(self, allman, when):
+  def block_(self, allman, when, body_of_fn):
     save = self.i
     if allman:
       self.skip_nl()                  # allow '{' on the next line
     outer = self.when_line
     if self.is_("{"):
       self.when_line = None
-      stmts = self.brace_block()
+      stmts = self.brace_block(body_of_fn)
       self.when_line = outer
       return stmts
     self.i = save
@@ -2598,7 +2597,7 @@ class Parser:
     self.scope, self.loop_depth, self.nblock = fn, 0, 0
     if not (self.is_("{") or self.is_(":") or (not literal and self.peek()[0] == "nl")):
       self.err(f"expected '{{' or ':' after the parameters, found {describe(self.peek())}")
-    fn.body = self.block(allman=not literal)
+    fn.body = self.block(allman=not literal, body_of_fn=True)
     self.scope, self.loop_depth, self.nblock = saved
     return fn
 
@@ -2930,6 +2929,11 @@ class Parser:
       return ("nullfn", line)
     if k == "op" and v == "\\" and self.peek()[0] == "num":                  # \10 ... \99: a library function
       n = self.next()[1]
+      if n == 100 and self.in_library:                                          # \\100(f): the address of the function f
+        self.expect("(")
+        e = self.expr()
+        self.expect(")")
+        return ("fnaddr", e, line)
       if n in KOTA_LIB:                                                         # a function that the compiler adds to the program (see library)
         self.kota_libs.add(n)
         if KOTA_LIB[n][0] is not None:                                          # (None: the versions of LIB call the functions)
@@ -3680,6 +3684,27 @@ def type_has_fn(t):
   return t.kind in ("fn", "lib", "record") or t.kind in ("array", "dict", "set") and any(type_has_fn(p) for p in t.params)
 
 
+def has_record(t):
+  t = prune(t)
+  return t.kind == "record" or t.kind in ("array", "dict", "set") and any(has_record(p) for p in t.params)
+
+
+def unprintable(t, depth=0):           # a library function; functions deeper than one array or dictionary
+  t = prune(t)
+  if t.kind == "fn":
+    return depth > 1
+  return t.kind == "lib" or t.kind in ("array", "dict", "set") and any(unprintable(p, depth + 1) for p in t.params)
+
+
+def record_layouts(records):           # for the generated functions: "r0" -> [(field, type), ...] (an undecided type is int)
+  layouts = {}
+  for decl in records:
+    for t in decl.types:
+      type_default(t)
+    layouts[f"r{decl.ty.ret.num}"] = [(f, code_parse(type_code(t).split("_"))) for f, t in zip(decl.fields, decl.types)]
+  return layouts
+
+
 def type_code(t):                     # a part of a name: A_A_int is [][]int, D_str_A_int is a dictionary str -> []int
   t = prune(t)
   if t.kind == "array":
@@ -3688,8 +3713,8 @@ def type_code(t):                     # a part of a name: A_A_int is [][]int, D_
     return "T_" + type_code(t.params[0])
   if t.kind == "dict":
     return f"D_{type_code(t.params[0])}_{type_code(t.params[1])}"
-  if t.kind == "record":              # (each record type has its own library functions)
-    return f"r{t.ret.num}"
+  if t.kind == "record":              # (each record type has its own library functions); nil: only ever ^0
+    return f"r{t.ret.num}" if t.ret.num >= 0 else "nil"
   return t.kind
 
 
@@ -3712,11 +3737,15 @@ def code_empty(t):                    # the source of an empty value (a zero) of
   if t[0] == "D":
     v = code_empty(t[2])
     return code_empty(t[1]) + "#:" + (f"({v})" if t[2][0] == "D" else v)
-  return "^0" if t[0][0] == "r" and t[0][1:].isdigit() else REPR_ZERO[t[0]]       # r3: a record type (its empty value is ^0)
+  return "^0" if is_record_code(t) else "\\0" if t[0] == "fn" else REPR_ZERO[t[0]]       # the empty value of a record is ^0
+
+
+def is_record_code(t):                # r3: a record type
+  return t[0] == "nil" or t[0][0] == "r" and t[0][1:].isdigit()
 
 
 def code_depth(t):
-  return 1 + code_depth(t[-1]) if t[0] in ("A", "D", "T") else 0
+  return 1 + code_depth(t[-1]) if t[0] in ("A", "D", "T") else int(is_record_code(t))
 
 
 def code_name(t):
@@ -3756,13 +3785,66 @@ def set_lib(what, code, t):
   return ((), f"function {name}(a, b):\n  if 0: {{ a = {s}; b = {s} }}\n{body}")
 
 
-def nested_lib(name):
+def record_lib(what, code, fields):
+  """the functions of a record type: "S!r0" print (the fields separated by a blank), "E!r0" === (the contents). A last field of the same
+  record type is a loop, not a recursion, so a long list needs no deep stack"""
+  tail = fields[-1][1] == (code,)
+  plain = fields[:-1] if tail else fields
+  pad = "    " if tail else "  "
+  deps, lines = set(), []
+  if what == "E":
+    for f, t in plain:
+      if t[0] in ("int", "float", "str", "text", "fn", "lib"):
+        lines.append(f"if a .{f} != b .{f}: return 0")
+      else:
+        lines.append(f"if !(a .{f} === b .{f}): return 0")
+    head = f"function kota_eq_{code}(a, b):\n" + ("  for:\n" if tail else "")
+    body = ["if a == b: return 1", "if !a || !b: return 0"] + lines
+    body += [f"a = a .{fields[-1][0]}", f"b = b .{fields[-1][0]}"] if tail else ["return 1"]
+    return ((), head + "".join(f"{pad}{x}\n" for x in body))
+  for i, (f, t) in enumerate(plain):
+    x = f"a .{f}"
+    if t[0] == "str":
+      v = x
+    elif t[0] == "text":
+      v = f"''${x}"
+    elif t[0] in ("int", "float"):
+      v = f"''+{x}"
+    elif t[0] == "fn":
+      v = f"'\\#'+'x'$\\100({x})"
+    elif t == ("A", ("fn",)):                      # (inline: the functions of different records may differ in type)
+      v = f"['\\#'+'x'$\\100(f) for f::{x}]/' '"
+    elif t[0] == "D" and t[2] == ("fn",):
+      k = "k" if t[1][0] == "str" else "''$k" if t[1][0] == "text" else "''+k"
+      v = f"[{k}+':'+'\\#'+'x'$\\100(f) for k,f::{x}]/' '"
+    elif t[0] == "lib":
+      v = "'?'"
+    else:
+      v = f"kota_show_{code_name(t)}({x})"
+      deps.add("S!" + code_name(t))
+    lines.append(f"s += {v}" if i == 0 else f"s += ' '+{v}" if v[0] != "[" else f"s += ' '\n{pad}s += {v}")
+  if tail:
+    last = fields[-1][0]
+    if plain:
+      lines.append("s += ' '")
+    lines += [f"a = a .{last}", "if !a: return s+'^^0'"]
+  else:
+    lines.append("return s")
+  head = f"function kota_show_{code}(a):\n  if !a: return '^^0'\n  s = ''\n" + ("  for:\n" if tail else "")
+  return (tuple(sorted(deps)), head + "".join(f"{pad}{x}\n" for x in lines))
+
+
+def nested_lib(name, records=None):
   """the functions for arrays and dictionaries of arrays or dictionaries: "S!code" print, "E!code" ===, "R!code" repr"""
   what, code = name.split("!")
   t = code_parse(code.split("_"))
+  if is_record_code(t):
+    if code == "nil":
+      return ((), "function kota_eq_nil(a, b): return 1\n" if what == "E" else "function kota_show_nil(a): return '^^0'\n")
+    return record_lib(what, code, records[code])
   if t[0] == "T":
     return set_lib(what, code, t)
-  empty, nested = code_empty(t), t[-1][0] in ("A", "D", "T")
+  empty, nested = code_empty(t), t[-1][0] in ("A", "D", "T") or is_record_code(t[-1])
   if what == "E":
     body = ("  if $a != $b: return 0\n" +
             ("  for i=..$a: if !(a[i] === b[i]): return 0\n" if t[0] == "A" else "  for k,v::a: if !(k::b) || !(v === b[k]): return 0\n"))
@@ -3789,10 +3871,10 @@ def nested_lib(name):
   return (deps, head + body)
 
 
-def repr_lib(name):
+def repr_lib(name, records=None):
   """-> (the names needed by it, its source) of an entry of REPR_LIB; arrays ("[]int") and dictionaries ("str:int") are made here"""
   if "!" in name:
-    return nested_lib(name)
+    return nested_lib(name, records)
   if name in REPR_LIB:
     return REPR_LIB[name]
   if name.startswith("[]"):
@@ -4269,7 +4351,7 @@ class Checker(Resolver):
     """t must be a number (int or float); with strings=True also a str or a text (`?`, unary + and -); with strings="print" also an array;
     with strings="truth" also a function, an array or a dictionary (a truth value: a function is true, only an unset function is false; an array or a dictionary is true if it is not empty)"""
     t = prune(t)
-    if (t.kind in ("fn", "record") and strings != "truth") or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple", "lib") \
+    if (t.kind in ("fn", "record") and strings not in ("truth", "print")) or (t.kind in ("str", "text") and not strings) or t.kind in ("void", "tuple", "lib") \
        or (t.kind in ("array", "dict", "set") and strings not in ("truth", "print")):
       self.err(line, f"type mismatch {what}: expected a number{' or a string' if strings else ''}, found {show(t)}")
     if t.kind == "var":
@@ -4549,25 +4631,25 @@ class Checker(Resolver):
       if t.kind == "var" or t.kind in ("array", "dict", "set") and not type_full(t):
         return False
       row = t.kind == "array" and prune(t.params[0]).kind == "float"     # floats: only one of the whole numbers keeps its .0
-      if (type_nested(t) or t.kind == "set" or row) and not type_has_fn(t):
+      if (t.kind == "record" or type_nested(t) or t.kind == "set" or row or has_record(t)) and not unprintable(t):
         self.lib_call("S!" + type_code(t), v, [v], ("shown", id(v)), sc, line)
       return True
     if kind == "aeq":                   # a === b: both are arrays of the same type, or both are dictionaries of the same type
       _, ta, tb, line, e, sc = c
       ta, tb = prune(ta), prune(tb)
       for t in (ta, tb):
-        if t.kind not in ("var", "array", "dict", "set"):
-          self.err(line, f"type mismatch in '===': expected an array, a dictionary or a set, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
-      if ta.kind in ("dict", "set") and tb.kind == "var":
+        if t.kind not in ("var", "array", "dict", "set", "record"):
+          self.err(line, f"type mismatch in '===': expected an array, a dictionary, a set or a record, found {show(t)} (=== compares whole arrays and dictionaries; use == for numbers and strings)")
+      if ta.kind in ("dict", "set", "record") and tb.kind == "var":
         unify_raw(tb, ta)
-      elif tb.kind in ("dict", "set") and ta.kind == "var":
+      elif tb.kind in ("dict", "set", "record") and ta.kind == "var":
         unify_raw(ta, tb)
       if ta.kind == "var" or tb.kind == "var":
         return False
       self.unify(ta, tb, line, "in '===' (both sides must have the same type)")
       if not type_full(ta):
         return False
-      if type_nested(ta) or ta.kind == "set":
+      if type_nested(ta) or ta.kind == "set" or has_record(ta):
         self.lib_call("E!" + type_code(ta), e, [e[1], e[2]], ("lifted", id(e)), sc, line)
       return True
     if kind == "isstr":                 # an operand that must be a str or a text
@@ -5234,8 +5316,8 @@ class Checker(Resolver):
       if not self.pending:
         for t, line in self.print_checks:
           t = prune(t)
-          if type_has_fn(t):
-            raise CompileError(f"line {line}: type mismatch in 'print': {'an array' if t.kind == 'array' else 'a dictionary'} of {'records' if 'record ' in show(t) else 'functions'} cannot be printed")
+          if unprintable(t):
+            raise CompileError(f"line {line}: type mismatch in 'print': {'an array' if t.kind == 'array' else 'a dictionary'} of arrays or dictionaries of functions cannot be printed")
         for key, t in self.env.items():
           if prune(t).kind == "tuple":
             raise CompileError(f"line {getattr(key[0], 'line', 1) or 1}: the variable '{key[1]}' would hold several values "
@@ -5458,10 +5540,10 @@ class Checker(Resolver):
       for kind, v in s[1]:
         if kind == "expr":
           tp = self.expr(v, sc, s[2])
-          self.need_num(tp, s[2], "in 'print' (only numbers, str, text, arrays and dictionaries can be printed)", "print")
+          self.need_num(tp, s[2], "in 'print' (only numbers, str, text, arrays, dictionaries, records and functions can be printed)", "print")
           if prune(tp).kind in ("array", "dict", "set"):
             self.print_checks.append((tp, s[2]))
-          if prune(tp).kind in ("array", "dict", "set", "var"):
+          if prune(tp).kind in ("array", "dict", "set", "record", "var"):
             self.constrain(("show", v, tp, sc, s[2]))
       if s[5] is not None:                                  # print >>h, print +>f, print *>f: the handle of the file
         self.unify(INT, self.expr(s[5][1], sc, s[2]), s[2], "in the file of 'print' (a handle, or a name of a file)")
@@ -6513,6 +6595,9 @@ class Checker(Resolver):
       self.constrain(("bnot", res, t, line))
       return res
     if k in ("sblank", "tblank"):       # made by strip_lift: is the code of a character a blank (0 or 1)
+      self.expr(e[1], sc, line)
+      return INT
+    if k == "fnaddr":                   # \\100(f), made for the print of a record
       self.expr(e[1], sc, line)
       return INT
     if k == "prime":                    # ::n: 1 if the int n is a prime number, else 0
@@ -7779,7 +7864,7 @@ class CodeGen(Resolver):
     elif k == "cond":
       for x in e[1:]:
         self.a_expr(x, sc)
-    elif k in ("pos", "neg", "mkset", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "cbrt", "lo", "hi", "first", "size", "asint", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
+    elif k in ("pos", "neg", "mkset", "not", "bnot", "rand", "abs", "prime", "scatter", "sqrt", "cbrt", "lo", "hi", "first", "size", "asint", "fnaddr", "oread", "owrite", "oappend", "pfloat", "fround", "amp", "ifloor", "iceil", "sblank", "tblank"):
       self.a_expr(e[1], sc)
     elif k in ("tuple", "alit"):
       for x in e[1]:
@@ -9541,6 +9626,16 @@ class CodeGen(Resolver):
       a.emit(0x41, 0xB8, 1 if k == "sblank" else 4, 0, 0, 0)   # mov r8d,size of a character
       a.call("rt_is_blank")                            # ZF = 1 for a blank
       a.emit(0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0)       # sete al; movzx eax,al
+    elif k == "fnaddr":                                  # the address of the code of a function (0: no function)
+      self.expr(e[1])
+      a.emit(0x50)                                       # push rax   (the function: released below)
+      a.emit(0x48, 0x85, 0xC0)                           # test rax,rax
+      a.emit(0x74, 0x03)                                 # jz  +3
+      a.emit(0x48, 0x8B, 0x00)                           # mov rax,[rax]
+      a.emit(0x50)                                       # push rax
+      self.release_slot(8)
+      a.emit(0x58)                                       # pop rax
+      a.emit(0x48, 0x83, 0xC4, 0x08)                     # add rsp,8
     elif k == "prime":                                   # *n
       self.expr(e[1])
       a.call("rt_isprime")                               # rax = 1 if n is prime, else 0
@@ -10116,14 +10211,14 @@ class CodeGen(Resolver):
             a.emit(0x48, 0x8D, 0x15)                   # lea rdx,[rip+the routine that prints a key]
             a._ref({1: "rt_print_value_str", 2: "rt_print_value_text"}.get(kk, "rt_print_int"))
             a.emit(0x4C, 0x8D, 0x05)                   # lea r8,[rip+the routine that prints a value]
-            a._ref({"float": "rt_print_float", "str": "rt_print_value_str", "text": "rt_print_value_text"}.get(vk, "rt_print_int"))
+            a._ref({"float": "rt_print_float", "str": "rt_print_value_str", "text": "rt_print_value_text", "fn": "rt_print_fn"}.get(vk, "rt_print_int"))
             a.call("rt_print_dict")
           elif tv == "array":                          # the items one after another, separated by a blank
             a.emit(0x48, 0x8D, 0x15)                   # lea rdx,[rip+the routine that prints one item]
-            a._ref({"float": "rt_print_float", "str": "rt_print_value_str", "text": "rt_print_value_text"}.get(self.elem_kind(v), "rt_print_int"))
+            a._ref({"float": "rt_print_float", "str": "rt_print_value_str", "text": "rt_print_value_text", "fn": "rt_print_fn"}.get(self.elem_kind(v), "rt_print_int"))
             a.call("rt_print_array")
           else:
-            a.call({"str": "rt_print_value_str", "text": "rt_print_value_text", "float": "rt_print_float"}.get(tv, "rt_print_int"))
+            a.call({"str": "rt_print_value_str", "text": "rt_print_value_text", "float": "rt_print_float", "fn": "rt_print_fn"}.get(tv, "rt_print_int"))
           swap_back()
           if pushed:
             a.emit(0x58)                               # pop rax
@@ -10370,6 +10465,32 @@ class CodeGen(Resolver):
     a.emit(0x49, 0xFF, 0xC8)                             # dec r8
     a.emit(0x41, 0xC6, 0x00, 0x2D)                       # mov byte [r8],'-'
     a.label("pi_done")
+    a.emit(0x4C, 0x89, 0xC1)                             # mov rcx,r8
+    a.rip([0x48, 0x8D, 0x15], "numbuf_end")              # lea rdx,[numbuf_end]
+    a.emit(0x4C, 0x29, 0xC2)                             # sub rdx,r8
+    a.jmp("rt_print_str")
+
+    # rt_print_fn: rax = a function (0: none): prints \# and the address of its code in hex
+    a.label("rt_print_fn")
+    a.emit(0x48, 0x85, 0xC0)                             # test rax,rax
+    a.jcc(4, "pf_hex")
+    a.emit(0x48, 0x8B, 0x00)                             # mov rax,[rax]
+    a.label("pf_hex")
+    a.rip([0x4C, 0x8D, 0x05], "numbuf_end")              # lea r8,[numbuf_end]
+    a.label("pf_loop")
+    a.emit(0x89, 0xC2)                                   # mov edx,eax
+    a.emit(0x83, 0xE2, 0x0F)                             # and edx,15
+    a.emit(0x80, 0xC2, 0x30)                             # add dl,'0'
+    a.emit(0x80, 0xFA, 0x39)                             # cmp dl,'9'
+    a.emit(0x76, 0x03)                                   # jbe +3
+    a.emit(0x80, 0xC2, 0x27)                             # add dl,'a'-'9'-1
+    a.emit(0x49, 0xFF, 0xC8)                             # dec r8
+    a.emit(0x41, 0x88, 0x10)                             # mov [r8],dl
+    a.emit(0x48, 0xC1, 0xE8, 0x04)                       # shr rax,4
+    a.jcc(5, "pf_loop")                                  # jnz
+    for ch in b"#\\":
+      a.emit(0x49, 0xFF, 0xC8)                           # dec r8
+      a.emit(0x41, 0xC6, 0x00, ch)                       # mov byte [r8],ch
     a.emit(0x4C, 0x89, 0xC1)                             # mov rcx,r8
     a.rip([0x48, 0x8D, 0x15], "numbuf_end")              # lea rdx,[numbuf_end]
     a.emit(0x4C, 0x29, 0xC2)                             # sub rdx,r8
@@ -12580,6 +12701,7 @@ def build_pe(asm, vars_, strings, byte_strings, text_strings):
 # ----------------------------------------------------------------------------
 def compile_source(src, warnings=None, path=None, defines=None, fixed=()):       # fixed: the switches (letters) that the command line gave: pragmas do not change them       # path: the file of src, if it is one: includes are searched in its directory
   names = set()                         # the functions of \\30 (REPR_LIB): known only after a pass of the checker
+  records = {}
   first_error = None                    # the program does not check with one type per function: the second try makes copies (generic functions)
   while True:
     parser = Parser(tokenize(strip_comments(src.replace("\r\n", "\n"))))
@@ -12588,12 +12710,13 @@ def compile_source(src, warnings=None, path=None, defines=None, fixed=()):      
     parser.defines.setdefault("MAIN", "1")                   # %MAIN: '1' in the main file, empty in the modules (-dMAIN=x sets it for the main file)
     parser.fixed = set(fixed)
     parser.repr_names = names
+    parser.repr_records = records
     parser.generic = first_error is not None
     parser.first_error = first_error
     try:
       return compile_parsed(parser, warnings)
     except MissingRepr as e:
-      names = names | e.names
+      names, records = names | e.names, e.records
     except NeedGeneric as e:
       first_error = e.error
     except CompileError as e:
@@ -12607,8 +12730,8 @@ class NeedGeneric(Exception):
 
 
 class MissingRepr(Exception):
-  def __init__(self, names):
-    self.names = names
+  def __init__(self, names, records):
+    self.names, self.records = names, records
 
 
 def compile_parsed(parser, warnings):
@@ -12636,7 +12759,7 @@ def compile_parsed(parser, warnings):
       raise CompileError(first) from None   # no function is needed twice: the message of the first try
     raise
   if checker.repr_missing:
-    raise MissingRepr(checker.repr_missing)
+    raise MissingRepr(checker.repr_missing, record_layouts(checker.records))
   if warnings is not None:
     warnings.extend(localize(w, parser.files) for w in parser.warnings)
   ast = checker.linked(ast)

@@ -1,0 +1,30 @@
+-- a record prints as its fields, separated by a blank; ^0 prints as ^0
+§ P: x, y
+§ N: val, next
+§ T: left, right, name, w, m, tags, d, e
+
+p = P(1,2)
+print p
+print p, P(3,4)
+print [p,P(5,6)]             -- one record per row
+print #['a':p,'b':P(7,8)]
+print N(1,N(2,N(3,^0)))
+t = T(^0,^0,"тx",1.5,[[1,2],[3,4]],['a','b'],#['k':1.0 2.0],#{'q'})
+print t
+print T(t,^0,"",2.0,[[5]],0$'',#['k':0$0.0],#:'')
+print 'end', [^0]
+
+--[[
+1 2
+1 2 3 4
+1 2
+5 6
+a:1 2
+b:7 8
+1 2 3 ^0
+^0 ^0 тx 1.5 1 2
+3 4 a b k:1.0 2 q
+^0 ^0 тx 1.5 1 2
+3 4 a b k:1.0 2 q ^0  2.0 5  k:
+end ^0
+--]]

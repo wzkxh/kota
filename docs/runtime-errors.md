@@ -63,7 +63,8 @@ error, same exit code 1). When the condition of the `assert` is one comparison (
 ===`) of an expression with a constant (a literal, an array or dictionary literal), the message also
 shows the value of the expression: `assertion failed (line 7): a[0] + 1 == 11 (got 10)`; with a call
 in the expression the call is made once; a comparison with the function literal `\0` shows no value
-(a function cannot be printed). Very deep recursion overflows the 1 MB stack and crashes.
+(a comparison with `\0` shows none). Very deep recursion overflows the 1 MB stack and crashes (also
+`===` or `print` of a cycle of records; a cycle through the last field of a record loops instead).
 
 ## Notes for `try` / `catch`
 

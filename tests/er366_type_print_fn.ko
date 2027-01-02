@@ -1,2 +1,1 @@
-function f(): return 1
-print f  -- ERROR: only numbers, str, text, arrays and dictionaries can be printed
+print \11  -- ERROR: line 1: type mismatch in 'print' (only numbers, str, text, arrays, dictionaries, records and functions can be printed): expected a number or a string, found \11

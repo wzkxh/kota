@@ -1,1 +1,1 @@
-print 1 === 1  -- ERROR: line 1: type mismatch in '===': expected an array, a dictionary or a set, found int (=== compares whole arrays and dictionaries; use == for numbers and strings)
+print 1 === 1  -- ERROR: line 1: type mismatch in '===': expected an array, a dictionary, a set or a record, found int (=== compares whole arrays and dictionaries; use == for numbers and strings)

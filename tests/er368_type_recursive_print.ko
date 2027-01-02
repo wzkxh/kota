@@ -1,4 +1,0 @@
-function q(x): return x
-function f(a): return a(a)
-d = f(q)
-print d  -- ERROR: only numbers, str, text, arrays and dictionaries can be printed

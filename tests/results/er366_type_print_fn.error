@@ -1,1 +1,1 @@
-only numbers, str, text, arrays and dictionaries can be printed
+line 1: type mismatch in 'print' (only numbers, str, text, arrays, dictionaries, records and functions can be printed): expected a number or a string, found \11

@@ -232,13 +232,13 @@ Seven types, and `void` for a function without a result:
 - The branches of `c ? a ! b` have the same type, int and float mix as in an operator; `str` and
   `text` branches must match exactly.
 - **Dictionaries** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of
-  the same type), `print` (not a dictionary of functions), as a truth value, by indexing `d[k]` and
+  the same type), `print` (not a dictionary of arrays or dictionaries of functions), as a truth value, by indexing `d[k]` and
   `d[k;w]`, by item assignment `d[k] = v`, by `delete d[k]`, by unary `$` (the number of entries), by `===`, by `for`,
   by `x::d` (is `x` a key). Nothing else (no `==`, no operators, no slices). A
   parameter used as `d[k]`, `d[k] = v` or `$d` is an array or a dictionary as the calls say (an
   array if nothing says); a str or text key, and `d[k;w]`, make it a dictionary.
 - **Arrays** are accepted by assignment, passing, returning, branches of `c ? a ! b` (both of the
-  same type), `print` (not an array of functions), as a truth value, by indexing and slicing `a[i]`
+  same type), `print` (not an array of arrays or dictionaries of functions), as a truth value, by indexing and slicing `a[i]`
   `a[i..j]` `a[ii]`, by `delete`, by ranges `m..n`, by unary `$` and by binary `$`, an array of str, text, int or
   float by binary `/` (join), by unary `<=` and `>=` and by every scalar operator, item by item
   (section 5, operators on arrays). Unary `<=a` is a new array: the items of an array `a` of int,
@@ -265,7 +265,7 @@ Seven types, and `void` for a function without a result:
   it is not actually needed e.g. after 1 in `a=1 if c: ...` i.e before keyword, or before `}` or
   at the end of a line (just giving up to the tradition, but not encouraged. A `;` at the start
   of a line or block, after another `;` or after `:` is a compile error, and so is an empty block
-  `{}`. To do nothing write `skip`.
+  `{}`, except as the whole body of a function (`function f() {}`). To do nothing write `skip`.
 - A statement continues on the next line if the line ends with
   `+ - * / \ % ^ & | ~ << >> +> <* *> ? == != < <= > >= && || ?! = ,` or an `op=` form, with the `!`
   of a conditional `c ? a ! b` (any other `!` does not continue a line), or while a
@@ -888,9 +888,10 @@ Precedence (priority), highest to lowest; binary operators are left-associative 
   logical not or the second half of `c ? a ! b`). `!!` (also `‼`) and `print!` at the start of a
   statement print without the blanks between the items: `!!1,'a',2.5` and `print! 1,'a',2.5` are
   `1a2.5`. A last item `..` or `...` leaves out the newline: `print 'x',...` (the next output
-  continues the line). Items are numbers, strings, arrays or dictionaries; a dictionary prints
-  `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated by a
-  blank (`1 2 3`, `1.5 2.0`).
+  continues the line). Items are numbers, strings, arrays, dictionaries, sets, records or functions
+  (a function prints as `\#` and the address of its code in hex, e.g. `\#140002099`); a dictionary
+  prints `k:v k:v` (the entries in order, separated by blanks); an array prints its items separated
+  by a blank (`1 2 3`, `1.5 2.0`).
   The head of the statement is `!`, `!!`, `‼`, `print` or `print!`; no blank may stand inside it
   (`print !x` prints the logical not of `x`, `print!x` prints `x` without blanks). A blank (or none,
   where the next character cannot go on the head) separates the head from the items; the blank
@@ -1016,7 +1017,7 @@ In a printed array or set of floats (each row of nested arrays) the whole number
 A record is an object with named fields, like a struct of C or a record of Pascal, handled by
 reference. It is declared at the top level of a program or a module, in any of these forms:
 
-`record` may be written `::` (`:: Point: x, y`). TODO replace with `§`!
+`record` may be written `§` (`§ Point: x, y`).
 
 ```
 record Point {x,y}
@@ -1034,8 +1035,14 @@ record Point:
 - `^0` is "no record". Reading or assigning a field of it is a runtime error. A record is false
   when it is `^0`: `while p: p = p.next`.
 - **References:** assignment, passing and returning give the same record, not a copy: after `q = p`,
-  `q.x = 5` changes `p.x`. `==` and `!=` tell whether two values are the same record. Records
-  cannot be ordered, printed, written by `\30`, or be keys of dictionaries or items of sets.
+  `q.x = 5` changes `p.x`.
+- **Comparison:** `p == q` and `p != q` tell whether it is the same record. `p === q` compares the
+  contents: every field, records and containers in them too, recursively (functions as `==` does).
+  So it is also for `===` of arrays and dictionaries that hold records. `===` of a cycle never ends.
+- **Print:** the fields one after another, separated by a blank; a record in a field prints the
+  same way, in place, and `^0` prints as `^0`. An array or dictionary of records is printed with a
+  record per row. A cycle cannot be printed (it never ends).
+- Records cannot be ordered, written by `\30`, or be keys of dictionaries or items of sets.
 - **Containers** stay values. In a field, an array, dictionary, set or string belongs to the
   record: `p.items ++= x`, `p.d[k] += 1`, `p.name@0 = #41`, `delete p.items[0]` change it for all
   who hold `p`; `a = p.items` takes its value. In arrays and dictionaries records are references:

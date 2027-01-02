@@ -9,7 +9,15 @@ chat.
 - Open, if the owner wants them: versions for nested functions, literals and `*c` functions; the
   hints in `examples/security.ko` can be removed (tried on a copy: it compiles and runs).
 
-## Records (134; IMPLEMENTATION.txt section 110)
+## Code style (owner, 136; LIBRARY.txt and everywhere it applies)
+- No blank before the parenthesis: `if(…)`, `for(…)`, `while(…)`.
+- `{` never ends a line on the right; it stands at the start of a line, where it opens the block.
+- In C: `++n` `--n`, never postfix when the old value is not used.
+- Tests: `tests/039_blocks_as_statements.ko` keeps one `{` at the end of a line, as how not to do it.
+- `{}` is bad everywhere except as a function body (there it is tradition, not good practice): use `skip`.
+- `for i=..n` counts; `for i::..n` builds the array first.
+
+## Records (134; IMPLEMENTATION.txt section 110; print and `===` in 136, section 112)
 - Left for later by the owner: inheritance, records of several types, cycles. Mutable strings
   (`@<`, `@>` for 1,2,4,8 bytes) were discussed and postponed.
 

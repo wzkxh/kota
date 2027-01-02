@@ -22,7 +22,8 @@ syn case match
 syn keyword kotaConditional if elif else case when
 syn keyword kotaRepeat      while until for
 syn keyword kotaStatement   skip break continue return exit
-syn keyword kotaStatement   print assert delete record
+syn keyword kotaStatement   print assert delete
+syn keyword kotaStatement   record nextgroup=kotaRecordName skipwhite
 syn match   kotaStatement   "\%(print\)\@<=!"
 
 syn keyword kotaKeyword     function nextgroup=kotaFunction skipwhite
@@ -35,6 +36,9 @@ syn match   kotaFunction    "\<[A-Za-z_][A-Za-z0-9_]*\>" contained
 
 " Constants (all uppercase + digits + '_', with at least one uppercase letter)
 syn match   kotaConstant    "\<_*[A-Z][A-Z0-9_]*\>"
+
+" Name of a record in 'record Node: x,y' and '§ Node: x,y'
+syn match   kotaRecordName  "\<[A-Za-z_][A-Za-z0-9_]*\>" contained
 
 " Global (^name) and enclosing (@name) variable prefixes
 " (not after an operand: `s@i` is the operator @, `x^n` is the power)
@@ -82,11 +86,11 @@ syn match   kotaOperator    "::"
 " Unicode forms: ∀ for   ω while     ∞ #inf  ⊢ assert  ≠ !=  ≡ ===  ‼ !!
 "                ∃ if    ↓ break     π #pi   ∧ &&      ≤ <=  … ...  λ \
 "                ∄ else  ↑ continue  τ #tau  ∨ ||      ≥ >=  ∈ ::   √ /
-"                ← return  ⇐ exit  → skip  ◊ elif  ▸ case  • when  ⊥ print  § record (at the start)
+"                ← return  ⇐ exit  → skip  ◊ elif  ▸ case  • when  ⊥ print  § record
 syn match   kotaRepeat      "[∀ω]"
 syn match   kotaConditional "[∃∄◊▸•]"
 syn match   kotaStatement   "[⊢↑↓←⇐→⊥]"
-syn match   kotaStatement   "^\s*\zs§"
+syn match   kotaStatement   "§" nextgroup=kotaRecordName skipwhite
 syn match   kotaKeyword     "λ" nextgroup=kotaFunction skipwhite
 syn match   kotaOperator    "[…≡∈≤≥≠√∧∨]"
 syn match   kotaNumber      "_\=[∞πτ]"
@@ -148,6 +152,7 @@ if version >= 508 || !exists("did_kota_syn_inits")
   HiLink kotaStatement   Statement
   HiLink kotaKeyword     Keyword
   HiLink kotaFunction    Function
+  HiLink kotaRecordName  Type
   HiLink kotaConstant    Constant
   HiLink kotaScopeVar    Identifier
   HiLink kotaString      String

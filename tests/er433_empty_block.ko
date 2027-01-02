@@ -1,1 +1,1 @@
-function f() {}  -- ERROR: line 1: an empty block {} is not allowed (use 'skip' as an empty statement)
+if 1 {skip} else {}  -- ERROR: line 1: an empty block {} is not allowed (use 'skip' as an empty statement)

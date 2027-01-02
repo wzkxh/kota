@@ -2688,7 +2688,7 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 -----------------------------------------------------------
 - **Owner:** the synonyms of the list, and `::` for `record`; examples with records.
 - `::` is `record` only as the first token of a statement (after a new line, indent or `;`),
-  decided in the lexer; elsewhere it is membership. TODO: replace by `§`,
+  decided in the lexer; elsewhere it is membership. Replaced by `§` in 136.
 - **Bug of 134:** dict_kinds (and two other mappings) gave a record value the kind "int": reading a
   record from a dictionary added no reference, so it could be freed while in use. The tests of 134
   mostly kept a second holder in a variable. Now code_kind() is the only mapping of kinds, and
@@ -2696,3 +2696,20 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
 - **Bug of 134:** `===` on nested arrays or dictionaries of records crashed the compiler: a record
   now has the type code `rN`, and `^0` is an example value (`0#:^0`).
 - An unused set among the values of a multiple return is released (it was not).
+
+112. Version 136: § record, printing records and functions, === of records
+-------------------------------------------------------------------------
+- **§:** the only synonym of `record`; the `::` form of 135 is gone (`::` is only membership).
+- **Print and === of records:** generated Kota functions, as for nested containers ("S!rN",
+  "E!rN", record_lib). They need the field types, so the pass of the checker that finds them
+  missing hands the layouts of all records to the next pass (record_layouts; an undecided type is
+  int). A record that is only ever `^0` has the type code `nil`.
+- A last field of the record's own type is a loop, not a recursion: long lists need no deep stack.
+  Other record fields (trees) recurse. Cycles are not detected (owner: cycles may be ignored).
+- `===` of any type that holds records goes through these functions; `==` stays identity.
+- **Functions** print as `\#` and the address of the code (closure[0]), so two closures of one
+  function look the same. rt_print_fn for a function, an array or a dictionary value; `\\100(f)`
+  (only in generated code) gives the address as an int inside the record functions. Arrays of arrays
+  of functions are still rejected: one generated function cannot serve several function types.
+- **{}:** brace_block accepts an empty block only as the body of a function.
+

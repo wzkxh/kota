@@ -12,8 +12,10 @@ function list(n):
 
 a = list(50000); b = list(50000)  -- a long list: no deep stack
 assert a!=b && a===b && a===a && !(a===^0) && !(^0===a)
+assert a≡b && a≡a && !(a≡^0) && !(^0≡a)
 b.next.next.val += 1
 assert !(a===b)
+assert !(a≡b)
 
 t = T(T(^0,^0,1),^0,2); u = T(T(^0,^0,1),^0,2)
 assert t!=u && t===u
@@ -26,5 +28,6 @@ r = Q("n",[list(3)],#[1:'x'],#{1},inc,1.5)
 assert q!=r && q===r && q.items[0]!=r.items[0]
 r.s ++= 2
 assert !(q===r)
+assert !(q≡r)
 
 print 'ok'

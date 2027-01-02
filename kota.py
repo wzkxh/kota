@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "137"            # see RELEASE_NOTES.md
+VERSION = "138"            # see RELEASE_NOTES.md
 VERS_DATE = "2027.01.02"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
@@ -1973,7 +1973,7 @@ class Parser:
         inner = self.target_of(target, line)
         ref = self.item_ref(inner, pre)
         stores += [("assign", cont[1], ("takefield", rec, fld[2], line), line, None), self.store_node(inner, ref, value, line),
-                   ("exprstmt", ("setfield", rec, fld[2], cont, line), line)]
+                   ("put", ("exprstmt", ("setfield", rec, fld[2], cont, line), line), line)]
       else:
         ref = self.item_ref(t, pre) if t[0] in ("item", "slice", "field") else None
         stores.append(self.store_node(t, ref, value, line))
@@ -2172,7 +2172,7 @@ class Parser:
       ref = self.item_ref(self.target_of(target, line), pre)
       node = ("index", cont, ref, line) if target[0] == "index" else ("slice", cont, ref[0], ref[1], line, target[5])
       return ("block", pre + [("assign", cont[1], ("takefield", rec, fld[2], line), line, None), ("delete", node, line, False),
-                              ("exprstmt", ("setfield", rec, fld[2], cont, line), line)])
+                              ("put", ("exprstmt", ("setfield", rec, fld[2], cont, line), line), line)])
     if e[0] not in ("index", "slice"):
       raise CompileError(f"line {line}: 'delete' needs an item or a slice of a variable: delete a[i] (or /a[i])")
     t = self.target_of(e, line)         # the base is a variable or an item of one, not a constant
@@ -2270,7 +2270,7 @@ class Parser:
       return ("block", pre + [("exprstmt", ("setfield", rec, name, self.compound(op, ("field", rec, name, line), v, line), line), line)])
     cont = ("var", self.hidden(line), line, None)
     take = ("assign", cont[1], ("takefield", rec, name, line), line, None)
-    put = ("exprstmt", ("setfield", rec, name, cont, line), line)
+    put = ("put", ("exprstmt", ("setfield", rec, name, cont, line), line), line)
     if e is fld:
       value = self.hold(v, pre, line)
       return ("block", pre + [take, ("assign", cont[1], self.compound(op, cont, value, line), line, None), put])
@@ -8393,8 +8393,14 @@ class CodeGen(Resolver):
     a.emit(0x48, 0x83, 0xC4, 0x08)                       # add rsp,8
 
   def put(self, st):
-    """m[i] = h, moved back: h is empty after it"""
+    """m[i] = h or r.f = h, moved back: h is empty after it (else the next change of the item or the field would copy it)"""
     a = self.a
+    if st[0] == "setfield":
+      h = st[3]
+      self.expr(st)
+      a.emit(0x31, 0xC0)                                 # xor eax,eax
+      self.var_store(h[1], h[2], h[3], self.tk(h))
+      return
     _, cont, index, h, line = st
     kind = self.tk(h)
     self.expr(index)

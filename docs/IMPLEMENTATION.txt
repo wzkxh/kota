@@ -2713,3 +2713,9 @@ several items, "do the simplest". Fill/align and sign were left out ("can be add
   of functions are still rejected: one generated function cannot serve several function types.
 - **{}:** brace_block accepts an empty block only as the body of a function.
 
+113. Version 138: a changed field is moved back
+----------------------------------------------
+- field_assignment moves the value of r.f into a hidden variable, changes it and moves it back.
+  The move back was a plain setfield, so the hidden variable kept a reference and the next change
+  saw a shared value and copied it. It is a ("put", setfield) now, as for items of items: the
+  hidden variable gives up its reference (CodeGen.put).

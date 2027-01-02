@@ -1,0 +1,232 @@
+-- zip_store.ko: Milestone 1 - standard ZIP packer/lister/unpacker using STORE (method 0)
+-- Usage:
+--   zip_store c archive.zip path1 [path2 ...]
+--   zip_store l archive.zip
+--   zip_store x archive.zip outdir
+
+record Entry: path, name, is_dir
+
+-- CRC-32 (IEEE 802.3, reflected polynomial #edb88320)
+crc_tbl = 0$0
+for i=..256:
+  c = i
+  for j=..8:
+    if c & 1: c = (c >> 1) ~ #edb88320
+    else:     c = c >> 1
+  crc_tbl ++= c
+
+function crc32(data):
+  c = #ffffffff
+  for i=..|data:
+    c = crc_tbl[(c ~ data@i) & #ff] ~ (c >> 8)
+  return (c ~ #ffffffff) & #ffffffff
+
+-- Little-endian byte helpers
+function u16(s, i): = s@i | (s@(i + 1) << 8)
+function u32(s, i): = s@i | (s@(i + 1) << 8) | (s@(i + 2) << 16) | (s@(i + 3) << 24)
+
+function put16(n):
+  s = #'0000'
+  s@0 = n & #ff
+  s@1 = (n >> 8) & #ff
+  return s
+
+function put32(n):
+  s = #'00000000'
+  s@0 = n & #ff
+  s@1 = (n >> 8) & #ff
+  s@2 = (n >> 16) & #ff
+  s@3 = (n >> 24) & #ff
+  return s
+
+-- Path helpers
+function norm_sep(p):
+  s = ''
+  for i=..|p:
+    ch = p[i]
+    s += ch == '\\' ? '/' ! ch
+  while |s > 1 && s[-1] == '/': s = s[..|s - 1]
+  return s
+
+function base_name(p):
+  s = norm_sep(p)
+  i = |s - 1
+  while i >= 0:
+    if s[i] == '/': return s[i + 1..]
+    i -= 1
+  return s
+
+function parent_dir(p):
+  s = norm_sep(p)
+  i = |s - 1
+  while i >= 0:
+    if s[i] == '/': return s[..i]
+    i -= 1
+  return ''
+
+function mkdir_p(p):
+  if |p == 0: return 0
+  if \82(p): return 1
+  if \80(p): return 0
+  n = |p
+  for i=1..n:
+    ch = p[i]
+    if ch == '/' || ch == '\\':
+      sub = p[..i]
+      if |sub > 0 && !(|sub == 2 && sub[1] == ':') && !\82(sub):
+        if !\86(sub): return 0
+  if \82(p): return 1
+  return \86(p)
+
+-- Recursively gather files and directories (returns updated array; arrays are values in Kota)
+function collect(fs_path, arc_name, entries):
+  if \82(fs_path):
+    dname = arc_name[-1] == '/' ? arc_name ! arc_name + '/'
+    entries ++= Entry(fs_path, dname, 1)
+    for name :: <= \85(fs_path):
+      sub_fs = fs_path + '/' + name
+      sub_arc = dname + name
+      entries = collect(sub_fs, sub_arc, entries)
+  elif \81(fs_path):
+    entries ++= Entry(fs_path, arc_name, 0)
+  else:
+    print 'skip missing:', fs_path
+  return entries
+
+-- Build standard ZIP (method 0 = STORE, UTF-8 flag = #0800)
+function zip_pack(archive, sources):
+  entries = []
+  for src :: sources:
+    p = norm_sep(src)
+    entries = collect(p, base_name(p), entries)
+
+  body = ''
+  cd = ''
+  n = $entries
+  for e :: entries:
+    if e.is_dir:
+      data = ''
+      crc = 0
+    else:
+      data = <<e.path
+      crc = crc32(data)
+    nm = e.name
+    off = |body
+    sz = |data
+    -- Local file header (30 bytes + name + data)
+    body += #'504b0304' + put16(20) + put16(#0800) + put16(0)
+    body += put16(0) + put16(0)
+    body += put32(crc) + put32(sz) + put32(sz)
+    body += put16(|nm) + put16(0) + nm + data
+    -- Central directory file header (46 bytes + name)
+    cd += #'504b0102' + put16(20) + put16(20) + put16(#0800) + put16(0)
+    cd += put16(0) + put16(0)
+    cd += put32(crc) + put32(sz) + put32(sz)
+    cd += put16(|nm) + put16(0) + put16(0) + put16(0) + put16(0)
+    cd += put32(e.is_dir ? #10 ! 0) + put32(off) + nm
+
+  -- End of central directory record (22 bytes)
+  eocd = #'504b0506' + put16(0) + put16(0)
+  eocd += put16(n) + put16(n) + put32(|cd) + put32(|body) + put16(0)
+  written = (body + cd + eocd) *> archive
+  print 'packed', n, 'entries ->', archive, '(' + written + ' bytes)'
+
+-- Locate End of Central Directory (PK\x05\x06) scanning backward
+function zip_find_eocd(z):
+  n = |z
+  if n < 22: return -1
+  lo = n - 65557
+  if lo < 0: lo = 0
+  i = n - 22
+  while i >= lo:
+    if z[i..i + 4] == #'504b0506':
+      return i
+    i -= 1
+  return -1
+
+function zip_list(archive):
+  z = <<archive
+  eocd = zip_find_eocd(z)
+  if eocd < 0:
+    print 'error: not a valid zip file'
+    exit 1
+  count = u16(z, eocd + 10)
+  pos = u32(z, eocd + 16)
+  for i=..count:
+    if z[pos..pos + 4] != #'504b0102':
+      print 'error: bad central directory header'
+      exit 1
+    method = u16(z, pos + 10)
+    crc = u32(z, pos + 16)
+    usz = u32(z, pos + 24)
+    nlen = u16(z, pos + 28)
+    elen = u16(z, pos + 30)
+    clen = u16(z, pos + 32)
+    name = z[pos + 46..pos + 46 + nlen]
+    print '10d'$usz, '08x'$crc, 'm' + method, name
+    pos += 46 + nlen + elen + clen
+
+function zip_unpack(archive, outdir):
+  z = <<archive
+  eocd = zip_find_eocd(z)
+  if eocd < 0:
+    print 'error: not a valid zip file'
+    exit 1
+  count = u16(z, eocd + 10)
+  pos = u32(z, eocd + 16)
+  out_base = norm_sep(outdir)
+  mkdir_p(out_base)
+  for i=..count:
+    if z[pos..pos + 4] != #'504b0102':
+      print 'error: bad central directory header'
+      exit 1
+    method = u16(z, pos + 10)
+    crc = u32(z, pos + 16)
+    csz = u32(z, pos + 20)
+    usz = u32(z, pos + 24)
+    nlen = u16(z, pos + 28)
+    elen = u16(z, pos + 30)
+    clen = u16(z, pos + 32)
+    loff = u32(z, pos + 42)
+    name = z[pos + 46..pos + 46 + nlen]
+    pos += 46 + nlen + elen + clen
+
+    if z[loff..loff + 4] != #'504b0304':
+      print 'error: bad local header for', name
+      exit 1
+    lnlen = u16(z, loff + 26)
+    lelen = u16(z, loff + 28)
+    dpos = loff + 30 + lnlen + lelen
+    target = out_base + '/' + name
+
+    if |name > 0 && name[-1] == '/':
+      mkdir_p(target)
+    else:
+      if method != 0:
+        print 'error: unsupported method', method, 'for', name, '(STORE only)'
+        exit 1
+      data = z[dpos..dpos + csz]
+      if |data != usz:
+        print 'error: size mismatch for', name
+        exit 1
+      if crc32(data) != crc:
+        print 'error: CRC mismatch for', name
+        exit 1
+      pdir = parent_dir(target)
+      if |pdir > 0: mkdir_p(pdir)
+      data *> target
+  print 'extracted', count, 'entries ->', out_base
+
+-- CLI
+args = \90()
+if $args >= 3 && args[0] == 'c':
+  zip_pack(args[1], args[2..])
+elif $args >= 2 && args[0] == 'l':
+  zip_list(args[1])
+elif $args >= 3 && args[0] == 'x':
+  zip_unpack(args[1], args[2])
+else:
+  print 'Usage:'
+  print '  zip_store c archive.zip path1 [path2 ...]'
+  print '  zip_store l archive.zip'
+  print '  zip_store x archive.zip outdir'

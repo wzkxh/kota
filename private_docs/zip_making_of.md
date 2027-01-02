@@ -99,7 +99,7 @@ Give zip_kota.exe c/l/x a test (and try opening the created archive in Total Com
 
 Good catch—ALL_CAPS names are constants in Kota, so BYTE_TBL ++= b1 wasn't allowed. Renamed it to byte_tbl in all 4 places.
 
-> ► kota zip_kota.ko
+> ```► kota zip_kota.ko
 > wrote zip_kota.exe (95744 bytes)
 > ► zip_kota.exe c a.zip zip_kota.exe zip_kota.ko
 > packed 2 entries -> a.zip (38816 bytes)
@@ -112,7 +112,7 @@ Good catch—ALL_CAPS names are constants in Kota, so BYTE_TBL ++= b1 wasn't all
 > ► diff o/zip_kota.exe zip_kota.exe
 > ► ls -l o
 > -rwxrwx---+ 1 Administrators None 95744 Jan  2 03:47 zip_kota.exe
-> -rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko
+> -rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko```
 
 Zero diff on both files—it literally compressed, listed, and extracted itself byte-for-byte:
 

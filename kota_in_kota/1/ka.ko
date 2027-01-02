@@ -1,0 +1,2629 @@
+-- ka.ko - a Ka compiler written in Kota, producing Windows x64 PE32+ executables.
+-- Translated from ka.py (version 6.2).
+-- Usage:
+--   ka.exe program.ka              -> program.exe
+--   ka.exe program.ka -o out.exe
+
+-- Kota version 138 2007.01.02
+
+VERSION = '6.2'
+
+INT_MAX = 9223372036854775807
+INT_MIN = _9223372036854775808
+MAX_PARAMS = 20
+
+IMAGE_BASE = #140000000
+SECT_ALIGN = #1000
+FILE_ALIGN = #200
+
+-- ----------------------------------------------------------------------------
+-- Records (AST, tokens, types, scopes, constraints, assembler)
+-- ----------------------------------------------------------------------------
+record Tok: kind, sval, ival, fval, line
+
+record Ty: kind, params, ret, ref, tid
+
+record FreeRef: owner, name
+
+record Scope:
+  name
+  parent
+  depth
+  params
+  slots
+  nlocals
+  named_fns
+  globals_decl
+  nonlocal_decl
+  body
+  label
+  defined
+  boxed
+  free_refs
+  queued
+  consts
+  ty
+  checked
+  line
+
+record Expr:
+  kind
+  ival
+  fval
+  sval
+  mode
+  line
+  fn_scope
+  left
+  right
+  third
+  op
+  ops
+  args
+  ty
+
+record PrintItem: is_str, str_idx, expr
+
+record Stmt:
+  kind
+  name
+  mode
+  is_const
+  expr
+  cond
+  then_b
+  else_b
+  body
+  fn_scope
+  pitems
+  line
+
+record Constraint: kind, res, a, b, line, op, what
+
+record Ref: pos, label
+record Fix: pos, sym
+record LoopLbl: start_l, end_l
+
+record AsmState: code, labels, refs, fix, static_closures, n
+
+-- ----------------------------------------------------------------------------
+-- Global tables and constants
+-- ----------------------------------------------------------------------------
+KEYWORDS = #{'if', 'elif', 'else', 'while', 'break', 'continue', 'print', 'exit', 'function', 'return', 'skip'}
+STMT_KW = #{'if', 'while', 'break', 'continue', 'print', 'exit', 'return', 'skip'}
+
+COMPOUND = #['+=':'+','-=':'-','*=':'*','/=':'/','%=':'%','^^=':'^^','&=':'&','|=':'|','~=':'~',
+             '&&=':'&&','||=':'||','<<=':'<<','>>=':'>>','+>=':'+>','<*=':'<*','*>=':'*>','\=':'\']
+
+SHIFT_OPS = #{'<<', '>>', '+>', '<*', '*>'}
+
+CONT_OPS = #{'+','-','*','/','%','==','!=','<','<=','>','>=','&&','||','!','=',',','&','|','~','^^',
+             '?','\','+=','-=','*=','/=','%=','^^=','&=','|=','~=','&&=','||=','<<=','>>=','+>=',
+             '<*=','*>=','\=','<<','>>','+>','<*','*>'}
+
+ARITH_OPS = #{'+', '-', '*', '%', '^^'}
+
+FAIL_CC = #['==': 5, '!=': 4, '<': #0d, '<=': #0f, '>': #0e, '>=': #0c]
+CMP_SETCC = #['==': #94, '!=': #95, '<': #9c, '<=': #9e, '>': #9f, '>=': #9d]
+
+IMPORTS = ['GetStdHandle', 'WriteFile', 'SetConsoleOutputCP', 'ExitProcess', 'GetProcessHeap', 'HeapAlloc']
+
+-- Machine code blobs from tools/float_rt.asm
+RT_FMOD =
+  #'66480f7ec666480f7ecf4989f249c1ea3f4989f049c1e8344981e0ff0700004989f949c1e9344981e1ff0700004981f8ff07' +
+  #'00000f84210000004889f248d1e24989fb49d1e34c39da0f871c0000000f8505000000e93f010000c348b8000000000000f8' +
+  #'7f66480f6ec0c34d85c00f852d0000004889f248c1e20c4885d20f880b00000049ffc848d1e2e9ecffffff48c7c101000000' +
+  #'4c29c148d3e6e91a00000048b8ffffffffffff0f004821c648b800000000000010004809c64d85c90f852d0000004889fa48' +
+  #'c1e20c4885d20f880b00000049ffc948d1e2e9ecffffff48c7c1010000004c29c948d3e7e91a00000048b8ffffffffffff0f' +
+  #'004821c748b800000000000010004809c74d39c80f8e200000004889f24829fa0f88090000000f84730000004889d648d1e6' +
+  #'49ffc8e9d7ffffff4889f24829fa0f88090000000f84530000004889d648b800000000000010004839c60f830b00000048d1' +
+  #'e649ffc8e9ecffffff4d85c00f8e0f0000004829c649c1e0344c09c6e90d00000048c7c1010000004c29c148d3ee49c1e23f' +
+  #'4c09d666480f6ec6c34c89d048c1e03f66480f6ec0c3'
+
+RT_FPOW =
+  #'31d266490f7ec166480f7ec84889c148d1e10f851000000048b8000000000000f03f66480f6ec0c3f2480f2cc9f2480f2ad1' +
+  #'660f2ed10f85840000000f8a7e0000004989c84885c90f890300000048f7d94883ec1866c74424107f03d96c2410f20f1104' +
+  #'24d9e8dd04244885c90f8415000000f6c1010f8402000000dcc9d8c848d1e9e9e2ffffffddd84d85c00f891e0000004c89c8' +
+  #'48d1e00f850c000000ddd84883c418ba01000000c3d9e8d9c9def9dd1c24f20f1004244883c41831d2c34c89c84889c148d1' +
+  #'e10f844b0000004885c00f885b0000004883ec1866c74424107f03d96c2410f20f110c24dd0424f20f110424dd0424d9f1d9' +
+  #'c0d9fcdce9d9c9d9f0d9e8dec1d9fdddd9dd1c24f20f1004244883c41831d2c366480f7ec84885c00f8805000000660f57c0' +
+  #'c3ba01000000c3ba02000000c3'
+
+RT_FMT_FLOAT =
+  #'4883ec404989d74889d74889c34889d948d1e148ba000000000000e0ff4839d10f87480200004885db0f8906000000c6072d' +
+  #'48ffc7480fbaf33f48b9000000000000f07f4839cb0f84300200004885db0f843602000066c74424287f03d96c242848891c' +
+  #'2448c74424080a0000004889d848c1e834482dff0300004869c0d104000048c1f80c4989c448c7c10e0000004c29e14989c8' +
+  #'4885c90f890300000048f7d9dd0424d9e8df6c24084885c90f8415000000f6c1010f8402000000dcc9d8c848d1e9e9e2ffff' +
+  #'ffddd84d85c00f8807000000dec9e902000000def9d9fcdf7c24104c8b6c241048b80080c6a47e8d03004939c50f8c080000' +
+  #'0049ffc4e986ffffff48b800407a10f35a00004939c50f8d0800000049ffcce96bffffff49c7c60f00000048c7c10a000000' +
+  #'4983fe010f8e1c0000004c89e831d248f7f14885d20f850b0000004989c549ffcee9daffffff488d7424184c89e84d89f031' +
+  #'d248f7f180c23049ffc8428814064d85c00f85e8ffffff4983fcfc0f8c760000004983fc0e0f8f6c0000004d85e40f884300' +
+  #'00004d8d4c24014d39ce0f8e180000004c89c9f3a4c6072e48ffc74c89f14c29c9f3a4e9de0000004c89f1f3a44c89c94c29' +
+  #'f1b030f3aa66c7072e304883c702e9c100000066c707302e4883c7024c89e148f7d948ffc9b030f3aa4c89f1f3a4e9a10000' +
+  #'00a44983fe010f8e0c000000c6072e48ffc7498d4efff3a4c6076548ffc74c89e04885c00f8808000000c6072be906000000' +
+  #'c6072d48f7d848ffc748c7c16400000031d248f7f14885c00f84070000000430880748ffc74889d048c7c10a00000031d248' +
+  #'f7f10430880748ffc780c230881748ffc7e928000000c7076e616e004883c703e919000000c707696e66004883c703e90a00' +
+  #'0000c707302e30004883c7034889f84c29f84883c440c3'
+
+-- ----------------------------------------------------------------------------
+-- Compiler global state
+-- ----------------------------------------------------------------------------
+g_src_name = ''
+g_toks = 0$Tok('', '', 0, 0.0, 0)
+g_i = 0
+g_gscope = ^0
+g_scope = ^0
+g_fn_globals = #:''
+g_nfuncs = 0
+g_closed_at = _1
+g_strings = ['']
+g_loop_depth = 0
+g_nblock = 0
+g_ctx = 0$''
+g_warnings = 0$''
+
+g_next_tid = 1
+g_ty_int = ^0
+g_ty_float = ^0
+g_env = ''#:^0
+g_fns = 0$^0
+g_pending = 0$^0
+
+g_asm = ^0
+g_loops = 0$^0
+g_queue = 0$^0
+if 0:
+  g_ty_int = Ty('int', 0$^0, ^0, ^0, 0)
+  g_ty_float = g_ty_int
+  g_env[''] = g_ty_int
+  g_fns ++= new_scope('', ^0, 0$'', 0)
+  g_pending ++= Constraint('', ^0, ^0, ^0, 0, '', '')
+  g_loops ++= LoopLbl('', '')
+  g_queue ++= new_scope('', ^0, 0$'', 0)
+  g_asm = AsmState('', ''#:0, 0$Ref(0, ''), 0$Fix(0, ''), 0$'', 0)
+  g_gscope = new_scope('', ^0, 0$'', 0)
+  g_scope = g_gscope
+
+-- ----------------------------------------------------------------------------
+-- Error reporting & basic helpers
+-- ----------------------------------------------------------------------------
+function die(line, msg):
+  exit 1, g_src_name + ': error: line ' + line + ': ' + msg
+
+function is_digit(c):
+  return c >= #30 && c <= #39
+
+function is_upper(c):
+  return c >= #41 && c <= #5a
+
+function is_lower(c):
+  return c >= #61 && c <= #7a
+
+function is_alpha(c):
+  return is_upper(c) || is_lower(c)
+
+function is_word(c):
+  return is_alpha(c) || is_digit(c) || c == #5f
+
+function is_hex(c):
+  return is_digit(c) || (c >= #41 && c <= #46) || (c >= #61 && c <= #66)
+
+function hex_val(c):
+  if c >= #30 && c <= #39: return c - #30
+  if c >= #41 && c <= #46: return c - #41 + 10
+  return c - #61 + 10
+
+function is_const_name(name):
+  if |name == 0: return 0
+  has_up = 0
+  for i=0..|name:
+    c = name@i
+    if is_upper(c): has_up = 1
+    elif !is_digit(c) && c != #5f: return 0
+  return has_up
+
+function utf8_encode(cp):
+  if cp < #80:
+    return 'c'$cp
+  if cp < #800:
+    return 'c'$[(#c0 | (cp >> 6)), (#80 | (cp & #3f))]
+  if cp < #10000:
+    return 'c'$[(#e0 | (cp >> 12)), (#80 | ((cp >> 6) & #3f)), (#80 | (cp & #3f))]
+  return 'c'$[(#f0 | (cp >> 18)), (#80 | ((cp >> 12) & #3f)), (#80 | ((cp >> 6) & #3f)), (#80 | (cp & #3f))]
+
+-- Binary packing helpers (little-endian)
+function b1(v):
+  return 'c'$(v & #ff)
+
+function p16(v):
+  return 'c'$[(v & #ff), ((v >> 8) & #ff)]
+
+function p32(v):
+  return 'c'$[(v & #ff), ((v >> 8) & #ff), ((v >> 16) & #ff), ((v >> 24) & #ff)]
+
+function p64(v):
+  return p32(v) + p32(v >> 32)
+
+function put32(buf, pos, v):
+  buf@pos = v & #ff
+  buf@(pos + 1) = (v >> 8) & #ff
+  buf@(pos + 2) = (v >> 16) & #ff
+  buf@(pos + 3) = (v >> 24) & #ff
+  return buf
+
+function put64(buf, pos, v):
+  buf = put32(buf, pos, v)
+  return put32(buf, pos + 4, v >> 32)
+
+function align_up(x, a):
+  return ((x + a - 1) \ a) * a
+
+function ljust_zero(s, n):
+  if |s >= n: return s
+  return s + ('^00' * (n - |s))
+
+function find_from(s, sub, start):
+  if start >= |s: return _1
+  idx = s[start..] % sub
+  if idx < 0: return _1
+  return start + idx
+
+function blank_keep_nl(s):
+  n = |s
+  if n == 0: return ''
+  out = ' ' * n
+  for i=0..n:
+    if s@i == #0a: out@i = #0a
+  return out
+
+function count_nl(s, stop):
+  c = 0
+  for i=0..stop:
+    if s@i == #0a: c += 1
+  return c
+
+-- ----------------------------------------------------------------------------
+-- Source preparation: comment removal
+-- ----------------------------------------------------------------------------
+function strip_comments(src):
+  out = ''
+  i = 0
+  n = |src
+  while i < n:
+    c = src@i
+    if c == #22 || c == #27:
+      j = i + 1
+      while j < n && src@j != c && src@j != #0a:
+        if src@j == #5e && j + 1 < n && src@(j + 1) != #0a:
+          j += 1
+        j += 1
+      end_p = (j < n && src@j == c) ? j + 1 ! j
+      out += src[i..end_p]
+      i = end_p
+    elif c == #2d && i + 1 < n && src@(i + 1) == #2d:
+      nl = find_from(src, '^n', i)
+      if nl < 0: nl = n
+      end_p = nl
+      if i + 3 < n && src@(i + 2) == #5b && src@(i + 3) == #5b:
+        a = find_from(src, ']]--', i + 4)
+        b = find_from(src, '--]]', i + 4)
+        if a >= 0 && a < nl && (b < 0 || a < b):
+          end_p = a + 4
+        elif b >= 0:
+          e = find_from(src, '^n', b + 4)
+          end_p = e < 0 ? n ! e
+        else:
+          line = count_nl(src, i) + 1
+          die(line, 'comment ^'--[[^' is never closed')
+      out += blank_keep_nl(src[i..end_p])
+      i = end_p
+    elif c == #23 && (i + 1 >= n || src@(i + 1) == #20 || src@(i + 1) == #0a) && !(i > 0 && is_digit(src@(i - 1))):
+      nl = find_from(src, '^n', i)
+      end_p = nl < 0 ? n ! nl
+      out += blank_keep_nl(src[i..end_p])
+      i = end_p
+    else:
+      j = i
+      while j < n:
+        ch = src@j
+        if ch == #22 || ch == #27 || ch == #2d || ch == #23: break
+        j += 1
+      if j == i: j = i + 1
+      out += src[i..j]
+      i = j
+  return out
+
+-- ----------------------------------------------------------------------------
+-- Lexer (produces NEWLINE / INDENT / DEDENT tokens as well)
+-- ----------------------------------------------------------------------------
+function continues(tok):
+  return tok.kind == 'op' && tok.sval::CONT_OPS
+
+function lex_string(src, pos, line):
+  q = src@pos
+  n = |src
+  kind = q == #22 ? 1 ! 0
+  i = pos + 1
+  out = ''
+  for:
+    if i >= n || src@i == #0a:
+      die(line, 'string is not closed')
+    c = src@i
+    if c == q:
+      return out, kind, i + 1
+    if c != #5e:
+      out += 'c'$c
+      i += 1
+      continue
+    if i + 1 >= n:
+      die(line, 'string is not closed')
+    e = src@(i + 1)
+    if e == #6e: out += '^n'; i += 2
+    elif e == #74: out += '^t'; i += 2
+    elif e == #72: out += '^r'; i += 2
+    elif e == #5e: out += '^^'; i += 2
+    elif e == #22: out += '"'; i += 2
+    elif e == #27: out += '^''; i += 2
+    elif e == #75 || e == #55:
+      k = e == #75 ? 4 ! 6
+      if i + 2 + k > n:
+        die(line, 'bad unicode escape')
+      digits = src[(i + 2)..(i + 2 + k)]
+      cp = 0
+      for j=0..k:
+        d = digits@j
+        if !is_hex(d):
+          die(line, 'bad escape ^^' + src[i + 1] + digits)
+        cp = (cp << 4) | hex_val(d)
+      if cp > #10ffff || (cp >= #d800 && cp <= #dfff):
+        die(line, 'bad unicode escape ^^' + src[i + 1] + digits)
+      out += utf8_encode(cp)
+      i += 2 + k
+    else:
+      if i + 3 > n:
+        die(line, 'bad escape ^^' + src[i + 1])
+      d1 = src@(i + 1)
+      d2 = src@(i + 2)
+      if !is_hex(d1) || !is_hex(d2):
+        die(line, 'bad escape ^^' + src[i + 1])
+      v = (hex_val(d1) << 4) | hex_val(d2)
+      if kind == 0:
+        out += 'c'$v
+      else:
+        out += utf8_encode(v)
+      i += 3
+
+function parse_digits_u64(text, start, base, line, err_msg):
+  -- Validates d+(_d+)* starting at start, returns (val, overflow)
+  n = |text
+  if start >= n: die(line, err_msg)
+  val = 0
+  ovf = 0
+  prev_us = 1
+  for i=start..n:
+    c = text@i
+    if c == #5f:
+      if prev_us || i == n - 1: die(line, err_msg)
+      prev_us = 1
+      continue
+    prev_us = 0
+    ok = 0
+    d = 0
+    if base == 2:
+      if c == #30 || c == #31: ok = 1; d = c - #30
+    elif base == 10:
+      if is_digit(c): ok = 1; d = c - #30
+    else:
+      if is_hex(c): ok = 1; d = hex_val(c)
+    if !ok: die(line, err_msg)
+    if base == 10:
+      val = val * 10 + d
+    elif base == 2:
+      if val < 0 || (val >> 63) != 0: ovf = 1
+      val = (val << 1) | d
+    else:
+      if val < 0 || (val >> 60) != 0: ovf = 1
+      val = (val << 4) | d
+  return val, ovf
+
+function is_dec_digits_only(s):
+  if |s == 0: return 0
+  prev_us = 1
+  for i=0..|s:
+    c = s@i
+    if c == #5f:
+      if prev_us || i == |s - 1: return 0
+      prev_us = 1
+    elif is_digit(c):
+      prev_us = 0
+    else:
+      return 0
+  return 1
+
+function strip_underscores(s):
+  out = ''
+  for i=0..|s:
+    c = s@i
+    if c != #5f: out += 'c'$c
+  return out
+
+function scan_op(src, pos):
+  n = |src
+  rem = n - pos
+  if rem >= 3:
+    t3 = src[pos..(pos + 3)]
+    if t3 == '&&=' || t3 == '||=' || t3 == '<<=' || t3 == '>>=' || t3 == '+>=' || t3 == '<*=' || t3 == '*>=':
+      return t3
+  if rem >= 2:
+    t2 = src[pos..(pos + 2)]
+    if t2 == '\=' || t2 == '==' || t2 == '!=' || t2 == '<=' || t2 == '>=' ||
+       t2 == '&&' || t2 == '||' || t2 == '<<' || t2 == '>>' || t2 == '+>' ||
+       t2 == '<*' || t2 == '*>' || t2 == '+=' || t2 == '-=' || t2 == '*=' ||
+       t2 == '/=' || t2 == '%=' || t2 == '^^=' || t2 == '&=' || t2 == '|=' || t2 == '~=':
+      return t2
+  c = src@pos
+  if src[pos]::'-+*/%<>=!(){};,:&|~^^\?@':
+    return src[pos]
+  return ''
+
+function tokenize(src):
+  toks = 0$Tok('', '', 0, 0.0, 0)
+  pos = 0
+  line = 1
+  n = |src
+  paren = 0
+  paren_line = 0
+  paren_saved_p = 0$0
+  paren_saved_l = 0$0
+  stacks = [0$0]
+  brace_lines = 0$0
+  at_start = 1
+  colon_pending = 0
+
+  while pos < n:
+    if at_start:
+      p = pos
+      col = 0
+      while p < n && (src@p == #20 || src@p == #0d):
+        if src@p == #20: col += 1
+        p += 1
+      if p < n && src@p != #0a:
+        at_start = 0
+        if src@p != #7d:
+          si = $stacks - 1
+          cur = stacks[si]
+          if $cur == 0:
+            cur ++= col
+          elif col > cur[-1]:
+            if !colon_pending:
+              die(line, 'unexpected indentation')
+            cur ++= col
+            toks ++= Tok('indent', '', 0, 0.0, line)
+          elif col < cur[-1]:
+            popped = 0
+            while $cur > 1 && col < cur[-1]:
+              delete cur[-1]
+              toks ++= Tok('dedent', '', 0, 0.0, line)
+              popped = 1
+            if popped && col > cur[-1]:
+              die(line, 'inconsistent indentation')
+          stacks[si] = cur
+        colon_pending = 0
+
+    c = src@pos
+    if c == #22 || c == #27:
+      data, kind, new_pos = lex_string(src, pos, line)
+      toks ++= Tok('str', data, kind, 0.0, line)
+      pos = new_pos
+      continue
+    if c == #20 || c == #0d:
+      pos += 1
+      continue
+    if c == #0a:
+      if paren == 0 && !($toks > 0 && continues(toks[-1])):
+        if $toks > 0 && toks[-1].kind != 'nl':
+          colon_pending = toks[-1].kind == 'op' && toks[-1].sval == ':'
+          toks ++= Tok('nl', '', 0, 0.0, line)
+        at_start = 1
+      line += 1
+      pos += 1
+      continue
+    if c == #23:
+      j = pos + 1
+      while j < n && is_word(src@j): j += 1
+      text = src[pos..j]
+      pos = j
+      v, ovf = parse_digits_u64(text, 1, 16, line, 'bad hex literal ^'' + text + '^'')
+      if ovf: die(line, 'hex literal too large')
+      toks ++= Tok('hex', '', v, 0.0, line)
+      continue
+    if is_digit(c):
+      -- Try float first: \d+(_\d+)* (.\d+(_\d+)*([eE][-+]?\d+(_\d+)*)? | [eE][-+]?\d+(_\d+)*)
+      j = pos
+      while j < n && (is_digit(src@j) || src@j == #5f): j += 1
+      is_flt = 0
+      fend = j
+      if is_dec_digits_only(src[pos..j]):
+        if j < n && src@j == #2e && j + 1 < n && is_digit(src@(j + 1)):
+          k = j + 1
+          while k < n && (is_digit(src@k) || src@k == #5f): k += 1
+          if is_dec_digits_only(src[(j + 1)..k]):
+            is_flt = 1
+            fend = k
+            if k < n && (src@k == #65 || src@k == #45):
+              m = k + 1
+              if m < n && (src@m == #2d || src@m == #2b): m += 1
+              e0 = m
+              while m < n && (is_digit(src@m) || src@m == #5f): m += 1
+              if m > e0 && is_dec_digits_only(src[e0..m]):
+                fend = m
+              else:
+                is_flt = 0
+        elif j < n && (src@j == #65 || src@j == #45):
+          m = j + 1
+          if m < n && (src@m == #2d || src@m == #2b): m += 1
+          e0 = m
+          while m < n && (is_digit(src@m) || src@m == #5f): m += 1
+          if m > e0 && is_dec_digits_only(src[e0..m]):
+            is_flt = 1
+            fend = m
+      if is_flt:
+        text = src[pos..fend]
+        pos = fend
+        if pos < n && (is_word(src@pos) || src@pos == #2e):
+          die(line, 'bad number ^'' + text + src[pos] + '...^'')
+        fv = ++strip_underscores(text)
+        if fv == #inf: die(line, 'float literal too large')
+        toks ++= Tok('flt', '', 0, fv, line)
+        continue
+      -- Integer / hex 0x / binary 2#
+      j = pos
+      while j < n && is_word(src@j): j += 1
+      if j < n && src@j == #23:
+        j += 1
+        while j < n && is_word(src@j): j += 1
+      text = src[pos..j]
+      pos = j
+      if '#'::text:
+        if !(text << '2#'):
+          die(line, 'bad binary literal ^'' + text + '^' (the form is 2#0001_1011, base 2 only)')
+        v, ovf = parse_digits_u64(text, 2, 2, line, 'bad binary literal ^'' + text + '^'')
+        if ovf: die(line, 'binary literal too large')
+        toks ++= Tok('hex', '', v, 0.0, line)
+        continue
+      if text << '0x' || text << '0X':
+        v, ovf = parse_digits_u64(text, 2, 16, line, 'bad hex literal ^'' + text + '^' (the form is 0xFF or 0xFF_FF)')
+        if ovf: die(line, 'hex literal too large')
+        toks ++= Tok('hex', '', v, 0.0, line)
+        continue
+      if !is_dec_digits_only(text):
+        hint = ''
+        if '_'::text:
+          hint = ' (^'_^' is allowed only between digits)'
+        die(line, 'bad number ^'' + text + '^'' + hint)
+      if pos < n && src@pos == #2e:
+        die(line, 'bad number ^'' + text + '.^' (a float needs digits after the dot: ' + text + '.0)')
+      v = +strip_underscores(text)
+      toks ++= Tok('num', '', v, 0.0, line)
+      continue
+    if is_alpha(c) || c == #5f:
+      j = pos + 1
+      while j < n && is_word(src@j): j += 1
+      text = src[pos..j]
+      pos = j
+      tkind = text::KEYWORDS ? 'kw' ! 'id'
+      toks ++= Tok(tkind, text, 0, 0.0, line)
+      continue
+    op = scan_op(src, pos)
+    if |op == 0:
+      if c == #2e && pos + 1 < n && is_digit(src@(pos + 1)):
+        die(line, 'bad number ^'.' + src[pos + 1] + '...^' (a float needs digits before the dot: 0.5)')
+      die(line, 'unexpected character ^'' + src[pos] + '^'')
+    pos += |op
+    if op == '(':
+      paren += 1
+      paren_line = line
+    elif op == ')':
+      paren -= 1
+      if paren < 0: die(line, 'unmatched ^')^'')
+    elif op == '{':
+      stacks ++= [0$0]
+      brace_lines ++= line
+      paren_saved_p ++= paren
+      paren_saved_l ++= paren_line
+      paren = 0
+    elif op == '}':
+      if $stacks == 1: die(line, 'unmatched ^'}^'')
+      if paren: die(paren_line, '^'(^' is never closed')
+      paren = paren_saved_p[-1]
+      paren_line = paren_saved_l[-1]
+      delete paren_saved_p[-1]
+      delete paren_saved_l[-1]
+      delete brace_lines[-1]
+      top = stacks[-1]
+      delete stacks[-1]
+      if $top > 1:
+        for _=1..$top:
+          toks ++= Tok('dedent', '', 0, 0.0, line)
+    toks ++= Tok('op', op, 0, 0.0, line)
+
+  if paren: die(paren_line, '^'(^' is never closed')
+  if $brace_lines > 0: die(brace_lines[-1], '^'{^' is never closed')
+  if $toks > 0 && toks[-1].kind != 'nl':
+    toks ++= Tok('nl', '', 0, 0.0, line)
+  top0 = stacks[0]
+  if $top0 > 1:
+    for _=1..$top0:
+      toks ++= Tok('dedent', '', 0, 0.0, line)
+  toks ++= Tok('eof', '', 0, 0.0, line)
+  return toks
+
+-- ----------------------------------------------------------------------------
+-- AST constructors & Parser helpers
+-- ----------------------------------------------------------------------------
+function new_scope(name, parent, params, line):
+  depth = parent == ^0 ? 0 ! parent.depth + 1
+  slots = ''#:0
+  n = $params
+  for i=0..n:
+    slots[params[i]] = 24 + 8 * (n - 1 - i)
+  return Scope(
+    name, parent, depth, params, slots, 0,
+    0$^0, #:'' , #:'' , 0$^0, '', #:'' , #:'' ,
+    0$^0, 0, ''#:0, ^0, 0, line
+  )
+
+function mk_expr(kind, line):
+  return Expr(kind, 0, 0.0, '', '', line, ^0, ^0, ^0, ^0, '', 0$'', 0$^0, ^0)
+
+function mk_stmt(kind, line):
+  return Stmt(kind, '', '', 0, ^0, ^0, 0$^0, 0$^0, 0$^0, ^0, 0$^0, line)
+
+function describe_tok(tok):
+  k = tok.kind
+  if k == 'eof': return 'end of file'
+  if k == 'nl': return 'end of line'
+  if k == 'indent': return 'unexpected indentation'
+  if k == 'dedent': return 'end of indented block'
+  if k == 'str': return 'a string'
+  if k == 'num' || k == 'hex': return '' + tok.ival
+  if k == 'flt': return '' + tok.fval
+  return '^'' + tok.sval + '^''
+
+function peek():
+  return g_toks[g_i]
+
+function next_tok():
+  tok = g_toks[g_i]
+  ^g_i += 1
+  return tok
+
+function is_val(val):
+  t = peek()
+  return (t.kind == 'op' || t.kind == 'kw') && t.sval == val
+
+function accept(val):
+  if is_val(val):
+    ^g_i += 1
+    return 1
+  return 0
+
+function expect(val):
+  if !accept(val):
+    t = peek()
+    die(t.line, 'expected ^'' + val + '^', found ' + describe_tok(t))
+
+function p_err(msg):
+  die(peek().line, msg)
+
+function skip_nl():
+  while peek().kind == 'nl':
+    ^g_i += 1
+
+function skip_seps():
+  while peek().kind == 'nl' || is_val(';'):
+    ^g_i += 1
+
+function at_end():
+  t = peek()
+  k = t.kind
+  v = t.sval
+  if k == 'nl' || k == 'eof' || k == 'dedent': return 1
+  if k == 'op' && (v == ';' || v == '}' || v == ')' || v == ','): return 1
+  if k == 'kw' && (v::STMT_KW || v == 'else' || v == 'elif'): return 1
+  return 0
+
+function end_stmt():
+  if g_i == g_closed_at: return
+  if accept(';'):
+    ^g_closed_at = g_i
+    return
+  t = peek()
+  k = t.kind
+  v = t.sval
+  if k == 'nl':
+    ^g_i += 1
+    ^g_closed_at = g_i
+  elif k == 'eof' || k == 'dedent':
+    skip
+  elif k == 'op' && (v == '}' || v == '{' || ((v == ')' || v == ',') && $g_ctx > 0 && g_ctx[-1] == '(')):
+    skip
+  elif k == 'kw' && (v::STMT_KW || v == 'else' || v == 'elif' || v == 'function'):
+    skip
+  else:
+    p_err('expected end of statement, found ' + describe_tok(t))
+
+function body_continues():
+  prev = g_toks[g_i - 1]
+  if prev.kind == 'nl' || prev.kind == 'dedent': return 0
+  t = peek()
+  if t.kind == 'kw' && t.sval::STMT_KW: return 1
+  return !at_end()
+
+-- ----------------------------------------------------------------------------
+-- Parser: variables, scopes, constants
+-- ----------------------------------------------------------------------------
+function use_marked(name, mode, line):
+  sc = g_scope
+  if mode == '@':
+    if sc.parent == ^0 || sc.parent.parent == ^0:
+      die(line, '^'@' + name + '^' needs an enclosing function')
+  if sc.parent == ^0: return
+  if name::sc.slots:
+    die(line, '^'' + name + '^' is already local to ^'' + sc.name + '^', it cannot also be used as ^'' + mode + name + '^'')
+  if mode == '^^':
+    sc.globals_decl ++= name
+  else:
+    sc.nonlocal_decl ++= name
+
+function declare_var(name, mode, line):
+  sc = g_scope
+  if mode == '^^':
+    if !(name::g_gscope.slots):
+      g_gscope.slots[name] = $g_gscope.slots
+    if sc.parent != ^0:
+      use_marked(name, mode, line)
+      ^g_fn_globals ++= name
+  elif mode == '@':
+    use_marked(name, mode, line)
+  elif sc.parent == ^0:
+    if !(name::sc.slots):
+      sc.slots[name] = $sc.slots
+  elif name::sc.globals_decl:
+    die(line, '^'' + name + '^' is used as ^'^^' + name + '^' in ^'' + sc.name + '^', so it cannot also be a local variable there')
+  elif name::sc.nonlocal_decl:
+    die(line, '^'' + name + '^' is used as ^'@' + name + '^' in ^'' + sc.name + '^', so it cannot also be a local variable there')
+  elif !(name::sc.slots):
+    sc.nlocals += 1
+    sc.slots[name] = _8 * sc.nlocals
+
+function const_problem(e):
+  k = e.kind
+  if k == 'var':
+    if (e.mode != '' && e.mode != '^^') || !is_const_name(e.sval):
+      return 'it uses the variable ^'' + e.sval + '^''
+    sc = e.mode == '^^' ? g_gscope ! g_scope
+    while sc != ^0 && !(e.sval::sc.consts):
+      sc = e.mode == '^^' ? ^0 ! sc.parent
+    if sc == ^0:
+      return 'it uses ^'' + e.sval + '^', which is defined later'
+    return ''
+  if k == 'call':
+    return 'it calls a function'
+  if k == 'bin' || k == 'and' || k == 'or':
+    w = const_problem(e.left)
+    if |w > 0: return w
+    return const_problem(e.right)
+  if k == 'cmp':
+    for p::e.args:
+      w = const_problem(p)
+      if |w > 0: return w
+    return ''
+  if k == 'cond':
+    w = const_problem(e.left)
+    if |w > 0: return w
+    w = const_problem(e.right)
+    if |w > 0: return w
+    return const_problem(e.third)
+  if k == 'neg' || k == 'not' || k == 'bnot':
+    return const_problem(e.left)
+  return ''
+
+function define_const(name, mode, line):
+  sc = g_scope
+  if mode != '' && sc.parent != ^0:
+    die(line, 'constant ^'' + name + '^' cannot be written as ' + mode + name)
+  need = sc.parent == ^0 ? 0 ! 1
+  if g_nblock != need:
+    die(line, 'constant ^'' + name + '^' can only be defined directly at the top level of the program or of a function')
+  if name::sc.consts:
+    die(line, 'constant ^'' + name + '^' is already defined (line ' + sc.consts[name] + ')')
+
+-- ----------------------------------------------------------------------------
+-- Parser: blocks & statements
+-- ----------------------------------------------------------------------------
+function brace_block():
+  expect('{')
+  ^g_ctx ++= '{'
+  ^g_nblock += 1
+  stmts = 0$^0
+  for:
+    skip_seps()
+    if accept('}'):
+      delete g_ctx[-1]
+      ^g_nblock -= 1
+      return stmts
+    if peek().kind == 'eof':
+      p_err('missing ^'}^'')
+    stmts ++= parse_stmt()
+
+function parse_block_(allman):
+  save = g_i
+  if allman: skip_nl()
+  if is_val('{'): return brace_block()
+  ^g_i = save
+  if accept(':'):
+    if peek().kind != 'nl':
+      stmts = 0$^0
+      for:
+        stmts ++= parse_stmt()
+        if !body_continues(): return stmts
+    skip_nl()
+    if peek().kind != 'indent':
+      p_err('expected an indented block after ^':^'')
+    next_tok()
+    stmts = 0$^0
+    for:
+      skip_seps()
+      if peek().kind == 'dedent':
+        next_tok()
+        ^g_closed_at = g_i
+        return stmts
+      if peek().kind == 'eof':
+        return stmts
+      stmts ++= parse_stmt()
+  p_err('expected ^'{^' or ^':^', found ' + describe_tok(peek()))
+
+function parse_block(allman):
+  ^g_nblock += 1
+  res = parse_block_(allman)
+  ^g_nblock -= 1
+  return res
+
+function parse_program():
+  stmts = 0$^0
+  for:
+    skip_seps()
+    if peek().kind == 'eof': return stmts
+    stmts ++= parse_stmt()
+
+function parse_assign(name, mode):
+  optok = next_tok()
+  line = optok.line
+  op = optok.sval
+  e = parse_expr()
+  if op != '=':
+    if is_const_name(name):
+      die(line, 'constant ^'' + name + '^' cannot be changed')
+    cur = mk_expr('var', line)
+    cur.sval = name
+    cur.mode = mode
+    bop = COMPOUND[op]
+    if bop == '&&' || bop == '||':
+      ne = mk_expr(bop == '&&' ? 'and' ! 'or', line)
+      ne.left = cur
+      ne.right = e
+      e = ne
+    else:
+      ne = mk_expr('bin', line)
+      ne.op = bop
+      ne.left = cur
+      ne.right = e
+      e = ne
+  end_stmt()
+  st = mk_stmt('assign', line)
+  st.name = name
+  st.mode = mode
+  st.expr = e
+  if is_const_name(name):
+    if mode == '@':
+      die(line, '^'@' + name + '^': a constant cannot be an enclosing function^'s variable')
+    define_const(name, mode, line)
+    why = const_problem(e)
+    if |why > 0:
+      die(line, 'the value of constant ^'' + name + '^' must be a constant expression: ' + why)
+    g_scope.consts[name] = line
+    declare_var(name, mode, line)
+    st.is_const = 1
+    return st
+  declare_var(name, mode, line)
+  return st
+
+function parse_expr_stmt():
+  line = peek().line
+  e = parse_expr()
+  end_stmt()
+  if e.kind != 'call':
+    ^g_warnings ++= 'line ' + line + ': the value of this expression is not used'
+  st = mk_stmt('exprstmt', line)
+  st.expr = e
+  return st
+
+function parse_if(line):
+  cond = parse_expr()
+  then_b = parse_block(1)
+  else_b = 0$^0
+  save = g_i
+  skip_nl()
+  if accept('elif'):
+    else_b ++= parse_if(g_toks[g_i - 1].line)
+  elif accept('else'):
+    if is_val('if'):
+      else_b ++= parse_stmt()
+    else:
+      else_b = parse_block(1)
+  else:
+    ^g_i = save
+  st = mk_stmt('if', line)
+  st.cond = cond
+  st.then_b = then_b
+  st.else_b = else_b
+  return st
+
+function parse_return(line, optional):
+  if g_scope.parent == ^0:
+    die(line, '^'return^' outside of a function')
+  e = ^0
+  if optional && at_end():
+    e = ^0
+  elif at_end():
+    die(line, '^'=^' (return) needs a value')
+  else:
+    e = parse_expr()
+  end_stmt()
+  st = mk_stmt('return', line)
+  st.expr = e
+  return st
+
+function parse_string_item():
+  if peek().kind == 'str':
+    first = next_tok()
+    data = first.sval
+    kind = first.ival
+    while peek().kind == 'str':
+      tok = next_tok()
+      if tok.ival != kind:
+        die(tok.line, 'cannot join ^'...^' and "..." strings')
+      data += tok.sval
+    return data, 1
+  if is_val('('):
+    j = g_i
+    while g_toks[j].kind == 'op' && g_toks[j].sval == '(':
+      j += 1
+    if g_toks[j].kind != 'str':
+      return '', 0
+    next_tok()
+    ^g_ctx ++= '('
+    data, ok = parse_string_item()
+    delete g_ctx[-1]
+    expect(')')
+    return data, ok
+  return '', 0
+
+function parse_function(name, line, literal):
+  params = 0$''
+  if accept('('):
+    if !accept(')'):
+      for:
+        pt = next_tok()
+        if pt.kind != 'id':
+          die(pt.line, 'expected a parameter name')
+        if pt.sval::params:
+          die(pt.line, 'duplicate parameter ^'' + pt.sval + '^'')
+        params ++= pt.sval
+        if !accept(','): break
+      expect(')')
+  elif peek().kind == 'id':
+    params ++= next_tok().sval
+  else:
+    p_err('expected ^'(^' or a parameter name, found ' + describe_tok(peek()))
+  for p::params:
+    if is_const_name(p):
+      die(line, 'parameter ^'' + p + '^' looks like a constant')
+  if $params > MAX_PARAMS:
+    die(line, 'too many parameters (at most ' + MAX_PARAMS + ')')
+  fn_name = |name > 0 ? name ! '&lt;function&gt;'
+  fn = new_scope(fn_name, g_scope, params, line)
+  ^g_nfuncs += 1
+  fn.label = 'fn' + g_nfuncs + '_' + (|name > 0 ? name ! 'anon')
+  saved_sc = g_scope
+  saved_ld = g_loop_depth
+  saved_nb = g_nblock
+  ^g_scope = fn
+  ^g_loop_depth = 0
+  ^g_nblock = 0
+  if !(is_val('{') || is_val(':') || (!literal && peek().kind == 'nl')):
+    p_err('expected ^'{^' or ^':^' after the parameters, found ' + describe_tok(peek()))
+  fn.body = parse_block(!literal)
+  ^g_scope = saved_sc
+  ^g_loop_depth = saved_ld
+  ^g_nblock = saved_nb
+  return fn
+
+function parse_fn_def():
+  ft = next_tok()
+  nt = next_tok()
+  name = nt.sval
+  line = ft.line
+  for f::g_scope.named_fns:
+    if f.name == name:
+      die(line, 'function ^'' + name + '^' is already defined in this scope')
+  if is_const_name(name):
+    define_const(name, '', line)
+    g_scope.consts[name] = line
+  fn = parse_function(name, line, 0)
+  g_scope.named_fns ++= fn
+  declare_var(name, '', line)
+  st = mk_stmt('fn', line)
+  st.fn_scope = fn
+  return st
+
+function parse_stmt():
+  t = peek()
+  k = t.kind
+  v = t.sval
+  line = t.line
+  if (k == 'kw' && v == 'function') || (k == 'op' && v == '\'):
+    last = $g_toks - 1
+    i1 = g_i + 1 <= last ? g_i + 1 ! last
+    i2 = g_i + 2 <= last ? g_i + 2 ! last
+    t1 = g_toks[i1]
+    t2 = g_toks[i2]
+    if t1.kind == 'id' && (t2.kind == 'id' || (t2.kind == 'op' && t2.sval == '(')):
+      return parse_fn_def()
+    return parse_expr_stmt()
+  if k == 'kw':
+    if v == 'skip':
+      next_tok()
+      end_stmt()
+      return mk_stmt('skip', line)
+    if v == 'print':
+      next_tok()
+      items = 0$^0
+      if !at_end():
+        for:
+          s, ok = parse_string_item()
+          if ok:
+            ^g_strings ++= s
+            items ++= PrintItem(1, $g_strings - 1, ^0)
+          else:
+            items ++= PrintItem(0, 0, parse_expr())
+          if !accept(','): break
+      end_stmt()
+      st = mk_stmt('print', line)
+      st.pitems = items
+      return st
+    if v == 'if':
+      next_tok()
+      return parse_if(line)
+    if v == 'while':
+      next_tok()
+      cond = parse_expr()
+      ^g_loop_depth += 1
+      body = parse_block(1)
+      ^g_loop_depth -= 1
+      st = mk_stmt('while', line)
+      st.cond = cond
+      st.body = body
+      return st
+    if v == 'break' || v == 'continue':
+      next_tok()
+      if g_loop_depth == 0:
+        die(line, '^'' + v + '^' outside of a loop')
+      end_stmt()
+      return mk_stmt(v, line)
+    if v == 'exit':
+      next_tok()
+      e = parse_expr()
+      end_stmt()
+      st = mk_stmt('exit', line)
+      st.expr = e
+      return st
+    if v == 'return':
+      next_tok()
+      return parse_return(line, 1)
+    p_err('unexpected ^'' + v + '^'')
+  if k == 'id':
+    nk = g_toks[g_i + 1]
+    if nk.kind == 'op' && (nk.sval == '=' || nk.sval::COMPOUND):
+      next_tok()
+      return parse_assign(v, '')
+    return parse_expr_stmt()
+  if k == 'op' && v == '=':
+    next_tok()
+    return parse_return(line, 0)
+  if k == 'op' && v == '{':
+    st = mk_stmt('block', line)
+    st.body = brace_block()
+    return st
+  if k == 'op' && (v == '^^' || v == '@'):
+    last = $g_toks - 1
+    i1 = g_i + 1 <= last ? g_i + 1 ! last
+    i2 = g_i + 2 <= last ? g_i + 2 ! last
+    t1 = g_toks[i1]
+    t2 = g_toks[i2]
+    if t1.kind == 'id' && t2.kind == 'op' && (t2.sval == '=' || t2.sval::COMPOUND):
+      ^g_i += 2
+      return parse_assign(t1.sval, v)
+    return parse_expr_stmt()
+  if k == 'num' || k == 'hex' || k == 'flt' || (k == 'op' && (v == '(' || v == '-' || v == '!' || v == '~')):
+    return parse_expr_stmt()
+  p_err('unexpected ' + describe_tok(t))
+
+-- ----------------------------------------------------------------------------
+-- Parser: expressions
+-- ----------------------------------------------------------------------------
+function parse_expr():
+  return parse_cond()
+
+function parse_cond():
+  c = parse_or()
+  if accept('?'):
+    a = parse_expr()
+    expect('!')
+    e = mk_expr('cond', c.line)
+    e.left = c
+    e.right = a
+    e.third = parse_cond()
+    return e
+  return c
+
+function parse_or():
+  l = parse_and()
+  while accept('||'):
+    e = mk_expr('or', l.line)
+    e.left = l
+    e.right = parse_and()
+    l = e
+  return l
+
+function parse_and():
+  l = parse_eq()
+  while accept('&&'):
+    e = mk_expr('and', l.line)
+    e.left = l
+    e.right = parse_eq()
+    l = e
+  return l
+
+function parse_eq():
+  first = parse_cmp()
+  ops = 0$''
+  xs = [first]
+  while peek().kind == 'op' && (peek().sval == '==' || peek().sval == '!='):
+    ops ++= next_tok().sval
+    xs ++= parse_cmp()
+  if $ops == 0: return first
+  if $ops == 1:
+    e = mk_expr('bin', first.line)
+    e.op = ops[0]
+    e.left = xs[0]
+    e.right = xs[1]
+    return e
+  e = mk_expr('cmp', first.line)
+  e.ops = ops
+  e.args = xs
+  return e
+
+function parse_cmp():
+  first = parse_bor()
+  ops = 0$''
+  xs = [first]
+  while peek().kind == 'op' && (peek().sval == '<' || peek().sval == '<=' || peek().sval == '>' || peek().sval == '>='):
+    ops ++= next_tok().sval
+    xs ++= parse_bor()
+  if $ops == 0: return first
+  if $ops == 1:
+    e = mk_expr('bin', first.line)
+    e.op = ops[0]
+    e.left = xs[0]
+    e.right = xs[1]
+    return e
+  e = mk_expr('cmp', first.line)
+  e.ops = ops
+  e.args = xs
+  return e
+
+function parse_bor():
+  l = parse_bxor()
+  while peek().kind == 'op' && peek().sval == '|':
+    op = next_tok().sval
+    e = mk_expr('bin', l.line)
+    e.op = op
+    e.left = l
+    e.right = parse_bxor()
+    l = e
+  return l
+
+function parse_bxor():
+  l = parse_band()
+  while peek().kind == 'op' && peek().sval == '~':
+    op = next_tok().sval
+    e = mk_expr('bin', l.line)
+    e.op = op
+    e.left = l
+    e.right = parse_band()
+    l = e
+  return l
+
+function parse_band():
+  l = parse_shift()
+  while peek().kind == 'op' && peek().sval == '&':
+    op = next_tok().sval
+    e = mk_expr('bin', l.line)
+    e.op = op
+    e.left = l
+    e.right = parse_shift()
+    l = e
+  return l
+
+function parse_shift():
+  l = parse_add()
+  while peek().kind == 'op' && peek().sval::SHIFT_OPS:
+    op = next_tok().sval
+    e = mk_expr('bin', l.line)
+    e.op = op
+    e.left = l
+    e.right = parse_add()
+    l = e
+  return l
+
+function parse_add():
+  l = parse_mul()
+  while peek().kind == 'op' && (peek().sval == '+' || peek().sval == '-'):
+    op = next_tok().sval
+    e = mk_expr('bin', l.line)
+    e.op = op
+    e.left = l
+    e.right = parse_mul()
+    l = e
+  return l
+
+function parse_mul():
+  l = parse_power()
+  while peek().kind == 'op' && (peek().sval == '*' || peek().sval == '/' || peek().sval == '%' || peek().sval == '\'):
+    op = next_tok().sval
+    e = mk_expr('bin', l.line)
+    e.op = op
+    e.left = l
+    e.right = parse_power()
+    l = e
+  return l
+
+function parse_power():
+  e = parse_unary()
+  if is_val('^^'):
+    next_tok()
+    ne = mk_expr('bin', e.line)
+    ne.op = '^^'
+    ne.left = e
+    ne.right = parse_power()
+    return ne
+  return e
+
+function parse_unary():
+  if accept('-'):
+    if peek().kind == 'num':
+      nt = next_tok()
+      ne = mk_expr('num', nt.line)
+      ne.ival = -nt.ival
+      return ne
+    if peek().kind == 'flt':
+      ft = next_tok()
+      ne = mk_expr('flt', ft.line)
+      ne.fval = -ft.fval
+      return ne
+    ne = mk_expr('neg', peek().line)
+    ne.left = parse_unary()
+    return ne
+  if accept('!'):
+    ne = mk_expr('not', peek().line)
+    ne.left = parse_unary()
+    return ne
+  if accept('~'):
+    ne = mk_expr('bnot', peek().line)
+    ne.left = parse_unary()
+    return ne
+  return parse_postfix()
+
+function parse_postfix():
+  e = parse_primary()
+  while is_val('('):
+    lt = next_tok()
+    line = lt.line
+    ^g_ctx ++= '('
+    args = 0$^0
+    if !accept(')'):
+      for:
+        args ++= parse_expr()
+        if !accept(','): break
+      expect(')')
+    delete g_ctx[-1]
+    if $args > MAX_PARAMS:
+      die(line, 'too many arguments (at most ' + MAX_PARAMS + ')')
+    ce = mk_expr('call', line)
+    ce.left = e
+    ce.args = args
+    e = ce
+  return e
+
+function parse_primary():
+  tok = next_tok()
+  k = tok.kind
+  v = tok.sval
+  line = tok.line
+  if k == 'num' || k == 'hex':
+    e = mk_expr('num', line)
+    e.ival = tok.ival
+    return e
+  if k == 'flt':
+    e = mk_expr('flt', line)
+    e.fval = tok.fval
+    return e
+  if k == 'id':
+    e = mk_expr('var', line)
+    e.sval = v
+    return e
+  if k == 'op' && (v == '^^' || v == '@'):
+    t2 = next_tok()
+    if t2.kind != 'id':
+      die(line, 'expected a variable name after ^'' + v + '^'')
+    use_marked(t2.sval, v, line)
+    e = mk_expr('var', line)
+    e.sval = t2.sval
+    e.mode = v
+    return e
+  if (k == 'kw' && v == 'function') || (k == 'op' && v == '\'):
+    e = mk_expr('fnlit', line)
+    e.fn_scope = parse_function('', line, 1)
+    return e
+  if k == 'str':
+    die(line, 'a string can only be printed (it is not a value)')
+  if k == 'op' && v == '(':
+    ^g_ctx ++= '('
+    e = parse_expr()
+    expect(')')
+    delete g_ctx[-1]
+    return e
+  die(line, 'unexpected ' + describe_tok(tok) + ' in expression')
+
+-- ----------------------------------------------------------------------------
+-- Name resolution (shared by the type checker and the code generator)
+-- ----------------------------------------------------------------------------
+function find_enclosing(name, sc):
+  e = sc.parent
+  while e != ^0 && e.parent != ^0:
+    if name::e.globals_decl:
+      return ^0
+    if name::e.slots:
+      return e
+    e = e.parent
+  return ^0
+
+-- Returns (kind, owner_scope): kind is 'g', 'l', or 'f'
+function lookup(name, sc, line, mode):
+  if mode == '^^' || (mode == '' && sc.parent != ^0 && name::sc.globals_decl):
+    if !(name::g_gscope.slots):
+      die(line, 'undefined global variable ^'' + name + '^'')
+    return 'g', g_gscope
+  if mode == '@' || (mode == '' && name::sc.nonlocal_decl):
+    e = find_enclosing(name, sc)
+    if e == ^0:
+      die(line, '^'@' + name + '^': no variable ^'' + name + '^' in an enclosing function')
+    return 'f', e
+  if sc.parent == ^0:
+    if !(name::sc.slots):
+      die(line, 'undefined variable ^'' + name + '^'')
+    return 'g', g_gscope
+  if name::sc.slots:
+    return 'l', sc
+  e = find_enclosing(name, sc)
+  if e != ^0:
+    return 'f', e
+  if name::g_gscope.slots:
+    return 'g', g_gscope
+  die(line, 'undefined variable ^'' + name + '^'')
+
+-- ----------------------------------------------------------------------------
+-- Static type inference & unification
+-- ----------------------------------------------------------------------------
+function new_ty(kind, params, ret):
+  tid = g_next_tid
+  ^g_next_tid += 1
+  return Ty(kind, params, ret, ^0, tid)
+
+function prune(t):
+  while t.kind == 'var' && t.ref != ^0:
+    t = t.ref
+  return t
+
+function show_ty(t, seen):
+  t = prune(t)
+  if t.kind == 'int' || t.kind == 'float':
+    return t.kind
+  if t.kind == 'var':
+    return '?'
+  if t.tid::seen:
+    return '...'
+  seen2 = seen ++ t.tid
+  ps = 0$''
+  for p::t.params:
+    ps ++= show_ty(p, seen2)
+  s = 'fn(' + (ps / ', ') + ')'
+  r = prune(t.ret)
+  return r.kind == 'var' ? s ! (s + ' -> ' + show_ty(r, seen2))
+
+function unify_raw(a, b, seen_a, seen_b):
+  a = prune(a)
+  b = prune(b)
+  if a == b: return 1
+  if a.kind == 'var' || b.kind == 'var':
+    v = a.kind == 'var' ? a ! b
+    o = a.kind == 'var' ? b ! a
+    v.ref = o
+    return 1
+  if a.kind != b.kind || (a.kind == 'fn' && $a.params != $b.params):
+    return 0
+  if a.kind == 'fn':
+    for i=0..$seen_a:
+      if seen_a[i] == a.tid && seen_b[i] == b.tid:
+        return 1
+    sa = seen_a ++ a.tid
+    sb = seen_b ++ b.tid
+    for i=0..$a.params:
+      if !unify_raw(a.params[i], b.params[i], sa, sb):
+        return 0
+    return unify_raw(a.ret, b.ret, sa, sb)
+  return 1
+
+function unify(expected, found, line, what):
+  if !unify_raw(expected, found, 0$0, 0$0):
+    die(line, 'type mismatch ' + what + ': expected ' + show_ty(expected, 0$0) + ', found ' + show_ty(found, 0$0))
+
+function env_key(kind, owner, name):
+  if kind == 'g':
+    return 'g:' + name
+  return 's:' + owner.label + ':' + name
+
+function var_ty(name, sc, line, mode):
+  kind, owner = lookup(name, sc, line, mode)
+  k = env_key(kind, owner, name)
+  if !(k::g_env):
+    g_env[k] = new_ty('var', 0$^0, ^0)
+  return g_env[k]
+
+function fn_ty(f):
+  if f.ty == ^0:
+    ps = 0$^0
+    for p::f.params:
+      pt = new_ty('var', 0$^0, ^0)
+      ps ++= pt
+      g_env[env_key('l', f, p)] = pt
+    f.ty = new_ty('fn', ps, new_ty('var', 0$^0, ^0))
+  return f.ty
+
+function check_body(f):
+  if f.checked: return
+  f.checked = 1
+  fn_ty(f)
+  ^g_fns ++= f
+  check_stmts(f.body, f)
+  delete g_fns[-1]
+
+function mk_constraint(kind, res, a, b, line, op, what):
+  return Constraint(kind, res, a, b, line, op, what)
+
+function need_num(t, line, what):
+  t = prune(t)
+  if t.kind == 'fn':
+    die(line, 'type mismatch ' + what + ': expected a number, found ' + show_ty(t, 0$0))
+  if t.kind == 'var':
+    ^g_pending ++= mk_constraint('num', ^0, t, ^0, line, '', what)
+
+function ty_result(res, t, line, op):
+  if !unify_raw(res, t, 0$0, 0$0):
+    die(line, 'type mismatch in ^'' + op + '^': the result is ' + t.kind + ', expected ' + show_ty(res, 0$0))
+
+function step_c(c):
+  k = c.kind
+  if k == 'num':
+    t = prune(c.a)
+    if t.kind == 'var': return 0
+    need_num(t, c.line, c.what)
+    return 1
+  if k == 'arith':
+    a = prune(c.a)
+    b = prune(c.b)
+    if a.kind == 'fn':
+      die(c.line, 'type mismatch in left operand of ^'' + c.op + '^': expected a number, found ' + show_ty(a, 0$0))
+    if b.kind == 'fn':
+      die(c.line, 'type mismatch in right operand of ^'' + c.op + '^': expected a number, found ' + show_ty(b, 0$0))
+    if a.kind == 'float' || b.kind == 'float':
+      ty_result(c.res, g_ty_float, c.line, c.op)
+      if a.kind == 'var':
+        ^g_pending ++= mk_constraint('num', ^0, a, ^0, c.line, '', 'in operand of ^'' + c.op + '^'')
+      if b.kind == 'var':
+        ^g_pending ++= mk_constraint('num', ^0, b, ^0, c.line, '', 'in operand of ^'' + c.op + '^'')
+      return 1
+    if a.kind == 'int' && b.kind == 'int':
+      ty_result(c.res, g_ty_int, c.line, c.op)
+      return 1
+    return 0
+  if k == 'eq':
+    a = prune(c.a)
+    b = prune(c.b)
+    if a.kind == 'fn' || b.kind == 'fn':
+      unify(a, b, c.line, c.what)
+      return 1
+    if a.kind != 'var' && b.kind != 'var': return 1
+    if a.kind == 'var' && b.kind == 'var': return 0
+    ^g_pending ++= mk_constraint('num', ^0, a.kind == 'var' ? a ! b, ^0, c.line, '', c.what)
+    return 1
+  if k == 'cond':
+    a = prune(c.a)
+    b = prune(c.b)
+    if a.kind == 'fn' || b.kind == 'fn':
+      unify(a, b, c.line, c.what)
+      unify(c.res, a, c.line, c.what)
+      return 1
+    if a.kind == 'float' || b.kind == 'float':
+      unify(c.res, g_ty_float, c.line, c.what)
+      if a.kind == 'var':
+        ^g_pending ++= mk_constraint('num', ^0, a, ^0, c.line, '', c.what)
+      if b.kind == 'var':
+        ^g_pending ++= mk_constraint('num', ^0, b, ^0, c.line, '', c.what)
+      return 1
+    if a.kind == 'int' && b.kind == 'int':
+      unify(c.res, g_ty_int, c.line, c.what)
+      return 1
+    return 0
+  die(c.line, 'internal error: unknown constraint ' + k)
+
+function add_constraint(c):
+  if !step_c(c):
+    ^g_pending ++= c
+
+function solve_constraints():
+  progress = 1
+  while progress && $g_pending > 0:
+    progress = 0
+    batch = g_pending
+    ^g_pending = 0$^0
+    for c::batch:
+      if step_c(c):
+        progress = 1
+      else:
+        ^g_pending ++= c
+
+function finish_types():
+  for:
+    solve_constraints()
+    if $g_pending == 0: return
+    for c::g_pending:
+      if c.res != ^0:
+        r = prune(c.res)
+        if r.kind == 'var': unify_raw(r, g_ty_int, 0$0, 0$0)
+      if c.a != ^0:
+        ta = prune(c.a)
+        if ta.kind == 'var': unify_raw(ta, g_ty_int, 0$0, 0$0)
+      if c.b != ^0:
+        tb = prune(c.b)
+        if tb.kind == 'var': unify_raw(tb, g_ty_int, 0$0, 0$0)
+
+function check_stmts(lst, sc):
+  for s::lst:
+    check_stmt(s, sc)
+
+function check_stmt(s, sc):
+  k = s.kind
+  if k == 'assign':
+    t = check_expr(s.expr, sc, s.line)
+    unify(var_ty(s.name, sc, s.line, s.mode), t, s.line, 'in assignment to ^'' + s.name + '^'')
+  elif k == 'print':
+    for it::s.pitems:
+      if !it.is_str:
+        need_num(check_expr(it.expr, sc, s.line), s.line, 'in ^'print^' (only numbers can be printed)')
+  elif k == 'if':
+    need_num(check_expr(s.cond, sc, s.line), s.line, 'in the condition of ^'if^'')
+    check_stmts(s.then_b, sc)
+    check_stmts(s.else_b, sc)
+  elif k == 'while':
+    need_num(check_expr(s.cond, sc, s.line), s.line, 'in the condition of ^'while^'')
+    check_stmts(s.body, sc)
+  elif k == 'exit':
+    unify(g_ty_int, check_expr(s.expr, sc, s.line), s.line, 'in ^'exit^'')
+  elif k == 'exprstmt':
+    check_expr(s.expr, sc, s.line)
+  elif k == 'block':
+    check_stmts(s.body, sc)
+  elif k == 'return':
+    if s.expr != ^0:
+      t = check_expr(s.expr, sc, s.line)
+      unify(fn_ty(g_fns[-1]).ret, t, s.line, 'in ^'return^' (all returns of a function must agree)')
+  elif k == 'fn':
+    f = s.fn_scope
+    unify(var_ty(f.name, sc, f.line, ''), fn_ty(f), f.line, 'in definition of ^'' + f.name + '^'')
+    check_body(f)
+
+function check_int_op(e, sc, line, what):
+  unify(g_ty_int, check_expr(e, sc, line), line, 'in ' + what)
+
+function check_expr(e, sc, line):
+  t = check_expr_(e, sc, line)
+  e.ty = t
+  return t
+
+function check_expr_(e, sc, line):
+  k = e.kind
+  if k == 'num': return g_ty_int
+  if k == 'flt': return g_ty_float
+  if k == 'var': return var_ty(e.sval, sc, e.line, e.mode)
+  if k == 'fnlit':
+    check_body(e.fn_scope)
+    return fn_ty(e.fn_scope)
+  if k == 'call':
+    cl = e.line
+    ct = prune(check_expr(e.left, sc, cl))
+    ats = 0$^0
+    for a::e.args:
+      ats ++= check_expr(a, sc, cl)
+    if ct.kind == 'int' || ct.kind == 'float':
+      die(cl, 'type mismatch in call: ' + (ct.kind == 'int' ? 'an ' ! 'a ') + ct.kind + ' is not a function')
+    if ct.kind == 'fn':
+      if $ct.params != $ats:
+        die(cl, 'wrong number of arguments: the function takes ' + $ct.params + ', called with ' + $ats)
+      for i=0..$ats:
+        unify(ct.params[i], ats[i], cl, 'in argument ' + (i + 1) + ' of the call')
+      return ct.ret
+    r = new_ty('var', 0$^0, ^0)
+    unify(ct, new_ty('fn', ats, r), cl, 'in call')
+    return r
+  if k == 'bin':
+    op = e.op
+    if op == '/' || op == '\':
+      need_num(check_expr(e.left, sc, line), line, 'in left operand of ^'' + op + '^'')
+      need_num(check_expr(e.right, sc, line), line, 'in right operand of ^'' + op + '^'')
+      return op == '/' ? g_ty_float ! g_ty_int
+    if op::ARITH_OPS:
+      ta = check_expr(e.left, sc, line)
+      tb = check_expr(e.right, sc, line)
+      res = new_ty('var', 0$^0, ^0)
+      add_constraint(mk_constraint('arith', res, ta, tb, line, op, ''))
+      return res
+    if op == '==' || op == '!=':
+      ta = check_expr(e.left, sc, line)
+      tb = check_expr(e.right, sc, line)
+      add_constraint(mk_constraint('eq', ^0, ta, tb, line, op, 'in ^'' + op + '^' (both sides must have the same type, or both be numbers)'))
+      return g_ty_int
+    if op == '<' || op == '<=' || op == '>' || op == '>=':
+      need_num(check_expr(e.left, sc, line), line, 'in left operand of ^'' + op + '^'')
+      need_num(check_expr(e.right, sc, line), line, 'in right operand of ^'' + op + '^'')
+      return g_ty_int
+    check_int_op(e.left, sc, line, 'left operand of ^'' + op + '^'')
+    check_int_op(e.right, sc, line, 'right operand of ^'' + op + '^'')
+    return g_ty_int
+  if k == 'cmp':
+    ts = 0$^0
+    for x::e.args:
+      ts ++= check_expr(x, sc, line)
+    for i=0..$e.ops:
+      op = e.ops[i]
+      if op == '==' || op == '!=':
+        add_constraint(mk_constraint('eq', ^0, ts[i], ts[i + 1], line, op, 'in ^'' + op + '^' (both sides must have the same type, or both be numbers)'))
+      else:
+        need_num(ts[i], line, 'in operand of ^'' + op + '^'')
+        need_num(ts[i + 1], line, 'in operand of ^'' + op + '^'')
+    return g_ty_int
+  if k == 'cond':
+    need_num(check_expr(e.left, sc, line), line, 'in the condition of ^'?^'')
+    ta = check_expr(e.right, sc, line)
+    tb = check_expr(e.third, sc, line)
+    res = new_ty('var', 0$^0, ^0)
+    add_constraint(mk_constraint('cond', res, ta, tb, line, '', 'in ^'?!^' (both branches must have the same type, or both be numbers)'))
+    return res
+  if k == 'and' || k == 'or':
+    sym = k == 'and' ? '&&' ! '||'
+    need_num(check_expr(e.left, sc, line), line, 'in left operand of ^'' + sym + '^'')
+    need_num(check_expr(e.right, sc, line), line, 'in right operand of ^'' + sym + '^'')
+    return g_ty_int
+  if k == 'neg':
+    t = check_expr(e.left, sc, line)
+    need_num(t, line, 'in operand of ^'-^'')
+    return t
+  if k == 'not':
+    need_num(check_expr(e.left, sc, line), line, 'in operand of ^'!^'')
+    return g_ty_int
+  if k == 'bnot':
+    check_int_op(e.left, sc, line, 'operand of ^'~^'')
+    return g_ty_int
+  die(line, 'internal error: unknown expr kind ' + k)
+
+-- ----------------------------------------------------------------------------
+-- Assembler helpers
+-- ----------------------------------------------------------------------------
+function new_asm():
+  return AsmState('', ''#:0, 0$^0, 0$^0, 0$'', 0)
+
+function a_emit(bs):
+  g_asm.code += bs
+
+function a_new_label(hint):
+  g_asm.n += 1
+  return hint + g_asm.n
+
+function a_label(name):
+  g_asm.labels[name] = |g_asm.code
+
+function a_ref(label):
+  g_asm.refs ++= Ref(|g_asm.code, label)
+  g_asm.code += #'00000000'
+
+function a_jmp(label):
+  a_emit(#'e9')
+  a_ref(label)
+
+function a_jcc(cc, label):
+  a_emit(b1(#0f) + b1(#80 + cc))
+  a_ref(label)
+
+function a_call(label):
+  a_emit(#'e8')
+  a_ref(label)
+
+function a_rip(opcode, sym):
+  a_emit(opcode)
+  g_asm.fix ++= Fix(|g_asm.code, sym)
+  g_asm.code += #'00000000'
+
+function resolve_labels():
+  code = g_asm.code
+  for r::g_asm.refs:
+    rel = g_asm.labels[r.label] - (r.pos + 4)
+    code = put32(code, r.pos, rel)
+  g_asm.code = code
+
+-- ----------------------------------------------------------------------------
+-- Closure capture analysis
+-- ----------------------------------------------------------------------------
+function free_index(sc, owner, name):
+  for i=0..$sc.free_refs:
+    fr = sc.free_refs[i]
+    if fr.owner == owner && fr.name == name:
+      return i
+  return _1
+
+function add_free(sc, owner, name):
+  if free_index(sc, owner, name) < 0:
+    sc.free_refs ++= FreeRef(owner, name)
+
+function capture(name, sc, line, mode):
+  kind, owner = lookup(name, sc, line, mode)
+  if kind == 'f':
+    owner.boxed ++= name
+    x = sc
+    while x != owner:
+      add_free(x, owner, name)
+      x = x.parent
+
+function analyze(stmts, sc):
+  for s::stmts:
+    k = s.kind
+    if k == 'assign':
+      a_expr(s.expr, sc)
+      capture(s.name, sc, s.line, s.mode)
+    elif k == 'print':
+      for it::s.pitems:
+        if !it.is_str: a_expr(it.expr, sc)
+    elif k == 'if':
+      a_expr(s.cond, sc)
+      analyze(s.then_b, sc)
+      analyze(s.else_b, sc)
+    elif k == 'while':
+      a_expr(s.cond, sc)
+      analyze(s.body, sc)
+    elif k == 'exit' || k == 'exprstmt':
+      a_expr(s.expr, sc)
+    elif k == 'return':
+      if s.expr != ^0: a_expr(s.expr, sc)
+    elif k == 'block':
+      analyze(s.body, sc)
+    elif k == 'fn':
+      analyze(s.fn_scope.body, s.fn_scope)
+
+function a_expr(e, sc):
+  k = e.kind
+  if k == 'var':
+    capture(e.sval, sc, e.line, e.mode)
+  elif k == 'call':
+    a_expr(e.left, sc)
+    for a::e.args: a_expr(a, sc)
+  elif k == 'bin' || k == 'and' || k == 'or':
+    a_expr(e.left, sc)
+    a_expr(e.right, sc)
+  elif k == 'cmp':
+    for x::e.args: a_expr(x, sc)
+  elif k == 'cond':
+    a_expr(e.left, sc)
+    a_expr(e.right, sc)
+    a_expr(e.third, sc)
+  elif k == 'neg' || k == 'not' || k == 'bnot':
+    a_expr(e.left, sc)
+  elif k == 'fnlit':
+    analyze(e.fn_scope.body, e.fn_scope)
+
+-- ----------------------------------------------------------------------------
+-- Code generator: variable access & closures
+-- ----------------------------------------------------------------------------
+function check_defined(name, line):
+  sc = g_scope
+  if name::sc.defined || (sc.parent == ^0 && name::g_fn_globals):
+    return
+  if sc.parent == ^0:
+    die(line, 'variable ^'' + name + '^' used before assignment')
+  die(line, 'variable ^'' + name + '^' is local to function ^'' + sc.name + '^' and used before assignment')
+
+function emit_free_box(owner, name):
+  idx = free_index(g_scope, owner, name)
+  a_emit(#'488b5510')                        -- mov rdx,[rbp+16]
+  a_emit(#'488b92' + p32(16 + 8 * idx))      -- mov rdx,[rdx+16+8i]
+
+function var_load(name, line, mode):
+  sc = g_scope
+  kind, owner = lookup(name, sc, line, mode)
+  if kind == 'g':
+    if sc.parent == ^0:
+      check_defined(name, line)
+    a_rip(#'488b05', 'var:' + name)          -- mov rax,[var]
+  elif kind == 'l':
+    check_defined(name, line)
+    off = sc.slots[name]
+    if name::sc.boxed:
+      a_emit(#'488b95' + p32(off))           -- mov rdx,[rbp+off]
+      a_emit(#'488b02')                      -- mov rax,[rdx]
+    else:
+      a_emit(#'488b85' + p32(off))           -- mov rax,[rbp+off]
+  else:
+    emit_free_box(owner, name)
+    a_emit(#'488b02')                        -- mov rax,[rdx]
+
+function var_store(name, line, mode):
+  sc = g_scope
+  kind, owner = lookup(name, sc, line, mode)
+  if kind == 'g':
+    a_rip(#'488905', 'var:' + name)          -- mov [var],rax
+  elif kind == 'l':
+    off = sc.slots[name]
+    if name::sc.boxed:
+      a_emit(#'488b95' + p32(off))           -- mov rdx,[rbp+off]
+      a_emit(#'488902')                      -- mov [rdx],rax
+    else:
+      a_emit(#'488985' + p32(off))           -- mov [rbp+off],rax
+  else:
+    emit_free_box(owner, name)
+    a_emit(#'488902')                        -- mov [rdx],rax
+  sc.defined ++= name
+
+function make_closure(f):
+  P = g_scope
+  if !f.queued:
+    f.queued = 1
+    ^g_queue ++= f
+  n = $f.params
+  a_emit(#'488d05')                          -- lea rax,[rip+function]
+  a_ref(f.label)
+  if $f.free_refs == 0:
+    sym = 'clo:' + f.label
+    if !(sym::g_asm.static_closures):
+      g_asm.static_closures ++= sym
+    a_rip(#'488d15', sym)                    -- lea rdx,[closure]
+    a_emit(#'488902')                        -- mov [rdx],rax
+    a_emit(#'48c74208' + p32(n))             -- mov qword [rdx+8],n
+    a_emit(#'4889d0')                        -- mov rax,rdx
+    return
+  a_emit(#'b9' + p32(16 + 8 * $f.free_refs)) -- mov ecx,size
+  a_call('rt_alloc')
+  a_emit(#'488d15')                          -- lea rdx,[rip+function]
+  a_ref(f.label)
+  a_emit(#'488910')                          -- mov [rax],rdx
+  a_emit(#'48c74008' + p32(n))               -- mov qword [rax+8],n
+  for i=0..$f.free_refs:
+    fr = f.free_refs[i]
+    if fr.owner == P:
+      a_emit(#'488b95' + p32(P.slots[fr.name]))
+    else:
+      emit_free_box(fr.owner, fr.name)
+    a_emit(#'488990' + p32(16 + 8 * i))
+
+function hoist(sc):
+  for f::sc.named_fns:
+    sc.defined ++= f.name
+  for f::sc.named_fns:
+    make_closure(f)
+    var_store(f.name, 0, '')
+
+function emit_epilogue():
+  n = $g_scope.params
+  a_emit(#'4889ec5dc2' + p16(8 * (n + 1)))
+
+function gen_function(f):
+  ^g_scope = f
+  ^g_loops = 0$^0
+  a_label(f.label)
+  a_emit(#'554889e5')                        -- push rbp; mov rbp,rsp
+  if f.nlocals > 0:
+    for _=0..f.nlocals:
+      a_emit(#'6a00')                        -- push 0
+  for name, off::f.slots:
+    if name::f.boxed:
+      a_emit(#'b9' + p32(8))
+      a_call('rt_alloc')
+      if name::f.params:
+        a_emit(#'488b95' + p32(off))
+        a_emit(#'488910')
+      a_emit(#'488985' + p32(off))
+  hoist(f)
+  for s::f.body:
+    if s.kind == 'assign' && s.is_const:
+      gen_expr(s.expr)
+      var_store(s.name, s.line, s.mode)
+  gen_stmts(f.body)
+  a_emit(#'31c0')                            -- xor eax,eax
+  emit_epilogue()
+
+-- ----------------------------------------------------------------------------
+-- Code generator: expressions & statements
+-- ----------------------------------------------------------------------------
+function tk(e):
+  if e.ty == ^0: return 'int'
+  t = prune(e.ty)
+  if t.kind == 'float' || t.kind == 'fn':
+    return t.kind
+  return 'int'
+
+function load_xmm(xmm, reg, kind):
+  modrm = #c0 | (xmm << 3) | reg
+  if kind == 'float':
+    a_emit(#'66480f6e' + b1(modrm))
+  else:
+    a_emit(#'f2480f2a' + b1(modrm))
+
+function test_rax(kind):
+  if kind == 'float':
+    a_emit(#'4889c148d1e1')                  -- mov rcx,rax; shl rcx,1
+  else:
+    a_emit(#'4885c0')                        -- test rax,rax
+
+function fcmp_false(op, lab):
+  if op == '<' || op == '<=':
+    a_emit(#'660f2ec8')                      -- ucomisd xmm1,xmm0
+    a_jcc(op == '<' ? 6 ! 2, lab)
+  elif op == '>' || op == '>=':
+    a_emit(#'660f2ec1')                      -- ucomisd xmm0,xmm1
+    a_jcc(op == '>' ? 6 ! 2, lab)
+  elif op == '==':
+    a_emit(#'660f2ec1')
+    a_jcc(5, lab)
+    a_jcc(#0a, lab)
+  else:
+    ok = a_new_label('fne_ok')
+    a_emit(#'660f2ec1')
+    a_jcc(#0a, ok)
+    a_jcc(4, lab)
+    a_label(ok)
+
+function mov_rax_imm(n):
+  if n >= _2147483648 && n < 2147483648:
+    a_emit(#'48c7c0' + p32(n))
+  else:
+    a_emit(#'48b8' + p64(n))
+
+function gen_expr(e):
+  k = e.kind
+  if k == 'num':
+    mov_rax_imm(e.ival)
+  elif k == 'flt':
+    mov_rax_imm(\15(e.fval))
+  elif k == 'var':
+    var_load(e.sval, e.line, e.mode)
+  elif k == 'fnlit':
+    make_closure(e.fn_scope)
+  elif k == 'call':
+    for arg::e.args:
+      gen_expr(arg)
+      a_emit(#'50')                          -- push rax
+    gen_expr(e.left)
+    a_emit(#'4885c0')                        -- test rax,rax
+    a_jcc(4, 'rt_notfn')
+    a_emit(#'50')                            -- push rax
+    a_emit(#'ff10')                          -- call [rax]
+  elif k == 'neg':
+    gen_expr(e.left)
+    if tk(e.left) == 'float':
+      a_emit(#'480fbaf83f')                  -- btc rax,63
+    else:
+      a_emit(#'48f7d8')                      -- neg rax
+  elif k == 'bnot':
+    gen_expr(e.left)
+    a_emit(#'48f7d0')                        -- not rax
+  elif k == 'cmp':
+    lf = a_new_label('ch_f')
+    le = a_new_label('ch_e')
+    gen_expr(e.args[0])
+    a_emit(#'50')
+    for i=0..$e.ops:
+      op = e.ops[i]
+      t1 = tk(e.args[i])
+      t2 = tk(e.args[i + 1])
+      gen_expr(e.args[i + 1])
+      a_emit(#'4889c2488b0c24')              -- mov rdx,rax; mov rcx,[rsp]
+      if t1 == 'float' || t2 == 'float':
+        load_xmm(0, 1, t1)
+        load_xmm(1, 2, t2)
+        fcmp_false(op, lf)
+      else:
+        a_emit(#'4839d1')                    -- cmp rcx,rdx
+        a_jcc(FAIL_CC[op], lf)
+      if i < $e.ops - 1:
+        a_emit(#'48891424')                  -- mov [rsp],rdx
+    a_emit(#'b801000000')
+    a_jmp(le)
+    a_label(lf)
+    a_emit(#'31c0')
+    a_label(le)
+    a_emit(#'4883c408')
+  elif k == 'cond':
+    lel = a_new_label('cd_else')
+    len_ = a_new_label('cd_end')
+    tres = tk(e)
+    gen_expr(e.left)
+    test_rax(tk(e.left))
+    a_jcc(4, lel)
+    gen_expr(e.right)
+    if tres == 'float' && tk(e.right) == 'int':
+      a_emit(#'f2480f2ac066480f7ec0')
+    a_jmp(len_)
+    a_label(lel)
+    gen_expr(e.third)
+    if tres == 'float' && tk(e.third) == 'int':
+      a_emit(#'f2480f2ac066480f7ec0')
+    a_label(len_)
+  elif k == 'not':
+    gen_expr(e.left)
+    test_rax(tk(e.left))
+    a_emit(#'0f94c00fb6c0')
+  elif k == 'and':
+    lf = a_new_label('and_f')
+    le = a_new_label('and_e')
+    gen_expr(e.left)
+    test_rax(tk(e.left))
+    a_jcc(4, lf)
+    gen_expr(e.right)
+    test_rax(tk(e.right))
+    a_emit(#'0f95c00fb6c0')
+    a_jmp(le)
+    a_label(lf)
+    a_emit(#'31c0')
+    a_label(le)
+  elif k == 'or':
+    lt = a_new_label('or_t')
+    le = a_new_label('or_e')
+    gen_expr(e.left)
+    test_rax(tk(e.left))
+    a_jcc(5, lt)
+    gen_expr(e.right)
+    test_rax(tk(e.right))
+    a_emit(#'0f95c00fb6c0')
+    a_jmp(le)
+    a_label(lt)
+    a_emit(#'b801000000')
+    a_label(le)
+  elif k == 'bin':
+    op = e.op
+    gen_expr(e.left)
+    a_emit(#'50')
+    gen_expr(e.right)
+    a_emit(#'4889c158')                      -- mov rcx,rax; pop rax
+    tl = tk(e.left)
+    tr = tk(e.right)
+    if (op::ARITH_OPS || op == '/') && tk(e) == 'float':
+      load_xmm(0, 0, tl)
+      load_xmm(1, 1, tr)
+      if op == '+': a_emit(#'f20f58c1')
+      elif op == '-': a_emit(#'f20f5cc1')
+      elif op == '*': a_emit(#'f20f59c1')
+      elif op == '/' || op == '%':
+        if tr == 'float':
+          a_emit(#'4889ca48d1e2')
+        else:
+          a_emit(#'4885c9')
+        a_jcc(4, 'rt_divzero')
+        if op == '/':
+          a_emit(#'f20f5ec1')
+        else:
+          a_call('rt_fmodfloor')
+      else:
+        ok = a_new_label('fp_ok')
+        a_call('rt_fpow')
+        a_emit(#'85d2')
+        a_jcc(4, ok)
+        a_emit(#'83fa01')
+        a_jcc(4, 'rt_divzero')
+        a_jmp('rt_badpow')
+        a_label(ok)
+      a_emit(#'66480f7ec0')
+    elif op == '\' && (tl == 'float' || tr == 'float'):
+      load_xmm(0, 0, tl)
+      load_xmm(1, 1, tr)
+      if tr == 'float':
+        a_emit(#'4889ca48d1e2')
+      else:
+        a_emit(#'4885c9')
+      a_jcc(4, 'rt_divzero')
+      a_emit(#'660f28d0')
+      a_call('rt_fmodfloor')
+      a_emit(#'f20f5cd4f20f5ed1f2480f2dc24829d0')
+    elif op::CMP_SETCC && (tl == 'float' || tr == 'float'):
+      lf = a_new_label('fc_f')
+      le = a_new_label('fc_e')
+      load_xmm(0, 0, tl)
+      load_xmm(1, 1, tr)
+      fcmp_false(op, lf)
+      a_emit(#'b801000000')
+      a_jmp(le)
+      a_label(lf)
+      a_emit(#'31c0')
+      a_label(le)
+    elif op == '+': a_emit(#'4801c8')
+    elif op == '-': a_emit(#'4829c8')
+    elif op == '*': a_emit(#'480fafc1')
+    elif op == '&': a_emit(#'4821c8')
+    elif op == '|': a_emit(#'4809c8')
+    elif op == '~': a_emit(#'4831c8')
+    elif op == '^^':
+      lp = a_new_label('pw_l')
+      sk = a_new_label('pw_s')
+      dn = a_new_label('pw_d')
+      a_emit(#'4885c9')
+      a_jcc(8, 'rt_negexp')
+      a_emit(#'48c7c201000000')
+      a_label(lp)
+      a_emit(#'4885c9')
+      a_jcc(4, dn)
+      a_emit(#'f6c101')
+      a_jcc(4, sk)
+      a_emit(#'480fafd0')
+      a_label(sk)
+      a_emit(#'480fafc048d1e9')
+      a_jmp(lp)
+      a_label(dn)
+      a_emit(#'4889d0')
+    elif op == '<<' || op == '>>' || op == '+>':
+      big = a_new_label('sh_big')
+      neg = a_new_label('sh_neg')
+      nbig = a_new_label('sh_nbig')
+      end_l = a_new_label('sh_end')
+      a_emit(#'4885c9')
+      a_jcc(8, neg)
+      a_emit(#'4883f93f')
+      a_jcc(7, big)
+      sh1 = op == '<<' ? #e0 ! (op == '>>' ? #e8 ! #f8)
+      a_emit(#'48d3' + b1(sh1))
+      a_jmp(end_l)
+      a_label(big)
+      if op == '+>':
+        a_emit(#'48c1f83f')
+      else:
+        a_emit(#'31c0')
+      a_jmp(end_l)
+      a_label(neg)
+      a_emit(#'48f7d94883f93f')
+      a_jcc(7, nbig)
+      sh2 = op == '<<' ? #e8 ! #e0
+      a_emit(#'48d3' + b1(sh2))
+      a_jmp(end_l)
+      a_label(nbig)
+      a_emit(#'31c0')
+      a_label(end_l)
+    elif op == '<*' || op == '*>':
+      a_emit(#'48d3' + b1(op == '<*' ? #c0 ! #c8))
+    elif op == '\' || op == '%':
+      a_emit(#'4885c9')
+      a_jcc(4, 'rt_divzero')
+      a_emit(#'489948f7f9')
+      lf = a_new_label('fl_ok')
+      a_emit(#'4885d2')
+      a_jcc(4, lf)
+      a_emit(#'4989d04931c8')
+      a_jcc(9, lf)
+      if op == '\':
+        a_emit(#'48ffc8')
+      else:
+        a_emit(#'4801ca')
+      a_label(lf)
+      if op == '%':
+        a_emit(#'4889d0')
+    else:
+      a_emit(#'4839c80f' + b1(CMP_SETCC[op]) + #'c00fb6c0')
+  else:
+    die(e.line, 'internal error: unknown expr kind ' + k)
+
+function exit_process():
+  a_emit(#'4883e4f04883ec20')
+  a_rip(#'ff15', 'ExitProcess')
+
+function gen_stmts(lst):
+  for s::lst:
+    gen_stmt(s)
+
+function gen_stmt(s):
+  k = s.kind
+  if k == 'assign':
+    if s.is_const: return
+    gen_expr(s.expr)
+    var_store(s.name, s.line, s.mode)
+  elif k == 'fn':
+    skip
+  elif k == 'return':
+    if s.expr == ^0:
+      a_emit(#'31c0')
+    else:
+      gen_expr(s.expr)
+    emit_epilogue()
+  elif k == 'exprstmt':
+    gen_expr(s.expr)
+  elif k == 'skip':
+    skip
+  elif k == 'block':
+    gen_stmts(s.body)
+  elif k == 'print':
+    for it::s.pitems:
+      if it.is_str:
+        a_rip(#'488d0d', 'str:' + it.str_idx)
+        a_emit(#'ba' + p32(|g_strings[it.str_idx]))
+        a_call('rt_print_str')
+      else:
+        gen_expr(it.expr)
+        a_call(tk(it.expr) == 'float' ? 'rt_print_float' ! 'rt_print_int')
+    a_rip(#'488d0d', 'str:0')
+    a_emit(#'ba01000000')
+    a_call('rt_print_str')
+  elif k == 'if':
+    le = a_new_label('if_end')
+    gen_expr(s.cond)
+    test_rax(tk(s.cond))
+    if $s.else_b > 0:
+      lelse = a_new_label('if_else')
+      a_jcc(4, lelse)
+      gen_stmts(s.then_b)
+      a_jmp(le)
+      a_label(lelse)
+      gen_stmts(s.else_b)
+    else:
+      a_jcc(4, le)
+      gen_stmts(s.then_b)
+    a_label(le)
+  elif k == 'while':
+    ls = a_new_label('wh_start')
+    le = a_new_label('wh_end')
+    a_label(ls)
+    gen_expr(s.cond)
+    test_rax(tk(s.cond))
+    a_jcc(4, le)
+    ^g_loops ++= LoopLbl(ls, le)
+    gen_stmts(s.body)
+    delete g_loops[-1]
+    a_jmp(ls)
+    a_label(le)
+  elif k == 'break':
+    a_jmp(g_loops[-1].end_l)
+  elif k == 'continue':
+    a_jmp(g_loops[-1].start_l)
+  elif k == 'exit':
+    gen_expr(s.expr)
+    a_emit(#'4889c1')
+    exit_process()
+  else:
+    die(s.line, 'internal error: unknown stmt kind ' + k)
+
+function gen_runtime():
+  prologue = #'554889e54883ec304883e4f0'
+  epilogue = #'4889ec5dc3'
+
+  -- rt_print_str: rcx = pointer, rdx = length
+  a_label('rt_print_str')
+  a_emit(prologue)
+  a_emit(#'4989d04889ca')
+  a_rip(#'488b0d', 'stdout')
+  a_rip(#'4c8d0d', 'written')
+  a_emit(#'48c744242000000000')
+  a_rip(#'ff15', 'WriteFile')
+  a_emit(epilogue)
+
+  -- rt_print_int: rax = signed value
+  a_label('rt_print_int')
+  a_rip(#'4c8d05', 'numbuf_end')
+  a_emit(#'4531c94885c0')
+  a_jcc(9, 'pi_pos')
+  a_emit(#'48f7d841b901000000')
+  a_label('pi_pos')
+  a_emit(#'b90a000000')
+  a_label('pi_loop')
+  a_emit(#'31d248f7f180c23049ffc84188104885c0')
+  a_jcc(5, 'pi_loop')
+  a_emit(#'4d85c9')
+  a_jcc(4, 'pi_done')
+  a_emit(#'49ffc841c6002d')
+  a_label('pi_done')
+  a_emit(#'4c89c1')
+  a_rip(#'488d15', 'numbuf_end')
+  a_emit(#'4c29c2')
+  a_jmp('rt_print_str')
+
+  -- rt_print_float
+  a_label('rt_print_float')
+  a_emit(prologue)
+  a_emit(#'4883ec404889e2')
+  a_call('rt_fmt_float')
+  a_emit(#'4889c24889e1')
+  a_call('rt_print_str')
+  a_emit(epilogue)
+
+  -- runtime errors
+  err_labels = ['rt_divzero', 'rt_notfn', 'rt_negexp', 'rt_badpow']
+  for i=0..4:
+    idx = i + 1
+    a_label(err_labels[i])
+    a_rip(#'488d0d', 'str:' + idx)
+    a_emit(#'ba' + p32(|g_strings[idx]))
+    a_call('rt_print_str')
+    a_emit(#'b901000000')
+    exit_process()
+
+  -- rt_alloc
+  a_label('rt_alloc')
+  a_emit(prologue)
+  a_emit(#'4989c8')
+  a_rip(#'488b0d', 'heap')
+  a_emit(#'ba08000000')
+  a_rip(#'ff15', 'HeapAlloc')
+  a_emit(epilogue)
+
+  -- float runtime blobs
+  a_label('rt_fmod')
+  a_emit(RT_FMOD)
+  a_label('rt_fpow')
+  a_emit(RT_FPOW)
+  a_label('rt_fmt_float')
+  a_emit(RT_FMT_FLOAT)
+
+  -- rt_fmodfloor
+  a_label('rt_fmodfloor')
+  done = a_new_label('fm_done')
+  zero = a_new_label('fm_zero')
+  a_call('rt_fmod')
+  a_emit(#'660f28e031d2660f57db660f2ec3')
+  a_jcc(#0a, done)
+  a_jcc(4, zero)
+  a_emit(#'66480f7ec066480f7ec94831c8')
+  a_jcc(9, done)
+  a_emit(#'f20f58c1ba01000000')
+  a_jmp(done)
+  a_label(zero)
+  a_emit(#'660f57c0')
+  a_label(done)
+  a_emit(#'c3')
+
+function gen_program(ast):
+  ^g_asm = new_asm()
+  ^g_scope = g_gscope
+  ^g_loops = 0$^0
+  ^g_queue = 0$^0
+  analyze(ast, g_gscope)
+  a_label('main')
+  a_emit(#'4883ec28b9' + p32(_11))
+  a_rip(#'ff15', 'GetStdHandle')
+  a_rip(#'488905', 'stdout')
+  a_emit(#'b9' + p32(65001))
+  a_rip(#'ff15', 'SetConsoleOutputCP')
+  a_rip(#'ff15', 'GetProcessHeap')
+  a_rip(#'488905', 'heap')
+  hoist(g_gscope)
+  for s::ast:
+    if s.kind == 'assign' && s.is_const:
+      gen_expr(s.expr)
+      var_store(s.name, s.line, s.mode)
+  gen_stmts(ast)
+  a_emit(#'31c9')
+  exit_process()
+  while $g_queue > 0:
+    f = g_queue[0]
+    delete g_queue[0]
+    gen_function(f)
+  gen_runtime()
+  resolve_labels()
+
+-- ----------------------------------------------------------------------------
+-- PE32+ writer
+-- ----------------------------------------------------------------------------
+function make_section_hdr(name, vsize, rva, rawsize, rawptr, flags):
+  return ljust_zero(name, 8) + p32(vsize) + p32(rva) + p32(rawsize) + p32(rawptr) + ('^00' * 12) + p32(flags)
+
+function build_pe():
+  -- .data layout
+  sym = #['stdout': 0, 'stdin': 8, 'written': #10, 'heap': #18, 'numbuf_end': #40]
+  off = #80
+  for name, idx::g_gscope.slots:
+    sym['var:' + name] = off + idx * 8
+  off += $g_gscope.slots * 8
+  for name::g_asm.static_closures:
+    sym[name] = off
+    off += 16
+  data = '^00' * off
+  for i=0..$g_strings:
+    sym['str:' + i] = |data
+    data += g_strings[i] + '^00'
+  data_vsize = |data
+
+  -- .idata layout
+  n = $IMPORTS
+  ilt_off = 40
+  iat_off = ilt_off + 8 * (n + 1)
+  names_off = iat_off + 8 * (n + 1)
+  hint_offs = 0$0
+  blob = ''
+  for name::IMPORTS:
+    hint_offs ++= names_off + |blob
+    entry = '^00^00' + name + '^00'
+    if (|entry % 2) != 0:
+      entry += '^00'
+    blob += entry
+  dll_off = names_off + |blob
+  blob += 'kernel32.dll^00'
+  idata_size = names_off + |blob
+
+  -- section RVAs / file offsets
+  code = g_asm.code
+  text_rva = #1000
+  idata_rva = text_rva + align_up(|code, SECT_ALIGN)
+  data_rva = idata_rva + align_up(idata_size, SECT_ALIGN)
+  image_size = data_rva + align_up(data_vsize, SECT_ALIGN)
+
+  text_raw = align_up(|code, FILE_ALIGN)
+  idata_raw = align_up(idata_size, FILE_ALIGN)
+  data_raw = align_up(data_vsize, FILE_ALIGN)
+  text_fo = FILE_ALIGN
+  idata_fo = text_fo + text_raw
+  data_fo = idata_fo + idata_raw
+
+  -- resolve rip-relative fixups
+  iat_rva = ''#:0
+  for i=0..n:
+    iat_rva[IMPORTS[i]] = idata_rva + iat_off + 8 * i
+  for fx::g_asm.fix:
+    target = fx.sym::iat_rva ? iat_rva[fx.sym] ! (data_rva + sym[fx.sym])
+    code = put32(code, fx.pos, target - (text_rva + fx.pos + 4))
+
+  -- build .idata
+  idata = '^00' * idata_size
+  idata = put32(idata, 0, idata_rva + ilt_off)
+  idata = put32(idata, 12, idata_rva + dll_off)
+  idata = put32(idata, 16, idata_rva + iat_off)
+  for i=0..n:
+    idata = put64(idata, ilt_off + 8 * i, idata_rva + hint_offs[i])
+    idata = put64(idata, iat_off + 8 * i, idata_rva + hint_offs[i])
+  idata@names_off = blob
+
+  -- DOS header
+  dos = '^00' * #40
+  dos@0 = #4d
+  dos@1 = #5a
+  dos = put32(dos, #3c, #40)
+
+  -- COFF header
+  coff = p16(#8664) + p16(3) + p32(0) + p32(0) + p32(0) + p16(240) + p16(#0022)
+
+  -- Optional header (PE32+, 240 bytes)
+  opt = p16(#020b) + b1(14) + b1(0) + p32(text_raw) + p32(idata_raw + data_raw) + p32(0) + p32(text_rva) + p32(text_rva)
+  opt += p64(IMAGE_BASE) + p32(SECT_ALIGN) + p32(FILE_ALIGN)
+  opt += p16(6) + p16(0) + p16(0) + p16(0) + p16(6) + p16(0)
+  opt += p32(0) + p32(image_size) + p32(FILE_ALIGN) + p32(0) + p16(3) + p16(#8100)
+  opt += p64(#100000) + p64(#1000) + p64(#100000) + p64(#1000) + p32(0) + p32(16)
+  for i=0..16:
+    if i == 1:
+      opt += p32(idata_rva) + p32(40)
+    elif i == 12:
+      opt += p32(idata_rva + iat_off) + p32(8 * (n + 1))
+    else:
+      opt += p32(0) + p32(0)
+
+  -- Section headers
+  sections =
+    make_section_hdr('.text', |code, text_rva, text_raw, text_fo, #60000020) +
+    make_section_hdr('.idata', idata_size, idata_rva, idata_raw, idata_fo, #c0000040) +
+    make_section_hdr('.data', data_vsize, data_rva, data_raw, data_fo, #c0000040)
+
+  headers = dos + 'PE^00^00' + coff + opt + sections
+  return ljust_zero(headers, FILE_ALIGN) + ljust_zero(code, text_raw) + ljust_zero(idata, idata_raw) + ljust_zero(data, data_raw)
+
+-- ----------------------------------------------------------------------------
+-- Driver
+-- ----------------------------------------------------------------------------
+function init_compiler(src_name):
+  ^g_src_name = src_name
+  ^g_strings = [ '^n',
+    'runtime error: division by zero^n',
+    'runtime error: call of an unset function^n',
+    'runtime error: negative exponent^n',
+    'runtime error: power of a negative number with a fractional exponent^n' ]
+  ^g_gscope = new_scope('&lt;main&gt;', ^0, 0$'', 0)
+  ^g_scope = g_gscope
+  ^g_i = 0
+  ^g_fn_globals = #:''
+  ^g_nfuncs = 0
+  ^g_closed_at = _1
+  ^g_loop_depth = 0
+  ^g_nblock = 0
+  ^g_ctx = 0$''
+  ^g_warnings = 0$''
+  ^g_next_tid = 1
+  ^g_ty_int = new_ty('int', 0$^0, ^0)
+  ^g_ty_float = new_ty('float', 0$^0, ^0)
+  ^g_env = ''#:^0
+  ^g_fns = 0$^0
+  ^g_pending = 0$^0
+
+function compile_source(src, src_name):
+  init_compiler(src_name)
+  clean = strip_comments(src / '^r^n' / '^n')
+  ^g_toks = tokenize(clean)
+  ast = parse_program()
+  check_stmts(ast, g_gscope)
+  finish_types()
+  gen_program(ast)
+  return build_pe()
+
+function default_out_name(path):
+  dir, name = \92(path)
+  dot = _1
+  for i=0..|name:
+    if name@i == #2e: dot = i
+  base = dot >= 0 ? name[..dot] ! name
+  return |dir > 0 ? \93(dir, base + '.exe') ! (base + '.exe')
+
+function main():
+  args = \90()
+  src_path = ''
+  out_path = ''
+  i = 0
+  while i < $args:
+    a = args[i]
+    if a == '-o' || a == '--output':
+      if i + 1 >= $args:
+        exit 1, 'error: missing output filename after ' + a
+      out_path = args[i + 1]
+      i += 2
+    else:
+      src_path = a
+      i += 1
+  if |src_path == 0:
+    exit 1, 'usage: ka program.ka [-o out.exe]'
+  if |out_path == 0:
+    out_path = default_out_name(src_path)
+  src = <<src_path
+  exe = compile_source(src, src_path)
+  for w::g_warnings:
+    print src_path + ': warning: ' + w
+  exe *> out_path
+  print 'wrote', out_path, '(' + |exe + ' bytes)'
+
+main()

@@ -42,9 +42,11 @@ It implements standard STORE (method 0) ZIP packing, listing, and extraction usi
 
 Let me know once it passes locally (and whether any line trips the type checker or runtime), and we can move straight into Milestone 2: DEFLATE inflate (unpack) — stored blocks, fixed Huffman, and dynamic Huffman.
 
->    ► zip_store.exe c archive.zip RELEASE_NOTES.md zip_store.ko
->    packed 0 entries -> archive.zip (22 bytes)
->    i.e. empty zip (yes, it can be opened in Total commander)
+```
+► zip_store.exe c archive.zip RELEASE_NOTES.md zip_store.ko
+packed 0 entries -> archive.zip (22 bytes)
+i.e. empty zip (yes, it can be opened in Total commander)
+```
 
 Nice—it compiled cleanly on the first try and Total Commander accepted the 22-byte EOCD header!
 
@@ -79,7 +81,9 @@ What's new:
 
 Try zip_kota.exe l and zip_kota.exe x against a real deflated .zip (like kota136.zip or zip_kota.zip itself) and let me know how it goes—next up is Milestone 3: DEFLATE pack.
 
-```it works!```
+```
+it works!
+```
 
 That's awesome—full RFC 1951 inflate working on the first shot in pure Kota!
 
@@ -97,11 +101,14 @@ I verified the exact same LZ77 + fixed-Huffman algorithm in Python against zlib.
 
 Give zip_kota.exe c/l/x a test (and try opening the created archive in Total Commander)! If you ever want to push compression ratio further later, we can add dynamic Huffman block emission on top.
 
-```zip_kota.ko: error: line 19: constant 'BYTE_TBL' cannot be changed```
+```
+zip_kota.ko: error: line 19: constant 'BYTE_TBL' cannot be changed
+```
 
 Good catch—ALL_CAPS names are constants in Kota, so BYTE_TBL ++= b1 wasn't allowed. Renamed it to byte_tbl in all 4 places.
 
-```► kota zip_kota.ko
+```
+► kota zip_kota.ko
 wrote zip_kota.exe (95744 bytes)
 ► zip_kota.exe c a.zip zip_kota.exe zip_kota.ko
 packed 2 entries -> a.zip (38816 bytes)
@@ -114,7 +121,8 @@ extracted 2 entries -> o
 ► diff o/zip_kota.exe zip_kota.exe
 ► ls -l o
 -rwxrwx---+ 1 Administrators None 95744 Jan  2 03:47 zip_kota.exe
--rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko```
+-rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko
+```
 
 Zero diff on both files—it literally compressed, listed, and extracted itself byte-for-byte:
 

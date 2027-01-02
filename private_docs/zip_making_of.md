@@ -1,3 +1,5 @@
+## Gemini
+
 The honest reality is that under 100 lines for a full, standard-compatible ZIP packer/unpacker (dirs, files, CRC-32, LZ77 + Huffman DEFLATE, and ZIP headers) doesn't really exist—RFC 1951 DEFLATE alone needs bit-level I/O, a 32 KB sliding window, canonical Huffman coding, and length/distance extra-bit tables. The shortest real, readable, zero-dependency implementations land in the ~300–800 line range:
 
 ### C (from scratch, no libraries)
@@ -121,3 +123,26 @@ Total archive: 38,816 bytes (about 35% of original size), standalone 95 KB .exe,
 And remember: it also reads dynamic Huffman archives produced by 7z, Python, and Windows Explorer.
 
 If you want to push it further later, the easy wins are dynamic Huffman encoding (usually another ~10–20% smaller on text/binaries), streaming/chunked I/O for huge files, or cleaning up zip_kota.ko as a showcase example in Kota's examples/.
+
+## Claude
+
+I've rewritten zip_kota.ko, with the same commands and list format. It round-trips my test files, and Python's zipfile reads its archives.
+
+On about 440 KB of test data in the Linux emulator, so compare the times only relatively:
+
+              Before         After
+Pack          15.4 s         5.3 s
+Archive size  174,905 bytes  173,468 bytes
+
+Speed changes
+
+* Deflate writes into a preallocated buffer, uses precomputed code tables instead of searching and bit-reversing each symbol, and gives up early on incompressible data.
+* Inflate decodes with lookup tables instead of one bit at a time.
+* CRC-32 takes 4 bytes per step.
+* Timestamps use `ts@1` to `ts@6` instead of formatting to text and parsing it back.
+
+Bugs fixed in the program
+
+* Backslashes were never converted to `/`, because `'\\'` in Kota is two characters.
+* Unsafe names: unpacking a crafted archive could write outside the output folder (`../evil`). Such entries are now skipped.
+* Packing `.` now stores the folder's contents without a `./` prefix, and leaves out the archive being written.

@@ -19,7 +19,7 @@ import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempf
 
 
 VERSION = "135"            # see RELEASE_NOTES.md
-VERS_DATE = "2026.12.30"
+VERS_DATE = "2027.01.01"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)
 CHECK_BOUNDS = True        # an array index out of range is a runtime error (False: not checked,

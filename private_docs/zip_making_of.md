@@ -126,13 +126,14 @@ If you want to push it further later, the easy wins are dynamic Huffman encoding
 
 ## Claude
 
-I've rewritten zip_kota.ko, with the same commands and list format. It round-trips my test files, and Python's zipfile reads its archives.
+I've rewritten `zip_kota.ko`, with the same commands and list format. It round-trips my test files, and Python's zipfile reads its archives.
 
 On about 440 KB of test data in the Linux emulator, so compare the times only relatively:
 
-              Before         After
-Pack          15.4 s         5.3 s
-Archive size  174,905 bytes  173,468 bytes
+|              | Before        | After |
+|---|---|---|
+| Pack         | 15.4 s        | 5.3 s |
+| Archive size | 174,905 bytes | 173,468 bytes |
 
 Speed changes
 

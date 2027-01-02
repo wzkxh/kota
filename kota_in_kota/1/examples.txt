@@ -1,0 +1,64 @@
+# Patching a 32/64-bit value in place
+
+for pos, label in self.refs:
+  rel = self.labels[label] - (pos + 4)
+  self.code[pos:pos + 4] = struct.pack("<i", rel)
+
+↓
+
+function put32(buf, pos, v):
+  buf@pos = v & #ff
+  buf@(pos + 1) = (v >> 8) & #ff
+  buf@(pos + 2) = (v >> 16) & #ff
+  buf@(pos + 3) = (v >> 24) & #ff
+  return buf
+
+function resolve_labels():
+  code = g_asm.code
+  for r::g_asm.refs:
+    rel = g_asm.labels[r.label] - (r.pos + 4)
+    code = put32(code, r.pos, rel)
+  g_asm.code = code
+
+No multi-byte put32/put64 built in, so you shift and mask every byte by hand.
+Value semantics: because str is a value rather than a shared mutable reference, put32 has to return buf and callers have to write idata = put32(idata, ...), and resolve_labels() pulls g_asm.code into a local, mutates it, and writes it back. (With idata@names_off = blob, overwriting a pre-allocated slice of bytes already works cleanly in ka.ko—I didn't even need s[p..]=.)
+
+# Building PE headers / .idata
+
+With a bytearray, that's just idata[off:off+4] =
+... / struct.pack_into("<I", idata, off, val)
+without reassigning idata on every line.
+
+↓
+
+idata = '^00' * idata_size
+idata = put32(idata, 0, idata_rva + ilt_off)
+idata = put32(idata, 12, idata_rva + dll_off)
+idata = put32(idata, 16, idata_rva + iat_off)
+for i=0..n:
+  idata = put64(idata, ilt_off + 8 * i, idata_rva + hint_offs[i])
+  idata = put64(idata, iat_off + 8 * i, idata_rva + hint_offs[i])
+idata@names_off = blob
+
+# Emitting mixed literal bytes and packed ints
+
+a.emit(0x48, 0x8B, 0x92, struct.pack("<i", 16 + 8 * i))
+
+↓
+
+a_emit(#'488b92' + p32(16 + 8 * idx))
+
+b/c in Python
+def emit(self, *parts):
+  for p in parts:
+    if isinstance(p, int): self.code.append(p)
+    else:                  self.code.extend(p)
+
+# Appending a single computed byte
+
+self.emit(0x0F, 0x80 + cc)
+
+↓
+
+a_emit(b1(#0f) + b1(#80 + cc))
+

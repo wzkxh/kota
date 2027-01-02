@@ -2,6 +2,14 @@
 
 *Kota is not yet stable.*
 
+## Version 137
+- **`examples/complex.ko`:** module of complex numbers, `record Complex: re,im`.
+- **`examples/rational.ko`:** module of rational numbers, `record Rational: numerator,denominator`.
+  Run as programs, they test themselves.
+- **`examples/zip_kota.ko`:** simple zip/unzip program, compatible with standard zip file format.
+- Total **936** programs in `tests/`, expected results in `tests/results/`. All tests passed on the
+  Linux emulator and on real Windows 10 & 11.
+
 ## Version 136
 - **`§`** is the synonym of `record`; `::` is only membership again.
 - **`print` of records:** the fields separated by a blank; arrays and dictionaries of records too.

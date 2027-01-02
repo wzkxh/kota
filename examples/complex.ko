@@ -1,0 +1,92 @@
+-- complex numbers, both parts are floats
+-- `<complex` gives complex.add_c ..., `<*complex` the plain names;
+-- run as a program, it tests itself
+
+> Complex, I_C, make_c, to_c, polar_c
+> add_c, sub_c, mul_c, div_c, neg_c, conj_c, norm_c, abs_c, arg_c, close_c
+> exp_c, log_c, sqrt_c, pow_c, str_c, parse_c
+
+record Complex: re,im
+
+I_C = Complex(0.0,1.0)
+
+-- conversions: int or float parts; polar form (angle in radians)
+function make_c(re,im): = Complex(++re,++im)
+function to_c(x): = make_c(x,0)
+function polar_c(r,phi): = Complex(r*cos(phi),r*sin(phi))
+
+function add_c(a,b): = Complex(a.re+b.re,a.im+b.im)
+function sub_c(a,b): = Complex(a.re-b.re,a.im-b.im)
+function neg_c(a): = Complex(-a.re,-a.im)
+function conj_c(a): = Complex(a.re,-a.im)
+function mul_c(a,b): = Complex(a.re*b.re - a.im*b.im, a.re*b.im + a.im*b.re)
+function div_c(a,b):                          -- by zero: runtime error
+  d = norm_c(b)
+  p = mul_c(a,conj_c(b))
+  return Complex(p.re/d,p.im/d)
+
+function norm_c(a): = a.re*a.re + a.im*a.im   -- the square of the modulus
+function abs_c(a): = /norm_c(a)
+function arg_c(a): = \14(a.im,a.re)           -- -pi .. pi
+function close_c(a,b,eps): = |(a.re-b.re) <= eps && |(a.im-b.im) <= eps
+
+function exp_c(a): = polar_c(exp(a.re),a.im)
+function log_c(a): = Complex(log(abs_c(a)),arg_c(a))     -- principal value
+function sqrt_c(a):                           -- principal value
+  r = abs_c(a)
+  if r == 0.0: return Complex(0.0,0.0)
+  w = /((|a.re + r)/2.0)
+  if a.re >= 0.0: return Complex(w,a.im/(2.0*w))
+  return Complex(|a.im/(2.0*w), a.im<0.0 ? -w ! w)
+function pow_c(a,n):                          -- n is an int
+  if n<0: return div_c(to_c(1),pow_c(a,-n))
+  p = to_c(1)
+  while n:
+    if n%2: p = mul_c(p,a)
+    n = n\2
+    if n: a = mul_c(a,a)
+  return p
+
+-- '1.0+2.0i'
+function str_c(a):
+  s = ''+a.im
+  sign = s[..1]=='-' ? '' ! '+'
+  return ''+a.re+sign+s+'i'
+
+-- from '1+2i', '-2.5i', 'i', '3' (str or text; blanks are allowed)
+function parse_c(s):
+  t = (''$s)-' '
+  if !(t >> 'i'): return to_c(++t)
+  t = t[..|t-1]
+  k = 0                                       -- where the imaginary part starts
+  for i=1..|t:
+    if (t[i..i+1]=='+' || t[i..i+1]=='-') && t[i-1..i]!='e' && t[i-1..i]!='E': k = i
+  im = t[k..]
+  if im=='' || im=='+' || im=='-': im += '1'
+  re = k ? ++t[..k] ! 0.0
+  return Complex(re,++im)
+
+
+if %MAIN:                                     -- the tests
+  eps = 1e_12
+  a = make_c(1,2); b = make_c(3,_4)
+  assert add_c(a,b)===make_c(4,_2) && sub_c(a,b)===make_c(_2,6)
+  assert mul_c(a,b)===make_c(11,2) && neg_c(a)===make_c(_1,_2) && conj_c(a)===make_c(1,_2)
+  assert close_c(div_c(mul_c(a,b),b),a,eps)
+  assert norm_c(b)==25.0 && abs_c(b)==5.0 && abs_c(I_C)==1.0
+  assert |(arg_c(I_C) - #pi/2.0) < eps
+  assert close_c(mul_c(I_C,I_C),to_c(_1),eps)
+  assert close_c(polar_c(abs_c(b),arg_c(b)),b,eps)
+  assert close_c(exp_c(make_c(0.0,#pi)),to_c(_1),eps)     -- Euler
+  assert close_c(log_c(exp_c(a)),a,eps)
+  assert sqrt_c(to_c(_4))===make_c(0,2) && sqrt_c(to_c(0))===to_c(0)
+  for z::[a,b,neg_c(a),neg_c(b),I_C]:
+    r = sqrt_c(z)
+    assert close_c(mul_c(r,r),z,eps) && r.re >= 0.0
+  assert close_c(pow_c(a,3),mul_c(a,mul_c(a,a)),eps) && pow_c(a,0)===to_c(1)
+  assert close_c(mul_c(pow_c(a,_2),pow_c(a,2)),to_c(1),eps)
+  assert str_c(a)=='1.0+2.0i' && str_c(b)=='3.0-4.0i'
+  assert parse_c('1+2i')===a && parse_c(' 3 - 4i ')===b && parse_c(str_c(b))===b
+  assert parse_c('i')===I_C && parse_c('-i')===neg_c(I_C) && parse_c('-2.5i')===make_c(0,_2.5)
+  assert parse_c('7')===to_c(7) && parse_c('1e-3+2e+1i')===make_c(0.001,20)
+  print 'ok'

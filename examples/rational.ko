@@ -1,0 +1,105 @@
+-- rational numbers of ints: reduced, the denominator is positive
+-- `<rational` gives rational.add_r ..., `<*rational` the plain names;
+-- run as a program, it tests itself
+-- an int overflow is a runtime error
+
+> Rational, rat, int_to_r, float_to_r, r_to_float, str_r, parse_r
+> add_r, sub_r, mul_r, div_r, neg_r, abs_r, inv_r, pow_r, cmp_r
+> floor_r, ceil_r, round_r, gcd
+
+record Rational: numerator,denominator
+
+function gcd(a,b):              -- >= 0
+  while b: a,b = b,a%b
+  return |a
+
+-- make rationals with rat, not with Rational: rat reduces
+function rat(n,d):
+  if d==0: exit 1, 'rational: zero denominator'
+  if d<0: n,d = -n,-d
+  g = gcd(n,d)
+  return Rational(n\g,d\g)
+
+-- conversions
+function int_to_r(n): = Rational(n,1)
+function r_to_float(a): = a.numerator/a.denominator
+function float_to_r(x,max_den): -- the last convergent of the continued fraction
+  v = |x                        -- with a denominator <= max_den
+  p0,q0 = 0,1
+  p1,q1 = 1,0
+  for:
+    a = <v
+    if q1 && a > (max_den-q0)\q1: break
+    p = p0+a*p1; q = q0+a*q1
+    p0,q0 = p1,q1
+    p1,q1 = p,q
+    f = v-a
+    if f < 1e_12: break
+    v = 1.0/f
+  return rat(x<0.0 ? -p1 ! p1, q1)
+
+function add_r(a,b):
+  g = gcd(a.denominator,b.denominator)
+  n = a.numerator*(b.denominator\g) + b.numerator*(a.denominator\g)
+  return rat(n,(a.denominator\g)*b.denominator)
+function neg_r(a): = Rational(-a.numerator,a.denominator)
+function abs_r(a): = Rational(|a.numerator,a.denominator)
+function sub_r(a,b): = add_r(a,neg_r(b))
+function mul_r(a,b):            -- reduced before multiplying: less overflow
+  g = gcd(a.numerator,b.denominator)
+  h = gcd(b.numerator,a.denominator)
+  return rat((a.numerator\g)*(b.numerator\h), (a.denominator\h)*(b.denominator\g))
+function inv_r(a): = rat(a.denominator,a.numerator)
+function div_r(a,b): = mul_r(a,inv_r(b))
+function pow_r(a,n):            -- n is an int
+  if n<0: return pow_r(inv_r(a),-n)
+  p = int_to_r(1)
+  while n:
+    if n%2: p = mul_r(p,a)
+    n = n\2
+    if n: a = mul_r(a,a)
+  return p
+
+function cmp_r(a,b):            -- -1, 0, 1 (equal values: also a===b)
+  d = sub_r(a,b).numerator
+  return (d>0) - (d<0)
+function floor_r(a): = a.numerator\a.denominator
+function ceil_r(a): = -((-a.numerator)\a.denominator)
+function round_r(a): = floor_r(add_r(a,Rational(1,2))) -- half up
+
+-- '3/4', a whole number: '3'
+function str_r(a): = a.denominator==1 ? ''+a.numerator ! ''+a.numerator+'/'+a.denominator
+
+-- from '3/4', '-5', '1.25' (str or text; blanks are allowed)
+function parse_r(s):
+  t = (''$s)-' '
+  p = t/'/'
+  if $p==2: return rat(+p[0],+p[1])
+  p = t/'.'
+  if $p!=2: return int_to_r(+t)
+  d = 10^|p[1]
+  return rat(+(p[0]+p[1]),d)
+
+
+if %MAIN:                       -- the tests
+  a = rat(1,2); b = rat(2,_6)
+  assert b===rat(_1,3) && rat(0,_5)===int_to_r(0) && gcd(12,_18)==6
+  assert add_r(a,b)===rat(1,6) && sub_r(a,b)===rat(5,6)
+  assert mul_r(a,b)===rat(_1,6) && div_r(a,b)===rat(_3,2)
+  assert neg_r(b)===rat(1,3) && abs_r(b)===rat(1,3) && inv_r(b)===int_to_r(_3)
+  assert pow_r(b,3)===rat(_1,27) && pow_r(b,_2)===int_to_r(9) && pow_r(b,0)===int_to_r(1)
+  assert cmp_r(a,b)==1 && cmp_r(b,a)==_1 && cmp_r(a,rat(3,6))==0
+  assert floor_r(rat(7,2))==3 && ceil_r(rat(7,2))==4 && round_r(rat(7,2))==4
+  assert floor_r(rat(_7,2))==_4 && ceil_r(rat(_7,2))==_3 && round_r(rat(_7,2))==_3
+  assert r_to_float(rat(_3,4))==_0.75
+  assert float_to_r(0.75,100)===rat(3,4) && float_to_r(_0.2,100)===rat(_1,5)
+  assert float_to_r(#pi,10)===rat(22,7) && float_to_r(#pi,1000)===rat(355,113)
+  assert float_to_r(0.0,10)===int_to_r(0) && float_to_r(5.0,1)===int_to_r(5)
+  assert str_r(b)=='-1/3' && str_r(int_to_r(4))=='4'
+  assert parse_r(' 6 / -8 ')===rat(_3,4) && parse_r('-5')===int_to_r(_5)
+  assert parse_r('1.25')===rat(5,4) && parse_r('-0.5')===rat(_1,2) && parse_r(str_r(b))===b
+
+  h = int_to_r(0)                             -- the harmonic number H(10)
+  for k=1...10: h = add_r(h,rat(1,k))
+  assert str_r(h)=='7381/2520'
+  print 'ok'

@@ -6,6 +6,7 @@
 --   zip_kota x archive.zip outdir
 -- Note: it doesn't save paths, all files are saved 'in one root directory'
 -- Note: the buffers that are changed item by item are local variables, not fields of records.
+-- written in Gemini, optimized by Claude
 
 record Entry: path, name, is_dir
 record Item: name, flags, method, dtime, ddate, crc, csz, usz, loff -- of the central directory

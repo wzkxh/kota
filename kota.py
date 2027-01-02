@@ -18,7 +18,7 @@ The language is described in LANGUAGE.md. Pipeline:
 import argparse, bisect, itertools, math, os, re, struct, subprocess, sys, tempfile, time, copy
 
 
-VERSION = "136"            # see RELEASE_NOTES.md
+VERSION = "137"            # see RELEASE_NOTES.md
 VERS_DATE = "2027.01.02"
 
 CHECK_INIT = True          # runtime checks of variables that are not provably assigned (InitCheck)

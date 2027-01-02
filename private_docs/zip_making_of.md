@@ -50,7 +50,8 @@ Nice—it compiled cleanly on the first try and Total Commander accepted the 22-
 
 The bug was one classic Kota detail: arrays are values, so entries ++= ... inside collect() only modified its local copy. I've updated collect() to return the updated entries array and reassigned it at both call sites.
 
-```► zip_store.exe c archive.zip RELEASE_NOTES.md zip_store.ko zip_store.exe
+```
+► zip_store.exe c archive.zip RELEASE_NOTES.md zip_store.ko zip_store.exe
 packed 3 entries -> archive.zip (136361 bytes)
 ► zip_store.exe l archive.zip
      72038 c307b216 m0 RELEASE_NOTES.md
@@ -58,7 +59,8 @@ packed 3 entries -> archive.zip (136361 bytes)
      57856 3b5342b1 m0 zip_store.exe
 ► zip_store.exe x archive.zip o
 extracted 3 entries -> o
-all ok. packed-unpacked. only dates of files inside archive are shown as '?'```
+all ok. packed-unpacked. only dates of files inside archive are shown as '?'
+```
 
 Milestone 1 passed cleanly—packed, listed with matching CRC-32s, and extracted back out.
 

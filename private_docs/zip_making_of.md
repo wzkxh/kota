@@ -1,6 +1,6 @@
 ## Gemini
 
-The honest reality is that under 100 lines for a full, standard-compatible ZIP packer/unpacker (dirs, files, CRC-32, LZ77 + Huffman DEFLATE, and ZIP headers) doesn't really exist—RFC 1951 DEFLATE alone needs bit-level I/O, a 32 KB sliding window, canonical Huffman coding, and length/distance extra-bit tables. The shortest real, readable, zero-dependency implementations land in the ~300–800 line range:
+The honest reality is that under 100 lines for a full, standard-compatible ZIP packer/unpacker (dirs, files, CRC-32, LZ77 + Huffman DEFLATE, and ZIP headers) doesn't really exist — RFC 1951 DEFLATE alone needs bit-level I/O, a 32 KB sliding window, canonical Huffman coding, and length/distance extra-bit tables. The shortest real, readable, zero-dependency implementations land in the ~300–800 line range:
 
 ### C (from scratch, no libraries)
 * sdefl.h & sinfl.h (vurtun) [https://github.com/vurtun/lib] — probably the closest to what you're picturing for raw compression/decompression. Public-domain single-header ANSI C: sdefl.h (DEFLATE compressor) is 525 lines and sinfl.h (decompressor) is 320 lines. There's also an older stripped-down ~300-line [https://gist.github.com/vurtun/760a6a2a198b706a7b1a6197aa5ac747] gist combining both. They only do raw DEFLATE, so you still wrap them in ZIP headers + CRC-32 to get .zip files.
@@ -13,7 +13,7 @@ The honest reality is that under 100 lines for a full, standard-compatible ZIP p
 * pyflate (Paul Sladen) [https://github.com/pfalcon/pyflate] — the classic single-file (pyflate.py) pure-Python DEFLATE/gzip/bzip2 decompressor, built specifically for learning.
 * pynflate [https://github.com/pynflate/pynflate] — another pure-Python DEFLATE implementation.
 
-If your goal is reading code to actually understand how ZIP + DEFLATE works end-to-end, hwzip (C) and pure-python-deflate (Python) are the cleanest starting points—and sdefl.h/sinfl.h is about as short as real, working DEFLATE gets in C.
+If your goal is reading code to actually understand how ZIP + DEFLATE works end-to-end, hwzip (C) and pure-python-deflate (Python) are the cleanest starting points — and sdefl.h/sinfl.h is about as short as real, working DEFLATE gets in C.
 
 If you want to go strictly <100 lines as a learning exercise, the only way is using STORE (no compression, just CRC-32 + ZIP headers) or a tiny fixed-Huffman LZ77 subset like this educational writeup. [https://joriszwart.nl/compression/inside-zip-files-3]
 
@@ -34,7 +34,7 @@ Trying to do dynamic Huffman + LZ77 + ZIP headers + directory recursion all at o
 
 I've packaged Milestone 1 (zip_store.ko, ~185 lines of pure Kota v136) into the archive below.
 
-It implements standard STORE (method 0) ZIP packing, listing, and extraction using record Entry, mutable byte strings (s@i = ...), in-place appends (+=), table-driven CRC-32 (#edb88320), UTF-8 filenames (#0800), and recursive directory walking (\85, \86). I couldn't compile or run it here because this sandbox has Python 3.11, and kota.py line 3778 uses Python 3.12 nested quotes inside an f-string—so run it locally with:
+It implements standard STORE (method 0) ZIP packing, listing, and extraction using record Entry, mutable byte strings (s@i = ...), in-place appends (+=), table-driven CRC-32 (#edb88320), UTF-8 filenames (#0800), and recursive directory walking (\85, \86). I couldn't compile or run it here because this sandbox has Python 3.11, and kota.py line 3778 uses Python 3.12 nested quotes inside an f-string — so run it locally with:
 
 * zip_store c archive.zip path1 [path2 ...]
 * zip_store l archive.zip
@@ -48,7 +48,7 @@ packed 0 entries -> archive.zip (22 bytes)
 i.e. empty zip (yes, it can be opened in Total commander)
 ```
 
-Nice—it compiled cleanly on the first try and Total Commander accepted the 22-byte EOCD header!
+Nice — it compiled cleanly on the first try and Total Commander accepted the 22-byte EOCD header!
 
 The bug was one classic Kota detail: arrays are values, so entries ++= ... inside collect() only modified its local copy. I've updated collect() to return the updated entries array and reassigned it at both call sites.
 
@@ -64,7 +64,7 @@ extracted 3 entries -> o
 all ok. packed-unpacked. only dates of files inside archive are shown as '?'
 ```
 
-Milestone 1 passed cleanly—packed, listed with matching CRC-32s, and extracted back out.
+Milestone 1 passed cleanly — packed, listed with matching CRC-32s, and extracted back out.
 
 ### 2
 
@@ -79,13 +79,13 @@ What's new:
     * Block type 2 (dynamic Huffman, including RLE codes 16/17/18)
     * Overlapping back-reference copy + CRC-32 and size checks
 
-Try zip_kota.exe l and zip_kota.exe x against a real deflated .zip (like kota136.zip or zip_kota.zip itself) and let me know how it goes—next up is Milestone 3: DEFLATE pack.
+Try zip_kota.exe l and zip_kota.exe x against a real deflated .zip (like kota136.zip or zip_kota.zip itself) and let me know how it goes — next up is Milestone 3: DEFLATE pack.
 
 ```
 it works!
 ```
 
-That's awesome—full RFC 1951 inflate working on the first shot in pure Kota!
+That's awesome — full RFC 1951 inflate working on the first shot in pure Kota!
 
 ### 3
 
@@ -97,7 +97,7 @@ What's added:
 * Automatic STORE fallback (method 0) whenever compressed output isn't smaller than the original file.
 * Fast byte appends via a prebuilt 256-entry BYTE_TBL, and zip_kota l now shows both uncompressed and compressed sizes.
 
-I verified the exact same LZ77 + fixed-Huffman algorithm in Python against zlib.decompress(..., -15) before porting it—on RELEASE_NOTES.md it packed 72,532 → 35,158 bytes (48.5%).
+I verified the exact same LZ77 + fixed-Huffman algorithm in Python against zlib.decompress(..., -15) before porting it — on RELEASE_NOTES.md it packed 72,532 → 35,158 bytes (48.5%).
 
 Give zip_kota.exe c/l/x a test (and try opening the created archive in Total Commander)! If you ever want to push compression ratio further later, we can add dynamic Huffman block emission on top.
 
@@ -105,7 +105,7 @@ Give zip_kota.exe c/l/x a test (and try opening the created archive in Total Com
 zip_kota.ko: error: line 19: constant 'BYTE_TBL' cannot be changed
 ```
 
-Good catch—ALL_CAPS names are constants in Kota, so BYTE_TBL ++= b1 wasn't allowed. Renamed it to byte_tbl in all 4 places.
+Good catch — ALL_CAPS names are constants in Kota, so BYTE_TBL ++= b1 wasn't allowed. Renamed it to byte_tbl in all 4 places.
 
 ```
 ► kota zip_kota.ko
@@ -124,7 +124,7 @@ extracted 2 entries -> o
 -rwxrwx---+ 1 Administrators None 16110 Jan  2 03:47 zip_kota.ko
 ```
 
-Zero diff on both files—it literally compressed, listed, and extracted itself byte-for-byte:
+Zero diff on both files — it literally compressed, listed, and extracted itself byte-for-byte:
 
 zip_kota.exe: 95,744 → 32,487 bytes (33.9%, method 8)
 zip_kota.ko: 16,110 → 6,109 bytes (37.9%, method 8)

@@ -1,6 +1,6 @@
 # Synonyms
 
-| word | synonym | word | synonym | word | synonym | word | synonym |
+| token | synonym | token | synonym | token | synonym | token | synonym |
 |---|---|---|---|---|---|---|---|
 | `function` | `\` `λ` | `for`      | `∀` | `if`   | `∃` | `<=`   | `≤` |
 | `return`   | `=` `←` | `while`    | `ω` | `elif` | `◊` | `>=`   | `≥` |
